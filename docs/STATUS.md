@@ -15,6 +15,13 @@ to the corresponding `63abf930fc76` binaries after substituting the embedded
 12-character source ID. No native behavior change or SD deployment is involved.
 The hardware-tested release and its evidence below remain the operational baseline.
 
+A fresh recursive clone regenerated all 677 library files and reproduced the
+release FIRM, ELF, raw binaries and disassembly listings exactly. Linker maps
+match after normalizing temporary GCC object filenames. The complete source
+archive verifies all 896 build inputs offline without Git metadata or upstream
+checkouts. [Validation record](../tests/hardware/SUBMODULES-001-build.json).
+Migration commit: `377aca6`. No new hardware run is requested.
+
 ## Release candidate — focused HARDWARE_PASS
 
 The packaged release candidate keeps the native implementation used by
