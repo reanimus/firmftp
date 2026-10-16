@@ -12,6 +12,8 @@ out=ROOT/"build/host"
 out.mkdir(parents=True,exist_ok=True)
 stamp=out/"verified.json"
 stamp.unlink(missing_ok=True)
+from dependencies import prepare
+prepare(ROOT)
 cc=os.environ.get("HOST_CC","cc")
 from profile_header import generate
 generate(ROOT/'config/firmware-profiles.json',ROOT/'build/generated/firmware_profile.h')

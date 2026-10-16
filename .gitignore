@@ -6,6 +6,12 @@ dist/
 .DS_Store
 __pycache__/
 *.pyc
+# Generated, hash-verified subsets of the clean upstream submodules.
+/libraries/libn3ds/
+/libraries/lwip/
+/libraries/mbedtls-sha1/
+/libraries/tinycrypt/
+/libraries/wpa_supplicant/
 local/
 *.pcap
 *.pcapng

@@ -1,10 +1,11 @@
 # Source provenance and licenses
 
 Exact locks and reuse notes are in [dependencies.json](../dependencies.json).
-Vendored `*.upstream.json` inventories preserve original file hashes. Local libn3ds
+Pinned submodules and `*.upstream.json` inventories preserve upstream revisions
+and original selected-file hashes. See [dependency preparation](DEPENDENCIES.md). Local libn3ds
 changes are inventoried in [patches/libn3ds-changes.json](../patches/libn3ds-changes.json)
 and reproduced by [libn3ds-m0.patch](../patches/libn3ds-m0.patch); builds compile the
-vendored files directly. Upstream notices and [licenses](../licenses/) are retained.
+prepared, hash-verified copies without modifying the submodules. Upstream notices and [licenses](../licenses/) are retained.
 
 | Component/reference | Pinned revision | License |
 | --- | --- | --- |
@@ -19,7 +20,7 @@ vendored files directly. Upstream notices and [licenses](../licenses/) are retai
 | android3ds_reference | [3227b806deb5](https://github.com/Octoblimp/Android-Eclair-3DS/tree/3227b806deb5bd1a3ba1a03fb4fc94a5bab23162) | Repository Apache-2.0; referenced Linux portions GPL-2.0; no Linux source imported |
 | linux_cis_reference | [7071ec29fd3e](https://github.com/torvalds/linux/tree/7071ec29fd3ebd55d00a70cb6482e98d4702c5f2) | GPL-2.0-or-later; no code copied or linked |
 | tinycrypt | [cf24c907a61c](https://github.com/intel/tinycrypt/tree/cf24c907a61c01bc2c4e1ee0ae24457c27a840a2) | BSD-3-Clause; licenses/tinycrypt.txt |
-| mbedtls_sha1 | [3227b806deb5](https://github.com/Octoblimp/Android-Eclair-3DS/tree/3227b806deb5bd1a3ba1a03fb4fc94a5bab23162) | Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained |
+| mbedtls_sha1 | [e185d7fd8549](https://github.com/Mbed-TLS/mbedtls/tree/e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df) (official 3.6.5; selected files identical to original Android3DS import) | Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained |
 | hostap_reference | [d945ddd36808](https://git.w1.fi/cgit/hostap) | BSD-3-Clause reference; no source copied or linked |
 | godmode9_reference | [f3b9ec7a50b8](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2) | GPL-3.0; no source copied or linked |
 | lwip | [77dcd25a7250](https://github.com/lwip-tcpip/lwip/tree/77dcd25a72509eb83f72b033d219b1d40cd8eb95) | BSD-3-Clause; licenses/lwip.txt |

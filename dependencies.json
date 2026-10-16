@@ -9,7 +9,7 @@
     "url": "https://github.com/profi200/libn3ds",
     "commit": "ccbb6a94d60bea2e6a1901263251636b192bad3f",
     "license": "GPL-3.0-or-later; per-file notices retained",
-    "use": "Vendored with local platform changes inventoried in patches/libn3ds-changes.json and reproducible libn3ds-m0.patch."
+    "use": "Pinned submodule; selected build copy generated offline with patches/libn3ds-m0.patch. FatFs remains its pinned nested submodule."
   },
   "fatfs": {
     "url": "https://github.com/WonderfulToolchain/wf-fatfs",
@@ -74,12 +74,17 @@
     "use": "Unmodified SHA-256 and utilities only; exact file hashes in libraries/tinycrypt.upstream.json. No other cryptographic algorithms linked."
   },
   "mbedtls_sha1": {
-    "url": "https://github.com/Octoblimp/Android-Eclair-3DS",
-    "commit": "3227b806deb5bd1a3ba1a03fb4fc94a5bab23162",
-    "path": "third_party/telco_https/mbedtls-3.6.5",
+    "url": "https://github.com/Mbed-TLS/mbedtls",
+    "commit": "e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df",
     "version": "3.6.5",
     "license": "Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained",
-    "use": "Unmodified portable SHA-1, AES-128 and CTR_DRBG plus prerequisite headers; exact hashes in libraries/mbedtls-sha1.upstream.json. Crypto backend for upstream supplicant, bounded device entropy and private DRBG. No TLS/PSA/assembly/OS runtime."
+    "use": "Unmodified portable SHA-1, AES-128 and CTR_DRBG plus prerequisite headers; exact hashes in libraries/mbedtls-sha1.upstream.json. Crypto backend for upstream supplicant, bounded device entropy and private DRBG. No TLS/PSA/assembly/OS runtime. All 22 selected files verified identical to official v3.6.5; no crypto changes.",
+    "imported_from": {
+      "url": "https://github.com/Octoblimp/Android-Eclair-3DS",
+      "commit": "3227b806deb5bd1a3ba1a03fb4fc94a5bab23162",
+      "path": "third_party/telco_https/mbedtls-3.6.5"
+    },
+    "tag": "mbedtls-3.6.5"
   },
   "hostap_reference": {
     "url": "https://git.w1.fi/cgit/hostap",
@@ -111,7 +116,7 @@
     "use": "M4 session/path/PASV/ABOR review. Local C raw-lwIP state machine; no POSIX/C++ runtime in target."
   },
   "wpa_supplicant": {
-    "url": "https://git.w1.fi/hostap.git",
+    "url": "https://w1.fi/hostap.git",
     "commit": "9c6ac75f731cf64f7b91af95325caa1a49f9676e",
     "license": "BSD-3-Clause; licenses/wpa_supplicant.txt",
     "use": "Linked upstream RSN/WPA state machine, IE/key processing, PBKDF2/HMAC/PRF/AES wrap and selected utility code. Fixed-arena native OS/timer/RNG/crypto and NWM driver adapters. Exact original hashes and local header patch in libraries/wpa_supplicant.upstream.json and patches/wpa_supplicant-native-includes.patch. Native validated profile remains WPA2/CCMP; WPA/TKIP, WEP and WPA3 not exposed."

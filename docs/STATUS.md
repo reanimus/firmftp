@@ -1,5 +1,20 @@
 # Current status
 
+## Dependency submodules
+
+The repository now pins seven top-level submodules plus libn3ds's existing
+nested FatFs revision. Generated library subsets are ignored; original-file
+inventories, the preparation recipe and local patches stay in the main repository.
+All 677 selected library files reproduce baseline `31e3b51` byte-for-byte.
+Official Mbed TLS 3.6.5 matches the original 22 imported files exactly.
+[Dependency workflow](DEPENDENCIES.md).
+
+Host checks passed 28 C sanitizer runs and 176 Python tests. Debug/release
+`df57bdc32317` both build and validate. All four ARM9/ARM11 binaries are identical
+to the corresponding `63abf930fc76` binaries after substituting the embedded
+12-character source ID. No native behavior change or SD deployment is involved.
+The hardware-tested release and its evidence below remain the operational baseline.
+
 ## Release candidate — focused HARDWARE_PASS
 
 The packaged release candidate keeps the native implementation used by

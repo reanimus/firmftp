@@ -19,6 +19,16 @@ removing a directory requires it to be empty. The focused file-management check 
 
 ## Setup and use
 
+For a source checkout, initialize the pinned dependencies first:
+
+```sh
+git submodule update --init --recursive
+make deps
+```
+
+Cloning with `--recurse-submodules` also initializes them. Builds prepare and
+validate the selected library copies offline; see [dependencies](docs/DEPENDENCIES.md).
+
 1. Prepare the validated Wi-Fi firmware from your own console using
    [firmware preparation](docs/FIRMWARE.md). Firmware is not included in builds.
 2. Fill in [config/firmftp.ini](config/firmftp.ini) locally and place it at

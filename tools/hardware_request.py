@@ -7,6 +7,7 @@ def request(m):
     # Reuse the pinned dependency/profile inventory, not the historical procedure.
     prior = prior_request(m)
     dependencies = prior.split('**Dependencies / expected firmware profile and hashes:**', 1)[1].split('**Changed since last known-good build:**', 1)[0]
+    dependencies = dependencies.replace('MbedTLS 3.6.5 SHA-1/AES-128/CTR_DRBG from\nAndroid3DS 3227b806deb5bd1a3ba1a03fb4fc94a5bab23162, Apache-2.0 choice;', 'MbedTLS 3.6.5 SHA-1/AES-128/CTR_DRBG at official commit\ne185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df, Apache-2.0 choice; selected files\nidentical to the original Android3DS import;')
     return f'''# RELEASE-CHECK-001 — HARDWARE_PENDING
 
 **Test ID / milestone:** RELEASE-CHECK-001; release-candidate smoke check.
@@ -32,8 +33,9 @@ results must be recorded separately even with a shared source identity.
 **Changed since last known-good build:** Release documentation and evidence
 consolidation, current handoff, corrected host recovery client, explicit release
 packaging target and directly accessible sanitized evidence in bundles. Native
-source, vendored libraries, patches and CPU/linker settings are unchanged from
-b7166b1b6a07. New build identity reflects the host tooling/README changes; release
+source, selected library contents, patches and CPU/linker settings are unchanged from
+b7166b1b6a07. Dependencies now use pinned submodules and verified generated
+subsets; see docs/DEPENDENCIES.md. New build identity reflects the host tooling/README changes; release
 mode has different compiler flags from the hardware-tested debug binary.
 
 **Console and launch method needed:** Existing 3DS XL / Luma3DS 13.4; full power

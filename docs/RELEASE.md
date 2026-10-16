@@ -99,6 +99,8 @@ b7166b1b6a07 as rollback. A fresh installation starts from the blank public temp
 with writes disabled. [Setup](../README.md), [configuration](CONFIGURATION.md),
 [build/deployment details](TESTING.md).
 
-This repository currently has an unborn Git history. Manifests honestly record
-`UNBORN` and the dirty source patch/digest; they do not claim a clean commit or a
-published tag. This cleanup produces local candidate bundles, not a public release.
+The original candidate was built before baseline commit `31e3b51`; its immutable
+manifests honestly retain `UNBORN` and the dirty source patch/digest. Current
+source uses Git and pinned submodules, with local patches retained in the main
+repository. This does not retroactively change the tested artifact identity or
+create a published release. See [dependency maintenance](DEPENDENCIES.md).

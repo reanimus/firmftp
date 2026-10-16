@@ -22,7 +22,10 @@ def run(args, **kwargs):
     return subprocess.run([str(x) for x in args], check=True, **kwargs)
 
 def source_files():
-    paths = [ROOT / n for n in ("Makefile", "dependencies.json", "LICENSE.txt", "AGENTS.md", ".gitignore", "README.md")]
+    if (ROOT/'libraries/dependencies.json').is_file():
+        from dependencies import prepare
+        prepare(ROOT)
+    paths = [ROOT / n for n in ("Makefile", "dependencies.json", "LICENSE.txt", "AGENTS.md", ".gitignore", ".gitmodules", "README.md")]
     for d in ("source", "include", "tools", "config", "libraries", "patches", "tests/host", "licenses", ".github"):
         paths += [p for p in (ROOT/d).rglob("*") if p.is_file() and "__pycache__" not in p.parts
                   and p.suffix != ".pyc" and p.name != ".DS_Store"]

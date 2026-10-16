@@ -14,6 +14,7 @@ subsequent operator choices are recorded in the current guides and status.
 | [Message audit](LOG-MESSAGE-AUDIT.md) | Log templates and their levels |
 | [Firmware preparation](FIRMWARE.md) | Local extraction of the operator's firmware |
 | [Build/testing](TESTING.md) | Reproducible commands, support matrix and evidence index |
+| [Dependencies](DEPENDENCIES.md) | Pinned submodules, generated subsets, local patches and offline source builds |
 | [Architecture](ARCHITECTURE.md) | Ownership, memory, interfaces and recovery |
 | [References](REFERENCES.md) | Pinned sources, licenses and source-review records |
 | [Status](STATUS.md) | Current candidate, verified behavior and remaining gates |

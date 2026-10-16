@@ -1,7 +1,6 @@
 {
-  "repository": "https://github.com/Octoblimp/Android-Eclair-3DS",
-  "commit": "3227b806deb5bd1a3ba1a03fb4fc94a5bab23162",
-  "path": "third_party/telco_https/mbedtls-3.6.5",
+  "repository": "https://github.com/Mbed-TLS/mbedtls",
+  "commit": "e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df",
   "upstream": "https://github.com/Mbed-TLS/mbedtls",
   "version": "3.6.5",
   "license_choice": "Apache-2.0",
@@ -29,5 +28,10 @@
     "include/mbedtls/ctr_drbg.h": "13ec5b11efb86bf284e9e5e1b5f92bf1ad28e137173fab0ff6e7e966b416f61d",
     "include/mbedtls/entropy.h": "9c3fc1d14497c0989c0f2ea590f708093f4dac39228353eeb1f5f83392df3dca",
     "include/mbedtls/md.h": "89c41b36251ab26facdedc7b379ad5236af8f941cae58941be7f6de690fecd4e"
+  },
+  "imported_from": {
+    "repository": "https://github.com/Octoblimp/Android-Eclair-3DS",
+    "commit": "3227b806deb5bd1a3ba1a03fb4fc94a5bab23162",
+    "path": "third_party/telco_https/mbedtls-3.6.5"
   }
 }

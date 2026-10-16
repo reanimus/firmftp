@@ -1,0 +1,21 @@
+[submodule "libn3ds"]
+	path = upstream/libn3ds
+	url = https://github.com/profi200/libn3ds
+[submodule "lwip"]
+	path = upstream/lwip
+	url = https://github.com/lwip-tcpip/lwip
+[submodule "tinycrypt"]
+	path = upstream/tinycrypt
+	url = https://github.com/intel/tinycrypt
+[submodule "wpa_supplicant"]
+	path = upstream/wpa_supplicant
+	url = https://w1.fi/hostap.git
+[submodule "mbedtls"]
+	path = upstream/mbedtls
+	url = https://github.com/Mbed-TLS/mbedtls
+[submodule "ctr_firm_builder"]
+	path = upstream/ctr_firm_builder
+	url = https://github.com/derrekr/ctr_firm_builder
+[submodule "dma330as"]
+	path = upstream/dma330as
+	url = https://github.com/profi200/dma330as

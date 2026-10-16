@@ -5,6 +5,8 @@
 Run from the repository root:
 
 ```sh
+git submodule update --init --recursive
+make deps
 make doctor
 make test-host
 make
@@ -21,6 +23,12 @@ never pulls a floating image. The underlying container can also run
 Tool/version details are recorded in each build manifest; dependencies and source
 pins are in [dependencies.json](../dependencies.json). Builds do not require private
 Wi-Fi firmware or credentials.
+
+Submodule initialization is the explicit network step. Ordinary builds never
+fetch; they prepare exact selected files and apply the recorded local patches to
+ignored `libraries/` copies, leaving upstream checkouts clean. See
+[dependency maintenance](DEPENDENCIES.md). Complete source bundles already contain
+the verified selected copies and build offline without Git submodule initialization.
 
 `make` and `make release` validate FIRM headers, hashes, entries, load addresses,
 linker maps and memory budgets. Build debug/release sequentially: intermediate
