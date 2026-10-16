@@ -1,0 +1,55 @@
+{
+  "test_id": "M3-DEPLOY-006",
+  "evidence": "HOST_TESTED",
+  "date": "2026-10-08",
+  "command": "python3 tools/prepare_sd.py --bundle dist/m3-debug-826c6f6e9feb --sd-root /Volumes/Depth --reuse-config",
+  "sd_root": "/Volumes/Depth",
+  "build_id": "m3-debug-826c6f6e9feb",
+  "artifact": {
+    "filename": "firmftp-m3-debug-826c6f6e9feb.firm",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 228352,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "79796a1b5b9877a0c9ec5353c5575c76fcc018893e3f1b2a2c07567728c5347c",
+    "bytes": 266240
+  },
+  "build_input_sha256": "826c6f6e9febf531aeeb2bb999367bb922cd987617c81755fba58df84a61cc83",
+  "source_patch_sha256": "2029fd4d9e8ae82f658bd346ca07fcca7c02fbac2672139c06ec48b7a3467c83",
+  "bundle_zip": {
+    "path": "dist/m3-debug-826c6f6e9feb.zip",
+    "bytes": 4069178,
+    "sha256": "7b1e0a11409b928c07d12caff1586bc530d6c43bb3789a960e4b23028d15969b"
+  },
+  "readback_sha256_bytes_and_embedded_id_match": true,
+  "removed_only_exact_recognized_prior_payload": "firmftp-m3-debug-f77523ea7b68.firm",
+  "prior_log_entries_unchanged": 26,
+  "other_payloads_unchanged": 7,
+  "boot_firm_unchanged": true,
+  "private_config_unchanged": true,
+  "private_auth_contents_read": false,
+  "private_auth_size_mtime_unchanged": true,
+  "nonce_markers_unchanged": true,
+  "nonce_marker_count": 4,
+  "fixture_unchanged": true,
+  "rollback_bundle": {
+    "path": "dist/m3-debug-f77523ea7b68.zip",
+    "sha256": "675c27c7c23a2b8ef98cc3f1e08d7f0bfaeb6d72c441d40ac89a86b818b91266",
+    "unchanged": true
+  },
+  "request_archive": "tests/hardware/M3-006.request.md",
+  "hardware": "HARDWARE_PENDING",
+  "next_observation": "One cold direct-Luma launch, ICMP and >=10-minute checksummed client stream, save LOG CLOSED0, START, normal boot, remount. No repeat auth setup."
+}

@@ -1,0 +1,165 @@
+{
+  "test_id": "TRANSMIT-001",
+  "classification": "HARDWARE_PASS",
+  "build_id": "firmftp-debug-b355cb031ab2",
+  "client": "Transmit 5.11.7 (821687), arm64",
+  "client_os": "27.0.1",
+  "directory": "firmftp-transmit-1069f17ddd3b",
+  "observations": [
+    {
+      "check": "login and browsing",
+      "result": "PASS",
+      "details": "EPSV, LIST and MLSD successful; UTF8 and MLST options accepted."
+    },
+    {
+      "check": "LIST flags",
+      "result": "FALLBACK",
+      "details": "LIST -a and LIST -al received 550; client successfully retried plain LIST."
+    },
+    {
+      "check": "local write lock",
+      "result": "PASS",
+      "details": "Initial MKD refused while locked; operator pressed X, then MKD succeeded."
+    },
+    {
+      "check": "default parallel upload",
+      "result": "FAIL",
+      "details": "Transmit configured for five simultaneous transfers; fifth session rejected with 421 Session limit reached. Three file uploads completed; batch incomplete."
+    },
+    {
+      "check": "shorter overwrite",
+      "result": "PASS",
+      "details": "Transmit Replace changed 4848 bytes to 64; downloaded hash matches, no stale tail."
+    },
+    {
+      "check": "Unicode rename and move",
+      "result": "PASS",
+      "details": "Accented/Japanese/emoji filename renamed and moved into folder with spaces; readback hash unchanged. macOS local name normalization differs, contents match."
+    },
+    {
+      "check": "upload cancel/resume",
+      "result": "PASS_WITH_LIMITATION",
+      "details": "Cancel caused 500 Malformed or overlong line and control closure; client reconnected. REST 10194944 / STOR completed, then uninterrupted RETR returned exactly 33554432 bytes with matching SHA-256. Console log confirms 10194944 cancelled bytes plus 23359488 resumed bytes. Telnet/urgent abort framing is suspected, not proven without wire capture."
+    },
+    {
+      "check": "SITE CHMOD",
+      "result": "UNSUPPORTED_NONBLOCKING",
+      "details": "Client sent SITE CHMOD 444 after replacement/resume; server returned 502; client completed the transfers."
+    },
+    {
+      "check": "timestamps",
+      "result": "LIMITED",
+      "details": "MDTM/MLST/MLSD dates displayed, but no MFMT observed. Original 2024 fixture mtimes were not preserved by these client settings; timestamp-preserving UI uploads not validated."
+    },
+    {
+      "check": "size display",
+      "result": "CLIENT_DISPLAY_DISCREPANCY",
+      "details": "Remote pane displayed 33.7 MB after resume; subsequent MLST size=33554432, downloaded file and direct SD readback all match the original 32 MiB. No corruption found."
+    }
+  ],
+  "original_client_settings": {
+    "parallel_transfers": 5,
+    "transfer_mode": "Auto"
+  },
+  "remaining": [],
+  "scope": "Focused Transmit UI workflow with two simultaneous transfers and Binary mode; default parallel configuration failed separately.",
+  "date": "2026-10-15",
+  "artifact_sha256": "f46738be5d0080dee36ea2e933ead266dd0053d53b5d7f6f85c277c42f9f0f39",
+  "console": "3DS XL / Luma3DS 13.4",
+  "ap": "TP-Link Omada EAP660 / WPA2-CCMP / 2.4 GHz",
+  "tested_client_settings": {
+    "parallel_transfers": 2,
+    "transfer_mode": "Binary"
+  },
+  "settings_restored": {
+    "parallel_transfers": 5,
+    "transfer_mode": "Auto"
+  },
+  "roundtrip": [
+    {
+      "name": "café 日本語 😀.bin",
+      "bytes": 131089,
+      "sha256": "c2a8c2d1dfc3e3b366ea4e4185c74fedeed9da5958ab9cc2b69268b5e6c8c886",
+      "matches": true
+    },
+    {
+      "name": "empty.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches": true
+    },
+    {
+      "name": "folder with spaces/non aligned.bin",
+      "bytes": 1048593,
+      "sha256": "1f55d2ad0080b8fc7c09ed7b6babbe52285f8bfa31d183c05f19653afd302f2b",
+      "matches": true
+    },
+    {
+      "name": "overwrite.txt",
+      "bytes": 4848,
+      "sha256": "075e57e3d008ad16d9cb81eb54113997c0f806d9a2bef15f9a73f0708b31035a",
+      "matches": true
+    }
+  ],
+  "overwrite_and_move": [
+    {
+      "name": "overwrite.txt",
+      "bytes": 64,
+      "matches": true
+    },
+    {
+      "name": "renamed café 日本語 😀.bin",
+      "bytes": 131089,
+      "matches": true
+    }
+  ],
+  "resume": {
+    "source_bytes": 33554432,
+    "downloaded_bytes": 33554432,
+    "expected_sha256": "cc5deb03e1579402ca753c77327b1dacfd008a35e7720938235f4d4cba76eb12",
+    "actual_sha256": "cc5deb03e1579402ca753c77327b1dacfd008a35e7720938235f4d4cba76eb12",
+    "matches": true,
+    "upload_resume_offset": 10194944
+  },
+  "sd_readback": {
+    "payload": {
+      "name": "firmftp-debug-b355cb031ab2.firm",
+      "bytes": 402432,
+      "sha256": "f46738be5d0080dee36ea2e933ead266dd0053d53b5d7f6f85c277c42f9f0f39"
+    },
+    "resume.bin": {
+      "bytes": 33554432,
+      "sha256": "cc5deb03e1579402ca753c77327b1dacfd008a35e7720938235f4d4cba76eb12"
+    },
+    "overwrite.txt": {
+      "bytes": 64,
+      "sha256": "7c67b853b6c24c7758484503c2187bcaaa3cfb694a52d31868c1240d1eeabec4"
+    },
+    "folder with spaces/renamed café 日本語 😀.bin": {
+      "bytes": 131089,
+      "sha256": "c2a8c2d1dfc3e3b366ea4e4185c74fedeed9da5958ab9cc2b69268b5e6c8c886"
+    },
+    "test_config": [
+      "max_sessions=4",
+      "log_level=info",
+      "timezone_offset_minutes=-420",
+      "upload_mode=direct"
+    ]
+  },
+  "default_parallel_configuration": {
+    "classification": "HARDWARE_FAIL",
+    "reason": "Five simultaneous transfers exhausted configured four-session server; 421 Session limit reached; batch incomplete."
+  },
+  "shutdown_evidence": "Operator answered Done to START shutdown, normal-boot confirmation and SD-remount request. Log records service stopped and shutdown; no ERROR records; written/synced totals both 34739026 bytes.",
+  "launch_evidence": "Operator launched requested build and connected/unlocked; cold-launch details not separately reconfirmed for this run.",
+  "console_log": "TRANSMIT-001-console.log",
+  "not_tested": [
+    "download cancellation/resume in Transmit",
+    "timestamp-preserving upload via MFMT in Transmit",
+    "ASCII file conversion (unsupported)",
+    "delete through Transmit UI",
+    "other ordinary clients"
+  ],
+  "retained_files": "Unique disposable SD directory /firmftp-transmit-1069f17ddd3b/ retained; no unrelated SD files modified.",
+  "next_work": "Improve ordinary-client compatibility for abort sequences, LIST flags, and configured session capacity; distinguish FAT write availability from synthetic LIST permissions."
+}

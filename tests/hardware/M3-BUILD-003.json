@@ -1,0 +1,136 @@
+{
+  "test_id": "M3-BUILD-003",
+  "evidence": "BUILD_VERIFIED",
+  "date": "2026-10-08",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "717b8a7e095113210a0c8a69ad3cd6622a74c900631746c5d09c378a8c138bd1",
+  "commands": [
+    "make test-host",
+    "python3 tools/build.py build --mode debug",
+    "python3 tools/build.py build --mode release"
+  ],
+  "debug": {
+    "build_id": "m3-debug-717b8a7e0951",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 195584,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "e2d97e542d101e0d2a2e25b33765ddaaa52d04b307b0147daa27c0ca2082b0ea",
+    "bytes": 233472
+  },
+  "release": {
+    "build_id": "m3-release-717b8a7e0951",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 35328,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 182784,
+        "method": 1,
+        "offset": 35840
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "a78e918f0c0a4d9b563822e82593b401230cef7dede26262c8b95d1e31ddfb55",
+    "bytes": 218624
+  },
+  "tools": {
+    "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+    "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+    "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+    "make": "GNU Make 4.3",
+    "python": "Python 3.11.2",
+    "firm_builder": {
+      "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+    },
+    "dma330as": {
+      "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+    },
+    "reference_container": {
+      "name": "openagbfirm:latest",
+      "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+      "use": "existing local image, identity checked before every invocation; no implicit pull"
+    },
+    "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+    "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+  },
+  "host": {
+    "test_id": "M3-HOST-003",
+    "build_input_sha256": "717b8a7e095113210a0c8a69ad3cd6622a74c900631746c5d09c378a8c138bd1",
+    "result": "HOST_TESTED",
+    "sanitizers": "address,undefined",
+    "python_tests_passed": 54,
+    "new_ethernet_fuzz_iterations": 20000,
+    "retained_fuzz_iterations": {
+      "config": 20000,
+      "m1": 5000,
+      "m2": 20000,
+      "m3_wire": 20000,
+      "m3_auth": 20000
+    },
+    "coverage": [
+      "RFC3394 and independent full/M4/mixed PSK-SAE RSN/RSNXE fixtures",
+      "GTK/integrity/RSN/RSNXE/padding/replay/duplicate rejection and no key reinstallation",
+      "Exact M4/key/SYNC order, DHCP success/timeout, link loss and key submission failure through actual preflight",
+      "Actual lwIP DHCP offer/ACK/wrong XID/invalid lease, ACD conflict, ARP and ICMP echo",
+      "Timer wrap, bounded output queue, closed-link rejection and zero packet/UDP/heap ownership after stop",
+      "Exact unmodified lwIP 196-file and MbedTLS 18-file hashes",
+      "Prior SDIO/radio/auth/credential, safe SD setup, privacy, packaging/provenance and failure injection suites"
+    ]
+  },
+  "debug_arm9_identical_to_known_good_m3_002": true,
+  "arm9_debug_sha256": "cc34610c43e25e21ee83766ec86fa7b98b04404fe0cf6573a632ebe16f863010",
+  "native_warnings": {
+    "debug": [],
+    "release": [
+      "lto-wrapper: using serial compilation of 2 LTRANS jobs (build parallelism only)"
+    ]
+  },
+  "arm11_bss_end": {
+    "debug": "0x1ffd227c",
+    "release": "0x1ffcf0dc",
+    "limit": "0x1ffef000"
+  },
+  "stack_review": {
+    "method": "Read actual debug ARM disassembly with xcrun llvm-objdump; stack region unchanged, 8192 bytes. Largest added fixed frames include flush_ip 1552 and m3_decode_data 1576; nested auth/AES and lwIP call paths reviewed. This is not a measured stack high-water or formal whole-program bound.",
+    "disassembly_sha256": "063c848032887279224bd177825c505fc698cfff3bedef08f1f187565e4c3f03"
+  },
+  "corrected_pre_release_failures": [
+    "macOS htons macro conflict and pool alignment warning",
+    "Host ACD test tick cadence and stopped-port timer restart epoch",
+    "DHCP shutdown order retained 400 bytes of ARP pending-packet memory; fixed and regression-tested"
+  ],
+  "logs": [
+    "build/host-m3-003-final.log",
+    "build/native-m3-003-debug.log",
+    "build/native-m3-003-release.log"
+  ],
+  "firmware_inputs": "No private firmware, config, auth or captures in source/build/package. Existing runtime profile unchanged.",
+  "hardware": "HARDWARE_PENDING M3-003; M3-002 TX/MIC prerequisite passed one reported cold launch.",
+  "coverage_limits": [
+    "NWM key/SYNC execution and encrypted DHCP still need console evidence",
+    "Finite 25-second DHCP wait and two-second lease hold; TCP/FTP and IPv6 disabled",
+    "Full M3 ten-minute memory TCP, wrong-password/AP loss/recovery and buffer stability pending",
+    "Static IPv4 diagnostic and continuous entropy/rekey/reconnect not implemented",
+    "Cross-mount reproducibility and remote CI not rerun",
+    "FAT nonce markers do not promise power-loss atomicity; unexpected failure/media rollback requires fresh pool"
+  ]
+}

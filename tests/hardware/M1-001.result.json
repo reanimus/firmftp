@@ -1,0 +1,92 @@
+{
+  "test_id": "M1-001",
+  "milestone": "M1",
+  "evidence": "HARDWARE_FAIL",
+  "recorded_date": "2026-10-07",
+  "artifact_sha256": "3dd6fe53013a66a8af2c47ca7dd2e02867d382d74b079f8f36f3dac19e11b7f6",
+  "artifact_bytes": 147456,
+  "displayed_build_id": null,
+  "logged_build_id": "m1-debug-dc6a74c9def7",
+  "source_revision": "UNBORN",
+  "source_dirty": true,
+  "build_input_sha256": "dc6a74c9def7959915969587953802804a7f2910b581fda6e82645cf99f9a0c3",
+  "source_patch_sha256": "47ffb7c4316a61fcc5de092360c2ad38158aa8b9fe75717ee70aaf59fb566bb3",
+  "console_model": "3DS XL (operator and MCU log agree)",
+  "loader_version": "Luma3DS 13.4 chainloader (previously supplied)",
+  "launch_type_and_steps": "First attempt of M1-001 reported; cold-launch procedure was requested but not separately confirmed for this run.",
+  "firmware_profile_and_hashes": "NONE; no radio firmware",
+  "ap_model_security_mode_band_channel": "N/A",
+  "client_os_client_and_version": "N/A; SD evidence read on macOS",
+  "last_stage": "SDIO CIS -> SD FIXTURE AFTER -> RADIO SAFE STOP result 15 -> LOG CREATE",
+  "displayed_error": null,
+  "logged_error": "15 CIS_FORMAT",
+  "elapsed_time": null,
+  "radio_elapsed_ticks": 94056,
+  "expected_result": "M1 READY with stable complete SDIO/chip identity; three cold launches.",
+  "observed_result": "First test never reached M1 READY. Archived log records bounded CIS_FORMAT error and safe stop, both SD fixture checks passing. No function enable or CMD53 transfer was attempted.",
+  "sdio": {
+    "controller_revision": "0009",
+    "ports": "0100",
+    "ocr": "90ffff00",
+    "rca": "0001",
+    "cccr": "11",
+    "sd_revision": "00",
+    "capabilities": "17",
+    "functions": 1,
+    "io_enable": "00",
+    "io_ready": "00",
+    "irq_enable": "00",
+    "bus": "00",
+    "vendor": "0271",
+    "device": "0201",
+    "common_cis": "001000",
+    "f0_max_block": 2048,
+    "identity_valid": false,
+    "chip_id_valid": false,
+    "quiesced": true
+  },
+  "counters": {
+    "commands": 38,
+    "cmd52_read_bytes": 32,
+    "cmd52_write_bytes": 0,
+    "pio_read_bytes": 0,
+    "pio_write_bytes": 0,
+    "data_commands_ok": 0,
+    "input_edges": 1
+  },
+  "last_command": {
+    "command": "0434",
+    "argument": "00204e00",
+    "response": "00001000",
+    "status": "00800421",
+    "error_status": "00002000"
+  },
+  "file_hash_results": {
+    "sd_payload_matches_issued_firm": true,
+    "fixture_bytes": 513,
+    "fixture_sha256": "adaa601b9ca46c35260969c4d5d8012bdab39522d5b044c788b3945d4493f7f3",
+    "sd_before": true,
+    "sd_after": true,
+    "log_bytes": 1432,
+    "log_sha256": "36591a3ded4b9eefb8ee24d842be96ddbd867a9d145f227f347f26cad4f87f2e"
+  },
+  "photo_paths": [],
+  "sanitized_log_paths": [
+    "tests/hardware/M1-001.log"
+  ],
+  "original_request_path": "tests/hardware/M1-001.request.md",
+  "recovery_result": "Log reports radio quiesced and successful post-probe SD check. Final log-close, START shutdown and normal boot were not separately reported for this run.",
+  "repeat_count": 1,
+  "logged_runs_observed": 1,
+  "operator_report": [
+    "The first test never got to the M1 ready state."
+  ],
+  "capture_method": "Read-only targeted SD reads; original log archived byte-for-byte, payload and fixture hashes verified. No card changes.",
+  "diagnosis": "Source-path inference: CMD52 read address 0x1027 returned data byte 0; MANFID and FUNCE were already decoded, so CIS_FORMAT originated from the blanket rejection of a zero tuple link/length. Tuple ID and earlier raw CIS bytes were not logged.",
+  "limitations": [
+    "One failed run; no M1 gate pass.",
+    "No raw CIS dump or tuple ID; a reconstructed host fixture must not be labeled a hardware dump.",
+    "Function enable, CMD53/chip ID and later networking remain hardware-unproven.",
+    "Log snapshot precedes its own write/sync/close and shutdown."
+  ]
+}

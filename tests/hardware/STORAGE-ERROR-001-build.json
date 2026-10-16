@@ -1,0 +1,12 @@
+{
+  "test_id": "STORAGE-ERROR-001",
+  "classification": "BUILD_VERIFIED",
+  "hardware": "HARDWARE_PENDING",
+  "build_id": "firmftp-debug-b355cb031ab2",
+  "source_sha256": "b355cb031ab2068c6865f19cf98871195eb9c5cb351ad65a9111e2ef62a6217f",
+  "artifact_sha256": "f46738be5d0080dee36ea2e933ead266dd0053d53b5d7f6f85c277c42f9f0f39",
+  "bytes": 402432,
+  "host_tests": "28 C sanitizer runs and 147 Python tests PASS",
+  "scope": "Numeric storage-error reporting; failure cause unresolved. No SD/radio driver or file mutation semantic changes.",
+  "release": "NOT_REBUILT"
+}

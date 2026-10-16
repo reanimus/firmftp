@@ -1,0 +1,96 @@
+{
+  "test_id": "FILE-MGMT-BUILD-001",
+  "classification": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "build_input_sha256": "651a86b1ff87702f93056b18771d57056bf1ef73032199597508ba62b2d8f680",
+  "debug": {
+    "build_id": "firmftp-debug-651a86b1ff87",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 40960,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 351232,
+        "method": 1,
+        "offset": 41472
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "7ffd9117ed6d3de20c32721709aa18b23801bca9ff3683f7f8facfeacff12b33",
+    "bytes": 392704
+  },
+  "release": {
+    "build_id": "firmftp-release-651a86b1ff87",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 40448,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 334336,
+        "method": 1,
+        "offset": 40960
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "aab1283d3371f3fe10fd856629bb3e386c992660592575686bbcd1540a214ba8",
+    "bytes": 375296
+  },
+  "host_tests": {
+    "c_sanitizer_runs": 27,
+    "python_tests": 129,
+    "result": "PASS",
+    "sanitizers": "address,undefined"
+  },
+  "patch_reproduction": "PASS against manifest-hashed libn3ds pin",
+  "memory": {
+    "arm11_end": "0x1ffe4b90",
+    "arm11_limit": "0x1ffef000",
+    "arm9_end": "0x08015840",
+    "arm9_limit": "0x080f0000",
+    "fcram_work_end": "0x201270c0",
+    "fcram_work_limit": "0x20200000",
+    "firmware_input_buffer_moved_bytes": 44000
+  },
+  "new_coverage": [
+    "MKD/RMD/DELE/RNFR/RNTO authorization, sequencing, errors and cancellation",
+    "Real-socket file management and staged replacement readbacks",
+    "Pinned FatFs reader/writer sharing, short aliases, ancestor locks and self-descendant moves",
+    "Typed remove, no-replace rename, backup collision and rollback",
+    "Injected pre/post-mutation errors retain old and staged contents",
+    "Failed native close retains its handle slot",
+    "Native management IPC layouts and ownership",
+    "Updated portable operator test exercised through real-socket adapter (native lock checks covered separately on FatFs)"
+  ],
+  "limitations": [
+    "No native hardware run yet",
+    "No power-loss atomicity claim",
+    "MLSD/MLST, timestamps, resume and append remain unsupported"
+  ],
+  "build_notes": [
+    "Initial host run could not bind loopback inside sandbox; rerun with local-network access passed",
+    "Initial native link exceeded ARM11 budget; moved existing firmware input buffer to reserved FCRAM, then both builds passed"
+  ],
+  "logs": {
+    "file-management-host.log": "80570209d2589a7e25cdb2a0363c043a7ddd1cfec0ddd1fee80801558fac74ed",
+    "file-management-debug.log": "50fedfb1ac0eb6615b58949f16b30b2c615d29be821498a42b0bd84155eafd64",
+    "file-management-release.log": "267e37516aac49dd13ece9b7f3182ec8f32bf5300c706ee7630e0db848bec047"
+  },
+  "package": {
+    "path": "dist/firmftp-debug-651a86b1ff87.zip",
+    "sha256": "6b17ddab0313e0fc3085d6ee1d517d1b9bf18fc480fc6eae7df4f6e76819cf87"
+  }
+}

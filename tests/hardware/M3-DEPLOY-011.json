@@ -1,0 +1,41 @@
+{
+  "test_id": "M3-DEPLOY-011",
+  "evidence": "HOST_TESTED",
+  "date": "2026-10-08",
+  "command": "python3 tools/prepare_sd.py --bundle dist/m3-debug-aff8eca7bebf --sd-root /Volumes/Depth --reuse-config",
+  "sd_root": "/Volumes/Depth",
+  "build_id": "m3-debug-aff8eca7bebf",
+  "artifact": {
+    "filename": "firmftp-m3-debug-aff8eca7bebf.firm",
+    "bytes": 278528,
+    "sha256": "3e08c43d46ad61c339bcb991873a44975fc43b17564ecf866b75997d6208131d"
+  },
+  "build_input_sha256": "aff8eca7bebf141e6218dd4d3aa0dd54ba433b5c9888e7646a8dec07b3872a8b",
+  "source_patch_sha256": "8c75ade6f8c31c3285d65d36c90b52a97814ad66a9af6265f020a08aa511f18c",
+  "bundle_zip": {
+    "path": "dist/m3-debug-aff8eca7bebf.zip",
+    "bytes": 4216012,
+    "sha256": "df923731369c8954f109660ec3cb33eb2a5d7b9440d227750c9c1fd45f12c3f0"
+  },
+  "readback_sha256_bytes_and_embedded_id_match": true,
+  "removed_only_exact_recognized_prior_payload": "firmftp-m3-debug-4666930620f4.firm",
+  "prior_log_entries_unchanged": 31,
+  "other_payloads_unchanged": 7,
+  "boot_firm_unchanged": true,
+  "private_config_unchanged": true,
+  "private_auth_contents_read": false,
+  "private_auth_size_mtime_unchanged": true,
+  "project_file_inventory_and_size_mtime_unchanged": true,
+  "nonce_markers_unchanged": true,
+  "fixture_unchanged": true,
+  "plaintext_file_created": false,
+  "credential_setup_run": false,
+  "rollback_bundle": {
+    "path": "dist/m3-debug-4666930620f4.zip",
+    "sha256": "4eaa9a9b1b7ab92e37b17127ca26602a3dadf432a4119ba372a394e5a97a1512",
+    "unchanged": true
+  },
+  "request_archive": "tests/hardware/M3-011.request.md",
+  "hardware": "HARDWARE_PENDING",
+  "notes": "Operator explicitly requested the latest build. Existing PMK credentials retained; plaintext derivation remains opt-in via local setup_auth.py --renew --plaintext. No new console test result was supplied. M3-010 absent-network evidence remains pending; its payload is preserved in the host bundle."
+}

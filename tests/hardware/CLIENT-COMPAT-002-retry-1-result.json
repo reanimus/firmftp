@@ -1,0 +1,18 @@
+{
+  "test_id": "CLIENT-COMPAT-002",
+  "result": "FAIL",
+  "checks": {},
+  "files": [],
+  "directory": "firmftp-compat2-bcc30deaefa5",
+  "failed_stage": "create test directory",
+  "exception_type": "error_temp",
+  "ftp_reply_code": 451,
+  "recovery": "Use START and retain the disposable directory for inspection.",
+  "elapsed_seconds": 0.773,
+  "classification": "HARDWARE_FAIL",
+  "build_id": "firmftp-debug-747a04ffb0e7",
+  "artifact_sha256": "2f1a6cad03424a273249339c9299109c1c32297ff0f8403014b8fc53e99593d0",
+  "diagnosis": "MKD returned 451 after successful login and FEAT; underlying filesystem result not captured.",
+  "console_log": "No current-build log found after remount; operator does not recall on-screen error.",
+  "upload_resume": "NOT_RUN"
+}

@@ -1,0 +1,637 @@
+# firmftp log v1
+# build=firmftp-debug-b7166b1b6a07
+[000000.000][I] boot: firmftp firmftp-debug-b7166b1b6a07; console 3DS XL
+[000000.023][D] logging: Display INFO; file DEBUG (enabled); scrollback 1048576 bytes
+[000000.023][I] FTP: Export directory: sd:/
+[000000.023][W] FTP: Export <redacted text> may expose configuration, logs or boot files
+[000000.023][D] state: FTP CONFIG / ROOT (result 0)
+[000000.024][D] state: AUTH / DEVICE ENTROPY (result 0)
+[000000.646][I] network: Starting Wi-Fi
+[000000.646][D] state: FW SD LOAD (result 0)
+[000000.646][D] state: RADIO HOST (result 0)
+[000000.646][D] state: RADIO RESET (result 0)
+[000000.810][D] state: SDIO CMD0 (result 0)
+[000000.810][D] state: SDIO OCR (result 0)
+[000000.822][D] state: SDIO RCA (result 0)
+[000000.823][D] state: SDIO SELECT (result 0)
+[000000.823][D] state: SDIO CCCR (result 0)
+[000000.829][D] state: SDIO CIS (result 0)
+[000000.841][D] state: SDIO FBR (result 0)
+[000000.844][D] state: SDIO FUNCTION (result 0)
+[000000.857][D] state: RADIO CHIP ID (result 0)
+[000000.859][D] state: RADIO ID OK (result 0)
+[000000.859][D] state: FW VALIDATE (result 0)
+[000000.859][D] state: COLD STATE (result 0)
+[000000.895][D] state: BMI TARGET INFO (result 0)
+[000000.901][D] state: RADIO CLOCKS (result 0)
+[000000.916][D] state: HELPER LOAD (result 0)
+[000000.952][D] state: HELPER EXECUTE (result 0)
+[000000.989][D] state: MAIN FW LOAD (result 0)
+[000002.651][D] state: DATASET LOAD (result 0)
+[000002.675][D] state: BMI HANDOFF (result 0)
+[000002.677][D] state: BOARD READY (result 0)
+[000002.685][D] state: HTC READY WAIT (result 0)
+[000002.703][D] state: HTC CONNECT (result 0)
+[000002.753][D] state: HTC SETUP (result 0)
+[000002.758][D] state: WMI READY WAIT (result 0)
+[000002.773][D] state: CHANNEL QUERY (result 0)
+[000002.803][D] state: PASSIVE SCAN (result 0)
+[000002.803][I] network: Scanning for configured network
+[000005.435][D] state: SCAN COMPLETE (result 0)
+[000005.435][D] state: SDIO DATA CLOCK (result 0)
+[000005.436][D] state: RADIO ID OK (result 0)
+[000005.436][D] state: SDIO 4-BIT (result 0)
+[000005.437][D] state: RADIO ID OK (result 0)
+[000005.437][D] state: WPA2 AP SELECT (result 0)
+[000005.437][I] network: Connecting to configured network
+[000005.437][D] state: ASSOC CONFIG (result 0)
+[000005.443][D] state: ASSOC WAIT (result 0)
+[000005.628][D] state: EAPOL WAIT (result 0)
+[000005.632][D] state: EAPOL OBSERVED (result 0)
+[000005.632][D] state: EAPOL M2 TX (result 0)
+[000005.633][D] state: EAPOL M3 WAIT (result 0)
+[000005.646][D] state: WPA2 MIC VERIFIED (result 0)
+[000005.646][D] state: DHCP WAIT (result 0)
+[000012.866][D] state: DHCP BOUND (result 0)
+[000012.866][I] network: Connected; FTP service ready at <IPv4>:2121
+[000012.866][D] state: FTP SERVING (result 0)
+[000013.402][I] FTP: Local write unlock accepted (direct uploads)
+[000031.348][I] FTP: Client 1 connected from <IPv4>; awaiting login
+[000031.368][I] FTP: Client 1 login successful
+[000031.419][I] FTP: Client 1 created directory: /firmftp-reliability-a08339b1431c
+[000031.430][D] FTP: Client 1 passive listening (port 50010; result 0; state 0)
+[000031.458][D] FTP: Client 1 data connected (port 50010; result 0; state 0)
+[000031.462][I] FTP: Client 1 receiving file: /firmftp-reliability-a08339b1431c/sentinel.bin
+[000032.142][I] FTP: Client 1 Upload complete: /firmftp-reliability-a08339b1431c/sentinel.bin (1033 bytes)
+[000032.181][D] FTP: Client 1 passive listening (port 50010; result 0; state 0)
+[000032.192][D] FTP: Client 1 data connected (port 50010; result 0; state 0)
+[000032.202][I] FTP: Client 1 sending file: /firmftp-reliability-a08339b1431c/sentinel.bin
+[000032.209][I] FTP: Client 1 Download complete: /firmftp-reliability-a08339b1431c/sentinel.bin (1033 bytes)
+[000032.216][I] FTP: Client 1 disconnected
+[000032.242][I] FTP: Client 2 connected from <IPv4>; awaiting login
+[000032.252][I] FTP: Client 3 connected from <IPv4>; awaiting login
+[000032.253][I] FTP: Client 4 connected from <IPv4>; awaiting login
+[000032.269][I] FTP: Client 2 login successful
+[000032.271][I] FTP: Client 3 login successful
+[000032.281][I] FTP: Client 4 login successful
+[000032.303][I] FTP: Client 4 created directory: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167
+[000032.340][D] FTP: Client 4 passive listening (port 50011; result 0; state 0)
+[000032.348][I] FTP: Client 2 created directory: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19
+[000032.350][D] FTP: Client 4 data connected (port 50011; result 0; state 0)
+[000032.357][I] FTP: Client 3 created directory: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448
+[000032.361][I] FTP: Client 4 receiving file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt
+[000032.389][I] FTP: Client 2 created directory: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/ leading space
+[000032.398][I] FTP: Client 3 created directory: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/ leading space
+[000032.473][I] FTP: Client 2 created directory: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/-al
+[000032.483][I] FTP: Client 3 created directory: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/-al
+[000032.496][D] FTP: Client 2 passive listening (port 50012; result 0; state 0)
+[000032.506][D] FTP: Client 3 passive listening (port 50013; result 0; state 0)
+[000032.516][D] FTP: Client 2 data connected (port 50012; result 0; state 0)
+[000032.522][D] FTP: Client 3 data connected (port 50013; result 0; state 0)
+[000032.527][D] FTP: Client 2 Listing complete: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/-al (0 bytes)
+[000032.536][D] FTP: Client 3 Listing complete: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/-al (0 bytes)
+[000032.562][D] FTP: Client 2 passive listening (port 50014; result 0; state 0)
+[000032.566][D] FTP: Client 3 passive listening (port 50015; result 0; state 0)
+[000032.600][D] FTP: Client 2 data connected (port 50014; result 0; state 0)
+[000032.602][D] FTP: Client 3 data connected (port 50015; result 0; state 0)
+[000032.607][I] FTP: Client 2 receiving file: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/fixture.bin
+[000032.611][I] FTP: Client 3 receiving file: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/fixture.bin
+[000032.639][I] FTP: Client 4 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt (31052 bytes)
+[000032.679][D] FTP: Client 4 passive listening (port 50011; result 0; state 0)
+[000032.723][D] FTP: Client 4 data connected (port 50011; result 0; state 0)
+[000032.734][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt
+[000032.949][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt (31052 bytes)
+[000032.994][D] FTP: Client 4 passive listening (port 50016; result 0; state 0)
+[000033.032][D] FTP: Client 4 data connected (port 50016; result 0; state 0)
+[000033.047][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt
+[000033.433][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt (37059 bytes)
+[000033.484][D] FTP: Client 4 passive listening (port 50017; result 0; state 0)
+[000033.527][D] FTP: Client 4 data connected (port 50017; result 0; state 0)
+[000033.535][I] FTP: Client 4 receiving file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/local-crlf.txt
+[000033.557][I] FTP: Client 4 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/local-crlf.txt (5 bytes)
+[000033.590][D] FTP: Client 4 passive listening (port 50017; result 0; state 0)
+[000033.622][D] FTP: Client 4 data connected (port 50017; result 0; state 0)
+[000033.635][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/local-crlf.txt
+[000033.648][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/local-crlf.txt (8 bytes)
+[000033.695][D] FTP: Client 4 passive listening (port 50018; result 0; state 0)
+[000033.725][D] FTP: Client 4 data connected (port 50018; result 0; state 0)
+[000033.735][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/local-crlf.txt
+[000033.747][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/local-crlf.txt (5 bytes)
+[000033.779][D] FTP: Client 4 passive listening (port 50019; result 0; state 0)
+[000033.819][D] FTP: Client 4 data connected (port 50019; result 0; state 0)
+[000033.829][I] FTP: Client 4 receiving file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/lines.txt
+[000033.860][I] FTP: Client 4 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/lines.txt (19 bytes)
+[000033.887][D] FTP: Client 4 passive listening (port 50019; result 0; state 0)
+[000033.922][D] FTP: Client 4 data connected (port 50019; result 0; state 0)
+[000033.939][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/lines.txt
+[000033.951][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/lines.txt (19 bytes)
+[000033.989][D] FTP: Client 4 passive listening (port 50020; result 0; state 0)
+[000034.022][D] FTP: Client 4 data connected (port 50020; result 0; state 0)
+[000034.031][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/lines.txt
+[000034.042][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/lines.txt (22 bytes)
+[000034.072][D] FTP: Client 4 passive listening (port 50021; result 0; state 0)
+[000034.105][D] FTP: Client 4 data connected (port 50021; result 0; state 0)
+[000034.111][I] FTP: Client 4 receiving file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/empty.txt
+[000034.133][I] FTP: Client 4 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/empty.txt (0 bytes)
+[000034.147][D] FTP: Client 4 passive listening (port 50021; result 0; state 0)
+[000034.160][D] FTP: Client 4 data connected (port 50021; result 0; state 0)
+[000034.178][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/empty.txt
+[000034.187][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/empty.txt (0 bytes)
+[000034.234][D] FTP: Client 4 passive listening (port 50022; result 0; state 0)
+[000034.275][D] FTP: Client 4 data connected (port 50022; result 0; state 0)
+[000034.283][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/empty.txt
+[000034.290][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/empty.txt (0 bytes)
+[000034.324][D] FTP: Client 4 passive listening (port 50023; result 0; state 0)
+[000034.356][D] FTP: Client 4 data connected (port 50023; result 0; state 0)
+[000034.363][I] FTP: Client 4 receiving file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/tail.txt
+[000034.386][I] FTP: Client 4 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/tail.txt (10 bytes)
+[000034.403][D] FTP: Client 4 passive listening (port 50023; result 0; state 0)
+[000034.427][D] FTP: Client 4 data connected (port 50023; result 0; state 0)
+[000034.446][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/tail.txt
+[000034.455][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/tail.txt (10 bytes)
+[000034.486][D] FTP: Client 4 passive listening (port 50024; result 0; state 0)
+[000034.517][D] FTP: Client 4 data connected (port 50024; result 0; state 0)
+[000034.526][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/tail.txt
+[000034.540][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/tail.txt (10 bytes)
+[000034.632][D] FTP: Client 4 passive listening (port 50025; result 0; state 0)
+[000034.653][D] FTP: Client 4 data connected (port 50025; result 0; state 0)
+[000034.665][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt
+[000034.938][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt (37059 bytes)
+[000035.014][D] FTP: Client 4 passive listening (port 50026; result 0; state 0)
+[000035.042][D] FTP: Client 4 data connected (port 50026; result 0; state 0)
+[000035.072][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt
+[000035.162][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt (30028 bytes)
+[000035.222][D] FTP: Client 4 passive listening (port 50027; result 0; state 0)
+[000035.261][D] FTP: Client 4 data connected (port 50027; result 0; state 0)
+[000035.272][I] FTP: Client 4 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt
+[000035.520][I] FTP: Client 4 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt (37059 bytes)
+[000035.561][I] FTP: Client 4 deleted file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/text.txt
+[000035.587][I] FTP: Client 4 deleted file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/local-crlf.txt
+[000035.601][I] FTP: Client 4 deleted file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/lines.txt
+[000035.621][I] FTP: Client 4 deleted file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/empty.txt
+[000035.640][I] FTP: Client 4 deleted file: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167/tail.txt
+[000035.671][I] FTP: Client 4 removed directory: /firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167
+[000035.678][I] FTP: Client 4 disconnected
+[000043.448][I] FTP: Client 3 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/fixture.bin (2097169 bytes)
+[000043.460][D] FTP: Client 3 passive listening (port 50015; result 0; state 0)
+[000043.465][D] FTP: Client 3 data connected (port 50015; result 0; state 0)
+[000043.468][I] FTP: Client 2 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/fixture.bin (2097169 bytes)
+[000043.473][I] FTP: Client 3 sending file: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/fixture.bin
+[000043.518][D] FTP: Client 2 passive listening (port 50014; result 0; state 0)
+[000043.555][D] FTP: Client 2 data connected (port 50014; result 0; state 0)
+[000043.563][I] FTP: Client 2 sending file: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/fixture.bin
+[000043.641][D] FTP: Client 2 data locally aborted (port 50014; result 0; state 7)
+[000043.641][D] FTP: Client 3 data locally aborted (port 50015; result 0; state 7)
+[000043.646][I] FTP: Client 3 Download cancelled: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/fixture.bin (36864 bytes)
+[000043.648][I] FTP: Client 2 Download cancelled: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/fixture.bin (17408 bytes)
+[000043.659][D] FTP: Client 3 passive listening (port 50014; result 0; state 0)
+[000043.660][D] FTP: Client 2 passive listening (port 50015; result 0; state 0)
+[000043.666][D] FTP: Client 3 data connected (port 50014; result 0; state 0)
+[000043.667][D] FTP: Client 2 data connected (port 50015; result 0; state 0)
+[000043.673][I] FTP: Client 3 sending file: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/fixture.bin
+[000043.711][I] FTP: Client 2 sending file: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/fixture.bin
+[000051.839][I] FTP: Client 3 Download complete: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/fixture.bin (2097169 bytes)
+[000051.846][I] FTP: Client 2 Download complete: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/fixture.bin (2097169 bytes)
+[000051.849][D] FTP: Client 3 passive listening (port 50028; result 0; state 0)
+[000051.851][D] FTP: Client 2 passive listening (port 50029; result 0; state 0)
+[000051.857][D] FTP: Client 3 data connected (port 50028; result 0; state 28)
+[000051.857][D] FTP: Client 2 data connected (port 50029; result 0; state 0)
+[000051.859][I] FTP: Client 3 receiving file: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/quit.bin
+[000051.865][I] FTP: Client 2 receiving file: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/quit.bin
+[000052.224][I] FTP: Client 2 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/quit.bin (65537 bytes)
+[000052.227][I] FTP: Client 2 disconnected
+[000052.235][I] FTP: Client 5 connected from <IPv4>; awaiting login
+[000052.237][I] FTP: Client 3 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/quit.bin (65537 bytes)
+[000052.239][I] FTP: Client 3 disconnected
+[000052.244][I] FTP: Client 5 login successful
+[000052.247][I] FTP: Client 6 connected from <IPv4>; awaiting login
+[000052.255][I] FTP: Client 6 login successful
+[000052.258][D] FTP: Client 5 passive listening (port 50028; result 0; state 0)
+[000052.263][D] FTP: Client 5 data connected (port 50028; result 0; state 0)
+[000052.269][D] FTP: Client 6 passive listening (port 50029; result 0; state 0)
+[000052.271][I] FTP: Client 5 sending file: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/quit.bin
+[000052.304][D] FTP: Client 6 data connected (port 50029; result 0; state 0)
+[000052.311][I] FTP: Client 6 sending file: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/quit.bin
+[000052.580][I] FTP: Client 5 Download complete: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/quit.bin (65537 bytes)
+[000052.601][I] FTP: Client 6 Download complete: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/quit.bin (65537 bytes)
+[000052.613][I] FTP: Client 5 deleted file: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/fixture.bin
+[000052.629][I] FTP: Client 6 deleted file: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/fixture.bin
+[000052.640][I] FTP: Client 5 deleted file: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/quit.bin
+[000052.649][I] FTP: Client 6 deleted file: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/quit.bin
+[000052.663][I] FTP: Client 5 removed directory: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/-al
+[000052.675][I] FTP: Client 6 removed directory: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/-al
+[000052.689][I] FTP: Client 5 removed directory: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19/ leading space
+[000052.702][I] FTP: Client 6 removed directory: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448/ leading space
+[000052.720][I] FTP: Client 5 removed directory: /firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19
+[000052.729][I] FTP: Client 5 disconnected
+[000052.731][I] FTP: Client 6 removed directory: /firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448
+[000052.739][I] FTP: Client 6 disconnected
+[000085.216][I] FTP: Client 7 connected from <IPv4>; awaiting login
+[000085.277][I] FTP: Client 7 login successful
+[000085.288][D] FTP: Client 7 passive listening (port 50030; result 0; state 0)
+[000085.296][D] FTP: Client 7 data connected (port 50030; result 0; state 0)
+[000085.301][I] FTP: Client 7 receiving file: /firmftp-reliability-a08339b1431c/ap-interrupted.bin
+[000092.254][D] FTP: Client 7 data locally aborted (port 50030; result 0; state 13)
+[000092.255][I] FTP: Client 7 Upload cancelled: /firmftp-reliability-a08339b1431c/ap-interrupted.bin (65536 bytes)
+[000092.255][I] FTP: Client 7 disconnected
+[000092.255][D] recovery: Attempt 0 ended: radio OK, scan OK, session DISCONNECTED; served yes, cleanup clean
+[000092.255][W] network: Network connection lost; seeking reconnection
+[000092.262][D] state: SEEKING NETWORK (result 0)
+[000093.262][D] state: RECONNECT CONFIG (result 1)
+[000093.266][D] state: AUTH / DEVICE ENTROPY (result 0)
+[000093.588][D] state: RADIO RESCAN (result 0)
+[000093.594][D] state: PASSIVE SCAN (result 0)
+[000093.594][I] network: Scanning for configured network
+[000096.216][D] state: SCAN COMPLETE (result 0)
+[000096.216][D] state: WPA2 AP SELECT (result 0)
+[000096.216][I] network: Connecting to configured network
+[000096.216][D] state: ASSOC CONFIG (result 0)
+[000096.223][D] state: ASSOC WAIT (result 0)
+[000097.723][D] recovery: Attempt 1 ended: radio OK, scan OK, session DISCONNECTED; served no, cleanup clean
+[000097.723][I] network: Connection attempt failed (DISCONNECTED); retrying
+[000097.729][D] state: SEEKING NETWORK (result 0)
+[000099.729][D] state: RECONNECT CONFIG (result 2)
+[000099.733][D] state: AUTH / DEVICE ENTROPY (result 0)
+[000100.016][D] state: RADIO RESCAN (result 0)
+[000100.023][D] state: PASSIVE SCAN (result 0)
+[000100.023][I] network: Scanning for configured network
+[000102.644][D] state: SCAN COMPLETE (result 0)
+[000102.644][D] recovery: Attempt 2 ended: radio OK, scan AP_NOT_FOUND, session OK; served no, cleanup clean
+[000102.644][I] network: Configured network unavailable; will scan again
+[000102.650][D] state: SEEKING NETWORK (result 0)
+[000107.651][D] state: RECONNECT CONFIG (result 3)
+[000107.655][D] state: AUTH / DEVICE ENTROPY (result 0)
+[000107.938][D] state: RADIO RESCAN (result 0)
+[000107.942][D] state: PASSIVE SCAN (result 0)
+[000107.942][I] network: Scanning for configured network
+[000110.565][D] state: SCAN COMPLETE (result 0)
+[000110.565][D] recovery: Attempt 3 ended: radio OK, scan AP_NOT_FOUND, session OK; served no, cleanup clean
+[000110.565][I] network: Configured network unavailable; will scan again
+[000110.571][D] state: SEEKING NETWORK (result 0)
+[000115.572][D] state: RECONNECT CONFIG (result 4)
+[000115.576][D] state: AUTH / DEVICE ENTROPY (result 0)
+[000115.857][D] state: RADIO RESCAN (result 0)
+[000115.861][D] state: PASSIVE SCAN (result 0)
+[000115.861][I] network: Scanning for configured network
+[000118.484][D] state: SCAN COMPLETE (result 0)
+[000118.485][D] recovery: Attempt 4 ended: radio OK, scan AP_NOT_FOUND, session OK; served no, cleanup clean
+[000118.485][I] network: Configured network unavailable; will scan again
+[000118.491][D] state: SEEKING NETWORK (result 0)
+[000123.492][D] state: RECONNECT CONFIG (result 5)
+[000123.496][D] state: AUTH / DEVICE ENTROPY (result 0)
+[000123.787][D] state: RADIO RESCAN (result 0)
+[000123.792][D] state: PASSIVE SCAN (result 0)
+[000123.792][I] network: Scanning for configured network
+[000126.414][D] state: SCAN COMPLETE (result 0)
+[000126.414][D] recovery: Attempt 5 ended: radio OK, scan AP_NOT_FOUND, session OK; served no, cleanup clean
+[000126.414][I] network: Configured network unavailable; will scan again
+[000126.421][D] state: SEEKING NETWORK (result 0)
+[000131.422][D] state: RECONNECT CONFIG (result 6)
+[000131.426][D] state: AUTH / DEVICE ENTROPY (result 0)
+[000131.708][D] state: RADIO RESCAN (result 0)
+[000131.712][D] state: PASSIVE SCAN (result 0)
+[000131.712][I] network: Scanning for configured network
+[000134.335][D] state: SCAN COMPLETE (result 0)
+[000134.335][D] state: WPA2 AP SELECT (result 0)
+[000134.335][I] network: Connecting to configured network
+[000134.335][D] state: ASSOC CONFIG (result 0)
+[000134.342][D] state: ASSOC WAIT (result 0)
+[000136.262][D] state: EAPOL WAIT (result 0)
+[000136.265][D] state: EAPOL OBSERVED (result 0)
+[000136.265][D] state: EAPOL M2 TX (result 0)
+[000136.266][D] state: EAPOL M3 WAIT (result 0)
+[000136.342][D] state: WPA2 MIC VERIFIED (result 0)
+[000136.342][D] state: DHCP WAIT (result 0)
+[000136.441][D] state: GROUP KEY UPDATE (result 0)
+[000136.442][D] state: DHCP WAIT (result 0)
+[000136.943][D] recovery: Attempt 6 ended: radio OK, scan OK, session DISCONNECTED; served no, cleanup clean
+[000136.943][I] network: Connection attempt failed (DISCONNECTED); retrying
+[000136.950][D] state: SEEKING NETWORK (result 0)
+[000141.951][D] state: RECONNECT CONFIG (result 7)
+[000141.955][D] state: AUTH / DEVICE ENTROPY (result 0)
+[000142.237][D] state: RADIO RESCAN (result 0)
+[000142.241][D] state: PASSIVE SCAN (result 0)
+[000142.241][I] network: Scanning for configured network
+[000144.863][D] state: SCAN COMPLETE (result 0)
+[000144.863][D] state: WPA2 AP SELECT (result 0)
+[000144.863][I] network: Connecting to configured network
+[000144.863][D] state: ASSOC CONFIG (result 0)
+[000144.870][D] state: ASSOC WAIT (result 0)
+[000146.521][D] recovery: Attempt 7 ended: radio OK, scan OK, session DISCONNECTED; served no, cleanup clean
+[000146.521][I] network: Connection attempt failed (DISCONNECTED); retrying
+[000146.527][D] state: SEEKING NETWORK (result 0)
+[000151.528][D] state: RECONNECT CONFIG (result 8)
+[000151.532][D] state: AUTH / DEVICE ENTROPY (result 0)
+[000151.814][D] state: RADIO RESCAN (result 0)
+[000151.818][D] state: PASSIVE SCAN (result 0)
+[000151.818][I] network: Scanning for configured network
+[000154.440][D] state: SCAN COMPLETE (result 0)
+[000154.440][D] state: WPA2 AP SELECT (result 0)
+[000154.440][I] network: Connecting to configured network
+[000154.440][D] state: ASSOC CONFIG (result 0)
+[000154.447][D] state: ASSOC WAIT (result 0)
+[000154.659][D] state: EAPOL WAIT (result 0)
+[000154.664][D] state: EAPOL OBSERVED (result 0)
+[000154.664][D] state: EAPOL M2 TX (result 0)
+[000154.665][D] state: EAPOL M3 WAIT (result 0)
+[000154.687][D] state: WPA2 MIC VERIFIED (result 0)
+[000154.687][D] state: DHCP WAIT (result 0)
+[000161.790][D] state: DHCP BOUND (result 0)
+[000161.790][I] network: Connected; FTP service ready at <IPv4>:2121
+[000161.790][D] state: FTP SERVING (result 0)
+[000174.154][I] FTP: Client 8 connected from <IPv4>; awaiting login
+[000174.167][I] FTP: Client 8 login successful
+[000174.176][I] FTP: Client 8 disconnected
+[000174.200][I] FTP: Client 9 connected from <IPv4>; awaiting login
+[000174.209][I] FTP: Client 9 login successful
+[000174.220][D] FTP: Client 9 passive listening (port 50010; result 0; state 0)
+[000174.230][D] FTP: Client 9 data connected (port 50010; result 0; state 0)
+[000174.231][D] FTP: Client 9 data locally aborted (port 50010; result 0; state 0)
+[000174.251][D] FTP: Client 9 passive listening (port 50010; result 0; state 0)
+[000174.260][D] FTP: Client 9 data connected (port 50010; result 0; state 0)
+[000174.267][I] FTP: Client 9 sending file: /firmftp-reliability-a08339b1431c/sentinel.bin
+[000174.274][I] FTP: Client 9 Download complete: /firmftp-reliability-a08339b1431c/sentinel.bin (1033 bytes)
+[000174.310][D] FTP: Client 9 passive listening (port 50011; result 0; state 0)
+[000174.321][D] FTP: Client 9 data connected (port 50011; result 0; state 0)
+[000174.329][I] FTP: Client 9 sending file: /firmftp-reliability-a08339b1431c/ap-interrupted.bin
+[000174.483][I] FTP: Client 9 Download complete: /firmftp-reliability-a08339b1431c/ap-interrupted.bin (65536 bytes)
+[000174.492][I] FTP: Client 9 disconnected
+[000177.177][I] FTP: Local write unlock accepted (direct uploads)
+[000179.246][I] FTP: Client 10 connected from <IPv4>; awaiting login
+[000179.264][I] FTP: Client 10 login successful
+[000179.309][I] FTP: Client 10 created directory: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a
+[000179.334][I] FTP: Client 10 created directory: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/ leading space
+[000179.385][I] FTP: Client 10 created directory: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/-al
+[000179.394][D] FTP: Client 10 passive listening (port 50012; result 0; state 0)
+[000179.415][D] FTP: Client 10 data connected (port 50012; result 0; state 0)
+[000179.425][D] FTP: Client 10 Listing complete: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/-al (0 bytes)
+[000179.436][D] FTP: Client 10 passive listening (port 50013; result 0; state 0)
+[000179.445][D] FTP: Client 10 data connected (port 50013; result 0; state 0)
+[000179.449][I] FTP: Client 10 receiving file: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/fixture.bin
+[000189.328][I] FTP: Client 10 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/fixture.bin (2097169 bytes)
+[000189.351][D] FTP: Client 10 passive listening (port 50013; result 0; state 0)
+[000189.357][D] FTP: Client 10 data connected (port 50013; result 0; state 0)
+[000189.363][I] FTP: Client 10 sending file: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/fixture.bin
+[000189.423][D] FTP: Client 10 data locally aborted (port 50013; result 0; state 7)
+[000189.425][I] FTP: Client 10 Download cancelled: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/fixture.bin (22528 bytes)
+[000189.499][D] FTP: Client 10 passive listening (port 50013; result 0; state 0)
+[000189.506][D] FTP: Client 10 data connected (port 50013; result 0; state 0)
+[000189.513][I] FTP: Client 10 sending file: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/fixture.bin
+[000194.359][I] FTP: Client 10 Download complete: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/fixture.bin (2097169 bytes)
+[000194.368][D] FTP: Client 10 passive listening (port 50014; result 0; state 0)
+[000194.377][D] FTP: Client 10 data connected (port 50014; result 0; state 0)
+[000194.381][I] FTP: Client 10 receiving file: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/quit.bin
+[000194.645][I] FTP: Client 10 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/quit.bin (65537 bytes)
+[000194.648][I] FTP: Client 10 disconnected
+[000194.668][I] FTP: Client 11 connected from <IPv4>; awaiting login
+[000194.675][I] FTP: Client 11 login successful
+[000194.746][D] FTP: Client 11 passive listening (port 50014; result 0; state 0)
+[000194.794][D] FTP: Client 11 data connected (port 50014; result 0; state 0)
+[000194.801][I] FTP: Client 11 sending file: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/quit.bin
+[000194.986][I] FTP: Client 11 Download complete: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/quit.bin (65537 bytes)
+[000195.005][I] FTP: Client 11 deleted file: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/fixture.bin
+[000195.028][I] FTP: Client 11 deleted file: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/quit.bin
+[000195.060][I] FTP: Client 11 removed directory: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/-al
+[000195.089][I] FTP: Client 11 removed directory: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a/ leading space
+[000195.113][I] FTP: Client 11 removed directory: /firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a
+[000195.123][I] FTP: Client 11 disconnected
+[000195.142][I] FTP: Client 12 connected from <IPv4>; awaiting login
+[000195.149][I] FTP: Client 12 login successful
+[000195.164][I] FTP: Client 12 created directory: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6
+[000195.186][D] FTP: Client 12 passive listening (port 50015; result 0; state 0)
+[000195.193][D] FTP: Client 12 data connected (port 50015; result 0; state 0)
+[000195.198][I] FTP: Client 12 receiving file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt
+[000195.378][I] FTP: Client 12 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt (31052 bytes)
+[000195.388][D] FTP: Client 12 passive listening (port 50015; result 0; state 0)
+[000195.398][D] FTP: Client 12 data connected (port 50015; result 0; state 0)
+[000195.405][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt
+[000195.483][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt (31052 bytes)
+[000195.491][D] FTP: Client 12 passive listening (port 50016; result 0; state 0)
+[000195.498][D] FTP: Client 12 data connected (port 50016; result 0; state 0)
+[000195.505][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt
+[000195.633][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt (37059 bytes)
+[000195.640][D] FTP: Client 12 passive listening (port 50017; result 0; state 0)
+[000195.646][D] FTP: Client 12 data connected (port 50017; result 0; state 0)
+[000195.651][I] FTP: Client 12 receiving file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/local-crlf.txt
+[000195.662][I] FTP: Client 12 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/local-crlf.txt (5 bytes)
+[000195.669][D] FTP: Client 12 passive listening (port 50017; result 0; state 0)
+[000195.687][D] FTP: Client 12 data connected (port 50017; result 0; state 3)
+[000195.693][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/local-crlf.txt
+[000195.697][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/local-crlf.txt (8 bytes)
+[000195.705][D] FTP: Client 12 passive listening (port 50018; result 0; state 0)
+[000195.712][D] FTP: Client 12 data connected (port 50018; result 0; state 3)
+[000195.718][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/local-crlf.txt
+[000195.725][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/local-crlf.txt (5 bytes)
+[000195.750][D] FTP: Client 12 passive listening (port 50019; result 0; state 0)
+[000195.756][D] FTP: Client 12 data connected (port 50019; result 0; state 0)
+[000195.762][I] FTP: Client 12 receiving file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/lines.txt
+[000195.778][I] FTP: Client 12 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/lines.txt (19 bytes)
+[000195.793][D] FTP: Client 12 passive listening (port 50019; result 0; state 0)
+[000195.800][D] FTP: Client 12 data connected (port 50019; result 0; state 0)
+[000195.807][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/lines.txt
+[000195.812][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/lines.txt (19 bytes)
+[000195.820][D] FTP: Client 12 passive listening (port 50020; result 0; state 0)
+[000195.836][D] FTP: Client 12 data connected (port 50020; result 0; state 0)
+[000195.842][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/lines.txt
+[000195.848][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/lines.txt (22 bytes)
+[000195.864][D] FTP: Client 12 passive listening (port 50021; result 0; state 0)
+[000195.870][D] FTP: Client 12 data connected (port 50021; result 0; state 0)
+[000195.875][I] FTP: Client 12 receiving file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/empty.txt
+[000195.903][I] FTP: Client 12 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/empty.txt (0 bytes)
+[000195.913][D] FTP: Client 12 passive listening (port 50021; result 0; state 0)
+[000195.920][D] FTP: Client 12 data connected (port 50021; result 0; state 0)
+[000195.928][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/empty.txt
+[000195.932][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/empty.txt (0 bytes)
+[000195.942][D] FTP: Client 12 passive listening (port 50022; result 0; state 0)
+[000195.957][D] FTP: Client 12 data connected (port 50022; result 0; state 0)
+[000195.964][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/empty.txt
+[000195.966][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/empty.txt (0 bytes)
+[000195.976][D] FTP: Client 12 passive listening (port 50023; result 0; state 0)
+[000195.997][D] FTP: Client 12 data connected (port 50023; result 0; state 28)
+[000196.000][I] FTP: Client 12 receiving file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/tail.txt
+[000196.011][I] FTP: Client 12 Upload complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/tail.txt (10 bytes)
+[000196.020][D] FTP: Client 12 passive listening (port 50023; result 0; state 0)
+[000196.028][D] FTP: Client 12 data connected (port 50023; result 0; state 0)
+[000196.034][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/tail.txt
+[000196.056][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/tail.txt (10 bytes)
+[000196.066][D] FTP: Client 12 passive listening (port 50024; result 0; state 0)
+[000196.073][D] FTP: Client 12 data connected (port 50024; result 0; state 3)
+[000196.078][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/tail.txt
+[000196.108][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/tail.txt (10 bytes)
+[000196.163][D] FTP: Client 12 passive listening (port 50025; result 0; state 0)
+[000196.172][D] FTP: Client 12 data connected (port 50025; result 0; state 3)
+[000196.177][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt
+[000196.268][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt (37059 bytes)
+[000196.306][D] FTP: Client 12 passive listening (port 50026; result 0; state 0)
+[000196.311][D] FTP: Client 12 data connected (port 50026; result 0; state 0)
+[000196.324][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt
+[000196.408][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt (30028 bytes)
+[000196.420][D] FTP: Client 12 passive listening (port 50027; result 0; state 0)
+[000196.428][D] FTP: Client 12 data connected (port 50027; result 0; state 3)
+[000196.433][I] FTP: Client 12 sending file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt
+[000196.557][I] FTP: Client 12 Download complete: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt (37059 bytes)
+[000196.573][I] FTP: Client 12 deleted file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/text.txt
+[000196.586][I] FTP: Client 12 deleted file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/local-crlf.txt
+[000196.598][I] FTP: Client 12 deleted file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/lines.txt
+[000196.622][I] FTP: Client 12 deleted file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/empty.txt
+[000196.635][I] FTP: Client 12 deleted file: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6/tail.txt
+[000196.656][I] FTP: Client 12 removed directory: /firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6
+[000196.661][I] FTP: Client 12 disconnected
+[000196.667][I] FTP: Client 13 connected from <IPv4>; awaiting login
+[000196.675][I] FTP: Client 13 login successful
+[000196.688][D] FTP: Client 13 passive listening (port 50028; result 0; state 0)
+[000196.711][D] FTP: Client 13 data connected (port 50028; result 0; state 0)
+[000196.719][I] FTP: Client 13 sending file: /firmftp-reliability-a08339b1431c/sentinel.bin
+[000196.726][I] FTP: Client 13 Download complete: /firmftp-reliability-a08339b1431c/sentinel.bin (1033 bytes)
+[000196.735][I] FTP: Client 13 disconnected
+[000199.915][I] service: Stopping service
+[000199.920][D] recovery: Attempt 8 ended: radio CANCELLED, scan OK, session CANCELLED; served yes, cleanup clean
+[000199.920][I] network: Service stopped
+[000199.923][D] state: SD ROOT STATUS (result 0)
+[000199.923][D] state: SERVICE STOPPED (result 4)
+[000199.926][I] FTP: exit totals: uploads 17, transfers 56; written 6616859 B, synced 6616859 B, download ACKed 6978215 B
+[000199.926][D] diagnostics: BEGIN detailed diagnostics: exit
+[000199.926][D] details: Diagnostic counters at this checkpoint
+[000199.926][D] details: build=firmftp-debug-b7166b1b6a07
+[000199.926][D] details: model=3DS XL
+[000199.926][D] details: network=WPA2_FTP
+[000199.926][D] details: authentication=SEE_COUNTERS
+[000199.926][D] details: ip=SEE_COUNTERS
+[000199.926][D] details: ftp_writes=SEE_COUNTERS
+[000199.926][D] details: firmware_profile=ar6014-nwm-11264
+[000199.926][D] details: config_read_ok=1 export_<redacted text>_ok_after=1
+[000199.926][D] details: input_edges=3
+[000199.926][D] details: radio_error=4 CANCELLED stage=11 RADIO ID OK elapsed_ticks=104414663 quiesced=1
+[000199.926][D] details: controller_revision=0009 ports=0100 ocr=90ffff00 rca=0001
+[000199.926][D] details: cccr=11 sd_revision=00 caps=17 functions=1 io_enable=02 io_ready=02 irq_enable=00 bus=00
+[000199.926][D] details: vendor=0271 device=0201 identity_valid=1 common_cis=001000 f0_max_block=2048
+[000199.926][D] details: chip_id=0d000001 chip_id_valid=1
+[000199.926][D] details: commands=1274672 cmd52_read_bytes=52 cmd52_write_bytes=4 pio_read_bytes=30195904 pio_write_bytes=9098616 data_commands_ok=1274609
+[000199.926][D] details: last_command=5c35 arg=14080010 response=00001000 status=20800725 error_status=00002000
+[000199.926][D] details: sdio_cis_speed=32 cis_max_hz=25000000 data_clock_hz=4189247 data_clock_reg=0104 data_clock_verified=1 bus_width=4
+[000199.926][D] details: sdio_width_attempted=1 width_verified=1 bus_before=00 bus_after=02 caps_before=17 caps_after=17 host_option=40e9
+[000199.926][D] details: cis_headers=8 last_address=001028 id=ff length=00 id_valid=1 length_valid=0
+[000199.926][D] details: cis_empty_tuples=1 first_empty_address=001026 first_empty_id=14
+[000199.926][D] details: function=1 interface=00 extended=00 cis=001100 block_size=0
+[000199.926][D] details: m2_attempted=1 firmware_io=0 failed_blob=255 ssid_configured=1
+[000199.926][D] details: m2_error=0 OK stage=16 SCAN COMPLETE elapsed_ticks=2397772 ticks_per_ms=524
+[000199.926][D] details: verified_blobs=4 expanded_bytes=55143 uploaded_payload_bytes=43865
+[000199.926][D] details: bmi_version=2300006f type=2 commands=198 last_cmd=1 helper_result=00000000
+[000199.926][D] details: board_before=0 board_after=1 board_pointer=00520e00
+[000199.926][D] details: htc_ready=1 wmi_ready=1 wmi_version=230000eb version12=2 version14=3 phy=2
+[000199.926][D] details: credit_total=10 available=10 size=1544 returned=15943 control_ep=1 max_eps=22
+[000199.926][D] details: rx_packets=28148 tx_packets=15949 unknown_events=16 last_event=100a length=4
+[000199.926][D] details: host_status=00 cpu_status=00 error_status=00 count_status=00 lookahead_valid=00
+[000199.926][D] details: scan_done=1 status=0 channels=13 ap_count=17 target_count=2 bss_events=41 overflow=0
+[000199.926][D] details: htc_check=1 LOOKAHEAD lookahead=00000000 header_valid=0 header=00000000 control0=00 control1=00
+[000199.926][D] details: htc_payload_bytes=0 control_valid=0 control_id=0000 ready_valid=0 ready_credits=0 ready_credit_size=0 ready_endpoints=0
+[000199.926][D] details: htc_service_valid=0 service_id=0000 status=0 endpoint=0 maximum=0
+[000199.926][D] details: channel_check=0 NONE header_valid=1 byte0=00 count=13 payload_bytes=30 expected_bytes=28
+[000199.926][D] details: channel_entry_valid=0 index=255 frequency=0
+[000199.926][D] details: wmi_command_error_valid=0 command=0000 code=0
+[000199.926][D] details: firmware=database.bin bytes=488 sha256=58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03
+[000199.926][D] details: firmware=main_type4.bin bytes=42475 sha256=99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b
+[000199.926][D] details: firmware=stub_code.bin bytes=790 sha256=c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea
+[000199.926][D] details: firmware=stub_data.bin bytes=56 sha256=3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d
+[000199.926][D] details: endpoint=1 service=0100 maximum=1538 debt=0
+[000199.926][D] details: endpoint=2 service=0101 maximum=1536 debt=0
+[000199.926][D] details: endpoint=3 service=0102 maximum=1536 debt=0
+[000199.926][D] details: endpoint=4 service=0103 maximum=1536 debt=0
+[000199.926][D] details: endpoint=5 service=0104 maximum=1536 debt=0
+[000199.926][D] details: channel_index=0 mhz=2412
+[000199.926][D] details: channel_index=1 mhz=2417
+[000199.926][D] details: channel_index=2 mhz=2422
+[000199.926][D] details: channel_index=3 mhz=2427
+[000199.926][D] details: channel_index=4 mhz=2432
+[000199.926][D] details: channel_index=5 mhz=2437
+[000199.926][D] details: channel_index=6 mhz=2442
+[000199.926][D] details: channel_index=7 mhz=2447
+[000199.926][D] details: channel_index=8 mhz=2452
+[000199.926][D] details: channel_index=9 mhz=2457
+[000199.926][D] details: channel_index=10 mhz=2462
+[000199.926][D] details: channel_index=11 mhz=2467
+[000199.926][D] details: channel_index=12 mhz=2472
+[000199.926][D] details: ap_index=0 mhz=2412 rssi=-80 privacy_rsn_bits=0 target_match=0
+[000199.926][D] details: ap_index=1 mhz=2412 rssi=-79 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=2 mhz=2412 rssi=-85 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=3 mhz=2437 rssi=-62 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=4 mhz=2437 rssi=-78 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=5 mhz=2437 rssi=-76 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=6 mhz=2442 rssi=-74 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=7 mhz=2437 rssi=-76 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=8 mhz=2442 rssi=-89 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=9 mhz=2462 rssi=-55 privacy_rsn_bits=3 target_match=1
+[000199.926][D] details: ap_index=10 mhz=2462 rssi=-58 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=11 mhz=2462 rssi=-53 privacy_rsn_bits=3 target_match=1
+[000199.926][D] details: ap_index=12 mhz=2462 rssi=-61 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=13 mhz=2462 rssi=-53 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=14 mhz=2462 rssi=-52 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=15 mhz=2462 rssi=-66 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: ap_index=16 mhz=2462 rssi=-52 privacy_rsn_bits=3 target_match=0
+[000199.926][D] details: bad_pmk_test=0 ram_key_substituted=0 expected_auth_rejection=0
+[000199.926][D] details: absent_ap_test=0 ram_ssid_substituted=0 known_ap_matches=8 expected_ap_absence=0 auth_input_skipped=0
+[000199.926][D] details: m3_attempted=1 error=5 CANCELLED stage=17 FTP SERVING elapsed_ticks=23828907
+[000199.926][D] details: m3_profile=nwm-host-auth1-cipher4-match8-passive
+[000199.926][D] details: mac_seen=1 profile_known=1 selected=1 mhz=2462 rssi=-46 rsn_caps=008c compatible=1
+[000199.926][D] details: bss_matches=8 eligible_events=8 malformed_rsn=0 unsupported_security=0
+[000199.926][D] details: associated=1 eapol_m1=1 disconnect_submitted=0 control_frames=452 data_frames=6430 ignored_data=692 eapol_frames=2
+[000199.926][D] details: m3_last_command=0004 bytes=1 last_event=1025 bytes=1 transport_error=6
+[000199.926][D] details: command_error_valid=0 id=0000 code=0 disconnect_valid=0 reason=0 status=0 bytes=0
+[000199.926][D] details: disconnect_full=0 declared_assoc_bytes=0 available_tail_bytes=0
+[000199.926][D] details: assoc_bytes=171 beacon_ie_bytes=152 request_bytes=0 response_bytes=0
+[000199.926][D] details: data_ep=2 info=00 bytes=96 ethertype=86dd eapol_version=2 descriptor=2 key_info=13ca key_length=16 key_data_bytes=64
+[000199.926][D] details: data_check=0 OK length_present=1 declared=80 available=80 llc_snap=1 snap_valid=1 snap_type=86dd padding=0
+[000199.926][D] details: padded_frames=0 padding_bytes=0 padded_arp_frames=0 padded_ip_frames=0
+[000199.926][D] details: unsupported_llc=43 unsupported_oui=0 ignored_check=6 ignored_declared=46 ignored_available=46 ignored_llc_snap=0 ignored_padding=0
+[000199.926][D] details: rx_polls=34683 rx_poll_ticks=20354552 rx_poll_max_ticks=10567 rx_poll_timeouts=23536
+[000199.926][D] details: device_nonce=1 entropy_error=0 OK entropy_words=64 entropy_ticks=856 plaintext_config=1
+[000199.926][D] details: credential_error=0 OK filesystem_error=0 nonce_reserved=0 nonce_slot=255 passphrase_derived=1
+[000199.926][D] details: supplicant=hostap-9c6ac75f731c state=9 error=0 OK completed=1 ignored_eapol=0
+[000199.926][D] details: auth_heap_used=0 auth_heap_high=6384 queued_keys=2 queued_tx=2 m2_submitted=1
+[000199.926][D] details: eapol_tx_frames=2 eapol_tx_body_bytes=268 group_key_submitted=0 group_reply_submitted=0
+[000199.926][D] details: group_updates=0 last_ticks=0 max_ticks=0
+[000199.926][D] details: keys_ready=1 key_mask=3 m4_submitted=1 keys_submitted=2 sync_submitted=4
+[000199.926][D] details: ip_started=1 dhcp_lease=1 dhcp_state=0 dhcp_before_stop=10 dhcp_states_seen=0543 ip_stopped=1 address_cleared=1
+[000199.926][D] details: ip_rx_frames=5736 rx_bytes=2736624 rx_dropped=0 tx_queued=5470 tx_submitted=5470 tx_bytes=2734752 tx_discarded=0 tx_full=0 tx_depth=0 tx_high=2
+[000199.926][D] details: arp_received=358 icmp_received=0 udp_received=695 mem_used=0 mem_high=15568 pbuf_used=0 pbuf_high=2 udp_used=0 timeouts_used=5
+[000199.926][D] details: ftp_sessions=6 logins=6 login_failures=0 commands=143 malformed=0 transfers=26 aborts=1 fs_errors=0 stopped=1
+[000199.926][D] details: ftp_read=2415332 queued=2433359 acked=2425167 max_fs_ms=14 skipped_entries=0
+[000199.926][D] details: ftp_resume_prefix_copied=0
+[000199.926][D] details: ftp_writes_configured=1 unlocked=1 uploads=7 received=2199798 written=2193792 synced=2193792 retained_temps=0
+[000199.926][D] details: attempts=9 recent=9 rescans=8 restarts=0 input_error=0
+[000199.926][D] details: attempt_resource_highwater_scope=boot; ring/fs=attempt recovery_data_discarded=0
+[000199.926][D] details: attempt_timing=0 kind=0 started_ms=642 ended_ms=92251 ready_ms=12862 wait_ms=0 elapsed_ms=91609
+[000199.926][D] details: attempt=0 radio=0 boot=0 session=12 served=1 clean=1 uploads=10 written=4423067 acked=4553048 io_errors=0 retained_temps=0
+[000199.926][D] details: attempt_resources=0 mem_high=15568 pbuf_high=2 tcp_high=28 segments_high=14 auth_high=6384 rx_ring_high=4093 fs_max_ms=666
+[000199.926][D] details: attempt_timing=1 kind=1 started_ms=93259 ended_ms=97719 ready_ms=0 wait_ms=1000 elapsed_ms=4460
+[000199.926][D] details: attempt=1 radio=0 boot=0 session=12 served=0 clean=1 uploads=0 written=0 acked=0 io_errors=0 retained_temps=0
+[000199.926][D] details: attempt_resources=1 mem_high=15568 pbuf_high=2 tcp_high=28 segments_high=14 auth_high=6384 rx_ring_high=0 fs_max_ms=0
+[000199.926][D] details: attempt_timing=2 kind=1 started_ms=99726 ended_ms=102641 ready_ms=0 wait_ms=2000 elapsed_ms=2915
+[000199.926][D] details: attempt=2 radio=0 boot=28 session=0 served=0 clean=1 uploads=0 written=0 acked=0 io_errors=0 retained_temps=0
+[000199.926][D] details: attempt_resources=2 mem_high=15568 pbuf_high=2 tcp_high=28 segments_high=14 auth_high=6384 rx_ring_high=0 fs_max_ms=0
+[000199.926][D] details: attempt_timing=3 kind=1 started_ms=107648 ended_ms=110561 ready_ms=0 wait_ms=5000 elapsed_ms=2913
+[000199.926][D] details: attempt=3 radio=0 boot=28 session=0 served=0 clean=1 uploads=0 written=0 acked=0 io_errors=0 retained_temps=0
+[000199.926][D] details: attempt_resources=3 mem_high=15568 pbuf_high=2 tcp_high=28 segments_high=14 auth_high=6384 rx_ring_high=0 fs_max_ms=0
+[000199.926][D] details: attempt_timing=4 kind=1 started_ms=115569 ended_ms=118481 ready_ms=0 wait_ms=5000 elapsed_ms=2912
+[000199.926][D] details: attempt=4 radio=0 boot=28 session=0 served=0 clean=1 uploads=0 written=0 acked=0 io_errors=0 retained_temps=0
+[000199.926][D] details: attempt_resources=4 mem_high=15568 pbuf_high=2 tcp_high=28 segments_high=14 auth_high=6384 rx_ring_high=0 fs_max_ms=0
+[000199.926][D] details: attempt_timing=5 kind=1 started_ms=123489 ended_ms=126411 ready_ms=0 wait_ms=5000 elapsed_ms=2922
+[000199.926][D] details: attempt=5 radio=0 boot=28 session=0 served=0 clean=1 uploads=0 written=0 acked=0 io_errors=0 retained_temps=0
+[000199.926][D] details: attempt_resources=5 mem_high=15568 pbuf_high=2 tcp_high=28 segments_high=14 auth_high=6384 rx_ring_high=0 fs_max_ms=0
+[000199.926][D] details: attempt_timing=6 kind=1 started_ms=131419 ended_ms=136940 ready_ms=0 wait_ms=5000 elapsed_ms=5521
+[000199.926][D] details: attempt=6 radio=0 boot=0 session=12 served=0 clean=1 uploads=0 written=0 acked=0 io_errors=0 retained_temps=0
+[000199.926][D] details: attempt_resources=6 mem_high=15568 pbuf_high=2 tcp_high=28 segments_high=14 auth_high=6384 rx_ring_high=0 fs_max_ms=0
+[000199.926][D] details: attempt_timing=7 kind=1 started_ms=141948 ended_ms=146517 ready_ms=0 wait_ms=5000 elapsed_ms=4569
+[000199.926][D] details: attempt=7 radio=0 boot=0 session=12 served=0 clean=1 uploads=0 written=0 acked=0 io_errors=0 retained_temps=0
+[000199.926][D] details: attempt_resources=7 mem_high=15568 pbuf_high=2 tcp_high=28 segments_high=14 auth_high=6384 rx_ring_high=0 fs_max_ms=0
+[000199.926][D] details: attempt_timing=8 kind=1 started_ms=151525 ended_ms=199912 ready_ms=161786 wait_ms=5000 elapsed_ms=48387
+[000199.926][D] details: attempt=8 radio=4 boot=0 session=5 served=1 clean=1 uploads=7 written=2193792 acked=2425167 io_errors=0 retained_temps=0
+[000199.926][D] details: attempt_resources=8 mem_high=15568 pbuf_high=2 tcp_high=28 segments_high=14 auth_high=6384 rx_ring_high=3072 fs_max_ms=14
+[000199.926][D] details: ftp_rx_buffer_high=3072 rx_refused=0 rx_retries=0 write_jobs=2162 write_ms=4383
+[000199.926][D] details: tcp_started=0 accepted=0 error=0 OK peer_fin=0 closing=0 done=0 stopped=0 secret_cleared=1 elapsed_ms=0
+[000199.926][D] details: stream_error=0 OK blocks=0 bytes=0 elapsed_ms=0 minimum_ms=0 done=0
+[000199.926][D] details: tcp_received=0 consumed=0 queued=0 acked=0 refused=0 busy=0 pending=0 pending_high=0
+[000199.926][D] details: tcp_rx_segments=13731 pcbs_used=0 pcbs_high=28 listeners=0 segments_used=0 segments_high=14
+[000199.926][D] details: stream_sha256=0000000000000000000000000000000000000000000000000000000000000000
+[000199.926][D] diagnostics: END detailed diagnostics: exit
+[000199.926][I] shutdown: Shutting down

@@ -1,0 +1,160 @@
+{
+  "test_id": "M3-BUILD-011",
+  "date": "2026-10-08",
+  "classification": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "aff8eca7bebf141e6218dd4d3aa0dd54ba433b5c9888e7646a8dec07b3872a8b",
+  "changes": [
+    "Optional explicit plaintext WPA2 passphrase file and native PBKDF2-HMAC-SHA1; legacy pre-derived PMK remains default",
+    "Restored bounded ARM9 fatal-path file close/unmount request, local key shutdown, bounded stack dump with build/stage and sensitivity warning",
+    "ARM9 cleanup request is serialized behind any active filesystem command; crypto library snapshots and scratch placement unchanged"
+  ],
+  "host_tests": {
+    "command": "make test-host",
+    "result": "PASS",
+    "python_tests": 64,
+    "sanitizers": "address,undefined",
+    "c_executables": 14,
+    "log": "build/host-panic-psk-final.log",
+    "coverage": [
+      "PBKDF2 published WPA2 vector and five independent hashlib comparisons",
+      "Passphrase bounds/controls/line endings, mode selection, no fallback, cancellation/clock wrap/deadline and output clearing",
+      "Private setup destination/short write/fsync/replace failures and file preservation; plaintext exclusion from source bundles",
+      "Actual panic polling helper with fake FIFO/timer: ACK/errors/truncation/flood/deadline/wrap; held-key release and stack bounds",
+      "Existing radio/auth/keys/group/IP/TCP/stream/parser fuzz suites"
+    ]
+  },
+  "artifacts": {
+    "debug": {
+      "build_id": "m3-debug-aff8eca7bebf",
+      "firm": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 37376,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 240640,
+            "method": 1,
+            "offset": 37888
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "3e08c43d46ad61c339bcb991873a44975fc43b17564ecf866b75997d6208131d",
+        "bytes": 278528
+      },
+      "cpu_artifact_sha256": {
+        "firmftp-m3.firm": "3e08c43d46ad61c339bcb991873a44975fc43b17564ecf866b75997d6208131d",
+        "arm9.elf": "234099a5ef0537cea4814e771dd04a325fc70ebfb9cac0377dba664f8dcc519a",
+        "arm9.bin": "e7ed9d2d51e12b3d5674ff8fab36c1c06c1824ae956addace07dbee1a48d9019",
+        "arm9.map": "b7ba776f64c4c3b12b63231f1469e8b67b214cdb106770aef31d7a3b2a081f3c",
+        "arm9.lst": "3160242af05179d8667db2139cb36af8b5a605402a6ea190ecd935549cf245e0",
+        "arm11.elf": "b2508270eae15925784603229565a5cf44b6769942ce9a0ced4aa2b7f67df8e8",
+        "arm11.bin": "b52832d82b6cbce80ab34b184f8e70c8f968df5b8531c99b8665573a18400183",
+        "arm11.map": "525002ab389f6cf7006b7b8d39619136ce8a23b3d4a517b68101a96e51440f79",
+        "arm11.lst": "238f3eb92e90cee8132f53d7370e682152d25d4c54f2c99511c5c3e742b43a10"
+      }
+    },
+    "release": {
+      "build_id": "m3-release-aff8eca7bebf",
+      "firm": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 35328,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 215552,
+            "method": 1,
+            "offset": 35840
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "63912f3794765931f1a60031c587766199da24f1362c75c628ac74d4ccb47967",
+        "bytes": 251392
+      },
+      "cpu_artifact_sha256": {
+        "firmftp-m3.firm": "63912f3794765931f1a60031c587766199da24f1362c75c628ac74d4ccb47967",
+        "arm9.elf": "cb144182d349e8f793a6738e12096a18c822c29a2f567556250b0ec2f5aeb414",
+        "arm9.bin": "c1f9221a3ac5ce0d429e1fc2da3d1fb39343e2c61ebb6fab98b0c0fa1246b7d6",
+        "arm9.map": "61f1aa4b09edb5edc11c223d293cf1a04e4d64e44dc5957cc80aa104206d6142",
+        "arm9.lst": "558f1ae5562e6db4d5d2755ca7204a1ba5152e4027aa454db95919838171a452",
+        "arm11.elf": "eedaac61fcf974e407d7ff885a1b42c2acdc0559e2933c98c653574bdbf6d37b",
+        "arm11.bin": "6a8bcc74e3fcb5a5fcf0981fea46c596cf158daf1ca8466dd9c16cde02bbaded",
+        "arm11.map": "48c619c88c218a2bbb8b18ab3b3e48103be61596cd9fcc584f82756fba2218a3",
+        "arm11.lst": "5c07fb927929c2989cf4a757a0ca084c4bed7c88ad82ff24c6b9e1e1bc34cfd5"
+      }
+    }
+  },
+  "tools": {
+    "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+    "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+    "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+    "make": "GNU Make 4.3",
+    "python": "Python 3.11.2",
+    "firm_builder": {
+      "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+    },
+    "dma330as": {
+      "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+    },
+    "reference_container": {
+      "name": "openagbfirm:latest",
+      "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+      "use": "existing local image, identity checked before every invocation; no implicit pull"
+    },
+    "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+    "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+  },
+  "warnings": {
+    "debug": [],
+    "release": [
+      "LTO uses serial compilation of 3 LTRANS jobs"
+    ]
+  },
+  "memory": {
+    "arm11_debug_bss_end": "0x1ffe2d6c",
+    "arm11_release_bss_end": "0x1ffdcc04",
+    "arm11_limit": "0x1ffef000",
+    "core0_stack_bytes": 8192,
+    "arm9_debug_bss_end": "0x080098d8",
+    "arm9_release_bss_end": "0x0800918c",
+    "arm9_limit": "0x080f0000"
+  },
+  "debug_prologue_stack_bytes": {
+    "m3_load_credentials_native": 80,
+    "m3_take_credentials": 64,
+    "m3_derive_pmk": 168,
+    "m0_panic_prepare": 40,
+    "exceptionHandlerEnd": 16
+  },
+  "stack_review_limit": "Local prologues only, not runtime high-water or a complete call-graph bound. All five functions are linked in the debug FIRM.",
+  "vendor_verification": "Both changed libn3ds files reverse-patch to their pinned hashes. Assembly handlers, MbedTLS and TinyCrypt remain unchanged.",
+  "deployment": "Not deployed. The previously issued M3-010 card payload and private SD files were not touched.",
+  "hardware_pending": [
+    "M3-010 absent network result",
+    "M3-011 plaintext derivation/WPA2/DHCP/ICMP",
+    "Fatal exception display, ARM9 unmount, absent peer and MCU key shutdown",
+    "M3 disconnect/IP/session invalidation"
+  ],
+  "limitations": [
+    "Raw stack/register dumps can contain passphrases and keys; keep private",
+    "fsDeinit acknowledgement does not expose individual close/unmount errors",
+    "A deliberate short B cancellation is not a ten-minute TCP pass",
+    "No NAND/bootloader/radio EEPROM writes or FTP interface were added"
+  ]
+}

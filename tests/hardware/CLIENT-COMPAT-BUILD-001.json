@@ -1,0 +1,97 @@
+{
+  "test_id": "CLIENT-COMPAT-BUILD-001",
+  "classification": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "build_input_sha256": "0ddc9f60694a982aaf2b1ceacaf85cd42fd1c5e5869f3f8e3acfc42599958fc6",
+  "debug": {
+    "build_id": "firmftp-debug-0ddc9f60694a",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 40960,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 355328,
+        "method": 1,
+        "offset": 41472
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "9e92e200b12b978366743b672e3a783548f64b220436c01c4791cc13515192d0",
+    "bytes": 396800
+  },
+  "release": {
+    "build_id": "firmftp-release-0ddc9f60694a",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 40448,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 342528,
+        "method": 1,
+        "offset": 40960
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "711fb87e30d4146e8450e0ead1c7d558f93ec1a94637dc6f9ccd9f5d071129c9",
+    "bytes": 383488
+  },
+  "host_tests": {
+    "c_sanitizer_runs": 28,
+    "python_tests": 136,
+    "result": "PASS",
+    "sanitizers": "address,undefined"
+  },
+  "patch_reproduction": "PASS against manifest-hashed libn3ds pin",
+  "memory": {
+    "arm11_end": "0x1ffe5bb8",
+    "arm11_limit": "0x1ffef000",
+    "arm9_end": "0x0801d0c0",
+    "arm9_limit": "0x080f0000",
+    "fcram_work_end": "0x20127800",
+    "fcram_work_limit": "0x20200000"
+  },
+  "new_coverage": [
+    "REST RETR/STOR boundaries and one-shot sequencing",
+    "Resumed-upload source/create/read/write/close failure and cancellation preserve destination",
+    "Real socket UTF-8 upload/download/rename/listing and invalid scalar rejection",
+    "MLST/MLSD fact selection, empty and unsupported facts, MDTM UTC",
+    "Pinned FatFs UTF-8 names, Unicode case folding and stored timestamps",
+    "65-file handle bitmap across bit 63 and 64",
+    "Native seek/source IPC and timestamp mapping",
+    "Calendar/BCD validation, leap years and timezone/year boundaries",
+    "Signed timezone offset native/Python parity",
+    "Portable operator client end-to-end"
+  ],
+  "limitations": [
+    "Native RTC/cache bridge and new FTP modes have no hardware run yet",
+    "Raw RTC must independently contain UTC; no NTP implementation or OS offset reading",
+    "Fixed timezone offset cannot resolve historical DST",
+    "UTF-8 paths remain limited to 255 bytes; display font has limited glyphs",
+    "Resume uses published prefix; interrupted staging is removed",
+    "Large resume prefixes may exceed client inactivity deadlines while copying",
+    "FAT replacement is not power-loss atomic"
+  ],
+  "logs": {
+    "compat-host-final.log": "2f018bfd04734245925bdd11eed9fe8dbf83124b6a4a9254fe9e74322e3a2cbb",
+    "compat-debug-final.log": "23d5341c76069a459abbc4b13eae94ccab53f112568baea3bf9e07df16a6072c",
+    "compat-release-final.log": "a02b40156d4ef02a069af3f5f2a4b540f160930edd70274c8041c533e69b1f9c"
+  },
+  "package": {
+    "path": "dist/firmftp-debug-0ddc9f60694a.zip",
+    "sha256": "b3a3e773b8db53f7ff95d5ec492f329581c8eb33d8937cfd714b2a9434c9c7df"
+  }
+}

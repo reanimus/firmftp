@@ -1,0 +1,73 @@
+{
+  "test_id": "M6-PERSIST-BUILD-001",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "3ced3c443e976d15e9e96a117888340bcabf01965cf70baa21d3cc372aa70667",
+  "debug": {
+    "build_id": "firmftp-debug-3ced3c443e97",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 338944,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "a4fcc6b252832d19719e03b6d8a3e269690e96da7f434cd9abf0e99c1321edc1",
+    "bytes": 376832
+  },
+  "release": {
+    "build_id": "firmftp-release-3ced3c443e97",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 36864,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 326144,
+        "method": 1,
+        "offset": 37376
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "8f1906f9226d1938de664cd9146ad8e36b519deb130eb89c74374c1fe45555ec",
+    "bytes": 363520
+  },
+  "change": "Persistent startup/reconnection/service, bounded individual operations, capped 1/2/5-second wait, repeatable safe transport bootstrap, 16 recent attempt records with independent boot totals, tick-wrap accumulation, no absolute progressing-transfer lifetime, AUTH WAIT logged once per transition.",
+  "tests": {
+    "c_sanitizer_suites": 24,
+    "python_tests": 115,
+    "result": "PASS",
+    "host_log": "build/persistent-host-final.log",
+    "updated_coverage": [
+      "100000 startup policy retries and history records",
+      "Repeated clean transport resets and fatal/unsafe-stop classification",
+      "Persistent SDIO with preserved per-command deadline and cancellation",
+      "Startup AP absence followed by live rescan success without another upload",
+      "Nearly seven simulated days of actual FTP/lwIP/auth service across hardware tick wraps",
+      "Progressing FTP transfer beyond 30 minutes followed by idle expiration"
+    ]
+  },
+  "build_logs": [
+    "build/persistent-debug-final.log",
+    "build/persistent-release-final.log"
+  ],
+  "resolved_build_issue": "Initial debug compile found a remaining FTP_SERVICE_MS call in main; corrected the service handoff including completed absent-AP scans. Final host/debug/release verification passes.",
+  "hardware": "HARDWARE_PENDING: M6-PERSIST-001. Long simulated runtime is not a physical-console result."
+}

@@ -1,0 +1,174 @@
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+import firmftp_config as cfg
+from build import ROOT
+from setup_auth import make_material
+from prepare_sd import prepare
+
+class UnifiedConfig(unittest.TestCase):
+    def setUp(self):
+        self.root=Path(tempfile.mkdtemp(prefix='unified-',dir=ROOT/'build/host'))
+        (self.root/'luma/payloads').mkdir(parents=True);(self.root/'ftp').mkdir();self.private=self.root/'3ds/firmftp';self.private.mkdir(parents=True)
+        self.wifi=b'schema=m3-preflight-v1\nexport_root=sd:/ftp/\nfirmware_profile=ar6014-nwm-11264\nallow_log_write=1\nwifi_auth=passphrase\nssid=Cafe #=\n'
+        self.ftp=b'schema=m4-v1\nexport_root=sd:/ftp/\nmode=ftp\nusername=user\npassword= test #= password \nport=2121\npassive_first=50010\npassive_last=50073\nmax_sessions=4\nallow_writes=1\n'
+        (self.private/'m3.ini').write_bytes(self.wifi);(self.private/'m4.ini').write_bytes(self.ftp);(self.private/'m3-psk.txt').write_bytes(b' passphrase #= \r\n')
+    def target(self,data):
+        return subprocess.check_output([str(ROOT/'build/host/test-firmftp-config'),'--parse'],input=data)==b'\0'
+    def test_configurable_export_root(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        good=['sd:/','sd:/3DS/','sd:/3ds/FirmFTP/child/','sd:/LUMA/payloads/','sd:/luma/','sd:/F0000001.TMP/','sd:/ftp/','sd:/Shared files/Nested/','sd:/FTP/','sd:/3ds/shared/','sd:/luma/shared/','sd:/3ds/firmftp-other/','sd:/'+('a'*106)+'/']
+        bad=['sdmc:/ftp/','nand:/ftp/','sd:/ftp','sd://ftp/','sd:/ftp/../','sd:/ftp/./','sd:/path./','sd:/path /','sd:/a\\b/','sd:/a:b/','sd:/'+('a'*107)+'/']
+        for value in good+bad:
+            with self.subTest(root=value):
+                data=base.replace(b'sd:/ftp/',value.encode())
+                self.assertEqual(self.target(data),value in good)
+                if value in good:self.assertEqual(cfg.parse(data)[b'export_root'],value.encode())
+                else:
+                    with self.assertRaises(ValueError):cfg.parse(data)
+
+    def test_log_rotation_limits(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        for key,low,high in [('log_file_max_bytes',4096,16777216),('log_keep_files',1,32)]:
+            for value in ['0',str(low-1),str(low),str(high),str(high+1),'999999999999999999999999','-1','1.5','']:
+                data=base+key.encode()+b'='+value.encode()+b'\n'
+                valid=value.isdecimal() and low<=int(value)<=high
+                with self.subTest(key=key,value=value):
+                    self.assertEqual(self.target(data),valid)
+                    if valid:cfg.parse(data)
+                    else:
+                        with self.assertRaises(ValueError):cfg.parse(data)
+            data=base+(key.encode()+b'='+str(low).encode()+b'\n')*2
+            self.assertFalse(self.target(data))
+            with self.assertRaises(ValueError):cfg.parse(data)
+
+    def test_upload_mode_parity(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        for mode in (b'staged',b'direct',b'',b'DIRECT',b'unknown'):
+            data=base+b'upload_mode='+mode+b'\n';valid=mode in (b'staged',b'direct')
+            self.assertEqual(self.target(data),valid)
+            if valid:cfg.parse(data)
+            else:
+                with self.assertRaises(ValueError):cfg.parse(data)
+        data=base+b'upload_mode=direct\nupload_mode=staged\n'
+        self.assertFalse(self.target(data))
+        with self.assertRaises(ValueError):cfg.parse(data)
+    def test_timezone_offset_parity(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        for value,valid in ((b'0',True),(b'-420',True),(b'840',True),(b'-840',True),(b'841',False),(b'-841',False),(b'',False),(b'+60',False),(b'1.5',False),(b'9999999999999999999',False)):
+            data=base+b'timezone_offset_minutes='+value+b'\n'
+            self.assertEqual(self.target(data),valid)
+            if valid:cfg.parse(data)
+            else:
+                with self.assertRaises(ValueError):cfg.parse(data)
+        data=base+b'timezone_offset_minutes=0\ntimezone_offset_minutes=0\n'
+        self.assertFalse(self.target(data))
+        with self.assertRaises(ValueError):cfg.parse(data)
+    def test_parser_parity_and_invalid_inputs(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        cases=[base,base.replace(b'\n',b'\r\n'),base.replace(b'allow_writes=1\n',b''),base.replace(b'ssid=Cafe #=',b'ssid=Caf\xc3\xa9'),base.replace(b'ssid=Cafe #=',b'scan_ssid_hex=00ff'),base.replace(b'wifi_passphrase= passphrase #= ',b'wifi_pmk='+b'ab'*32),cfg.DEFAULTS.encode(),b'',b'x'*1537]
+        for key in (b'schema',b'export_root',b'firmware_profile',b'ssid',b'wifi_passphrase',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions'):
+            line=next(x for x in base.splitlines() if x.startswith(key+b'='));cases += [base+line+b'\n',base.replace(line+b'\n',b'')]
+        for extra in (b'unlocked=1\n',b'wifi_pmk='+b'ff'*32+b'\n',b'scan_ssid_hex=4142\n',b'wifi_auth=passphrase\n',b'#'+b'x'*128+b'\n'):
+            cases.append(base+extra)
+        cases += [base.replace(b'Caf',b'C\x00f'),base.replace(b'Caf',b'C\xfff'),base.replace(b'passphrase #=',b'bad\rinput'),base.replace(b'allow_writes=1',b'allow_writes=2')]
+        for data in cases:
+            try:cfg.parse(data);ok=True
+            except ValueError:ok=False
+            self.assertEqual(self.target(data),ok)
+    def test_logging_settings_and_alias_parity(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes().replace(b'allow_log_write=1\n',b'')
+        for key in (b'log_display_level',b'log_file_level'):
+            for level in (b'error',b'warn',b'info',b'debug',b'',b'trace',b'INFO'):
+                for legacy_first in (True,False):
+                    specific=key+b'='+level+b'\n';legacy=b'log_level=warn\n'
+                    data=base+(legacy+specific if legacy_first else specific+legacy)
+                    valid=level in (b'error',b'warn',b'info',b'debug')
+                    self.assertEqual(self.target(data),valid)
+                    if valid:cfg.parse(data)
+                    else:
+                        with self.assertRaises(ValueError):cfg.parse(data)
+            data=base+(key+b'=info\n')*2
+            self.assertFalse(self.target(data))
+            with self.assertRaises(ValueError):cfg.parse(data)
+        for level in (b'error',b'warn',b'info',b'debug'):
+            for enabled in (b'0',b'1'):
+                data=base+b'log_level='+level+b'\nlog_file='+enabled+b'\n'
+                self.assertTrue(self.target(data));cfg.parse(data)
+        for extra in (b'log_level=trace\n',b'log_level=\n',b'log_file=2\n',b'log_level=info\nlog_level=debug\n',b'log_file=1\nallow_log_write=1\n'):
+            data=base+extra;self.assertFalse(self.target(data))
+            with self.assertRaises(ValueError):cfg.parse(data)
+        self.assertTrue(self.target(base));cfg.parse(base)
+    def test_scrollback_bytes_parity(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        for value in (b'1650',b'196608',b'8388608',b'0',b'1649',b'8388609',b'4294968946',b'-1',b'',b' 1650',b'1650x'):
+            data=base+b'log_scrollback_bytes='+value+b'\n'
+            try:cfg.parse(data);ok=True
+            except ValueError:ok=False
+            self.assertEqual(self.target(data),ok)
+        data=base+b'log_scrollback_bytes=1650\nlog_scrollback_bytes=1650\n'
+        self.assertFalse(self.target(data))
+        with self.assertRaises(ValueError):cfg.parse(data)
+    def test_plaintext_migration_preserves_inputs_and_existing_destination(self):
+        originals={p.name:p.read_bytes() for p in self.private.iterdir()}
+        self.assertTrue(cfg.migrate(self.root));dest=self.private/'firmftp.ini';data=dest.read_bytes();values=cfg.parse(data)
+        self.assertEqual(values[b'wifi_passphrase'],b' passphrase #= ');self.assertEqual(values[b'password'],b' test #= password ')
+        self.assertEqual(values[b'allow_writes'],b'1');self.assertTrue(self.target(data));self.assertFalse(cfg.migrate(self.root))
+        for name,value in originals.items():self.assertEqual((self.private/name).read_bytes(),value)
+        dest.write_bytes(data.replace(b'port=2121',b'port=2122'));self.assertFalse(cfg.migrate(self.root));self.assertIn(b'port=2122',dest.read_bytes())
+    def test_legacy_key_migration_checks_binding_and_digest(self):
+        (self.private/'m3.ini').write_bytes(self.wifi.replace(b'passphrase',b'auth_file'))
+        pool=make_material(b'Cafe #=',b'password');auth=self.private/'m3-auth.bin';auth.write_bytes(pool)
+        self.assertTrue(cfg.migrate(self.root));dest=self.private/'firmftp.ini';values=cfg.parse(dest.read_bytes())
+        self.assertEqual(bytes.fromhex(values[b'wifi_pmk'].decode()),pool[60:92]);self.assertTrue(self.target(dest.read_bytes()));dest.unlink()
+        auth.write_bytes(make_material(b'wrong AP',b'password'))
+        with self.assertRaises(ValueError):cfg.migrate(self.root)
+        self.assertFalse(dest.exists());auth.write_bytes(pool[:-1]+bytes([pool[-1]^1]))
+        with self.assertRaises(ValueError):cfg.migrate(self.root)
+    def test_write_failure_and_symlink_are_safe(self):
+        dest=self.private/'firmftp.ini'
+        with patch.object(cfg.os,'fsync',side_effect=OSError('injected')),self.assertRaises(OSError):cfg.migrate(self.root)
+        self.assertFalse(dest.exists());outside=self.root/'outside';outside.write_bytes(b'preserve');dest.symlink_to(outside)
+        with self.assertRaises(ValueError):cfg.migrate(self.root)
+        self.assertEqual(outside.read_bytes(),b'preserve')
+    def test_unified_bundle_deployment_requires_valid_reused_configuration(self):
+        cfg.migrate(self.root);dest=self.private/'firmftp.ini';before=dest.read_bytes()
+        bundle=self.root/'bundle';(bundle/'sd/3ds/firmftp').mkdir(parents=True)
+        files={'sd/3ds/firmftp/firmftp.ini':cfg.DEFAULTS.encode(),'sd/3ds/firmftp/m0-test.bin':b'fixture','firmftp-m5.firm':b'payload'}
+        for name,data in files.items():(bundle/name).write_bytes(data)
+        m={'milestone':'m5','runtime_config':'firmftp-v1','build_id':'m5-debug-test','bundle_files':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}
+        (bundle/'manifest.json').write_text(json.dumps(m));prepare(bundle,self.root,reuse_config=True)
+        self.assertEqual(dest.read_bytes(),before)
+        dest.write_bytes(b'schema=bad\n')
+        with self.assertRaises(ValueError):prepare(bundle,self.root,reuse_config=True)
+    def test_stable_payload_name_and_configuration(self):
+        cfg.migrate(self.root);dest=self.private/'firmftp.ini';before=dest.read_bytes()
+        bundle=self.root/'bundle';(bundle/'sd/3ds/firmftp').mkdir(parents=True)
+        files={'sd/3ds/firmftp/firmftp.ini':cfg.DEFAULTS.encode(),'firmftp.firm':b'payload'}
+        for name,data in files.items():(bundle/name).write_bytes(data)
+        m={'milestone':'m6','startup_fixture':False,'runtime_config':'firmftp-v1','build_id':'firmftp-debug-test','bundle_files':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}
+        (bundle/'manifest.json').write_text(json.dumps(m));prepare(bundle,self.root,reuse_config=True)
+        self.assertEqual(dest.read_bytes(),before)
+        self.assertFalse((self.private/"m0-test.bin").exists())
+        custom=before.replace(b'sd:/ftp/',b'sd:/Shared files/Nested/')
+        dest.write_bytes(custom)
+        with self.assertRaises(ValueError):prepare(bundle,self.root,reuse_config=True)
+        self.assertFalse((self.root/'Shared files').exists())
+        m['configurable_export_root']=True;(bundle/'manifest.json').write_text(json.dumps(m))
+        prepare(bundle,self.root,reuse_config=True)
+        self.assertTrue((self.root/'Shared files/Nested').is_dir());self.assertEqual(dest.read_bytes(),custom)
+        (self.root/'Alias').symlink_to(self.root/'Shared files',target_is_directory=True)
+        dest.write_bytes(before.replace(b'sd:/ftp/',b'sd:/Alias/Nested/'))
+        with self.assertRaises(ValueError):prepare(bundle,self.root,reuse_config=True)
+        dest.write_bytes(b'schema=bad\n')
+        with self.assertRaises(ValueError):prepare(bundle,self.root,reuse_config=True)
+    def test_public_template_and_source_exclusion(self):
+        import build
+        self.assertEqual((ROOT/'config/firmftp.ini').read_text(),cfg.DEFAULTS)
+        self.assertFalse(self.target(cfg.DEFAULTS.encode()))
+        (self.root/'source').mkdir();(self.root/'source/firmftp.ini').write_text('private sentinel')
+        with patch.object(build,'ROOT',self.root),self.assertRaisesRegex(RuntimeError,'Private console inputs'):build.source_files()

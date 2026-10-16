@@ -1,0 +1,137 @@
+{
+  "test_id": "M3-BUILD-008",
+  "evidence": "BUILD_VERIFIED",
+  "date": "2026-10-08",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "ed8bac440c8b8b3fed8edd9c77de3bb004d365d094b193f594f5660074a98540",
+  "diagnostic": "Dedicated incorrect-PMK auth rejection, no IP/TCP startup",
+  "commands": [
+    "make test-host",
+    "python3 tools/build.py build --mode debug",
+    "python3 tools/build.py build --mode release"
+  ],
+  "debug": {
+    "build_id": "m3-debug-ed8bac440c8b",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 232448,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "db6f69bead3ccc110faa903e12c474e46d0a10af2e965832aaaaae869693ebe9",
+    "bytes": 270336
+  },
+  "release": {
+    "build_id": "m3-release-ed8bac440c8b",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 35328,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 211456,
+        "method": 1,
+        "offset": 35840
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "ab82dfa2ab4a8454bc6f561e34b95d774a4a81a83e6224a6fde4a3b9fb7dfa33",
+    "bytes": 247296
+  },
+  "tools": {
+    "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+    "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+    "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+    "make": "GNU Make 4.3",
+    "python": "Python 3.11.2",
+    "firm_builder": {
+      "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+    },
+    "dma330as": {
+      "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+    },
+    "reference_container": {
+      "name": "openagbfirm:latest",
+      "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+      "use": "existing local image, identity checked before every invocation; no implicit pull"
+    },
+    "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+    "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+  },
+  "host": {
+    "test_id": "M3-HOST-008",
+    "build_input_sha256": "ed8bac440c8b8b3fed8edd9c77de3bb004d365d094b193f594f5660074a98540",
+    "result": "HOST_TESTED",
+    "sanitizers": "address,undefined",
+    "python_tests_passed": 59,
+    "fail_fast_sanitizers": true,
+    "compiler": "Apple clang version 21.0.0 (clang-2100.3.34.2)",
+    "python": "3.9.7",
+    "coverage": [
+      "Actual incorrect M2 MIC verified against correct AP KCK from independent PTK/M2 fixtures; normal frame fields unchanged",
+      "Silence, deauthentication, bounded duplicate M1 retries, changed ANonce and wrong M3 MIC lead to bounded auth failure with no M4/key/IP",
+      "Cancel, exhausted credits, absent AP, invalid mode combination and unexpected valid authentication never count as expected rejection",
+      "Unexpected valid M3 guard prevents all key/IP startup; borrowed original PMK/nonce unchanged, zero/edge inputs and secret erasure checked",
+      "Independent fake timer crosses wrap, each negative exchange finishes within6100ms in fixture",
+      "All prior C/ASan/UBSan/fuzz suites, actual lwIP TCP/ten-minute fake-clock stream, group renewal, configuration/credential/privacy/provenance/SD setup tests retained"
+    ],
+    "fuzz_iterations": {
+      "config": 20000,
+      "m1": 5000,
+      "m2": 20000,
+      "m3_wire": 20000,
+      "m3_auth": 20000,
+      "group": 20000,
+      "ethernet": 20000,
+      "stream": 20000
+    }
+  },
+  "corrected_development_failures": [],
+  "debug_arm9_identical_to_passing_m3_007": true,
+  "arm9_debug_sha256": "cc34610c43e25e21ee83766ec86fa7b98b04404fe0cf6573a632ebe16f863010",
+  "native_warnings": {
+    "debug": [],
+    "release": [
+      "lto-wrapper: warning: using serial compilation of 3 LTRANS jobs"
+    ]
+  },
+  "arm11_bss_end": {
+    "debug": "0x1ffe0cdc",
+    "release": "0x1ffdbb74",
+    "limit": "0x1ffef000"
+  },
+  "stack_review": {
+    "method": "Actual debug disassembly: new m3_bad_pmk_init fixed64-byte frame including saved registers; classifier is a leaf with no stack frame. Existing8192-byte core0 stack unchanged, no heap/queue addition. Prior M3-007 receive/key/crypto nesting review retained; hardware high-water unmeasured.",
+    "disassembly_sha256": "241ce21862839de1923f40169efaf6a24c0c873ac683986ba9e29f2a40c481a5"
+  },
+  "change_scope": "Dedicated RAM-only incorrect PMK and guard against completing auth/IP, negative-test screen/log classification, current request and payload history. Same driver/auth/firmware/AP/storage path; no saved credential mutation.",
+  "logs": {
+    "host-m3-008-candidate.log": "6f24b40bed00bf2515b681dccde9a6b22e7d4b5658b057073966378d5e36e0b1",
+    "host-m3-008-final.log": "b0caaa6f07bf7b605c9824f8fcd0e648a89f8655c9c9e5444d4a84282e012731",
+    "native-m3-008-debug.log": "a5966ddfa715253987423ba9cefa82d54a0a02e971c8d52cb351a95bac87910f",
+    "native-m3-008-release.log": "c4fbbc0038b32738357314d11b63fae65ea3852d803ed5c08509c28be21f9844"
+  },
+  "hardware": "HARDWARE_PENDING M3-008. M3-007 passed one reported cold ten-minute traffic run with two GTK renewals.",
+  "coverage_limits": [
+    "Wrong-key test is at the PMK boundary; passphrase entry/PBKDF2 retains separate host coverage",
+    "Fake AP packets/timers do not prove real AP rejection or electrical timing; current one-launch request supplies that evidence",
+    "Unavailable-AP and disconnect/IP invalidation hardware cases remain pending for full M3",
+    "Other models/APs/release image/IPv6/FTP remain unverified",
+    "No new physical stack high-water or FAT power-loss atomicity claim"
+  ]
+}

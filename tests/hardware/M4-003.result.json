@@ -1,0 +1,112 @@
+{
+  "test_id": "M4-003",
+  "evidence": "HARDWARE_PASS",
+  "scope": "read-only FTP, full-MTU ICMP and client integrity checks on one console/AP setup",
+  "artifact_sha256": "0eea3642f6bd4f4430a88739f1739e28bea9f9485add4c14a3bf78665ec53b78",
+  "displayed_build_id": "m4-debug-9508941707e6",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4 chainloader",
+  "launch_type_and_steps": "One cold/direct-Luma launch requested; operator reports test passed, without separately restating launch procedure.",
+  "ap_model": "two TP-Link Omada EAP660",
+  "security_mode": "WPA2/WPA3 mixed; WPA2-PSK/CCMP selected",
+  "band": "2.4 GHz",
+  "channel": 1,
+  "gtk_interval_seconds": 300,
+  "client_os": "macOS",
+  "client_and_version": "Python ftplib and system curl; curl 8.7.1 (x86_64-apple-darwin26.0) libcurl/8.7.1 (SecureTransport) LibreSSL/3.3.6 zlib/1.2.12 nghttp2/1.69.0",
+  "last_stage": "FTP SERVING; local cancellation and cleanup",
+  "displayed_error": "M3 TRANSPORT / M2_IO with M1 CANCELLED at stop. Source review: cancellation inside SDIO transfer is collapsed to M2_IO; not a demonstrated runtime transport failure.",
+  "expected_result": "Full-size ICMP, all file hashes, parallel downloads, protocol/error paths and independent curl pass.",
+  "observed_result": {
+    "full_mtu_icmp": "PASS",
+    "unauthenticated": "PASS",
+    "listings": "PASS",
+    "confinement": "PASS",
+    "abort": "PASS",
+    "concurrent_downloads": "PASS",
+    "control_loss_reconnect": "PASS",
+    "curl_listing": "PASS",
+    "curl_epsv_download": "PASS"
+  },
+  "elapsed_time_seconds": 1653.867,
+  "file_hash_results": [
+    {
+      "path": "empty.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.133
+    },
+    {
+      "path": "small.bin",
+      "bytes": 31,
+      "sha256": "30726c77ff641e29a2633c4689164298376cf322d8da842d5e2fab43bee5aeae",
+      "seconds": 0.169
+    },
+    {
+      "path": "unaligned file.bin",
+      "bytes": 513,
+      "sha256": "adaa601b9ca46c35260969c4d5d8012bdab39522d5b044c788b3945d4493f7f3",
+      "seconds": 0.277
+    },
+    {
+      "path": "large32.bin",
+      "bytes": 33554432,
+      "sha256": "33b6aa2e14aa42818db92470705d8bd612004464fa63a79859cf78f379e61240",
+      "seconds": 1642.873
+    },
+    {
+      "path": "concurrent.bin",
+      "bytes": 1048593,
+      "sha256": "93513902ca696d5666cfebbe008c992048a8c04aec93f5c62b732c165dbc9373",
+      "seconds": 97.987
+    }
+  ],
+  "performance": {
+    "large_file_bytes_per_second": 20424.24,
+    "large_file_kib_per_second": 19.946,
+    "operator_observation": "Speed capped around 20 KB/s",
+    "configured_sdio_clock_hz": 261827.984375,
+    "configured_sdio_width_bits": 1,
+    "theoretical_raw_bytes_per_second": 32728.498046875,
+    "pio_total_bytes": 50967780,
+    "radio_elapsed_seconds": 1683.0164045801528,
+    "average_pio_bytes_per_second": 30283.590737022245,
+    "interpretation": "Source-derived SDIO one-bit /256 ceiling and measured aggregate PIO traffic strongly indicate bus throughput limit. Clock not independently measured. No faster setting validated."
+  },
+  "authentication": {
+    "completed": true,
+    "error": 0,
+    "group_keys_submitted": 6,
+    "group_replies_submitted": 7,
+    "group_update_transactions": 7,
+    "auth_heap_used_after_stop": 0,
+    "auth_heap_high": 6384,
+    "note": "Seven group exchanges include one extra reply without a new key install; do not count as seven distinct GTK installations."
+  },
+  "cleanup": {
+    "sd_before": true,
+    "sd_after": true,
+    "radio_quiesced": true,
+    "htc_all_credits_returned": true,
+    "network_heap_pbuf_udp_tcp_released": true,
+    "ftp_stopped": true,
+    "filesystem_errors": 0,
+    "operator_report": "It passed this time.",
+    "log_closed_result_0": null,
+    "start_shutdown": null,
+    "normal_boot": null,
+    "note": "Individual exit observations not separately restated this turn; requested procedure reported passed overall."
+  },
+  "photo_and_sanitized_log_paths": [
+    "tests/hardware/M4-003-run-0.log",
+    "tests/hardware/M4-003-client.json"
+  ],
+  "log_sha256": "9020a4f085edec81e2d42e8ffc2ce86e45336026753cd52410eb4e7124945acc",
+  "repeat_count": 1,
+  "remaining": [
+    "Controlled SDIO clock performance experiment with source-verified transition; preserve this known-good artifact",
+    "Cancellation error-classification cleanup",
+    "Upstream port ten-minute memory/wrong-key hardware regressions still not run",
+    "WPA/TKIP/WEP integration remains on hold; M5 uploads and M6 reliability remain incomplete"
+  ]
+}

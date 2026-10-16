@@ -1,0 +1,82 @@
+{
+  "artifact_sha256": "3e08c43d46ad61c339bcb991873a44975fc43b17564ecf866b75997d6208131d",
+  "artifact_bytes": 278528,
+  "logged_build_id": "m3-debug-aff8eca7bebf",
+  "build_input_sha256": "aff8eca7bebf141e6218dd4d3aa0dd54ba433b5c9888e7646a8dec07b3872a8b",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "source_patch_sha256": "8c75ade6f8c31c3285d65d36c90b52a97814ad66a9af6265f020a08aa511f18c",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4 chainloader",
+  "ap_model": "two TP-Link Omada EAP660 APs",
+  "security_mode": "WPA2/WPA3 mixed; WPA2-PSK/CCMP with optional PMF",
+  "firmware_profile_and_hashes": {
+    "profile": "ar6014-nwm-11264",
+    "verified_blobs": 4,
+    "chip": "0d000001",
+    "bmi": "2300006f/type2",
+    "wmi": "230000eb/2/3/phy2",
+    "hashes": {
+      "database.bin": "58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03",
+      "main_type4.bin": "99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b",
+      "stub_code.bin": "c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea",
+      "stub_data.bin": "3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d"
+    }
+  },
+  "test_id": "M3-013",
+  "milestone": "M3 unavailable AP",
+  "evidence": "HARDWARE_PASS",
+  "date": "2026-10-08",
+  "operator_report": "I just tested an unavailable AP by purposefully editing the SSID to a nonexistent one.",
+  "launch_type_and_steps": "Operator changed local SSID and launched installed M3-011 artifact. Cold-launch, LOG CLOSED0, START and normal boot not separately reported for this run.",
+  "client_os_client_and_version": "No client required",
+  "last_stage": "M2 SAFE STOP / AP_NOT_FOUND; log capture",
+  "displayed_error": "m2_error=28 AP_NOT_FOUND; radio_error=0 OK",
+  "expected_result": "Bounded unavailable-AP failure distinct from wrong-key failure, before association/IP.",
+  "observed_result": "Scan complete: 21 APs, 48 BSS events, 13 channels, zero configured target matches. AP_NOT_FOUND before M3 association, EAPOL, keys or IP. Both SD checks and radio reset passed.",
+  "elapsed_time": {
+    "radio_ms": 4752.378,
+    "m2_ms": 4554.697
+  },
+  "scan": {
+    "ap_count": 21,
+    "bss_events": 48,
+    "channels": 13,
+    "target_count": 0,
+    "overflow": 0,
+    "scan_done": true,
+    "status": 0
+  },
+  "cleanup": {
+    "sd_before": true,
+    "sd_after": true,
+    "radio_quiesced": true,
+    "credits_available": 10,
+    "credit_debt": 0,
+    "heap_used": 0,
+    "pbuf_used": 0,
+    "udp_used": 0,
+    "tcp_pcbs": 0
+  },
+  "file_hash_results": [
+    {
+      "path": "tests/hardware/M3-013-run-3.log",
+      "bytes": 9597,
+      "sha256": "6dfa896c184d785c384611da2f559e68392a1a62258c80a58e0ad66d8e0f0dc2"
+    }
+  ],
+  "photo_and_sanitized_log_paths": [
+    "tests/hardware/M3-013-run-3.log"
+  ],
+  "recovery_result": "Log saved/remounted; clean SD/radio safe stop logged. Normal boot not separately reported.",
+  "repeat_count": 1,
+  "private_files": {
+    "credential_contents_read": false,
+    "sd_modified_during_capture": false
+  },
+  "evidence_limits": [
+    "Ordinary configuration-path test, not the separately issued M3-010 synthetic-name probe. That unrun request is superseded by this result.",
+    "Other APs establish scan reception; the known real AP is not identifiable from this sanitized log with the changed SSID.",
+    "No cold/normal-boot claim inferred for this operator-initiated run."
+  ]
+}

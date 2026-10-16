@@ -1,0 +1,29 @@
+# firmftp log v1
+# build=firmftp-debug-02a4ca9adf06
+[000000.000][I] boot: firmftp firmftp-debug-02a4ca9adf06; console 3DS XL
+[000000.023][I] FTP: Export directory: sd:/
+[000000.023][W] FTP: Export root may expose configuration, logs or boot files
+[000000.451][I] network: Starting Wi-Fi
+[000002.560][I] network: Scanning for configured network
+[000005.192][I] network: Connecting to configured network
+[000011.668][I] network: Connected; FTP service ready at <IPv4 redacted>:2121
+[000033.383][I] FTP: Client 1 connected from <IPv4 redacted>; awaiting login
+[000033.402][I] FTP: Client 1 login successful
+[000033.560][I] FTP: Client 1 Listing failed: /-a (0 bytes; FTP result 550)
+[000033.608][I] FTP: Client 1 Listing failed: /-al (0 bytes; FTP result 550)
+[000114.263][I] FTP: Client 1 sending file: /firmftp-transmit-1069f17ddd3b/resume.bin
+[000185.473][I] FTP: Client 1 Download cancelled: /firmftp-transmit-1069f17ddd3b/resume.bin (24273920 bytes)
+[000261.306][I] FTP: Client 1 sending file: /firmftp-transmit-1069f17ddd3b/resume.bin
+[000288.424][I] FTP: Client 1 Download complete: /firmftp-transmit-1069f17ddd3b/resume.bin (9282560 bytes)
+[000325.721][I] FTP: Local write unlock accepted (direct uploads)
+[000343.915][I] FTP: Client 1 receiving file: /firmftp-transmit-1069f17ddd3b/abort-upload.bin
+[000373.192][I] FTP: Client 1 Upload cancelled: /firmftp-transmit-1069f17ddd3b/abort-upload.bin (6327296 bytes)
+[000416.914][I] FTP: Client 1 receiving file: /firmftp-transmit-1069f17ddd3b/abort-upload.bin
+[000541.081][I] FTP: Client 1 Upload complete: /firmftp-transmit-1069f17ddd3b/abort-upload.bin (27227136 bytes)
+[000589.595][I] FTP: Client 1 sending file: /firmftp-transmit-1069f17ddd3b/abort-upload.bin
+[000685.695][I] FTP: Client 1 Download complete: /firmftp-transmit-1069f17ddd3b/abort-upload.bin (33554432 bytes)
+[000726.534][I] service: Stopping service
+[000726.539][I] FTP: Client 1 disconnected
+[000726.539][I] network: Service stopped
+[000726.544][I] FTP: exit totals: uploads 1, transfers 9; written 33554432 B, synced 33554432 B, download ACKed 67115216 B
+[000726.544][I] shutdown: Shutting down

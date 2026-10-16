@@ -1,0 +1,34 @@
+{
+  "test_id": "M6-LOG-008-CAPTURE-TOOLS",
+  "classification": "HOST_TESTED",
+  "deployed_firm_unchanged": "firmftp-debug-be6472745a0b",
+  "scope": "Optional macOS TCP capture for existing operator readback test; no live capture started",
+  "files": {
+    "tools/ftp_capture.py": "76acf435acb08a55b10a7a4e0416555936569307c2458ec95888a214abb565d4",
+    "tools/ftp_client.py": "35450c3e696349a9769c8ebe4afdac866c90b4f08239e5fbd4e998aaa9ee0fa2",
+    "tests/host/test_ftp_capture.py": "f56efeea3e350c17c8ce6bf6d913721a109d58743414e69ac675d9e07672e327"
+  },
+  "tests": {
+    "capture_lifecycle_unit_and_client_integration": 7,
+    "real_host_ftp_protocol_regressions": 2,
+    "result": "PASS",
+    "logs": [
+      "build/packet-capture-tests.log",
+      "build/packet-capture-client-tests.log"
+    ]
+  },
+  "capture_contract": {
+    "filter": "IPv4 console host and TCP, all ports",
+    "snaplen": "full packet",
+    "rotation": "2 files, 64 million bytes each plus last packet",
+    "storage": "fresh private directory under ignored local/",
+    "privileges": "sudo only for tcpdump, drops to invoking user after interface open",
+    "termination": "SIGINT forwarded by sudo, bounded wait then SIGTERM fallback",
+    "privacy": "raw FTP passwords, addresses, paths and contents; never include private captures in bundles"
+  },
+  "limits": [
+    "macOS only for this helper",
+    "capture retains initial console IP; not an AP recovery/address-change capture",
+    "live privileged tcpdump/console run remains HARDWARE_PENDING"
+  ]
+}

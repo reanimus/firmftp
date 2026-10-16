@@ -1,0 +1,84 @@
+{
+  "test_id": "M6-LOG-BUILD-007",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "6f526165ad7b124fe91f92263bb0ba9b3d81427f08bbc78e58930e03ac888202",
+  "debug": {
+    "build_id": "firmftp-debug-6f526165ad7b",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 343040,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "c3cd3cbd7fe7c46e49e9cbc2ccf9c69da6714e9faf065695a6116e367e835533",
+    "bytes": 380928
+  },
+  "release": {
+    "build_id": "firmftp-release-6f526165ad7b",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 36864,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 330240,
+        "method": 1,
+        "offset": 37376
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "80694a3baf6465243046cbd75dd5431baf6df9ef4cc642fe5f4fe4f60f0014c8",
+    "bytes": 367616
+  },
+  "change": "Explicit user-facing log severity; DEBUG hardware/EAPOL/DHCP/rekey progress, INFO network/service/FTP client/file lifecycle, contextual WARN/ERROR, no warning for local cancellation. Fixed 64-record metadata queue; no formatter/SD calls from TCP callbacks. Radio PIO state moved into existing FCRAM arena to retain CPU reserve.",
+  "tests": {
+    "c_sanitizer_suites": 24,
+    "python_tests": 116,
+    "result": "PASS",
+    "host_log": "build/log-levels-host-final.log",
+    "updated_coverage": [
+      "Real native stage callbacks: INFO hides EAPOL/DHCP, quiet rekey, service-ready only once",
+      "Explicit failure classification and level filters, no warning for cancellation",
+      "Actual FTP download completion requires ACKs",
+      "Actual FTP upload event completion requires sync/close/publication; errors and ABOR never claim completion",
+      "Session IDs increase on slot reuse, authentication events contain no credentials",
+      "Bounded FIFO overflow count and preserved existing records"
+    ]
+  },
+  "memory": {
+    "debug_cpu_end": "0x1ffee268",
+    "cpu_limit": "0x1ffef000",
+    "debug_fcram_end": "0x20114f20",
+    "fcram_limit": "0x20200000",
+    "event_queue_bytes": 18432,
+    "radio_ownership": "ARM11 PIO only, existing zeroed NOLOAD arena"
+  },
+  "build_logs": [
+    "build/log-levels-debug-final.log",
+    "build/log-levels-release-final.log"
+  ],
+  "resolved_build_issues": [
+    "Initial new logger source compiled for ARM9 with missing ARM11 security dependency; guarded application implementation to ARM11.",
+    "Initial ARM11 link exceeded CPU RAM reserve; moved existing ARM11 PIO radio state to the established FCRAM arena, without enlarging reserves. Final debug/release checks pass."
+  ],
+  "hardware": "HARDWARE_PENDING: M6-LOG-007 normal startup/FTP run, no AP disruption required."
+}

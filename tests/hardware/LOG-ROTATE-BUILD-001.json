@@ -1,0 +1,82 @@
+{
+  "test_id": "LOG-ROTATE-BUILD-001",
+  "classification": "BUILD_VERIFIED",
+  "build_id": "firmftp-debug-6c786392bf20",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "6c786392bf20115a0b8861649940be39b34c809528d9f7ab7eec6c29ab4be727",
+  "debug": {
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 347136,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "4620df71bf85ab267f51026d48cf68bdb9fde11a7fd86ca90fcde965981c5479",
+    "bytes": 385024
+  },
+  "release": {
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 36864,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 330240,
+        "method": 1,
+        "offset": 37376
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "def7699c4384ff9e71c36a45651b234257533f62f6ebfc9e6596e10c9ea95f3c",
+    "bytes": 367616
+  },
+  "host": {
+    "classification": "HOST_TESTED",
+    "c_runs": 26,
+    "python_tests": 125,
+    "sanitizers": "address,undefined",
+    "command": "python3 tools/test_host.py",
+    "log_sha256": "727f69f358eea6ee458bed97a7aec00661b4db3af95fe447ddbbc0ff2fe9fab7",
+    "coverage": [
+      "size/count caps and restart retention",
+      "single record spanning files and immediate ERROR sync",
+      "lowered retention, interrupted-rename gaps, unknown headers",
+      "open/check/read/remove/rename/write/sync/close failures and short writes",
+      "native composite probe ownership and foreign-header preservation",
+      "C/Python configuration parity, defaults and bounds",
+      "existing radio/security/lwIP/FTP/storage/log regressions"
+    ]
+  },
+  "commands": [
+    "python3 tools/build.py build --mode debug",
+    "python3 tools/build.py build --mode release"
+  ],
+  "memory": {
+    "arm11_end": "0x1ffee770",
+    "reserved_limit": "0x1ffef000",
+    "ftp_work_end": "0x20117460",
+    "ftp_work_limit": "0x20200000"
+  },
+  "documentation": {
+    "current_index": "docs/INDEX.md",
+    "preserved_history": "docs/history/",
+    "current_guide_local_links": "PASS",
+    "archive_included_in_bundle": true
+  },
+  "hardware": "HARDWARE_PENDING"
+}

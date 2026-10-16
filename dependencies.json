@@ -1,0 +1,119 @@
+{
+  "open_agb_firm": {
+    "url": "https://github.com/profi200/open_agb_firm",
+    "commit": "401c3dff900f658d3edf77ababcfaf5dca54a0a8",
+    "license": "GPL-3.0-or-later",
+    "use": "startup/build/linker reference; unmodified base built first"
+  },
+  "libn3ds": {
+    "url": "https://github.com/profi200/libn3ds",
+    "commit": "ccbb6a94d60bea2e6a1901263251636b192bad3f",
+    "license": "GPL-3.0-or-later; per-file notices retained",
+    "use": "Vendored with local platform changes inventoried in patches/libn3ds-changes.json and reproducible libn3ds-m0.patch."
+  },
+  "fatfs": {
+    "url": "https://github.com/WonderfulToolchain/wf-fatfs",
+    "commit": "1cb54bc00235c93b33c76b0de4267bc10015562d",
+    "license": "FatFs permissive, see libraries/libn3ds/libraries/fatfs/LICENSE.txt",
+    "use": "nested libn3ds dependency, unmodified"
+  },
+  "inih": {
+    "url": "https://github.com/benhoyt/inih",
+    "commit": "26254ee9de7681f8825433415443e7116ff24b98",
+    "license": "BSD-3-Clause",
+    "use": "unmodified base only; not in firmftp"
+  },
+  "lodepng": {
+    "url": "https://github.com/lvandeve/lodepng",
+    "commit": "344b4b442d0de0787a999724dd6569461a00c92c",
+    "license": "Zlib",
+    "use": "base's offline scaler tool only; not in firmftp"
+  },
+  "build_container": {
+    "name": "openagbfirm:latest",
+    "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+    "use": "existing local image, identity checked before every invocation; no implicit pull"
+  },
+  "ctr_firm_builder": {
+    "url": "https://github.com/derrekr/ctr_firm_builder",
+    "commit": "3dd773dfe331962d073876b26ddcd38b3e79294e",
+    "license": "GPL-3.0-or-later; bundled PolarSSL notices",
+    "use": "CI host packager; local image executable separately SHA-256 pinned"
+  },
+  "dma330as": {
+    "url": "https://github.com/profi200/dma330as",
+    "commit": "61a8748b67eabc74b76af93af9bb3fcf83d5667e",
+    "license": "GPL-3.0-or-later",
+    "use": "CI host tool; donor build recipe prerequisite"
+  },
+  "calico_reference": {
+    "url": "https://github.com/devkitPro/calico",
+    "commit": "81b75e314d57ed1784545e28554e567f26f572f1",
+    "license": "ZPL-2.1; licenses/calico.txt",
+    "use": "M1 SDIO, M2 BMI/HTC/WMI and M3 EAPOL/WMI layout reference; supplicant reviewed but not imported. Local bounded event-loop implementation; no Calico scheduler/runtime linked."
+  },
+  "android3ds_reference": {
+    "url": "https://github.com/Octoblimp/Android-Eclair-3DS",
+    "commit": "3227b806deb5bd1a3ba1a03fb4fc94a5bab23162",
+    "license": "Repository Apache-2.0; referenced Linux portions GPL-2.0; no Linux source imported",
+    "use": "M1 reset/PIO; M2 active NWM bootstrap/ABI and firmware digests; M3 NWM association/data/pstream/key/sync layouts. Association observed in M3-001, EAPOL TX/MIC in M3-002. Key/SYNC profile remains unproven in M3-003. No variant sweep, Linux runtime or source imported.",
+    "linux_base": "7071ec29fd3ebd55d00a70cb6482e98d4702c5f2",
+    "linux_patch_sha256": "e7d52cfb9d3284cd1c42294fafb80c8aa0d355ab94138ab995c3dba66782d43b"
+  },
+  "linux_cis_reference": {
+    "url": "https://github.com/torvalds/linux",
+    "commit": "7071ec29fd3ebd55d00a70cb6482e98d4702c5f2",
+    "file": "drivers/mmc/core/sdio_cis.c",
+    "license": "GPL-2.0-or-later; no code copied or linked",
+    "use": "M1-002 source review of zero-length and 0xff CIS link semantics, checked against pinned Calico"
+  },
+  "tinycrypt": {
+    "url": "https://github.com/intel/tinycrypt",
+    "commit": "cf24c907a61c01bc2c4e1ee0ae24457c27a840a2",
+    "license": "BSD-3-Clause; licenses/tinycrypt.txt",
+    "use": "Unmodified SHA-256 and utilities only; exact file hashes in libraries/tinycrypt.upstream.json. No other cryptographic algorithms linked."
+  },
+  "mbedtls_sha1": {
+    "url": "https://github.com/Octoblimp/Android-Eclair-3DS",
+    "commit": "3227b806deb5bd1a3ba1a03fb4fc94a5bab23162",
+    "path": "third_party/telco_https/mbedtls-3.6.5",
+    "version": "3.6.5",
+    "license": "Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained",
+    "use": "Unmodified portable SHA-1, AES-128 and CTR_DRBG plus prerequisite headers; exact hashes in libraries/mbedtls-sha1.upstream.json. Crypto backend for upstream supplicant, bounded device entropy and private DRBG. No TLS/PSA/assembly/OS runtime."
+  },
+  "hostap_reference": {
+    "url": "https://git.w1.fi/cgit/hostap",
+    "commit": "d945ddd368085f255e68328f2d3b020ceea359af",
+    "tag": "hostap_2_11",
+    "file": "src/rsn_supp/wpa.c",
+    "license": "BSD-3-Clause reference; no source copied or linked",
+    "use": "Historical source-review pin for previous local implementation; superseded for linked code by wpa_supplicant entry."
+  },
+  "godmode9_reference": {
+    "url": "https://github.com/d0k3/GodMode9",
+    "commit": "f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2",
+    "license": "GPL-3.0; no source copied or linked",
+    "use": "Read-only NWM extraction menu workflow and backwards-LZSS format review"
+  },
+  "lwip": {
+    "url": "https://github.com/lwip-tcpip/lwip",
+    "commit": "77dcd25a72509eb83f72b033d219b1d40cd8eb95",
+    "tag": "STABLE-2_2_1_RELEASE",
+    "tag_object": "009c2256469004009488b3385ba269461e8eb616",
+    "version": "2.2.1",
+    "license": "BSD-3-Clause; licenses/lwip.txt",
+    "use": "Unmodified core/IPv4/Ethernet and headers; exact hashes in libraries/lwip.upstream.json. NO_SYS=1 raw API IPv4/UDP/DHCP/ARP/ACD/ICMP/TCP. IPv6, sockets, netconn and upstream apps disabled."
+  },
+  "ftpd_reference": {
+    "url": "https://github.com/mtheall/ftpd",
+    "commit": "ac23689a0e65a7b8b7015fbeda380be36070a4f9",
+    "license": "GPL-3.0; reference only, no source copied or linked",
+    "use": "M4 session/path/PASV/ABOR review. Local C raw-lwIP state machine; no POSIX/C++ runtime in target."
+  },
+  "wpa_supplicant": {
+    "url": "https://git.w1.fi/hostap.git",
+    "commit": "9c6ac75f731cf64f7b91af95325caa1a49f9676e",
+    "license": "BSD-3-Clause; licenses/wpa_supplicant.txt",
+    "use": "Linked upstream RSN/WPA state machine, IE/key processing, PBKDF2/HMAC/PRF/AES wrap and selected utility code. Fixed-arena native OS/timer/RNG/crypto and NWM driver adapters. Exact original hashes and local header patch in libraries/wpa_supplicant.upstream.json and patches/wpa_supplicant-native-includes.patch. Native validated profile remains WPA2/CCMP; WPA/TKIP, WEP and WPA3 not exposed."
+  }
+}

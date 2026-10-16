@@ -1,0 +1,24 @@
+{
+  "test_id": "M6-004",
+  "evidence": "HOST_TESTED",
+  "build_id": "firmftp-debug-579fed609320",
+  "artifact_sha256": "13dbc7e004a4517332849fb465a4b34f3e58437dc9a31de0a6d6cc23a05e2722",
+  "bytes": 348160,
+  "zip_sha256": "d6843550f57be2a22525001394e93e337209b49256b93fb5a10942f8021b265b",
+  "source_patch_sha256": "f2bd62f186141b131adafd1a10cfff4ad5e65faf78fe46111f4fb69618e895f0",
+  "deployment": "/Volumes/Depth/luma/payloads/firmftp-debug-579fed609320.firm",
+  "readback_verified": true,
+  "boot_unchanged": true,
+  "private_config_unchanged": true,
+  "firmware_and_logs_unchanged": true,
+  "other_payloads_unchanged": true,
+  "prior_test_file_sizes_and_mtimes_unchanged": true,
+  "removed_exact_payload": "luma/payloads/firmftp-debug-bca2b593a4cb.firm",
+  "fresh_fixture": "sd:/ftp/ftp-fixtures-453b3324bb30/",
+  "host_manifest": "local/m6-006/manifest.json",
+  "fixture_contents": [
+    "sentinel.bin"
+  ],
+  "hardware": "HARDWARE_PENDING",
+  "rollback": "dist/firmftp-debug-bca2b593a4cb preserved with its immutable ZIP"
+}

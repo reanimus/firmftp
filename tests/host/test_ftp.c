@@ -1,0 +1,310 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "ftp.h"
+#include "ftp_time.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+typedef struct {FtpSession f;FtpConfig c;FtpOp op;unsigned delay,opened,closed,read_count,size;int fail,fail_result;FtpFsResult entry;unsigned dir_next,dir_open,dir_close;char data[8192];size_t data_n;bool block,short_read,directory;char wire[4096];size_t n;unsigned killed;uint8_t read_byte;} Fake;
+static bool send_control(void *v,const void *p,size_t n) {Fake *s=v;if(s->block) return false;assert(s->n+n<sizeof(s->wire));memcpy(s->wire+s->n,p,n);s->n+=n;s->wire[s->n]=0;return true;}
+static bool send_data(void *v,const void *p,size_t n) {Fake *s=v;if(s->block)return false;assert(n<=1024&&s->data_n+n<sizeof(s->data));memcpy(s->data+s->data_n,p,n);s->data_n+=n;s->data[s->data_n]=0;return true;}
+static uint16_t listen_port(void *v,uint16_t a,uint16_t b) {(void)v;assert(a<=b);return a;}
+static void unlisten(void *v) {(void)v;}
+static bool close_data(void *v,bool abort) {Fake *s=v;if(abort) ++s->killed;return !s->block;}
+static bool begin(void *v,FtpOp op,const char *path) {Fake *s=v;assert(!s->op);assert(path[0]=='/');s->op=op;s->delay=2;return true;}
+static bool manage(void *v,FtpOp op,const char *from,const char *to)
+{assert(from[0]=='/'&&to[0]=='/');return begin(v,op,to);}
+static bool poll(void *v,FtpFsResult *r)
+{
+ Fake *s=v;assert(s->op);if(s->delay) {--s->delay;return false;}
+ memset(r,0,sizeof(*r));r->error=s->fail==(int)s->op?(s->fail_result?s->fail_result:1):0;
+ if(!r->error) switch(s->op) {
+ case FTP_DIROPEN:++s->dir_open;break;
+ case FTP_DIRCLOSE:++s->dir_close;break;
+ case FTP_DIRNEXT:*r=s->entry;r->end=s->dir_next++>0;break;
+ case FTP_STAT:*r=s->entry;r->size=s->size?s->size:17;r->directory=s->directory;break;
+ case FTP_OPEN:++s->opened;break;
+ case FTP_READ:r->bytes=s->short_read?0:(s->size?(s->f.remaining>FTP_CHUNK?FTP_CHUNK:s->f.remaining):17);memset(r->data,s->read_byte?s->read_byte:0x5a,r->bytes);++s->read_count;break;
+ default:break;
+ }
+ if(s->op==FTP_CLOSE) ++s->closed;
+ s->op=FTP_FS_NONE;return true;
+}
+static void ticks(Fake *s,unsigned n) {while(n--) ftp_tick(&s->f,s->f.now+1);}
+static void line(Fake *s,const char *p)
+{while(*p) {ticks(s,1);size_t n=ftp_feed(&s->f,(const uint8_t *)p,strlen(p));p+=n;}ticks(s,1);}
+static void init(Fake *s)
+{
+ memset(s,0,sizeof(*s));s->c=(FtpConfig){.user="user",.password="private-password",.port=2121,.first=50010,.last=50073,.sessions=4};
+ FtpIo io={s,s,begin,poll,send_control,send_data,listen_port,unlisten,close_data,NULL,NULL,NULL,NULL,NULL};
+ ftp_init(&s->f,&s->c,&io);assert(ftp_accept(&s->f,UINT32_MAX-100));ticks(s,1);
+ line(s,"USER user\r\nPASS private-password\r\nTYPE I\r\nEPSV\r\n");assert(s->f.result.authenticated);s->n=0;s->wire[0]=0;
+}
+static void pipelined_read(void)
+{
+ Fake s;init(&s);s.size=4*FTP_CHUNK;ftp_connected(&s.f);line(&s,"RETR /file\r\n");
+ while(!s.f.transfer_queued) ticks(&s,1);
+ assert(s.f.transfer_queued==FTP_CHUNK && s.f.fs_pending && s.op==FTP_READ);
+ s.block=true;ticks(&s,20);
+ assert(s.read_count==2 && s.f.chunk_n==FTP_CHUNK && !s.f.fs_pending && s.f.transfer_queued==FTP_CHUNK);
+ s.block=false;ticks(&s,40);
+ assert(s.read_count==4 && s.f.transfer_queued==s.size && !strstr(s.wire,"226 Transfer complete"));
+ ftp_acked(&s.f,s.size);ticks(&s,4);assert(strstr(s.wire,"226 Transfer complete") && s.opened==s.closed);
+}
+static void ascii_downloads(void)
+{
+ for(unsigned cr=0;cr<2;++cr){
+  Fake s;init(&s);s.size=2049;s.read_byte=cr?'\r':'\n';
+  line(&s,"TYPE A\r\n");ftp_connected(&s.f);line(&s,"RETR /file\r\n");
+  for(unsigned i=0;!s.f.transfer_queued;++i){assert(i<100);ticks(&s,1);}
+  assert(s.f.chunk_n==FTP_CHUNK&&s.read_count==1&&!s.f.fs_pending);
+  s.block=true;ticks(&s,10);assert(s.read_count==1&&s.f.chunk_n==FTP_CHUNK);
+  s.block=false;ticks(&s,60);
+  assert(s.f.result.file_read==s.size&&s.data_n==2*s.size&&!strstr(s.wire,"226 Transfer complete"));
+  for(size_t i=0;i<s.data_n;i+=2)assert(s.data[i]=='\r'&&s.data[i+1]==(cr?0:'\n'));
+  ftp_acked(&s.f,s.data_n-1);ticks(&s,5);assert(!strstr(s.wire,"226 Transfer complete"));
+  ftp_acked(&s.f,1);ticks(&s,5);assert(strstr(s.wire,"226 Transfer complete")&&s.opened==s.closed);
+ }
+ /* Discard expanded data after cancellation, drain the owned read handle. */
+ Fake s;init(&s);s.size=2049;s.read_byte='\n';line(&s,"TYPE A\r\n");ftp_connected(&s.f);line(&s,"RETR /file\r\n");
+ while(!s.f.transfer_queued)ticks(&s,1);
+ line(&s,"ABOR\r\n");ticks(&s,30);assert(s.opened==s.closed&&!s.f.chunk_n&&!s.f.result.transferring);
+ line(&s,"SIZE /file\r\n");assert(strstr(s.wire,"550 Size unavailable"));
+ line(&s,"REST 0\r\n");assert(strstr(s.wire,"504 Restart requires")&&!s.f.restart);
+}
+static void long_progressing_transfer(void)
+{
+ Fake s;init(&s);s.size=80;ftp_connected(&s.f);line(&s,"RETR /file\r\n");ticks(&s,30);
+ assert(s.f.transfer_queued==80);
+ for(unsigned i=0;i<70;++i) {
+  ftp_tick(&s.f,s.f.now+30000);ftp_acked(&s.f,1);
+  assert(s.f.result.transferring&&!s.f.result.aborts);
+ }
+ /* Over 35 minutes of useful progress; inactivity still aborts promptly. */
+ ftp_tick(&s.f,s.f.now+60000);ticks(&s,10);assert(s.f.result.aborts==1);
+}
+static void event_tests(void)
+{
+ Fake s;FtpEvent e;while(ftp_event_pop(&e)) {}
+ init(&s);uint64_t id=s.f.event_session;
+ assert(ftp_event_pop(&e)&&e.type==FTP_EVENT_CONNECTED&&e.session==id&&!e.path[0]);
+ assert(ftp_event_pop(&e)&&e.type==FTP_EVENT_LOGIN&&e.session==id&&!e.path[0]);
+ ftp_connected(&s.f);line(&s,"RETR /file\r\n");ticks(&s,30);
+ assert(ftp_event_pop(&e)&&e.type==FTP_EVENT_DOWNLOAD_START&&!strcmp(e.path,"/file"));
+ assert(!ftp_event_pop(&e));ftp_acked(&s.f,17);ticks(&s,5);
+ assert(ftp_event_pop(&e)&&e.type==FTP_EVENT_TRANSFER_DONE&&e.bytes==17&&e.transfer==FTP_TRANSFER_DOWNLOAD);
+ assert(!ftp_event_pop(&e));line(&s,"USER user\r\nPASS private-wrong-secret\r\n");
+ assert(ftp_event_pop(&e)&&e.type==FTP_EVENT_LOGIN_FAILED&&!e.path[0]);
+ for(size_t i=0;i+7<=sizeof(e);++i)assert(memcmp((const char *)&e+i,"private",7));
+ line(&s,"NOOP\rX");ticks(&s,10);
+ assert(ftp_event_pop(&e)&&e.type==FTP_EVENT_MALFORMED&&!e.path[0]);
+ assert(ftp_event_pop(&e)&&e.type==FTP_EVENT_DISCONNECTED);assert(!ftp_event_pop(&e));
+}
+static void management_tests(void)
+{
+ Fake s;init(&s);s.f.io.manage=manage;
+ const char *commands[]={"MKD /new\r\n","DELE /file\r\n","RMD /dir\r\n","RNFR /file\r\n"};
+ for(unsigned i=0;i<4;++i){line(&s,commands[i]);ticks(&s,8);assert(!s.op&&strstr(s.wire,"550"));}
+ s.c.writes=s.c.unlocked=true;s.n=0;s.wire[0]=0;
+ line(&s,"RNTO /to\r\n");assert(strstr(s.wire,"503"));
+ line(&s,"RNFR /file\r\n");ticks(&s,8);assert(s.f.rename_ready);
+ line(&s,"NOOP\r\n");assert(!s.f.rename_ready);
+ line(&s,"RNFR /file\r\n");ticks(&s,8);assert(s.f.rename_ready);
+ line(&s,"RNTO /to\r\n");ticks(&s,10);assert(!s.f.rename_ready&&strstr(s.wire,"250"));
+ for(unsigned i=0;i<3;++i){line(&s,commands[i]);ticks(&s,8);assert(s.f.state==FTP_IDLE);}
+ assert(strstr(s.wire,"257 \"/new\" created"));
+ for(unsigned op=FTP_MKDIR;op<=FTP_RENAME;++op) {
+  init(&s);s.c.writes=s.c.unlocked=true;s.f.io.manage=manage;s.fail=(int)op;
+  if(op==FTP_RENAME){line(&s,"RNFR /file\r\n");ticks(&s,8);line(&s,"RNTO /to\r\n");}
+  else line(&s,commands[op-FTP_MKDIR]);
+  ticks(&s,10);assert(s.f.state==FTP_IDLE&&strstr(s.wire,"451")&&!s.f.fs_pending);
+  char expected[100];snprintf(expected,sizeof(expected),"451 Filesystem failure (operation %u, result 1)\r\n",op);
+  assert(strstr(s.wire,expected)&&!strstr(s.wire,"private-password"));
+  assert(!s.f.failure_result&&s.f.failure_op==FTP_FS_NONE);
+  s.fail=0;s.n=0;s.wire[0]=0;line(&s,"MKD /recovered\r\n");ticks(&s,10);
+  assert(strstr(s.wire,"257")&&!strstr(s.wire,"Filesystem failure"));
+ }
+ /* Dispatched metadata mutations drain even after loss/cancellation. */
+ init(&s);s.c.writes=s.c.unlocked=true;s.f.io.manage=manage;
+ line(&s,"DELE /file\r\n");assert(s.f.fs_pending);
+ line(&s,"ABOR\r\n");ticks(&s,10);assert(strstr(s.wire,"225 Commit")&&strstr(s.wire,"250"));
+ line(&s,"RMD /dir\r\n");assert(s.f.fs_pending);ftp_control_lost(&s.f);
+ ticks(&s,10);assert(!s.f.fs_pending&&ftp_session_done(&s.f));
+}
+static void paths(void)
+{
+ char p[FTP_PATH];assert(ftp_path("/a/b","../c d",p)&&!strcmp(p,"/a/c d"));
+ const char *bad[]={"../outside","/../outside","/.. /outside","/a/../../x","sdmc:/x","/a\\..\\x","/a./x","/a /x","/a\rX","/a\"x","/a?x"};
+ for(unsigned i=0;i<sizeof(bad)/sizeof(*bad);++i) assert(!ftp_path("/",bad[i],p));
+ assert(ftp_path("/","/%2e%2e/x",p)&&!strcmp(p,"/%2e%2e/x"));
+ assert(ftp_path("/","/FTP~1/file",p)); /* FAT alias remains inside fixed root. */
+ assert(ftp_path("/a","/a/./b//../c",p)&&!strcmp(p,"/a/c"));
+ char unicode[FTP_NAME+5];for(unsigned i=0;i<255;++i)memcpy(unicode+3*i,"日",3);unicode[765]=0;
+ assert(ftp_name(unicode)&&ftp_path("/",unicode,p));
+ memcpy(unicode+765,"日",4);assert(!ftp_name(unicode));
+ for(unsigned i=0;i<127;++i)memcpy(unicode+4*i,"😀",4);unicode[508]='a';unicode[509]=0;assert(ftp_name(unicode));
+ unicode[509]='b';unicode[510]=0;assert(!ftp_name(unicode));
+ char deep[FTP_PATH+1];for(unsigned i=0;i<FTP_PATH-1;++i)deep[i]=i%2?'a':'/';deep[FTP_PATH-2]='b';deep[FTP_PATH-1]=0;
+ assert(ftp_path("/",deep,p)&&strlen(p)==FTP_PATH-1);
+ deep[FTP_PATH-1]='c';deep[FTP_PATH]=0;assert(!ftp_path("/",deep,p));
+ char max[258];memset(max,'x',sizeof(max));max[257]=0;assert(!ftp_path("/",max,p));
+}
+static void config(void)
+{
+ const char *base="schema=m4-v1\nmode=ftp\nexport_root=sd:/ftp/\nusername=user\npassword=private-password\nport=2121\npassive_first=50010\npassive_last=50073\nmax_sessions=";
+ char p[512];FtpConfig c;
+ for(unsigned n=0;n<34;++n) {snprintf(p,sizeof(p),"%s%u\n",base,n);assert(ftp_config((void *)p,strlen(p),&c)==(n>0&&n<=32));}
+ snprintf(p,sizeof(p),"%s4\nusername=other\n",base);assert(!ftp_config((void *)p,strlen(p),&c));
+ for(unsigned i=0;i<sizeof(c);++i) assert(!((uint8_t *)&c)[i]);
+}
+static void control_compatibility(void)
+{
+ Fake s;init(&s);
+ line(&s,"type a n\n");assert(!s.f.binary&&strstr(s.wire,"200"));
+ line(&s,"type l 8\n");assert(s.f.binary);
+ s.n=0;s.wire[0]=0;line(&s,"mode s\r\nstru f\r\nALLO 123 R 456\r\nXPWD\r\n");
+ assert(!strcmp(s.wire,"200 OK\r\n200 OK\r\n202 Preallocation unnecessary\r\n257 \"/\"\r\n"));
+ line(&s,"TYPE l 7\r\n");assert(s.f.binary&&strstr(s.wire,"504"));
+ s.directory=true;line(&s,"xcwd / Leading Space\r\n");ticks(&s,10);assert(!strcmp(s.f.cwd,"/ Leading Space"));
+ line(&s,"xcup\r\n");ticks(&s,10);assert(!strcmp(s.f.cwd,"/"));
+ line(&s,"LIST -al\r\n");assert(!strcmp(s.f.path,"/-al"));ftp_stop(&s.f);ticks(&s,20);
+ /* Decode framing at every split, including negotiation inserted within a
+  * command and between CR/LF. Refusal bytes precede the ordinary reply. */
+ const uint8_t framed[]={'N',255,251,1,'O',255,250,1,255,255,7,255,240,'O','P','\r',255,254,3,'\n'};
+ for(size_t split=0;split<=sizeof(framed);++split) {
+  init(&s);size_t pos=0;unsigned bound=0;
+  while(pos<sizeof(framed)) {
+   assert(++bound<100);size_t end=pos<split?split:sizeof(framed);
+   pos+=ftp_feed(&s.f,framed+pos,end-pos);ticks(&s,1);
+  }
+  ticks(&s,3);const uint8_t expected[]={255,254,1,'2','0','0',' ','O','K','\r','\n'};
+  assert(s.n==sizeof(expected)&&!memcmp(s.wire,expected,sizeof(expected))&&!s.f.result.malformed);
+ }
+ init(&s);const uint8_t negotiation[]={255,253,0};
+ for(unsigned i=0;i<3;++i){assert(ftp_feed(&s.f,negotiation+i,1)==1);ticks(&s,1);}
+ const uint8_t refused[]={255,252,0};assert(s.n==3&&!memcmp(s.wire,refused,3));
+ init(&s);s.block=true;assert(ftp_feed(&s.f,negotiation,3)==3);assert(!ftp_feed(&s.f,(void *)"NOOP\n",5));
+ s.block=false;ticks(&s,2);line(&s,"NOOP\n");assert(s.n==11&&!memcmp(s.wire,refused,3)&&!memcmp(s.wire+3,"200 OK\r\n",8));
+ init(&s);const uint8_t literal[]={255,255,'\r','\n'};assert(ftp_feed(&s.f,literal,sizeof(literal))==sizeof(literal));ticks(&s,5);
+ assert(s.f.result.malformed==1&&s.f.closing); /* Decoded 0xff is not UTF-8. */
+ init(&s);const uint8_t sb[]={255,250};assert(ftp_feed(&s.f,sb,2)==2);
+ uint8_t over[FTP_LINE+1];memset(over,'x',sizeof(over));assert(ftp_feed(&s.f,over,sizeof(over))==sizeof(over));ticks(&s,5);assert(s.f.result.malformed==1);
+ /* Telnet IP/DM before ABOR, one byte per call; connection survives. */
+ init(&s);ftp_connected(&s.f);line(&s,"RETR /file\r\n");ticks(&s,30);
+ const uint8_t abort[]={255,244,255,242,'A','B','O','R','\r','\n'};
+ for(size_t i=0;i<sizeof(abort);++i){assert(ftp_feed(&s.f,abort+i,1)==1);ticks(&s,1);}
+ ticks(&s,20);assert(strstr(s.wire,"426 Transfer aborted\r\n226 Abort complete")&&!s.f.closing&&!s.f.result.malformed);
+ line(&s,"NOOP\n");assert(strstr(s.wire,"200 OK"));
+}
+static void orderly_quit(void)
+{
+ Fake s;init(&s);ftp_connected(&s.f);line(&s,"RETR /file\r\n");
+ while(s.op!=FTP_OPEN)ticks(&s,1);
+ line(&s,"QUIT\r\n");ticks(&s,30);
+ assert(s.f.quit_pending&&!s.f.closing&&s.f.transfer_queued==17&&!strstr(s.wire,"221"));
+ assert(!ftp_feed(&s.f,(void *)"DELE /ignored\r\n",15));
+ ftp_acked(&s.f,17);ticks(&s,10);
+ assert(strstr(s.wire,"226 Transfer complete\r\n221 Goodbye\r\n")&&ftp_session_done(&s.f)&&s.opened==s.closed);
+ init(&s);line(&s,"RETR /file\r\n");line(&s,"QUIT\r\n");
+ ftp_tick(&s.f,s.f.now+15000);ticks(&s,20);
+ assert(strstr(s.wire,"425 Operation failed\r\n221 Goodbye\r\n")&&ftp_session_done(&s.f));
+ init(&s);ftp_connected(&s.f);line(&s,"RETR /file\r\n");line(&s,"QUIT\r\n");ticks(&s,30);
+ ftp_tick(&s.f,s.f.now+60000);ticks(&s,20);
+ assert(strstr(s.wire,"426 Operation failed\r\n221 Goodbye\r\n")&&ftp_session_done(&s.f));
+ init(&s);line(&s,"QUIT\r\n");ticks(&s,5);assert(ftp_session_done(&s.f)&&strstr(s.wire,"221"));
+}
+static void listing_tests(void)
+{
+ Fake s;init(&s);ftp_connected(&s.f);
+ s.entry.has_time=s.entry.has_clock=true;
+ assert(ftp_calendar(2026,10,15,12,0,0,&s.entry.observed_at));
+ assert(ftp_calendar(2026,10,10,15,23,0,&s.entry.modified));s.c.timezone_offset_minutes=-420;
+ line(&s,"LIST /dir/file with spaces\r\n");ticks(&s,20);
+ assert(strstr(s.data,"-r--r--r-- 1 ftp ftp            17 Oct 10 08:23 file with spaces\r\n"));
+ assert(s.dir_open==0&&!strstr(s.wire,"226 Transfer complete"));
+ ftp_acked(&s.f,s.data_n);ticks(&s,5);assert(strstr(s.wire,"226 Transfer complete"));
+ /* Permissions and UTC/local date boundaries, including unknown clocks. */
+ for(unsigned mode=0;mode<5;++mode) {
+  init(&s);ftp_connected(&s.f);s.c.writes=true;s.c.unlocked=mode!=0;s.entry.read_only=mode==2;
+  s.entry.has_time=true;assert(ftp_calendar(2024,1,2,0,30,0,&s.entry.modified));
+  s.c.timezone_offset_minutes=-60;
+  s.entry.has_clock=mode!=3;assert(ftp_calendar(2026,10,15,0,0,0,&s.entry.observed_at));
+  if(mode==4)s.entry.modified=s.entry.observed_at+3601;
+  line(&s,"LIST /-al\r\n");ticks(&s,20);
+  assert(strstr(s.data,mode==0||mode==2?"-r--r--r--":"-rw-rw-rw-"));
+  assert(strstr(s.data,mode==4?"Oct 15  2026 -al":"Jan  1  2024 -al"));
+  ftp_stop(&s.f);ticks(&s,10);
+ }
+ /* A directory still lists its contents; traverse bits survive locked writes.
+  * A long UTF-8 leaf is never shortened, including during data backpressure. */
+ init(&s);s.directory=true;s.entry.directory=true;s.entry.read_only=true;
+ for(unsigned i=0;i<255;++i)memcpy(s.entry.name+3*i,"日",3);s.entry.name[765]=0;
+ line(&s,"LIST /dir\r\n");ticks(&s,15);assert(s.dir_open==1&&!s.dir_next);
+ ftp_connected(&s.f);s.block=true;ticks(&s,10);assert(s.f.chunk_n&&!s.data_n);
+ s.block=false;ticks(&s,15);assert(strstr(s.data,"dr-xr-xr-x")&&strstr(s.data,s.entry.name)&&s.dir_close==1);
+ ftp_acked(&s.f,s.data_n);ticks(&s,5);assert(strstr(s.wire,"226 Transfer complete"));
+ init(&s);s.directory=true;s.entry.directory=true;s.c.writes=s.c.unlocked=true;strcpy(s.entry.name,"child");
+ ftp_connected(&s.f);line(&s,"LIST /dir\r\n");ticks(&s,30);assert(strstr(s.data,"drwxrwxrwx"));ftp_stop(&s.f);ticks(&s,10);
+ init(&s);ftp_connected(&s.f);line(&s,"NLST /nested/file name\r\n");ticks(&s,20);assert(!strcmp(s.data,"file name\r\n"));ftp_stop(&s.f);ticks(&s,10);
+ init(&s);ftp_connected(&s.f);line(&s,"MLSD /file\r\n");ticks(&s,20);assert(strstr(s.wire,"550")&&!s.data_n&&!s.dir_open&&!s.f.passive_port);
+ /* Cancel an outstanding listing STAT: no data or 150 after cancellation. */
+ init(&s);line(&s,"LIST /file\r\n");assert(s.op==FTP_STAT);line(&s,"ABOR\r\n");ticks(&s,20);
+ assert(!s.data_n&&!s.f.fs_pending&&strstr(s.wire,"226 Abort complete")&&!strstr(s.wire,"150"));
+ /* Invalid backend calendar values must not overflow. */
+ init(&s);s.entry.has_time=true;s.entry.modified=INT64_MAX;s.c.timezone_offset_minutes=840;
+ ftp_connected(&s.f);line(&s,"LIST /file\r\n");ticks(&s,20);assert(strstr(s.data,"??? ?? ????"));ftp_stop(&s.f);ticks(&s,10);
+}
+static void error_reply_tests(void)
+{
+ const int errors[]={FTP_UPLOAD_MISSING,FTP_FS_DENIED,FTP_FS_BUSY,1};
+ const char *codes[]={"550 Filesystem failure","550 Filesystem failure","450 Filesystem failure","451 Filesystem failure"};
+ for(unsigned op=FTP_STAT;op<=FTP_DIROPEN;++op) {
+  if(op!=FTP_STAT&&op!=FTP_OPEN&&op!=FTP_DIROPEN)continue;
+  for(unsigned e=0;e<4;++e){
+   Fake s;init(&s);s.fail=(int)op;s.fail_result=errors[e];s.directory=op==FTP_DIROPEN;
+   ftp_connected(&s.f);line(&s,op==FTP_DIROPEN?"LIST /dir\r\n":"RETR /file\r\n");ticks(&s,40);
+   assert(strstr(s.wire,codes[e])&&!strstr(s.wire,"226 Transfer complete")&&!s.f.passive_port&&!s.f.fs_pending);
+   assert(s.f.result.io_errors==(e==3));
+   s.fail=0;line(&s,"NOOP\r\n");assert(strstr(s.wire,"200 OK"));
+  }
+ }
+}
+int main(int argc,char **argv)
+{
+ if(argc==2&&!strcmp(argv[1],"--parse-public-fixture")) {
+  uint8_t data[513];size_t n=fread(data,1,sizeof(data),stdin);FtpConfig c;
+  putchar(ftp_config(data,n,&c)?0:1);return 0;
+ }
+ assert(argc==1);
+ ascii_downloads();
+ listing_tests();error_reply_tests();paths();config();management_tests();pipelined_read();long_progressing_transfer();event_tests();control_compatibility();orderly_quit();Fake s;
+ init(&s);ftp_connected(&s.f);line(&s,"RETR /file\r\n");ticks(&s,30);
+ assert(s.f.transfer_queued==17&&s.f.transfer_acked==0&&s.closed==1&&!strstr(s.wire,"226"));
+ ftp_acked(&s.f,16);ticks(&s,3);assert(!strstr(s.wire,"226"));
+ ftp_acked(&s.f,1);ticks(&s,3);assert(strstr(s.wire,"226")&&s.f.result.transfers==1);
+ assert(!strstr(s.wire,"private-password"));
+ for(int fail=FTP_STAT;fail<=FTP_CLOSE;++fail) {
+  init(&s);s.fail=fail;ftp_connected(&s.f);line(&s,"RETR /file\r\n");ticks(&s,40);
+  assert(!strstr(s.wire,"226 Transfer complete")&&!s.f.file&&!s.f.fs_pending&&s.f.result.fs_errors==1);
+ }
+ init(&s);s.short_read=true;ftp_connected(&s.f);line(&s,"RETR /file\r\n");ticks(&s,40);
+ assert(strstr(s.wire,"451")&&s.closed==1&&s.f.result.transfers==0);
+ /* Abort while open is actually in flight: completion must be drained/closed,
+  * without publishing a successful download or reusing its data connection. */
+ init(&s);ftp_connected(&s.f);line(&s,"RETR /file\r\n");
+ while(s.op!=FTP_OPEN) ticks(&s,1);
+ line(&s,"ABOR\r\n");ticks(&s,40);assert(s.opened==s.closed&&!s.f.file&&!s.f.connected&&!s.f.passive_port);
+ assert(strstr(s.wire,"426")&&strstr(s.wire,"226 Abort complete"));
+ init(&s);ftp_connected(&s.f);line(&s,"RETR /file\r\n");while(s.op!=FTP_OPEN) ticks(&s,1);
+ ftp_control_lost(&s.f);ticks(&s,40);assert(s.opened==s.closed&&!s.f.result.session);
+ init(&s);ftp_tick(&s.f,s.f.now+15000);assert(!s.f.passive_port);
+ init(&s);line(&s,"RETR /file\r\n");ftp_tick(&s.f,s.f.now+15000);ticks(&s,30);assert(strstr(s.wire,"425"));
+ init(&s);s.block=true;assert(ftp_feed(&s.f,(void *)"NOOP\r\nNOOP\r\n",12)==6);assert(ftp_feed(&s.f,(void *)"NOOP\r\n",6)==0);
+ s.block=false;ticks(&s,2);
+ uint32_t rng=42;
+ for(unsigned i=0;i<10000;++i) {
+  init(&s);uint8_t bytes[520];size_t n=i%sizeof(bytes);
+  for(size_t k=0;k<n;++k) {rng=rng*1664525+1013904223;bytes[k]=(uint8_t)(rng>>24);}
+  (void)ftp_feed(&s.f,bytes,n);ftp_stop(&s.f);ticks(&s,20);assert(s.f.result.stopped);
+ }
+ puts("FTP core: ACK-gated completion, async cancellation/errors, confinement, session config, timeouts, backpressure and 10000 fuzz inputs passed");
+}

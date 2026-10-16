@@ -1,0 +1,112 @@
+{
+  "test_id": "M3-BUILD-014",
+  "evidence": "BUILD_VERIFIED",
+  "host_test_id": "M3-HOST-014",
+  "host_evidence": "HOST_TESTED",
+  "hardware_test_id": "M3-014",
+  "hardware_evidence": "HARDWARE_PENDING",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "1112370024d767011962a9ae94b519e8120210124f3b0b542bc136207642d902",
+  "debug": {
+    "build_id": "m3-debug-1112370024d7",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 244736,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "bdae617c12356a2eef98b650db842540b6d88c75168786d1f7685274c4301a3e",
+    "bytes": 282624
+  },
+  "release": {
+    "build_id": "m3-release-1112370024d7",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 35328,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 223744,
+        "method": 1,
+        "offset": 35840
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "ae3e2afbb70f0a7c4f0c3587d36cf76dc237ae5e04850bf6f8424cb3b63d7a20",
+    "bytes": 259584
+  },
+  "tools": {
+    "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+    "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+    "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+    "make": "GNU Make 4.3",
+    "python": "Python 3.11.2",
+    "firm_builder": {
+      "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+    },
+    "dma330as": {
+      "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+    },
+    "reference_container": {
+      "name": "openagbfirm:latest",
+      "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+      "use": "existing local image, identity checked before every invocation; no implicit pull"
+    },
+    "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+    "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+  },
+  "commands": [
+    "make test-host",
+    "python3 tools/build.py build --mode debug",
+    "python3 tools/build.py build --mode release"
+  ],
+  "tests": {
+    "c_executables": 16,
+    "python_tests": 74,
+    "sanitizers": "ASan/UBSan",
+    "new_coverage": [
+      "Canonical UTF-8/literal/hex SSID and 10000 structured fuzz cases; C/Python agreement",
+      "Explicit credential mode, no auth file required, legacy saved-key validation, no reservation callback",
+      "Entropy lane/count/deadline/wrap/cancel/IO/stuck-source failures; zero output on failure",
+      "Unmodified MbedTLS AES-128 CTR_DRBG prediction resistance on/off known-answer tests",
+      "Private setup creates/reuses only passphrase in device mode; no host nonce generation; failure cleanup preserves user files",
+      "Prior configuration, SDIO/radio, WPA2, DHCP/ICMP/TCP, GPIO/input panic, packaging and safe SD-copy suites"
+    ]
+  },
+  "native_review": {
+    "debug_arm11_bss_end": "0x1ffe3d7c",
+    "release_arm11_bss_end": "0x1ffdec04",
+    "image_limit": "0x1ffef000",
+    "core0_stack_bytes": 8192,
+    "debug_fixed_frames_bytes": {
+      "m3_entropy_nonce": 584,
+      "block_cipher_df": 720,
+      "mbedtls_ctr_drbg_seed": 40,
+      "mbedtls_ctr_drbg_random_with_add": 80,
+      "read_random": 32,
+      "m3_load_credentials_native": 112
+    },
+    "limits": "Individual disassembled frames, not measured high-water or formal whole-call-stack bound. Native registers are serviced by existing ARM9 main-loop IPC; aligned32B receive line, existing cache protocol. No native m3_take_nonce/m3_take_credentials symbols, no new marker writes. No libn3ds patches for entropy.",
+    "warnings": "Debug none; release only serial LTO scheduling warning. FIRM headers/sections/entrypoints/CPU ABI/maps validated by build wrapper."
+  },
+  "limitations": [
+    "Device PRNG behavior and cold WPA2/ping on this revision await M3-014.",
+    "Entropy per sample/lane independence are undocumented; host tests do not validate entropy quality.",
+    "No FTP or IPv6; no new ten-minute transfer/active-session loss/reconnect claim."
+  ]
+}

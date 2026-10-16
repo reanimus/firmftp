@@ -1,0 +1,93 @@
+{
+  "test_id": "FILE-MGMT-001-RESULT",
+  "classification": "HARDWARE_PASS",
+  "scope": "Local unlock gate, create/upload, staged replacement including empty files, early ABOR preserving the destination, file/directory move, type/nonempty/self-descendant/rename-sequence refusal, open download deletion and ancestor rename locks, explicit fixture cleanup",
+  "build_id": "firmftp-debug-651a86b1ff87",
+  "artifact_sha256": "7ffd9117ed6d3de20c32721709aa18b23801bca9ff3683f7f8facfeacff12b33",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4 (previously recorded)",
+  "ap": "Two TP-Link Omada EAP660; mixed WPA2/3 using WPA2-CCMP 2.4 GHz (previously recorded)",
+  "operator_response": "Done.",
+  "client": {
+    "test_id": "FILE-MGMT-001",
+    "result": "PASS",
+    "checks": {
+      "locked_authorization": "PASS",
+      "create_and_upload": "PASS",
+      "replacement": "PASS",
+      "interrupted_replacement": "PASS",
+      "rename_and_type_checks": "PASS",
+      "native_locks": "PASS",
+      "delete_and_rmdir": "PASS"
+    },
+    "files": [
+      {
+        "name": "original.bin",
+        "bytes": 1048576,
+        "sha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83"
+      },
+      {
+        "name": "original.bin",
+        "bytes": 1037,
+        "sha256": "615a6cdd1d5766296bbccd777962d118a0cd75785dc5a2d12f9b088e1f0e1ca9"
+      },
+      {
+        "name": "empty.bin",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "original.bin",
+        "bytes": 1037,
+        "sha256": "615a6cdd1d5766296bbccd777962d118a0cd75785dc5a2d12f9b088e1f0e1ca9"
+      },
+      {
+        "name": "renamed/moved file.bin",
+        "bytes": 1037,
+        "sha256": "615a6cdd1d5766296bbccd777962d118a0cd75785dc5a2d12f9b088e1f0e1ca9"
+      },
+      {
+        "name": "renamed/moved file.bin",
+        "bytes": 1037,
+        "sha256": "615a6cdd1d5766296bbccd777962d118a0cd75785dc5a2d12f9b088e1f0e1ca9"
+      },
+      {
+        "name": "locked.bin",
+        "bytes": 4194304,
+        "sha256": "2b07811057df887086f06a67edc6ebf911de8b6741156e7a2eb1416a4b8b1b2e"
+      }
+    ],
+    "directory": "<fixture>",
+    "elapsed_seconds": 49.289
+  },
+  "console_log": {
+    "build_matches": true,
+    "service_ready_seconds": 12.438,
+    "error_lines": 0,
+    "warning_lines": 1,
+    "expected_warning": "Broad export root",
+    "interrupted_upload_written_bytes": 0,
+    "cancelled_download_acked_bytes": 62464,
+    "service_stop_and_shutdown_logged": true
+  },
+  "sd_inspection": {
+    "fixture_and_unexpected_moved_directory_absent": true,
+    "configuration_byte_preserved": true,
+    "protected_existing_files_verified": 18,
+    "legacy_logs_preserved": 4,
+    "previous_rotating_logs_shifted_and_hash_preserved": 3,
+    "payload_hash_matches": true
+  },
+  "private_source_sha256": {
+    "report": "74207a70c0182836bb8eebe5af0d541e3f40a83e88b93ea8b7794f5483370928",
+    "console_log": "71b0365a5e7f742bda492b61833e314c5d8ffe91df18ba3ef9fff80e1f5a453d"
+  },
+  "sanitized_log": "tests/hardware/FILE-MGMT-001-console.log",
+  "not_established": [
+    "Explicit cold-launch procedure, physical shutdown and unchanged normal boot were not separately confirmed",
+    "Independent ordinary FTP client UI compatibility not reported",
+    "Interrupted replacement after data has reached storage (this hardware abort logged zero bytes written; host coverage exists)",
+    "Injected metadata/I/O failures, short-alias locks and power-loss recovery remain without separate hardware evidence",
+    "Full M6 ten-cold-launch and 30-minute mixed-transfer acceptance"
+  ]
+}

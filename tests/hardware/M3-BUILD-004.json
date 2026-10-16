@@ -1,0 +1,130 @@
+{
+  "test_id": "M3-BUILD-004",
+  "evidence": "BUILD_VERIFIED",
+  "date": "2026-10-08",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "5ee0da0926163c2e019c27acc47880e4572e6d3a40fc20c2b6ed87070a1960d6",
+  "commands": [
+    "make test-host",
+    "python3 tools/build.py build --mode debug",
+    "python3 tools/build.py build --mode release"
+  ],
+  "debug": {
+    "build_id": "m3-debug-5ee0da092616",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 199680,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "fde171bdd8523af3f320d7951fde58f710533fbdb4225cb9d944c94b31c09142",
+    "bytes": 237568
+  },
+  "release": {
+    "build_id": "m3-release-5ee0da092616",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 35328,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 182784,
+        "method": 1,
+        "offset": 35840
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "2cb3d270db00b85ed059a80b1ad4be520f45d0a49c44c7c50204c231c3a8a2d6",
+    "bytes": 218624
+  },
+  "tools": {
+    "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+    "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+    "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+    "make": "GNU Make 4.3",
+    "python": "Python 3.11.2",
+    "firm_builder": {
+      "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+    },
+    "dma330as": {
+      "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+    },
+    "reference_container": {
+      "name": "openagbfirm:latest",
+      "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+      "use": "existing local image, identity checked before every invocation; no implicit pull"
+    },
+    "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+    "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+  },
+  "host": {
+    "test_id": "M3-HOST-004",
+    "build_input_sha256": "5ee0da0926163c2e019c27acc47880e4572e6d3a40fc20c2b6ed87070a1960d6",
+    "result": "HOST_TESTED",
+    "sanitizers": "address,undefined",
+    "python_tests_passed": 54,
+    "regression_before_fix": "Synthetic zero-padded ARP NWM62 conversion assertion failed on former exact-length implementation; no captured private packet used.",
+    "coverage": [
+      "Every short declared length and valid exact/minimum extent; truncated/oversized/wrong extent/nonzero padding/header/SNAP rejection",
+      "Output capacity excludes padding; public metadata clears on invalid inputs",
+      "Actual preflight and lwIP accept padded ARP after DHCP ACK during ACD and reach BOUND; nonzero variant stops DATA_FORMAT/PADDING, preserves CHECKING before cleanup",
+      "DHCP before-stop state and sampled-state mask retained; packet/UDP/heap/queue cleanup remains zero",
+      "Retained auth/security/replay/key ordering, SDIO/radio, lwIP DHCP/ARP/ICMP, storage failure, setup/privacy/provenance suites"
+    ],
+    "fuzz_iterations": {
+      "config": 20000,
+      "m1": 5000,
+      "m2": 20000,
+      "m3_wire": 20000,
+      "m3_auth": 20000,
+      "ethernet": 20000
+    }
+  },
+  "debug_arm9_identical_to_known_good_m3_002": true,
+  "arm9_debug_sha256": "cc34610c43e25e21ee83766ec86fa7b98b04404fe0cf6573a632ebe16f863010",
+  "native_warnings": {
+    "debug": [],
+    "release": [
+      "lto-wrapper: warning: using serial compilation of 2 LTRANS jobs"
+    ]
+  },
+  "arm11_bss_end": {
+    "debug": "0x1ffd32a4",
+    "release": "0x1ffcf0fc",
+    "limit": "0x1ffef000"
+  },
+  "stack_review": {
+    "method": "Actual debug ARM disassembly: unchanged flush_ip1552 and m3_decode_data1576 fixed frames; new m3_nwm_frame40 and m3_nwm_to_eth48. Existing 8192-byte stack. No measured hardware stack high-water or formal whole-program bound.",
+    "disassembly_sha256": "1a30ede31bb960ad12e527e566093dc43fc0ce6d9d4a3da2b9d9cef8dcb45edb"
+  },
+  "change_scope": "Shared NWM2/802.3/SNAP RX checks accept only zero surplus to Ethernet60/NWM62; trim before lwIP. Safe frame/padding and DHCP-state diagnostics. No auth/key/SYNC, radio, firmware, storage or TX format changes.",
+  "logs": {
+    "host-m3-004-regression-before.log": "e379a28e75e76a9a621b613058de8026fc528a8714ec281229865188838771a1",
+    "host-m3-004-final.log": "0f482dabd303332fb7a82aaedbfd92be30da7cd58ca8d1d0ceda71657e12762f",
+    "native-m3-004-debug.log": "0bab2a5eb07aa77dc1eb2fabacc0fc099df7a5763a439b06ee7b3e8b8ca5d7da",
+    "native-m3-004-release.log": "6184b7d147a31044688c2ce85d91555908901fa2b64c3370fe8ccc8417ee8717"
+  },
+  "hardware": "HARDWARE_PENDING M3-004; M3-003 DATA_FORMAT/62-byte failure archived. Its actual frame length/SNAP/padding contents were not captured.",
+  "coverage_limits": [
+    "Padding is an evidence-based hypothesis, not established contents of the failed frame",
+    "Finite DHCP probe; full M3 ten-minute memory TCP, wrong password/AP loss/recovery and resource stability pending",
+    "No hardware DHCP readiness or ARP/ICMP pass yet; TCP/FTP/IPv6 disabled",
+    "Cross-mount reproducibility and remote CI not rerun",
+    "Nonce markers do not promise FAT power-loss atomicity; existing auth reused after ordinary reboot"
+  ]
+}

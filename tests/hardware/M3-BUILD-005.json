@@ -1,0 +1,134 @@
+{
+  "test_id": "M3-BUILD-005",
+  "evidence": "BUILD_VERIFIED",
+  "date": "2026-10-08",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "f77523ea7b68de76db8b01fddfef0dec97b799293e92365ba92335d9d2215638",
+  "commands": [
+    "make test-host",
+    "python3 tools/build.py build --mode debug",
+    "python3 tools/build.py build --mode release"
+  ],
+  "debug": {
+    "build_id": "m3-debug-f77523ea7b68",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 199680,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "52eea1c404b48578429bdd9bd294bb4272534846ec7a357bef6873705c8cebc4",
+    "bytes": 237568
+  },
+  "release": {
+    "build_id": "m3-release-f77523ea7b68",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 35328,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 182784,
+        "method": 1,
+        "offset": 35840
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "b1ac426686ccdf4709b67013b38da849e63b54dd3c133f4193fe499a040facef",
+    "bytes": 218624
+  },
+  "tools": {
+    "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+    "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+    "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+    "make": "GNU Make 4.3",
+    "python": "Python 3.11.2",
+    "firm_builder": {
+      "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+    },
+    "dma330as": {
+      "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+    },
+    "reference_container": {
+      "name": "openagbfirm:latest",
+      "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+      "use": "existing local image, identity checked before every invocation; no implicit pull"
+    },
+    "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+    "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+  },
+  "host": {
+    "test_id": "M3-HOST-005",
+    "build_input_sha256": "f77523ea7b68de76db8b01fddfef0dec97b799293e92365ba92335d9d2215638",
+    "result": "HOST_TESTED",
+    "sanitizers": "address,undefined",
+    "python_tests_passed": 54,
+    "regression_before_fix": "Actual preflight/lwIP with synthetic unrelated LLC body62/declared46 after DHCP ACK stopped DATA_FORMAT in mode8 on M3-004 behavior. No private packet used.",
+    "coverage": [
+      "LLC versus unknown SNAP OUI is counted and discarded without entering IP/auth or setting readiness",
+      "DHCP succeeds despite unrelated packets during ACD, and sustained unsupported streams do not starve DHCP/ACD/hold timers or defer the 25-second DHCP timeout",
+      "Short LLC3 versus SNAP8, metadata reset, bad/truncated envelope and invalid padding precede unsupported-protocol discard",
+      "Unknown OUI plus EAPOL EtherType is not treated as authentication input; cryptographic/replay/RSN/key checks unchanged",
+      "Final packet/UDP/heap/queue ownership zero after each actual preflight case",
+      "Retained config/SDIO/radio/auth/credential/lwIP/SD setup/privacy/provenance suites"
+    ],
+    "fuzz_iterations": {
+      "config": 20000,
+      "m1": 5000,
+      "m2": 20000,
+      "m3_wire": 20000,
+      "m3_auth": 20000,
+      "ethernet": 20000
+    }
+  },
+  "corrected_host_failure": "First candidate exposed diagnostic precedence on a truncated SNAP header; SNAP minimum8 is now checked before surplus-padding validation. Final tests pass.",
+  "debug_arm9_identical_to_known_good_m3_002": true,
+  "arm9_debug_sha256": "cc34610c43e25e21ee83766ec86fa7b98b04404fe0cf6573a632ebe16f863010",
+  "native_warnings": {
+    "debug": [],
+    "release": [
+      "lto-wrapper: warning: using serial compilation of 2 LTRANS jobs"
+    ]
+  },
+  "arm11_bss_end": {
+    "debug": "0x1ffd32a4",
+    "release": "0x1ffcf11c",
+    "limit": "0x1ffef000"
+  },
+  "stack_review": {
+    "method": "Actual debug disassembly: flush_ip1552, m3_decode_data1576, m3_nwm_frame16, m3_nwm_to_eth48 fixed frames. Existing8192-byte stack; no measured hardware high-water or formal whole-program bound.",
+    "disassembly_sha256": "909ee78c76c852f0c0da08a3f9b9bff907f734a575d21acf2aa53776c8a8a18f"
+  },
+  "change_scope": "Common NWM/802.3 envelope bounds precede unsupported LLC/OUI packet discard. Counters plus retained safe predicates/lengths, no raw header/OUI/address/payload logging. No auth/key/SYNC/TX format/radio/storage/firmware changes.",
+  "logs": {
+    "host-m3-005-regression-before.log": "1d8a1ed1141778a677c24dc65d5fd9b1d4cfaabdcdd61e87235fb7b04ba01690",
+    "host-m3-005-candidate.log": "848ee7e89dd391a80c6feb8faec61eec831a0445133b25a0358ace4f5d3fb8a4",
+    "host-m3-005-candidate2.log": "ac63abea773776db7de7ca8aa4cae6b83e75cd7af5e8f0ed613b784adf84f7e9",
+    "native-m3-005-debug.log": "88aff3648d6a80174d83fe2ccc7aae8de459a830286d7844774354a3c4881a36",
+    "native-m3-005-release.log": "c7e2bb2e47c5434e2eecce3587fc308e31cbede54f7af3eb2cad49a97dceada8"
+  },
+  "hardware": "HARDWARE_PENDING M3-005. M3-004 proved exact-length SNAP rejection during DHCP CHECKING; actual LLC/OUI protocol remains unknown.",
+  "coverage_limits": [
+    "Synthetic regressions establish discard behavior, not actual hardware packet identity or legitimacy",
+    "No ready hardware DHCP lease, ICMP or memory TCP pass yet; full M3 pending",
+    "No new LLC responder or alternate framing profile; known transport/auth failures still stop",
+    "TCP/FTP/IPv6 disabled; static-IP diagnostic, continuous entropy/reconnect and long-duration traffic pending",
+    "Cross-mount reproducibility and remote CI not rerun",
+    "Existing nonce pool reused; FAT power-loss atomicity not claimed"
+  ]
+}

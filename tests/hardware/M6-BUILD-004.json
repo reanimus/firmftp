@@ -1,0 +1,72 @@
+{
+  "test_id": "M6-BUILD-004",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "579fed609320a6ca8e868bb025add3fc8e555fb82f2b62ef9566490d25cde01b",
+  "debug": {
+    "build_id": "firmftp-debug-579fed609320",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 310272,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "13dbc7e004a4517332849fb465a4b34f3e58437dc9a31de0a6d6cc23a05e2722",
+    "bytes": 348160
+  },
+  "release": {
+    "build_id": "firmftp-release-579fed609320",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 36352,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 293376,
+        "method": 1,
+        "offset": 36864
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "a9dcde221b7440807702c946c89f3d200ab7d58f5a1253099fe793fc09508a57",
+    "bytes": 330240
+  },
+  "tests": {
+    "c_sanitizer_suites": 20,
+    "python_tests": 110,
+    "result": "PASS",
+    "host_log": "build/m6-004-host-final.log",
+    "new_coverage": "Repeated live rescans, firmware-allowed channels, volatile key-delete order, old data/scan-event disposal, no repeat upload/reset, transport deadline retention, cancellation/fatal errors; capped retry policy, wrap/deadline and boot budgets."
+  },
+  "build_logs": [
+    "build/m6-004-debug-final.log",
+    "build/m6-004-release-final.log"
+  ],
+  "fcram_arena_bytes": 1073472,
+  "fcram_arena_limit": 2097152,
+  "initial_verification_failures": [
+    "Expanded CPU-RAM log exceeded linker budget; moved log/attempt records into existing checked FCRAM arena before verified builds.",
+    "Fake transport queue compaction invalidated a test reference to original READY packet; retain initial queue until capacity requires compaction.",
+    "Sandboxed protocol listeners unavailable; full suite rerun with localhost access passed."
+  ],
+  "change": "Live HTC/WMI passive rescan/reassociation with fresh auth/IP/FTP; 1/2/5-second waits, 180-second outage deadline, 16 rescans and one timeout-only full restart per boot; retained bounded per-attempt diagnostics.",
+  "hardware": "Pending live-radio AP recovery; prior full-rebootstrap pass preserved."
+}

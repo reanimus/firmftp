@@ -1,0 +1,14 @@
+{
+  "test_id": "FILE-MGMT-001-DEPLOY",
+  "classification": "BUILD_VERIFIED",
+  "hardware": "HARDWARE_PENDING",
+  "build_id": "firmftp-debug-651a86b1ff87",
+  "artifact_sha256": "7ffd9117ed6d3de20c32721709aa18b23801bca9ff3683f7f8facfeacff12b33",
+  "payload_readback": "PASS",
+  "configuration_byte_preserved": true,
+  "protected_files_and_all_logs_preserved": true,
+  "removed_payloads": [
+    "firmftp-debug-6c786392bf20.firm"
+  ],
+  "rollback_bundle": "dist/firmftp-debug-6c786392bf20"
+}

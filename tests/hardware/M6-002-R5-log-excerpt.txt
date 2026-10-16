@@ -1,0 +1,90 @@
+build=firmftp-debug-0f897653176f
+ftp_writes=SEE_COUNTERS
+config_read_ok=1 export_root_ok_after=1
+radio_error=0 OK stage=11 RADIO ID OK elapsed_ticks=2542046 quiesced=1
+m2_error=0 OK stage=16 SCAN COMPLETE elapsed_ticks=2361003 ticks_per_ms=524
+m3_attempted=1 error=18 AUTH_FAILED stage=3 EAPOL WAIT elapsed_ticks=76858
+associated=1 eapol_m1=0 disconnect_submitted=0 control_frames=10 data_frames=1 ignored_data=0 eapol_frames=1
+device_nonce=1 entropy_error=0 OK entropy_words=64 entropy_ticks=591 plaintext_config=1
+supplicant=hostap-9c6ac75f731c state=0 error=3 STATE completed=0 ignored_eapol=0
+auth_heap_used=0 auth_heap_high=6384 queued_keys=0 queued_tx=0 m2_submitted=0
+ip_started=1 dhcp_lease=1 dhcp_state=0 dhcp_before_stop=10 dhcp_states_seen=0543 ip_stopped=1 address_cleared=1
+arp_received=659 icmp_received=3 udp_received=806 mem_used=0 mem_high=8992 pbuf_used=0 pbuf_high=2 udp_used=0 timeouts_used=5
+ftp_sessions=0 logins=0 login_failures=0 commands=0 malformed=0 transfers=0 aborts=0 fs_errors=0 stopped=1
+ftp_read=0 queued=0 acked=0 max_fs_ms=0 skipped_entries=0
+ftp_writes_configured=1 unlocked=0 uploads=0 received=0 written=0 synced=0 retained_temps=0
+reconnect_attempts=4 retries=3 input_error=0 trace_overwritten=106
+attempt=0 radio=0 boot=0 session=12 served=1 clean=1 uploads=5 written=34672689 acked=34606133 io_errors=0 retained_temps=0
+attempt_resources=0 mem_high=8992 pbuf_high=2 tcp_high=35 segments_high=8 auth_high=6384 rx_ring_high=3072 fs_max_ms=144
+attempt=1 radio=0 boot=28 session=0 served=0 clean=1 uploads=0 written=0 acked=0 io_errors=0 retained_temps=0
+attempt_resources=1 mem_high=8992 pbuf_high=2 tcp_high=35 segments_high=8 auth_high=6384 rx_ring_high=0 fs_max_ms=0
+attempt=2 radio=0 boot=0 session=12 served=0 clean=1 uploads=0 written=0 acked=0 io_errors=0 retained_temps=0
+attempt_resources=2 mem_high=8992 pbuf_high=2 tcp_high=35 segments_high=8 auth_high=6384 rx_ring_high=0 fs_max_ms=0
+attempt=3 radio=0 boot=0 session=18 served=0 clean=1 uploads=0 written=0 acked=0 io_errors=0 retained_temps=0
+attempt_resources=3 mem_high=8992 pbuf_high=2 tcp_high=35 segments_high=8 auth_high=6384 rx_ring_high=0 fs_max_ms=0
+ftp_rx_buffer_high=0 rx_refused=0 rx_retries=0 write_jobs=0 write_ms=0
+tcp_rx_segments=63425 pcbs_used=0 pcbs_high=35 listeners=0 segments_used=0 segments_high=8
+ticks=174026216 stage=RADIO CLOCKS result=0
+ticks=174032949 stage=HELPER LOAD result=0
+ticks=174051024 stage=HELPER EXECUTE result=0
+ticks=174069766 stage=MAIN FW LOAD result=0
+ticks=174911497 stage=DATASET LOAD result=0
+ticks=174923851 stage=BMI HANDOFF result=0
+ticks=174924619 stage=BOARD READY result=0
+ticks=174928652 stage=HTC READY WAIT result=0
+ticks=174938558 stage=HTC CONNECT result=0
+ticks=174964305 stage=HTC SETUP result=0
+ticks=174966798 stage=WMI READY WAIT result=0
+ticks=174974138 stage=CHANNEL QUERY result=0
+ticks=174989661 stage=PASSIVE SCAN result=0
+ticks=176366269 stage=SCAN COMPLETE result=0
+ticks=176366371 stage=SDIO DATA CLOCK result=0
+ticks=176366514 stage=RADIO ID OK result=0
+ticks=176366614 stage=SDIO 4-BIT result=0
+ticks=176366833 stage=RADIO ID OK result=0
+ticks=176366976 stage=WPA2 AP SELECT result=0
+ticks=176367081 stage=ASSOC CONFIG result=0
+ticks=176367820 stage=ASSOC WAIT result=0
+ticks=177253001 stage=RECONNECT WAIT result=3
+ticks=208693290 stage=RECONNECT CONFIG result=3
+ticks=208696814 stage=AUTH / DEVICE ENTROPY result=0
+ticks=208842629 stage=RADIO HOST result=0
+ticks=208842732 stage=RADIO RESET result=0
+ticks=208921965 stage=SDIO CMD0 result=0
+ticks=208922188 stage=SDIO OCR result=0
+ticks=208928212 stage=SDIO RCA result=0
+ticks=208928539 stage=SDIO SELECT result=0
+ticks=208928868 stage=SDIO CCCR result=0
+ticks=208931348 stage=SDIO CIS result=0
+ticks=208936923 stage=SDIO FBR result=0
+ticks=208938690 stage=SDIO FUNCTION result=0
+ticks=208944982 stage=RADIO CHIP ID result=0
+ticks=208946072 stage=RADIO ID OK result=0
+ticks=208946179 stage=FW VALIDATE result=0
+ticks=208963422 stage=COLD STATE result=0
+ticks=208964623 stage=BMI TARGET INFO result=0
+ticks=208967133 stage=RADIO CLOCKS result=0
+ticks=208973867 stage=HELPER LOAD result=0
+ticks=208991945 stage=HELPER EXECUTE result=0
+ticks=209010704 stage=MAIN FW LOAD result=0
+ticks=209852331 stage=DATASET LOAD result=0
+ticks=209864685 stage=BMI HANDOFF result=0
+ticks=209865453 stage=BOARD READY result=0
+ticks=209869488 stage=HTC READY WAIT result=0
+ticks=209879401 stage=HTC CONNECT result=0
+ticks=209905147 stage=HTC SETUP result=0
+ticks=209907642 stage=WMI READY WAIT result=0
+ticks=209914985 stage=CHANNEL QUERY result=0
+ticks=209930505 stage=PASSIVE SCAN result=0
+ticks=211307080 stage=SCAN COMPLETE result=0
+ticks=211307182 stage=SDIO DATA CLOCK result=0
+ticks=211307325 stage=RADIO ID OK result=0
+ticks=211307424 stage=SDIO 4-BIT result=0
+ticks=211307644 stage=RADIO ID OK result=0
+ticks=211307785 stage=WPA2 AP SELECT result=0
+ticks=211307890 stage=ASSOC CONFIG result=0
+ticks=211308624 stage=ASSOC WAIT result=0
+ticks=211382583 stage=EAPOL WAIT result=0
+ticks=211385320 stage=SD ROOT STATUS result=0
+ticks=211386818 stage=M3 SAFE STOP result=18
+ticks=221458467 stage=LOG CREATE result=0

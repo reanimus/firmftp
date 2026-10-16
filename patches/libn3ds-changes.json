@@ -1,0 +1,102 @@
+[
+  {
+    "file": "include/drivers/pxi.h",
+    "change": "modified"
+  },
+  {
+    "file": "include/fs.h",
+    "change": "modified"
+  },
+  {
+    "file": "include/ipc_handler.h",
+    "change": "modified"
+  },
+  {
+    "file": "kernel/source/kevent.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/allocator/fcram.cpp",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/console.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/debug.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/drivers/gfx.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/drivers/i2c.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/drivers/mcu.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/drivers/mmu.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/drivers/pdn.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/drivers/timer.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/start.s",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm11/system.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm9/debug.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm9/drivers/timer.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm9/fatfs/diskio.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm9/fatfs/ffconf.h",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm9/fs.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm9/ipc_handler.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/arm9/system.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/drivers/corelink_dma-330.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/drivers/pxi.c",
+    "change": "modified"
+  },
+  {
+    "file": "source/drivers/tmio.c",
+    "change": "modified"
+  }
+]

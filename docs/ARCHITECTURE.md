@@ -1,0 +1,172 @@
+# Architecture
+
+One ARM11 application core owns radio transport, upstream wpa_supplicant integration,
+lwIP raw callbacks, FTP sessions and UI. ARM9 owns SD/FatFs. Native startup comes from
+the pinned open_agb_firm/libn3ds foundation; no Nintendo OS services, compatibility
+mode, Linux runtime or additional scheduler is used. Core 1 stays in donor standby;
+cores 2/3 are not enabled. Interrupt handlers capture bounded work; protocol and
+filesystem work runs in application context.
+
+FTP concurrency uses independent sessions, each with one outstanding operation;
+general ordered command pipelining is not advertised. Preserve responsive ABOR
+and orderly deferred QUIT. See the [protocol decision and client evidence](FTP.md#decision-parallel-sessions-no-general-command-pipelining).
+
+## Memory and platform ownership
+
+| Resource | Layout / owner |
+| --- | --- |
+| ARM9 image | AHB load/entry 0x08000040; end <=0x080F0000 |
+| ARM9 stacks | System DTCM 0xFFF00000–0xFFF03C00; IRQ to 0xFFF04000; exception in ITCM mirror |
+| ARM11 image | AXI load 0x1FF89000; entry 0x1FF89034; end <=0x1FFEF000 |
+| ARM11 stacks | Core 0 0x1FF80000–0x1FF82000; core 1 0x1FF82000–0x1FF84000 |
+| MMU tables | Donor tables from 0x1FF84000, below image |
+| ARM11 heap | After BSS to 0x20000000; small bounded runtime allocations |
+| FTP/network workspace | `.ftp_work`, NOLOAD FCRAM 0x20000000–0x20200000 reserved; linker/ELF checked |
+| Screen history | One configured allocation from remaining FCRAM; 1650 bytes–8 MiB |
+| DSP RAM | ARM-mapped data at 0x1FF00000, 508 KiB usable plus final 4 KiB guard; available, currently unused |
+| Exception output | ARM11 exception stack 0x18400000–0x18500000 in VRAM; donor fallback vectors |
+| Display | GFX interrupts and VRAM framebuffers; libn3ds Linux 6x10 bitmap, bottom status and top logs |
+| ARM11 time | Independent private timer, /256 downcounter, accumulated monotonic uptime |
+| ARM9 time | Timer 0 /1024 cascaded into timer 1; donor timer 3 reservation retained |
+| Radio | ARM11 TMIO2 at 0x10122000, programmed I/O, four-bit SDIO at 4.19 MHz |
+| Storage | Original ARM9 SD controller placement, programmed I/O; no storage/radio DMA rewrite |
+
+Startup explicitly zeros/cleans the FTP workspace once. Reconnect must not clear
+persistent allocator metadata, lwIP timer nodes or logging history. The donor FCRAM
+allocator excludes the reserved first 2 MiB. Startup already maps DSP banks for ARM
+access; the MMU marks usable DSP pages cached writable and execute-never. A future
+DSP section must preserve the guard and account for initialization/cache attributes.
+The operator notes that Luma accepts DSP RAM FIRM segments. No new mapping is needed
+for data; this build keeps its two original CPU load segments.
+
+Donor MMU/cache/interrupt/vector ownership remains intact. PXI passes only aligned
+shared FCRAM buffers with existing clean/flush/invalidate handling. ARM9 outputs
+have separate 32-byte cache lines from private ARM11 state. `volatile` is not used
+as a substitute for inter-CPU coherency.
+
+## Layer interfaces
+
+- Platform/runtime: display, input, monotonic time, panic, shared storage IPC.
+- SDIO/bootstrap: independently timed enumeration, known chip/profile selection,
+  validated RAM firmware upload, calibration through the reviewed native path.
+- HTC/WMI: bounded endpoint/credit queues, management events, Ethernet conversion.
+- Security: pinned upstream supplicant state machine; bounded native OS/driver,
+  crypto and RNG adapters. WPA2/CCMP only; no silent security downgrade.
+- IP: lwIP 2.2.1, NO_SYS=1 raw API, IPv4 DHCP/ARP/ACD/ICMP/TCP. No sockets/netconn.
+- FTP/storage: per-session state and copied commands; asynchronous ARM9 operations.
+- Logging: bounded event metadata, application-context formatting, independent
+  display/file thresholds, screen ring, file FIFO and asynchronous rotation.
+  File-only records bypass screen storage and redraw accounting; shared
+  formatting runs only when an active output accepts the event.
+
+Networking callbacks copy/queue bounded metadata. FTP event consumers process at
+most eight events per pump; 64 queued events fit without allocation growth. Hardware
+waits and operations retain deadlines even though service/reconnection are unlimited.
+Fatal IPC timeout preserves stage/stack diagnostics rather than speculatively reusing
+owned buffers. Panic requests ARM9 cleanup and retains local power-off controls.
+Stack dumps may contain sensitive material; normal logs exclude credentials.
+
+## Storage and protocol completion
+
+One PXI request is outstanding at a time. ARM9's ISR captures the command; its main
+loop executes it with IRQs enabled. ARM11 retains buffers until completion. FTP
+copies bounded paths/chunks into aligned per-session storage and rotates scheduling
+among sessions. In-flight filesystem operations drain before cancellation closes
+handles. There are 65 file handles (two per FTP session plus log) and 32 directory handles.
+FatFs has 100 sharing-lock slots. ARM9 retains bounded paths for open handles and
+checks physical ancestor identities before directory moves/removal. Typed unlink
+and staged replacement each execute as one serialized ARM9 request; see [FTP](FTP.md).
+Failed closes retain native slots/locks until a successful close or shutdown retry.
+The 44,000-byte firmware input buffer now uses the existing reserved FCRAM arena;
+ARM11 stack/heap guards and the two FIRM segment destinations are unchanged.
+
+`FtpConfig.root` stores at most 111 ASCII characters plus NUL. Every root component
+is checked as an existing directory and against enumerated long names; FatFs stat
+alone can echo an alias. SD root uses `sdmc:/`, never drive-relative `sdmc:`.
+All operations prepend the validated root after shared virtual-path normalization.
+Full-SD/config/log/payload roots are permitted at the operator's request and warn
+where sensitive. FatFs's existing origin-directory stat option is enabled.
+
+Uploads stream 1024-byte storage chunks, with bounded receive buffering and TCP
+backpressure. In staged mode temporary create, sync, close and replacement precede 226.
+Optional direct mode holds a writer handle on the destination, validates REST
+under that lock, periodically syncs and retains partial contents after close.
+The final truncate/sync/close all complete before 226. MFMT is a serialized
+metadata request with explicit file/ancestor sharing checks. Enlarged 1,024-byte
+paths and 766-byte listing names use bounded FCRAM session storage; polling and
+canonicalization scratch are shared in application context to limit ARM11 stack
+use. No FTP polling or canonicalization may recursively reenter those routines.
+Downloads require close plus TCP acknowledgment. Receipt, filesystem write/sync,
+queued bytes and acknowledged bytes are separate quantities. Details are in [FTP](FTP.md).
+
+ASCII conversion runs in the same application context. Each session reserves a
+2048-byte transfer buffer so one 1024-byte filesystem read can expand to NVT
+without allocating. Sends and disk jobs remain capped at 1024 bytes. Uploads
+retain one CR between calls; separate chunk credit maps converted writes back
+to network bytes. Size limits apply to decoded disk bytes. This adds about
+32 KiB across the maximum 32 sessions within the reserved FCRAM workspace;
+native filesystem/IPC layouts are unchanged. SIZE/REST remain binary-only.
+
+The logger shares the same owner. Header probes chain open/read/close without
+allowing FTP to steal a response between substeps. Rotation validates the bounded
+reserved namespace, syncs/closes before aging files, checks every mutation result,
+and exclusively creates the next file. Active ERROR bytes remain tracked through
+sync across rotation. [Logging](LOGGING.md) defines retention and crash limitations.
+
+## Persistent lifecycle
+
+Startup AP absence and link/IP loss use the same rescan/association path. Retries
+wait 1 s, 2 s, then at most 5 s until connection or local cancellation; successful
+service resets backoff. Individual scan/authentication/DHCP operations time out.
+Recoverable failures retain validated firmware and rescan. Known transport/credit
+stalls can quiesce and fully bootstrap the radio after clean teardown. Unsupported
+hardware, invalid firmware/protocol state and unsafe storage cleanup stop visibly.
+
+Recovery discards old sockets/listeners, IP state and keys, reloads credentials,
+obtains fresh on-device entropy and relocks writes. Recent diagnostics use a
+16-attempt ring; cumulative 64-bit transfer totals survive its eviction. Healthy
+FTP service/transfers have no total time cap; idle/progress deadlines still apply.
+B stops service. START drains FTP and log work, unmounts and powers off. L+R appends
+best-effort diagnostics; logging settings/allocation are fixed for the boot.
+
+## Detailed rationale
+
+Pinned source/register provenance remains in [references](REFERENCES.md),
+[SDIO](M1-SDIO.md), [bootstrap](M2-RADIO.md), [network](M3-NETWORK.md) and
+[supplicant port](WPA-SUPPLICANT.md). The
+[archived architecture](history/ARCHITECTURE-2026-10-10.md) preserves historical
+experiments and superseded decisions. Current hardware limits are in [status](STATUS.md).
+
+## Client compatibility and filesystem clock
+
+REST uses one consumed marker per control session. Resumed STOR owns a read-only
+source plus an exclusive temporary destination, copying at most 1024 bytes per
+storage step. Cancellation drains the pending job before closing both handles.
+Source closes before accepting the new tail; publication retains the normal
+backup/rollback semantics. ARM9 has 65 file slots using a two-word bitmap and 32
+directory slots, with 100 FatFs sharing slots. No unbounded allocations are added.
+Prefix-written bytes are distinct from network payload accounting.
+
+ARM11 reads the existing MCU RTC API at most once per second in application
+context, validates BCD/calendar fields and converts assumed UTC to FAT local time.
+It writes one packed 32-bit value in an exclusive 32-byte FCRAM cache line, then
+cleans that line. A one-time serialized FCLOCK IPC registers its address on ARM9;
+get_fattime invalidates before reading the aligned word. Readers see the old or
+new complete timestamp; no multiword synchronization is needed. The line lives
+for the payload lifetime, survives network reconnect and is never ARM9-written.
+Invalid reads publish zero (unknown), without recursive storage or logger access.
+Clock polling uses monotonic time; changing wall time cannot reset network deadlines.
+The existing storage owner and asynchronous file-job buffers remain unchanged.
+
+### Listing metadata and current time
+
+FTP STAT/DIRNEXT results carry FAT read-only status, UTC modification time and an
+optional cached current UTC sample. `clock_native_utc` reads the last sample from
+the existing one-second MCU polling path; metadata formatting never initiates RTC
+or filesystem I/O. An invalid sample falls back to an explicit LIST year. Native
+FAT/IPC structures are unchanged. LIST first stats its target, then either opens
+a directory or emits a single bounded line from that metadata. The session keeps
+only its existing 1 KiB output chunk, with ACK-gated completion and normal passive
+connection/cancellation cleanup. MLSD remains directory-only. LIST permissions
+are application hints, not an authorization mechanism; every mutation still
+checks the configured/local unlock and filesystem locks.

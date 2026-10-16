@@ -1,0 +1,80 @@
+{
+  "test_id": "M6-BUILD-001",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "3cd1b5be57f5a7eed992e431864d9f0b10aafdf869d4a8df95ef37cdb6d38fb0",
+  "debug": {
+    "build_id": "firmftp-debug-3cd1b5be57f5",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 306176,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "7f87d15479445f7747185979ffef6c2d9a54e3cc0da0d09630fe909b8cf85c6b",
+    "bytes": 344064
+  },
+  "release": {
+    "build_id": "firmftp-release-3cd1b5be57f5",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 36352,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 289280,
+        "method": 1,
+        "offset": 36864
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "5f5949a1daef50aa425fe119ed70fb3e8fabe1f6019f35ff4d9d1ce313d36e30",
+    "bytes": 326144
+  },
+  "host": {
+    "c_sanitizer_suites": 19,
+    "python_tests": 108,
+    "result": "PASS",
+    "coverage": [
+      "burst scheduling failed before/fixed after",
+      "receive-ring wraparound and storage credit",
+      "actual lwIP old-socket rejection and listener restart",
+      "bounded retry policy and fatal-error exclusions",
+      "cancellation propagation",
+      "paired transfer timings, churn, malformed control and shortened host soak",
+      "legacy and stable deployment names"
+    ]
+  },
+  "regression": {
+    "before": "Assertion disks[0].bytes==sizeof(payload) failed after a two-packet burst and 100 ms delayed storage; build/m6-regression-before.log",
+    "after": "Burst and wraparound tests pass using fixed receive ring, without timer-dependent refused-data delivery"
+  },
+  "limits": [
+    "AP radio rebootstrap and hardware speedup pending",
+    "Ten-launch and 30-minute hardware gate pending",
+    "AP operator-prompt branch requires physical run; host tests do not simulate a working radio"
+  ],
+  "build_logs": [
+    "build/m6-host-final.log",
+    "build/m6-debug-final.log",
+    "build/m6-release-final.log"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "test_id": "M3-DEPLOY-003",
+  "evidence": "HOST_TESTED",
+  "date": "2026-10-08",
+  "hardware_test": "M3-003 HARDWARE_PENDING",
+  "sd_root": "/Volumes/Depth",
+  "command": "python3 tools/prepare_sd.py --bundle dist/m3-debug-717b8a7e0951 --sd-root /Volumes/Depth --reuse-config",
+  "build_id": "m3-debug-717b8a7e0951",
+  "payload_relative_path": "luma/payloads/firmftp-m3-debug-717b8a7e0951.firm",
+  "bytes": 233472,
+  "sha256": "e2d97e542d101e0d2a2e25b33765ddaaa52d04b307b0147daa27c0ca2082b0ea",
+  "embedded_build_id_matches": true,
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "717b8a7e095113210a0c8a69ad3cd6622a74c900631746c5d09c378a8c138bd1",
+  "source_patch_sha256": "e0f16fc3b63480b842b58d809e5adaa721297b591eea6b55094269fde7cca8df",
+  "bundle_zip_bytes": 3863014,
+  "bundle_zip_sha256": "b1d6ccd6295ad2b482c6180d648421ad4a9df44300d6284e083af2a88512e37c",
+  "removed_exact_recognized_payloads": [
+    "firmftp-m3-debug-3474de6a4bb2.firm"
+  ],
+  "existing_public_logs_verified_unchanged": 22,
+  "configuration": "Existing private m3.ini reused and equality verified; no settings printed/copied into public source/evidence.",
+  "private_auth": "Existing 1148-byte file retained; size/mtime unchanged and content never read by agent. Reuse without setup prompt.",
+  "nonce_markers": "Existing marker count unchanged; no marker names/contents exported, no deletions.",
+  "firmware": "Existing private SD files retained by setup; no blobs in build/package.",
+  "rollback": "Immutable M3-002 ZIP SHA-256 rechecked; prior M2 and older host archives retained.",
+  "next_observation": "One cold direct-Luma launch, M3 DHCP CHECK PASSED or named safe stop, public log, LOG CLOSED0, START and normal boot."
+}

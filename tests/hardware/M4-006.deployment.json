@@ -1,0 +1,17 @@
+{
+  "test_id": "M4-006",
+  "evidence": "BUILD_VERIFIED",
+  "hardware": "HARDWARE_PENDING",
+  "build_id": "m4-debug-bc5ada9e1fbe",
+  "payload": "/Volumes/Depth/luma/payloads/firmftp-m4-debug-bc5ada9e1fbe.firm",
+  "bytes": 335872,
+  "sha256": "b0ca29ff2eadef345e557498ded09b8aae40eb274e0725baf640eb26475fe167",
+  "readback_verified": true,
+  "boot_wifi_ftp_files_unchanged": true,
+  "fixtures_present": true,
+  "removed_recognized_payloads": [
+    "firmftp-m4-debug-e18866eb2361.firm"
+  ],
+  "rollback_bundle": "dist/m4-debug-e18866eb2361",
+  "scope": "Proggy Tiny font only; network/security/FTP unchanged"
+}

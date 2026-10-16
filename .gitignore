@@ -1,0 +1,39 @@
+reference/
+reviews/
+build/
+dist/
+.firecrawl/
+.DS_Store
+__pycache__/
+*.pyc
+local/
+*.pcap
+*.pcapng
+# Console runtime inputs must remain outside the source/bundle tree.
+*.app
+*.cxi
+*.cia
+*.code
+main_type4.bin
+stub_code.bin
+stub_data.bin
+database.bin
+m3-auth.bin
+m3-auth-*.tmp
+m3-psk.txt
+m3-psk-*.tmp
+nonce-*.used
+/arm9/build/
+/arm11/build/
+/arm9/*.bin
+/arm9/*.elf
+/arm11/*.bin
+/arm11/*.elf
+
+# Private M4 credentials/test client reports stay local. Public blank template is allowlisted.
+**/m4.ini
+!config/m4.ini
+
+# One active private configuration; public blank template only.
+**/firmftp.ini
+!config/firmftp.ini

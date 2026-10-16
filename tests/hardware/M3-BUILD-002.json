@@ -1,0 +1,108 @@
+{
+  "test_id": "M3-BUILD-002",
+  "evidence": "BUILD_VERIFIED",
+  "date": "2026-10-08",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "3474de6a4bb22ef3abb6ef525c63bde2df98567ae8dc0912f4ede79583d1a36f",
+  "commands": [
+    "make test-host",
+    "python3 tools/build.py build --mode debug",
+    "python3 tools/build.py build --mode release"
+  ],
+  "debug": {
+    "build_id": "m3-debug-3474de6a4bb2",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 146432,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "61635d3fac46514910fd18a2c9461d50adfaf85168aa595f224c82c9c72919b4",
+    "bytes": 184320
+  },
+  "release": {
+    "build_id": "m3-release-3474de6a4bb2",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 35328,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 141824,
+        "method": 1,
+        "offset": 35840
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "f65a3d798a723517b88a8c09ef8a9a05db7b1d10aa2877f530b9e9b3b4332481",
+    "bytes": 177664
+  },
+  "tools": {
+    "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+    "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+    "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+    "make": "GNU Make 4.3",
+    "python": "Python 3.11.2",
+    "firm_builder": {
+      "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+    },
+    "dma330as": {
+      "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+    },
+    "reference_container": {
+      "name": "openagbfirm:latest",
+      "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+      "use": "existing local image, identity checked before every invocation; no implicit pull"
+    },
+    "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+    "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+  },
+  "host": {
+    "test_id": "M3-HOST-002",
+    "build_input_sha256": "3474de6a4bb22ef3abb6ef525c63bde2df98567ae8dc0912f4ede79583d1a36f",
+    "result": "HOST_TESTED",
+    "sanitizers": "address,undefined",
+    "python_tests_passed": 53,
+    "new_auth_fuzz_iterations": 20000,
+    "coverage": [
+      "RFC HMAC and independent PTK/M2/M3 known answers",
+      "Auth state/replay/MIC/duplicates/secret clearing",
+      "Exact implicit BE pstream and TX frame, credit and error accounting",
+      "Nonce format/reservation/exhaustion/I/O/cancel/timeout/wrap and Python-to-C interoperability",
+      "Local helper secret-free errors/hidden prompt/renewal/short-write and sync failures",
+      "Prior M0/M1/M2/M3 parsers, fuzz, package and safe SD deployment suites"
+    ]
+  },
+  "debug_arm9_identical_to_known_good_m3_001": true,
+  "arm9_sha256": "cc34610c43e25e21ee83766ec86fa7b98b04404fe0cf6573a632ebe16f863010",
+  "native_warnings": {
+    "debug": [],
+    "release": [
+      "lto-wrapper: using serial compilation of 2 LTRANS jobs (build parallelism only)"
+    ]
+  },
+  "firmware_inputs": "No private firmware or credentials; runtime profile unchanged. Public synthetic host fixtures only.",
+  "hardware": "HARDWARE_PENDING M3-002. M3-001 prerequisite passed in five logs; extra cold status not individually reconfirmed.",
+  "coverage_limits": [
+    "Outgoing data/pstream profile, native reservation and M3 MIC need console evidence",
+    "M3 ciphertext is MIC-checked only; no unwrap/key installation/message 4, lwIP, DHCP, IP or FTP",
+    "Full M3 traffic/wrong-password/disconnect gate pending",
+    "Cross-mount reproducibility not rerun; remote CI unrun",
+    "FAT markers do not promise power-loss atomicity; unexpected failure/media rollback requires fresh nonce pool"
+  ]
+}

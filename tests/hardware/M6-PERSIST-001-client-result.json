@@ -1,0 +1,30 @@
+{
+  "test_id": "M6-PERSIST-001-CLIENT",
+  "classification": "HARDWARE_PASS",
+  "scope": "Client integrity/authorization/session/parser checks only",
+  "expected_deployed_build_id": "firmftp-debug-3ced3c443e97",
+  "artifact_identity": "Deployment readback previously verified; displayed identity not separately confirmed by this feedback",
+  "operator_report": "The test client commands all seemed to pass; one invalid command reported before exiting",
+  "client_result": "PASS",
+  "checks": {
+    "locked_authorization": "PASS",
+    "no_overwrite": "PASS",
+    "concurrent_roundtrips": "PASS",
+    "abort": "PASS",
+    "control_loss": "PASS",
+    "reset": "PASS",
+    "connection_churn": "PASS",
+    "malformed_control": "PASS"
+  },
+  "elapsed_seconds": 243.333,
+  "source_report_sha256": "c9fb9e6758ce4c0a880b823666bcf3ce7a82e8dd1e6dd41f77eed6014c0823a6",
+  "intentional_malformed_command": "NOOP followed by NUL; expected 500 rejection and subsequent new connection success",
+  "not_established": [
+    "cold-launch procedure for this run",
+    "AP loss/recovery (no ap_recovery check in report)",
+    "startup AP absence",
+    "extended outage",
+    "clean shutdown and unchanged normal boot for this run",
+    "full M6 reliability gate"
+  ]
+}

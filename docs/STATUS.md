@@ -1,0 +1,70 @@
+# Current status
+
+## Release candidate — focused HARDWARE_PASS
+
+The packaged release candidate keeps the native implementation used by
+`firmftp-debug-b7166b1b6a07`. Changes are documentation, host test tooling and
+packaging. Native code is unchanged; a new source identity is still required.
+The release-mode binary passed its own short hardware smoke check in
+[RELEASE-CHECK-001](../tests/hardware/RELEASE-CHECK-001-result.json): ordinary-client
+browsing, three concurrent binary/ASCII jobs, cancellation/reconnect, direct SD
+sentinel verification and orderly shutdown. Startup retried one association
+disconnect and reached FTP ready at 18.055 seconds. Written and synced totals
+both equal 4,357,531 bytes; no I/O errors or ERROR log records. The two filesystem
+error counters are expected LIST -a/-al probes before plain-listing fallback.
+
+`make doctor`, `make test-host`, `make` and `make release` passed: 28 C sanitizer
+runs, 169 Python tests, FIRM/header/map/memory and ARM9/ARM11 CPU/ABI checks.
+All 782 native input hashes match the hardware-tested baseline.
+[Build evidence](../tests/hardware/RELEASE-CHECK-001-build.json).
+
+| Candidate | Bytes | FIRM SHA-256 |
+| --- | ---: | --- |
+| `firmftp-debug-63abf930fc76` | 406528 | `c785c5985284adbc858b5d52387189eb9d948be6c6ed51b6534b669c2edce45d` |
+| `firmftp-release-63abf930fc76` | 389120 | `1b5c24d22ce4abb17e5e55a4b7462ffd65c8d434a96d5bcc077d8ecab80e9bf1` |
+
+Bundles: `dist/firmftp-release-63abf930fc76.zip` and
+`dist/firmftp-debug-63abf930fc76.zip`, each with symbols, source, checksums,
+evidence and its own exact handoff. Release is now hardware-tested; the matching
+new debug binary has not been run. Immutable bundles retain their original pending
+handoff; post-build hardware evidence is recorded separately.
+
+## Established evidence
+
+| Area | Evidence / result |
+| --- | --- |
+| Current release | `firmftp-release-63abf930fc76`; focused [hardware pass](../tests/hardware/RELEASE-CHECK-001-result.json) |
+| Debug soak/recovery baseline | `firmftp-debug-b7166b1b6a07`, 406528 bytes, SHA-256 `229e829e9cd62babb576d4d4777e26239300dc361e0ee839c029ca690a3cd883` |
+| Independent log thresholds | [LOG-LEVELS-001](../tests/hardware/LOG-LEVELS-001-result.json): INFO display / DEBUG file, automatic exit detail |
+| Concurrent mixed soak | [RELIABILITY-001](../tests/hardware/RELIABILITY-001-result.json): 1813.146 seconds, 82 rounds, 246 passing binary/ASCII jobs; initial passive stale-socket test failed |
+| Recovery retry | [RELIABILITY-002](../tests/hardware/RELIABILITY-002-result.json): fresh login, old-session invalidation, write relock, binary/ASCII integrity after unlock; FTP ready 69.535 seconds after loss |
+| Recovery storage/cleanup | Sentinel and 65536-byte interrupted prefix match on SD; 6616859 written and synced bytes; no I/O errors, clean teardown/shutdown |
+| Ordinary clients | Transmit browsing, file management, cancellation/resume, ASCII and parallel transfers; linked evidence in [Testing](TESTING.md) |
+
+Earlier failures remain recorded; RELIABILITY-002 does not rewrite the failed
+combined result of RELIABILITY-001. The latter's completed soak remains valid.
+Only the documented 3DS XL / Luma3DS 13.4 / Omada EAP660 WPA2-CCMP setup is tested.
+
+## Remaining acceptance
+
+- Explicit cold-launch/normal-boot record: original target ten launches, which
+  can accumulate through ordinary use. Generic “done” is not an exact count.
+
+A changed DHCP address is ordinary reconnection, not an additional release gate
+(operator decision, 2026-10-15). Old sessions are discarded; clients use the new
+current address. The test client's old-address probe can be inconclusive if that
+address is unreachable; this is a client-test limitation, not a distinct recovery
+mode to implement. Staged ASCII remains host-tested rather than hardware-tested;
+other console/AP combinations are unverified. See [release scope](RELEASE.md).
+
+Release `firmftp-release-63abf930fc76` was deployed on operator request with
+readback verification. All 25 snapshotted configuration/boot/payload/firmware/log
+files are unchanged; b7166b1b6a07 remains on SD for rollback. No files were removed.
+[Deployment receipt](../tests/hardware/RELEASE-CHECK-001-deploy.json).
+The release hardware smoke check passed; no repeat is requested and no public
+publication has occurred. Automatic NAND firmware extraction remains
+secondary; WPA/TKIP, WEP, WPA3, IPv6, active/encrypted FTP remain outside this release.
+
+[Completed handoff](../TEST_REQUEST.md) links the exact candidate procedure and result.
+[Detailed development history](history/STATUS-2026-10-15-pre-release.md) preserves
+prior changes/results; [older history](history/STATUS-2026-10-10.md) covers early work.

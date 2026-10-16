@@ -1,0 +1,9 @@
+build=firmftp-debug-0f897653176f
+config_read_ok=1 export_root_ok_after=1
+m3_attempted=1 error=5 CANCELLED stage=17 FTP SERVING elapsed_ticks=15725101
+ftp_sessions=3 logins=3 login_failures=0 commands=24 malformed=0 transfers=1 aborts=0 fs_errors=0 stopped=1
+ftp_read=513 queued=513 acked=513 max_fs_ms=4 skipped_entries=0
+ftp_writes_configured=1 unlocked=1 uploads=0 received=0 written=0 synced=0 retained_temps=0
+reconnect_attempts=1 retries=0 input_error=0 trace_overwritten=0
+attempt_resources=0 mem_high=736 pbuf_high=1 tcp_high=5 segments_high=2 auth_high=6384 rx_ring_high=0 fs_max_ms=4
+ftp_rx_buffer_high=0 rx_refused=0 rx_retries=0 write_jobs=0 write_ms=0

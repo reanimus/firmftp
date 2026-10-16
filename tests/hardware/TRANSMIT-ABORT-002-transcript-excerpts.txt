@@ -1,0 +1,81 @@
+TRANSMIT-ABORT-002 — selected Transmit UI transcript excerpts
+Date: 2026-10-15; Transmit 5.11.7 (arm64), LibNcFTP 3.2.3.
+Read through the Transmit transcript window. Unrelated SD listings and login
+credentials/addresses omitted. Connection prefix 1 retained throughout below.
+This is an excerpt, not a packet trace.
+
+[Download cancellation, 13:55:42 PDT]
+1: Canceling…
+1: Starting abort sequence.
+1: **Cmd: ABOR**
+1: 426: Transfer aborted
+1: 226: Abort complete
+1: Aborted successfully.
+
+[Download resume, 13:56:58 PDT]
+1: **Cmd: SIZE resume.bin**
+1: 213: 33554432
+1: **Cmd: MDTM resume.bin**
+1: 213: 20261015191754
+1: **Cmd: EPSV**
+1: 229: Entering Extended Passive Mode (|||50010|)
+1: **Cmd: REST 24271872**
+1: 350: Restart position accepted
+1: **Cmd: RETR resume.bin**
+1: 150: Opening binary data connection
+1: [10/15/26, 1:57:25 PM PDT]
+1: 226: Transfer complete
+
+[Locked upload, 13:57:51 PDT]
+1: **Cmd: STOR abort-upload.bin**
+1: 550: Writes disabled or locally locked
+
+[After operator X unlock, 13:58:21 PDT]
+1: **Cmd: STOR abort-upload.bin**
+1: 150: Opening binary upload connection
+
+[Upload cancellation, 13:58:50 PDT]
+1: Canceling…
+1: Starting abort sequence.
+1: **Cmd: ABOR**
+1: 426: Transfer aborted
+1: 226: Abort complete
+1: Aborted successfully.
+1: **Cmd: MDTM abort-upload.bin**
+1: 213: 20261015205850
+
+[Upload resume, 13:59:34 PDT]
+1: **Cmd: TYPE I**
+1: 200: Binary
+1: **Cmd: SIZE abort-upload.bin**
+1: 213: 6327296
+1: **Cmd: MDTM abort-upload.bin**
+1: 213: 20261015205850
+1: **Cmd: EPSV**
+1: 229: Entering Extended Passive Mode (|||50012|)
+1: **Cmd: REST 6327296**
+1: 350: Restart position accepted
+1: **Cmd: STOR abort-upload.bin**
+1: 150: Opening binary upload connection
+1: [10/15/26, 2:01:38 PM PDT]
+1: 226: Transfer complete
+1: **Cmd: SITE CHMOD 444 abort-upload.bin**
+1: 502: Unsupported command
+1: **Cmd: MDTM abort-upload.bin**
+1: 213: 20261015210138
+
+[Full upload readback, 14:02:26 PDT]
+1: **Cmd: SIZE abort-upload.bin**
+1: 213: 33554432
+1: **Cmd: MDTM abort-upload.bin**
+1: 213: 20261015210138
+1: **Cmd: EPSV**
+1: 229: Entering Extended Passive Mode (|||50010|)
+1: **Cmd: RETR abort-upload.bin**
+1: 150: Opening binary data connection
+1: [10/15/26, 2:04:03 PM PDT]
+1: 226: Transfer complete
+
+No further login, malformed-command reply or reconnect appeared between these
+operations. The Transmit UI was switched to disconnected Quick Connect afterward;
+no QUIT was shown in the transcript. Console shutdown records client teardown.

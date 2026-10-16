@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "profiles": [{
+    "id": "ar6014-nwm-11264",
+    "sdio_vendor": "0271", "sdio_device": "0201", "chip_id": "0d000001",
+    "bmi_version": "2300006f", "bmi_type": 2,
+    "host_interest": "00520000", "ram_start": "00520000", "ram_end": "00540000",
+    "helper_load": "00527000", "helper_execute": "00927000", "helper_parameter": "00527000",
+    "main_load": "00524c00", "dataset_load": "0053fe18",
+    "htc_protocol": 2, "wmi_protocol": 2, "mailbox_block_size": 128,
+    "nwm_program_id": "0004013000002d02", "nwm_title_version_reference": 11264,
+    "reference_commit": "3227b806deb5bd1a3ba1a03fb4fc94a5bab23162",
+    "blobs": [
+      {"name": "database.bin", "size": 488, "sha256": "58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03"},
+      {"name": "main_type4.bin", "size": 42475, "sha256": "99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b"},
+      {"name": "stub_code.bin", "size": 790, "sha256": "c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea"},
+      {"name": "stub_data.bin", "size": 56, "sha256": "3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d"}
+    ]
+  }]
+}

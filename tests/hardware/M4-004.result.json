@@ -1,0 +1,107 @@
+{
+  "test_id": "M4-004",
+  "evidence": "HARDWARE_PASS",
+  "scope": "4.19 MHz one-bit SDIO, read-only FTP integrity/client checks and GTK renewal",
+  "artifact_sha256": "8d01549061e93009ef0e1b8d7321e6598f57c1f56344cd775630540f1faf1a0c",
+  "displayed_build_id": "m4-debug-fc4abd1cf14b",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4 chainloader",
+  "launch_type_and_steps": "One cold/direct-Luma launch requested; not separately restated in this feedback.",
+  "ap_model": "two TP-Link Omada EAP660",
+  "security_mode": "WPA2/WPA3 mixed, WPA2-PSK/CCMP selected",
+  "band": "2.4 GHz",
+  "channel": 1,
+  "client_os": "macOS",
+  "client_and_version": "Python ftplib and system curl; curl 8.7.1 (x86_64-apple-darwin26.0) libcurl/8.7.1 (SecureTransport) LibreSSL/3.3.6 zlib/1.2.12 nghttp2/1.69.0",
+  "expected_result": "Faster downloads with unchanged hashes/client checks and GTK handling",
+  "observed_result": {
+    "full_mtu_icmp": "PASS",
+    "unauthenticated": "PASS",
+    "listings": "PASS",
+    "confinement": "PASS",
+    "abort": "PASS",
+    "concurrent_downloads": "PASS",
+    "control_loss_reconnect": "PASS",
+    "curl_listing": "PASS",
+    "curl_epsv_download": "PASS"
+  },
+  "file_hash_results": [
+    {
+      "path": "empty.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.063
+    },
+    {
+      "path": "small.bin",
+      "bytes": 31,
+      "sha256": "30726c77ff641e29a2633c4689164298376cf322d8da842d5e2fab43bee5aeae",
+      "seconds": 0.065
+    },
+    {
+      "path": "unaligned file.bin",
+      "bytes": 513,
+      "sha256": "adaa601b9ca46c35260969c4d5d8012bdab39522d5b044c788b3945d4493f7f3",
+      "seconds": 0.062
+    },
+    {
+      "path": "large32.bin",
+      "bytes": 33554432,
+      "sha256": "33b6aa2e14aa42818db92470705d8bd612004464fa63a79859cf78f379e61240",
+      "seconds": 131.59
+    },
+    {
+      "path": "concurrent.bin",
+      "bytes": 1048593,
+      "sha256": "93513902ca696d5666cfebbe008c992048a8c04aec93f5c62b732c165dbc9373",
+      "seconds": 7.493
+    }
+  ],
+  "elapsed_time_seconds": 136.336,
+  "performance": {
+    "large_file_bytes_per_second": 254992.2638498366,
+    "large_file_kib_per_second": 249.01588266585605,
+    "speedup_over_m4_003": 12.484786077969451,
+    "operator_observation": "closer to 250 KB/s"
+  },
+  "clock": {
+    "cis_speed_raw": "32",
+    "cis_max_hz": 25000000,
+    "selected_hz": 4189247,
+    "register": "0104",
+    "verified": true,
+    "bus_width_bits": 1,
+    "capabilities": "17"
+  },
+  "authentication": {
+    "completed": true,
+    "error": 0,
+    "gtk_keys": 1,
+    "gtk_replies": 1
+  },
+  "cleanup": {
+    "sd_before": true,
+    "sd_after": true,
+    "radio_quiesced": true,
+    "htc_all_credits_returned": true,
+    "owned_network_resources_released": true,
+    "filesystem_errors": 0,
+    "max_fs_ms": 15,
+    "log_closed_result_0": null,
+    "start_shutdown": null,
+    "normal_boot": null
+  },
+  "last_stage": "FTP SERVING then local cancellation",
+  "displayed_error": "M3 TRANSPORT / M2_IO with M1 CANCELLED; known cancellation-classification issue",
+  "photo_and_sanitized_log_paths": [
+    "tests/hardware/M4-004-run-0.log",
+    "tests/hardware/M4-004-client.json"
+  ],
+  "log_sha256": "08f7c858a6ecda2d22dbd01d3d254f4fd39497c74183dac1c0882789a7cfb576",
+  "repeat_count": 1,
+  "limitations": [
+    "Individual launch/final exit observations not separately supplied",
+    "Four-bit operation not yet implemented/tested",
+    "No claim for other consoles/APs or completion of M5/M6"
+  ]
+}

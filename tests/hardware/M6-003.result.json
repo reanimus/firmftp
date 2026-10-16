@@ -1,0 +1,145 @@
+{
+  "test_id": "M6-003",
+  "evidence": "HARDWARE_PASS",
+  "scope": "Full-rebootstrap AP recovery with session invalidation, relock and post-recovery integrity; not full M6 acceptance",
+  "displayed_build_id": "firmftp-debug-bca2b593a4cb",
+  "artifact_sha256": "f7439b515eba330fad827ff494e0b6a21474ebbea514e85d677a136369b8ca18",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "ap_model": "two TP-Link Omada EAP660",
+  "security_mode": "WPA2/WPA3 mixed using WPA2-PSK/CCMP",
+  "band": "2.4 GHz",
+  "operator_report": "Done. The reconnection took quite a while after the AP disappeared. I think the exponential backoff made it more noticeable.",
+  "observed_result": {
+    "client_checks": {
+      "locked_authorization": "PASS",
+      "no_overwrite": "PASS",
+      "concurrent_roundtrips": "PASS",
+      "abort": "PASS",
+      "control_loss": "PASS",
+      "reset": "PASS",
+      "connection_churn": "PASS",
+      "malformed_control": "PASS",
+      "ap_recovery": "PASS"
+    },
+    "six_file_roundtrips": "PASS",
+    "direct_sd_six_file_hashes": "PASS",
+    "sentinel_unchanged": true,
+    "interrupted_final_names_absent": true,
+    "temporary_files_absent": true,
+    "attempts": [
+      {
+        "attempt": 0,
+        "served": true,
+        "session_error": "DISCONNECTED",
+        "clean": true
+      },
+      {
+        "attempt": 1,
+        "boot_error": "AP_NOT_FOUND",
+        "served": false,
+        "clean": true
+      },
+      {
+        "attempt": 2,
+        "session_error": "DISCONNECTED",
+        "served": false,
+        "clean": true
+      },
+      {
+        "attempt": 3,
+        "served": true,
+        "session_end": "CANCELLED",
+        "clean": true
+      }
+    ],
+    "retries": 3,
+    "post_recovery_uploads": 1,
+    "post_recovery_received_written_synced": 1048593,
+    "post_recovery_read_queued_acked": 1049106,
+    "post_recovery_io_errors": 0,
+    "post_recovery_retained_temps": 0,
+    "network_allocations_after_stop": 0
+  },
+  "timing": {
+    "configured_waits_seconds": [
+      15,
+      30,
+      60
+    ],
+    "total_scheduled_wait_seconds": 105,
+    "final_wait_ms": 60000.5534351145,
+    "final_restart_to_serving_ms": 13437.980916030534,
+    "final_wait_to_serving_ms": 73438.53435114503,
+    "method": "Retained monotonic stage ticks divided by logged 524 ticks/ms. Earlier wait durations follow the completed retry policy; their trace entries were overwritten.",
+    "limitation": "Exact AP disappearance/restoration timestamps and first loss-detection stage are unavailable; no claim about full outage duration or firmware detection latency."
+  },
+  "throughput": {
+    "large_upload_seconds": 158.196,
+    "large_upload_KiB_per_second": 207.14,
+    "large_download_KiB_per_second": 501.87,
+    "post_recovery_upload_KiB_per_second": 218.11
+  },
+  "resource_high_water": {
+    "lwip_heap_bytes": 8992,
+    "pbufs": 2,
+    "tcp_pcbs": 35,
+    "tcp_segments": 8,
+    "auth_heap_bytes": 6384,
+    "receive_ring_bytes": 3072,
+    "max_fs_ms_before_loss": 770,
+    "max_fs_ms_after_recovery": 13
+  },
+  "accounting_limitation": "Attempt 1 and 2 FTP summaries repeat the most recent service counters because FTP was not restarted on these failed attempts; do not sum them as new transfers. Resource high-water values are lifetime maxima. Final fs_errors=1 is consistent with the intentional missing interrupted-file SIZE probe; io_errors=0.",
+  "file_hash_results": [
+    {
+      "path": "empty.bin",
+      "bytes": 0,
+      "upload_seconds": 0.054,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "download_seconds": 0.035
+    },
+    {
+      "path": "small.bin",
+      "bytes": 31,
+      "upload_seconds": 0.092,
+      "sha256": "30726c77ff641e29a2633c4689164298376cf322d8da842d5e2fab43bee5aeae",
+      "download_seconds": 0.031
+    },
+    {
+      "path": "unaligned file.bin",
+      "bytes": 1025,
+      "upload_seconds": 0.074,
+      "sha256": "722436abc88004bfafe294e3f2ad22f7a2c118cf7917ddf4fc312391b1cf486b",
+      "download_seconds": 0.033
+    },
+    {
+      "path": "concurrent.bin",
+      "bytes": 1048593,
+      "upload_seconds": 9.0,
+      "sha256": "93513902ca696d5666cfebbe008c992048a8c04aec93f5c62b732c165dbc9373",
+      "download_seconds": 2.016
+    },
+    {
+      "path": "large32.bin",
+      "bytes": 33554432,
+      "upload_seconds": 158.196,
+      "sha256": "33b6aa2e14aa42818db92470705d8bd612004464fa63a79859cf78f379e61240",
+      "download_seconds": 65.292
+    },
+    {
+      "path": "recovery.bin",
+      "bytes": 1048593,
+      "upload_seconds": 4.695,
+      "sha256": "93513902ca696d5666cfebbe008c992048a8c04aec93f5c62b732c165dbc9373",
+      "download_seconds": 1.76
+    }
+  ],
+  "client_report": "tests/hardware/M6-003-client.json",
+  "sanitized_log_path": "tests/hardware/M6-003-log-excerpt.txt",
+  "full_log_sha256": "49dbd507593782e4f00ff8f6d4d70b80e8e210533017da264e01a6d95d635f03",
+  "launch_type_and_steps": "Requested full power-off/direct Luma; operator reports done. Not independently proven by log.",
+  "recovery_result": "Client verified old-session rejection, write relock, missing interrupted final and post-recovery roundtrip/sentinel. Log confirms clean stop/root check. Requested LOG CLOSED/START/normal boot are operator-procedure evidence, not independently proven.",
+  "repeat_count": 1,
+  "next_work": "Replace ordinary link-loss full restart with bounded scan/reassociation on healthy transport; shorter capped waits under overall deadline instead of exhausting three attempts early. Retain full bootstrap fallback and security fail-closed behavior. Add compact retry timing/outcome evidence and correct stale per-attempt counters. 30-minute mixed session and ten-launch reliability gate remain pending."
+}

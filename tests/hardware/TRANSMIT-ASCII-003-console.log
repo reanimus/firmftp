@@ -1,0 +1,70 @@
+# firmftp log v1
+# build=firmftp-debug-2373ac09d50e
+[000000.000][I] boot: firmftp firmftp-debug-2373ac09d50e; console 3DS XL
+[000000.023][I] FTP: Export directory: sd:/
+[000000.023][W] FTP: Export root may expose configuration, logs or boot files
+[000000.428][I] network: Starting Wi-Fi
+[000002.537][I] network: Scanning for configured network
+[000005.170][I] network: Connecting to configured network
+[000015.589][I] network: Connected; FTP service ready at <IPv4>:2121
+[000015.803][I] FTP: Client 1 connected from <IPv4>; awaiting login
+[000015.908][I] FTP: Client 1 login successful
+[000018.170][I] FTP: Local write unlock accepted (direct uploads)
+[000020.235][I] FTP: Client 2 connected from <IPv4>; awaiting login
+[000020.260][I] FTP: Client 2 login successful
+[000029.794][I] FTP: Client 2 disconnected
+[000029.798][I] FTP: Client 1 disconnected
+[000048.460][I] FTP: Client 3 connected from <IPv4>; awaiting login
+[000048.478][I] FTP: Client 3 login successful
+[000048.559][I] FTP: Client 3 Listing failed: /-a (0 bytes; FTP result 550)
+[000048.593][I] FTP: Client 3 Listing failed: /-al (0 bytes; FTP result 550)
+[000207.537][I] FTP: Client 4 connected from <IPv4>; awaiting login
+[000207.567][I] FTP: Client 4 login successful
+[000207.730][I] FTP: Client 4 created directory: /firmftp-transmit-2cb507a4dce7
+[000207.747][I] FTP: Client 5 connected from <IPv4>; awaiting login
+[000207.758][I] FTP: Client 6 connected from <IPv4>; awaiting login
+[000207.784][I] FTP: Client 7 connected from <IPv4>; awaiting login
+[000207.829][I] FTP: Client 5 login successful
+[000207.836][I] FTP: Client 6 login successful
+[000207.842][I] FTP: Client 7 login successful
+[000207.883][I] FTP: Client 3 receiving file: /firmftp-transmit-2cb507a4dce7/crlf.txt
+[000207.907][I] FTP: Client 3 Upload complete: /firmftp-transmit-2cb507a4dce7/crlf.txt (2600 bytes)
+[000207.911][I] FTP: Client 4 receiving file: /firmftp-transmit-2cb507a4dce7/unterminated.txt
+[000207.933][I] FTP: Client 4 Upload complete: /firmftp-transmit-2cb507a4dce7/unterminated.txt (25 bytes)
+[000208.041][I] FTP: Client 3 receiving file: /firmftp-transmit-2cb507a4dce7/parallel-3.bin
+[000208.046][I] FTP: Client 5 receiving file: /firmftp-transmit-2cb507a4dce7/parallel-2.bin
+[000208.055][I] FTP: Client 6 receiving file: /firmftp-transmit-2cb507a4dce7/lf café.txt
+[000208.067][I] FTP: Client 4 receiving file: /firmftp-transmit-2cb507a4dce7/parallel-4.bin
+[000208.080][I] FTP: Client 7 receiving file: /firmftp-transmit-2cb507a4dce7/parallel-1.bin
+[000208.221][I] FTP: Client 6 Upload complete: /firmftp-transmit-2cb507a4dce7/lf café.txt (6800 bytes)
+[000208.467][I] FTP: Client 6 receiving file: /firmftp-transmit-2cb507a4dce7/parallel-5.bin
+[000231.594][I] FTP: Client 7 Upload complete: /firmftp-transmit-2cb507a4dce7/parallel-1.bin (2097152 bytes)
+[000231.768][I] FTP: Client 5 Upload complete: /firmftp-transmit-2cb507a4dce7/parallel-2.bin (2097152 bytes)
+[000231.784][I] FTP: Client 4 Upload complete: /firmftp-transmit-2cb507a4dce7/parallel-4.bin (2097152 bytes)
+[000231.849][I] FTP: Client 3 Upload complete: /firmftp-transmit-2cb507a4dce7/parallel-3.bin (2097152 bytes)
+[000231.916][I] FTP: Client 6 Upload complete: /firmftp-transmit-2cb507a4dce7/parallel-5.bin (2097152 bytes)
+[000288.494][I] FTP: Client 7 sending file: /firmftp-transmit-2cb507a4dce7/parallel-2.bin
+[000288.521][I] FTP: Client 5 sending file: /firmftp-transmit-2cb507a4dce7/parallel-1.bin
+[000288.547][I] FTP: Client 6 sending file: /firmftp-transmit-2cb507a4dce7/crlf.txt
+[000288.560][I] FTP: Client 4 sending file: /firmftp-transmit-2cb507a4dce7/lf café.txt
+[000288.602][I] FTP: Client 3 sending file: /firmftp-transmit-2cb507a4dce7/parallel-3.bin
+[000288.727][I] FTP: Client 6 Download complete: /firmftp-transmit-2cb507a4dce7/crlf.txt (3000 bytes)
+[000288.884][I] FTP: Client 4 Download complete: /firmftp-transmit-2cb507a4dce7/lf café.txt (7200 bytes)
+[000289.053][I] FTP: Client 6 sending file: /firmftp-transmit-2cb507a4dce7/parallel-4.bin
+[000289.158][I] FTP: Client 4 sending file: /firmftp-transmit-2cb507a4dce7/parallel-5.bin
+[000311.695][I] FTP: Client 6 Download complete: /firmftp-transmit-2cb507a4dce7/parallel-4.bin (2097152 bytes)
+[000311.774][I] FTP: Client 5 Download complete: /firmftp-transmit-2cb507a4dce7/parallel-1.bin (2097152 bytes)
+[000311.811][I] FTP: Client 7 Download complete: /firmftp-transmit-2cb507a4dce7/parallel-2.bin (2097152 bytes)
+[000311.971][I] FTP: Client 6 sending file: /firmftp-transmit-2cb507a4dce7/unterminated.txt
+[000311.989][I] FTP: Client 6 Download complete: /firmftp-transmit-2cb507a4dce7/unterminated.txt (25 bytes)
+[000312.254][I] FTP: Client 3 Download complete: /firmftp-transmit-2cb507a4dce7/parallel-3.bin (2097152 bytes)
+[000312.345][I] FTP: Client 4 Download complete: /firmftp-transmit-2cb507a4dce7/parallel-5.bin (2097152 bytes)
+[000430.292][I] service: Stopping service
+[000430.297][I] FTP: Client 7 disconnected
+[000430.297][I] FTP: Client 3 disconnected
+[000430.297][I] FTP: Client 4 disconnected
+[000430.297][I] FTP: Client 5 disconnected
+[000430.297][I] FTP: Client 6 disconnected
+[000430.297][I] network: Service stopped
+[000430.303][I] FTP: exit totals: uploads 8, transfers 20; written 10495185 B, synced 10495185 B, download ACKed 10503844 B
+[000430.303][I] shutdown: Shutting down

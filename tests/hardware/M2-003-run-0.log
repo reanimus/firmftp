@@ -1,0 +1,92 @@
+firmftp M2 diagnostic
+build=m2-debug-e30333158b83
+model=3DS XL
+network=PASSIVE_SCAN_ONLY
+ftp_writes=OFF
+firmware_profile=ar6014-nwm-11264
+fixture_bytes=513 sd_before=1 sd_after=1
+input_edges=1
+radio_error=0 OK stage=11 RADIO ID OK elapsed_ticks=1082862 quiesced=1
+controller_revision=0009 ports=0100 ocr=90ffff00 rca=0001
+cccr=11 sd_revision=00 caps=17 functions=1 io_enable=02 io_ready=02 irq_enable=00 bus=00
+vendor=0271 device=0201 identity_valid=1 common_cis=001000 f0_max_block=2048
+chip_id=0d000001 chip_id_valid=1
+commands=588 cmd52_read_bytes=45 cmd52_write_bytes=3 pio_read_bytes=2796 pio_write_bytes=46584 data_commands_ok=534
+last_command=5c35 arg=141f0080 response=00001000 status=00800425 error_status=00002000
+cis_headers=8 last_address=001028 id=ff length=00 id_valid=1 length_valid=0
+cis_empty_tuples=1 first_empty_address=001026 first_empty_id=14
+function=1 interface=00 extended=00 cis=001100 block_size=0
+m2_attempted=1 firmware_io=0 failed_blob=255 ssid_configured=1
+m2_error=24 CHANNEL_LIST stage=14 CHANNEL QUERY elapsed_ticks=979313 ticks_per_ms=524
+verified_blobs=4 expanded_bytes=55143 uploaded_payload_bytes=43865
+bmi_version=2300006f type=2 commands=198 last_cmd=1 helper_result=00000000
+board_before=0 board_after=1 board_pointer=00520e00
+htc_ready=1 wmi_ready=1 wmi_version=230000eb version12=2 version14=3 phy=2
+credit_total=10 available=9 size=1544 returned=1 control_ep=1 max_eps=22
+rx_packets=10 tx_packets=8 unknown_events=1 last_event=000e length=30
+host_status=01 cpu_status=00 error_status=00 count_status=00 lookahead_valid=01
+scan_done=0 status=0 channels=0 ap_count=0 target_count=0 bss_events=0 overflow=0
+htc_check=0 NONE lookahead=00280201 header_valid=1 header=00280201 control0=08 control1=00
+htc_payload_bytes=32 control_valid=0 control_id=0000 ready_valid=0 ready_credits=0 ready_credit_size=0 ready_endpoints=0
+htc_service_valid=0 service_id=0000 status=0 endpoint=0 maximum=0
+firmware=database.bin bytes=488 sha256=58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03
+firmware=main_type4.bin bytes=42475 sha256=99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b
+firmware=stub_code.bin bytes=790 sha256=c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea
+firmware=stub_data.bin bytes=56 sha256=3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d
+endpoint=1 service=0100 maximum=1538 debt=1
+endpoint=2 service=0101 maximum=1536 debt=0
+endpoint=3 service=0102 maximum=1536 debt=0
+endpoint=4 service=0103 maximum=1536 debt=0
+endpoint=5 service=0104 maximum=1536 debt=0
+m2_stage=0 start_ticks=0
+m2_stage=1 start_ticks=17245
+m2_stage=2 start_ticks=18440
+m2_stage=3 start_ticks=20952
+m2_stage=4 start_ticks=27676
+m2_stage=5 start_ticks=45746
+m2_stage=6 start_ticks=64544
+m2_stage=7 start_ticks=906002
+m2_stage=8 start_ticks=918355
+m2_stage=9 start_ticks=919124
+m2_stage=10 start_ticks=923153
+m2_stage=11 start_ticks=933052
+m2_stage=12 start_ticks=958787
+m2_stage=13 start_ticks=961280
+m2_stage=14 start_ticks=968609
+ticks=346 stage=DISPLAY OK result=0
+ticks=446 stage=PXI result=0
+ticks=546 stage=SD MOUNT result=0
+ticks=11204 stage=CONFIG READ result=0
+ticks=12445 stage=EXPORT ROOT result=0
+ticks=13000 stage=SD FIXTURE BEFORE result=0
+ticks=14093 stage=FW SD LOAD result=0
+ticks=21637 stage=RADIO HOST result=0
+ticks=21739 stage=RADIO RESET result=0
+ticks=100971 stage=SDIO CMD0 result=0
+ticks=101193 stage=SDIO OCR result=0
+ticks=107217 stage=SDIO RCA result=0
+ticks=107545 stage=SDIO SELECT result=0
+ticks=107873 stage=SDIO CCCR result=0
+ticks=110353 stage=SDIO CIS result=0
+ticks=115927 stage=SDIO FBR result=0
+ticks=117693 stage=SDIO FUNCTION result=0
+ticks=123987 stage=RADIO CHIP ID result=0
+ticks=125077 stage=RADIO ID OK result=0
+ticks=125184 stage=FW VALIDATE result=0
+ticks=142428 stage=COLD STATE result=0
+ticks=143623 stage=BMI TARGET INFO result=0
+ticks=146135 stage=RADIO CLOCKS result=0
+ticks=152859 stage=HELPER LOAD result=0
+ticks=170929 stage=HELPER EXECUTE result=0
+ticks=189727 stage=MAIN FW LOAD result=0
+ticks=1031186 stage=DATASET LOAD result=0
+ticks=1043539 stage=BMI HANDOFF result=0
+ticks=1044307 stage=BOARD READY result=0
+ticks=1048337 stage=HTC READY WAIT result=0
+ticks=1058235 stage=HTC CONNECT result=0
+ticks=1083970 stage=HTC SETUP result=0
+ticks=1086464 stage=WMI READY WAIT result=0
+ticks=1093793 stage=CHANNEL QUERY result=0
+ticks=1104980 stage=SD FIXTURE AFTER result=0
+ticks=1107115 stage=M2 SAFE STOP result=24
+ticks=2203196 stage=LOG CREATE result=0

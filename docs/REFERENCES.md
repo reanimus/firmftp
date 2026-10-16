@@ -1,0 +1,119 @@
+# Source provenance and licenses
+
+Exact locks and reuse notes are in [dependencies.json](../dependencies.json).
+Vendored `*.upstream.json` inventories preserve original file hashes. Local libn3ds
+changes are inventoried in [patches/libn3ds-changes.json](../patches/libn3ds-changes.json)
+and reproduced by [libn3ds-m0.patch](../patches/libn3ds-m0.patch); builds compile the
+vendored files directly. Upstream notices and [licenses](../licenses/) are retained.
+
+| Component/reference | Pinned revision | License |
+| --- | --- | --- |
+| open_agb_firm | [401c3dff900f](https://github.com/profi200/open_agb_firm/tree/401c3dff900f658d3edf77ababcfaf5dca54a0a8) | GPL-3.0-or-later |
+| libn3ds | [ccbb6a94d60b](https://github.com/profi200/libn3ds/tree/ccbb6a94d60bea2e6a1901263251636b192bad3f) | GPL-3.0-or-later; per-file notices retained |
+| fatfs | [1cb54bc00235](https://github.com/WonderfulToolchain/wf-fatfs/tree/1cb54bc00235c93b33c76b0de4267bc10015562d) | FatFs permissive, see libraries/libn3ds/libraries/fatfs/LICENSE.txt |
+| inih | [26254ee9de76](https://github.com/benhoyt/inih/tree/26254ee9de7681f8825433415443e7116ff24b98) | BSD-3-Clause |
+| lodepng | [344b4b442d0d](https://github.com/lvandeve/lodepng/tree/344b4b442d0de0787a999724dd6569461a00c92c) | Zlib |
+| ctr_firm_builder | [3dd773dfe331](https://github.com/derrekr/ctr_firm_builder/tree/3dd773dfe331962d073876b26ddcd38b3e79294e) | GPL-3.0-or-later; bundled PolarSSL notices |
+| dma330as | [61a8748b67ea](https://github.com/profi200/dma330as/tree/61a8748b67eabc74b76af93af9bb3fcf83d5667e) | GPL-3.0-or-later |
+| calico_reference | [81b75e314d57](https://github.com/devkitPro/calico/tree/81b75e314d57ed1784545e28554e567f26f572f1) | ZPL-2.1; licenses/calico.txt |
+| android3ds_reference | [3227b806deb5](https://github.com/Octoblimp/Android-Eclair-3DS/tree/3227b806deb5bd1a3ba1a03fb4fc94a5bab23162) | Repository Apache-2.0; referenced Linux portions GPL-2.0; no Linux source imported |
+| linux_cis_reference | [7071ec29fd3e](https://github.com/torvalds/linux/tree/7071ec29fd3ebd55d00a70cb6482e98d4702c5f2) | GPL-2.0-or-later; no code copied or linked |
+| tinycrypt | [cf24c907a61c](https://github.com/intel/tinycrypt/tree/cf24c907a61c01bc2c4e1ee0ae24457c27a840a2) | BSD-3-Clause; licenses/tinycrypt.txt |
+| mbedtls_sha1 | [3227b806deb5](https://github.com/Octoblimp/Android-Eclair-3DS/tree/3227b806deb5bd1a3ba1a03fb4fc94a5bab23162) | Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained |
+| hostap_reference | [d945ddd36808](https://git.w1.fi/cgit/hostap) | BSD-3-Clause reference; no source copied or linked |
+| godmode9_reference | [f3b9ec7a50b8](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2) | GPL-3.0; no source copied or linked |
+| lwip | [77dcd25a7250](https://github.com/lwip-tcpip/lwip/tree/77dcd25a72509eb83f72b033d219b1d40cd8eb95) | BSD-3-Clause; licenses/lwip.txt |
+| ftpd_reference | [ac23689a0e65](https://github.com/mtheall/ftpd/tree/ac23689a0e65a7b8b7015fbeda380be36070a4f9) | GPL-3.0; reference only, no source copied or linked |
+| wpa_supplicant | [9c6ac75f731c](https://git.w1.fi/hostap.git) | BSD-3-Clause; licenses/wpa_supplicant.txt |
+
+## Linked and adapted components
+
+The project remains GPL-3.0-or-later. Native startup, storage and display derive
+from open_agb_firm/libn3ds; FatFs remains the pinned nested source. Its existing
+origin-directory stat configuration is enabled for sdmc:/ metadata. Local changes
+add bounded hardware/IPC waits, asynchronous owner handling, panic cleanup,
+allocator reservation and console newline handling. File management enables the
+pinned FatFs sharing locks (68 slots), adds ARM9 ancestor checks and serialized
+replacement/typed-removal IPC. FatFs f_rename/f_unlink check exact-object sharing;
+ancestor/self-descendant constraints are enforced by our wrapper. The actual
+FatFs RAM-disk tests cover aliases, locks, replacement and rollback. The libn3ds Linux 6x10 font
+is used without the removed local font override, at the operator's request.
+The historical font/source-license discussion is preserved in the archive below;
+this consolidation adds no new legal conclusion.
+
+Pinned lwIP supplies the raw IPv4 stack. Pinned wpa_supplicant supplies the actual
+WPA/RSN state machine and reviewed cryptographic processing; bounded native glue
+adapts timers, heap, RNG and NWM keys. MbedTLS supplies selected AES/SHA/CTR_DRBG
+primitives; TinyCrypt supplies SHA-256 for firmware integrity. See
+[the supplicant port](WPA-SUPPLICANT.md) for linked files and excluded modes.
+The compiler/newlib/libgcc are external toolchain components with their own notices.
+
+Calico, Android-Eclair-3DS/Linux, GodMode9 and ftpd are implementation/format
+references, not imported OS/runtime stacks. Their per-source licenses and exact
+reuse distinctions remain in the manifest and detailed source reviews. Nintendo
+firmware is never distributed, embedded into the build or replaced with fabricated
+calibration. [Firmware preparation](FIRMWARE.md) records local extraction provenance.
+
+## Source facts and evidence boundaries
+
+- [SDIO](M1-SDIO.md) records controller ownership, register widths, CIS parsing,
+  PIO and bounded timeout rationale against pinned donors.
+- [Bootstrap](M2-RADIO.md) records the supported chip/firmware profile, addresses,
+  helper sequence, calibration, HTC/WMI and firmware digest provenance.
+- [Network](M3-NETWORK.md) records frame/key/entropy/IP integration and experiments.
+- [Architecture](ARCHITECTURE.md) describes current ownership and memory. Existing
+  libn3ds mapDspRam and MMU setup already expose 508 KiB DSP data RAM plus a guard.
+- The actual pinned FatFs host RAM-disk test proves stat-origin behavior and the
+  difference between SFN stat and enumerated long names; it does not prove hardware.
+- Entropy uses the existing ARM9 PRNG register reader, conditioned with SHA-256 and
+  CTR_DRBG. Its hardware entropy quality has not been measured. No clock-only seed,
+  OTP/fuse programming or network-accessible NAND path is introduced.
+
+The [complete pre-consolidation source-review history](history/REFERENCES-2026-10-10.md)
+retains commit-pinned file citations, register facts, hypotheses, attribution,
+font discussion and superseded experiments. Source review, host tests and builds
+are separate evidence classes from [hardware results](TESTING.md).
+
+## Client metadata, UTF-8 and clock
+
+Protocol behavior follows [RFC 3659](https://www.rfc-editor.org/rfc/rfc3659.html)
+(REST STREAM, MLST/MLSD/OPTS and UTC MDTM/Modify) and
+[RFC 2640](https://www.rfc-editor.org/rfc/rfc2640.html) (UTF-8 path encoding).
+Native FatFs already has FF_LFN_UNICODE=2; the existing byte limits remain bounded.
+Calendar arithmetic is local code; no additional dependency or license is added.
+
+Pinned libn3ds `MCU_getRtcTimeDate` supplies seven raw RTC bytes;
+[open_agb_firm's RTC filename formatting](https://github.com/profi200/open_agb_firm/blob/401c3dff900f658d3edf77ababcfaf5dca54a0a8/source/arm11/oaf_video.c#L327)
+was inspected locally at the pinned donor revision in dependencies.json and uses
+BCD fields/year 2000. The Nintendo OS adjustment is separate (operator-supplied
+platform correction); it is not read. Treating the raw RTC as UTC is an explicit
+future-NTP convention, not a claim about its factory or current contents.
+
+## Timestamp updates and direct upload recovery
+
+MFMT follows the syntax, UTC interpretation and `213 Modify=...; path` reply in
+[draft-somers-ftp-mfxx-04](https://datatracker.ietf.org/doc/html/draft-somers-ftp-mfxx-04).
+This is an expired Internet-Draft, not an RFC. FAT stores two-second local times.
+Pinned FatFs `f_utime` syncs metadata but does not call its sharing-lock checker;
+our serialized wrapper enforces file and ancestor locks before it.
+
+[ProFTPD mod_xfer](http://www.proftpd.org/docs/modules/mod_xfer.html) documents
+HiddenStores as an optional two-step upload mode incompatible with REST uploads.
+[vsftpd configuration](https://security.appspot.com/vsftpd/vsftpd_conf.html)
+defaults `delete_failed_uploads` to NO. These support the conventional alternative:
+retain partial contents under the requested filename and let SIZE/REST/STOR resume.
+firmftp exposes it explicitly as `upload_mode=direct`; it adds no recovery journal.
+
+## ASCII representation
+
+SOURCE_REVIEWED for FTP-ASCII-001: [RFC 959 §3.1.1.1](https://www.rfc-editor.org/rfc/rfc959.html#section-3.1.1.1)
+defines NVT-ASCII transfer representation; [RFC 854](https://www.rfc-editor.org/rfc/rfc854.html)
+defines CRLF as newline and CR-NUL as literal CR. The LF local representation,
+permissive preservation of malformed bare CR/LF and pass-through of other bytes
+are documented implementation choices. This is streaming conversion of file data,
+separate from control-channel Telnet framing and pathname encoding.
+[RFC 3659 §4.2](https://www.rfc-editor.org/rfc/rfc3659.html#section-4.2)
+allows SIZE refusal when conversion/counting overhead is excessive; §5 explains
+why ASCII restart offsets require conversion-aware mapping. This implementation
+returns 550 for ASCII SIZE and 504 for ASCII REST instead of using local offsets.
+No additional imported source or dependency was needed.

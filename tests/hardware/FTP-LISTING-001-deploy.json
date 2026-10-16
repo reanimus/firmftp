@@ -1,0 +1,18 @@
+{
+  "test_id": "FTP-LISTING-001",
+  "status": "BUILD_VERIFIED",
+  "hardware_status": "HARDWARE_PENDING",
+  "deployed_at": "2026-10-15T21:23:57.426723+00:00",
+  "build_id": "firmftp-debug-b043b4ce6a64",
+  "payload": "luma/payloads/firmftp-debug-b043b4ce6a64.firm",
+  "bytes": 402432,
+  "sha256": "901ac54464cf9cfe91675792b5bd5e3c8b355f41e192dccccdbc0393c3a9d915",
+  "config_preserved": true,
+  "boot_firm_preserved": true,
+  "other_snapshotted_files_preserved": true,
+  "preserved_file_count": 25,
+  "superseded_payload_removed": "luma/payloads/firmftp-debug-02a4ca9adf06.firm",
+  "cleanup_note": "Deployment script removed the exact size/hash-matched payload recorded in bundle history after verifying the replacement.",
+  "rollback_bundle": "dist/firmftp-debug-02a4ca9adf06",
+  "test_request": "TEST_REQUEST.md"
+}

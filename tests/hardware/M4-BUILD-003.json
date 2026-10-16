@@ -1,0 +1,136 @@
+{
+  "test_id": "M4-BUILD-003",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "hardware": "HARDWARE_PENDING",
+  "source_sha256": "9508941707e61682e69f048d748243097a1d9f36493b7ea26efb63a048d1bc12",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "tests": {
+    "c_sanitizer_suites": 16,
+    "python_tests": 93,
+    "sanitizers": "address,undefined",
+    "result": "PASS",
+    "commands": [
+      "make test-host",
+      "python3 tools/build.py build --mode debug",
+      "python3 tools/build.py build --mode release"
+    ],
+    "new_coverage": [
+      "1500-byte IPv4 / 1524-byte NWM conversion, actual lwIP full-size ICMP reply and FTP-stage input",
+      "truncated/oversized frames and length metadata",
+      "1 ms FTP radio poll budget with actual authentication/DHCP boot path",
+      "bounded asynchronous read-ahead, backpressure and ACK-gated completion",
+      "partial transfer reporting preserves completed parallel file after sibling failure",
+      "platform-specific full-size ping arguments and sanitized failure handling"
+    ]
+  },
+  "artifacts": {
+    "debug": {
+      "build_id": "m4-debug-9508941707e6",
+      "firm": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 37376,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 297984,
+            "method": 1,
+            "offset": 37888
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "0eea3642f6bd4f4430a88739f1739e28bea9f9485add4c14a3bf78665ec53b78",
+        "bytes": 335872
+      },
+      "tools": {
+        "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+        "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+        "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+        "make": "GNU Make 4.3",
+        "python": "Python 3.11.2",
+        "firm_builder": {
+          "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+        },
+        "dma330as": {
+          "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+        },
+        "reference_container": {
+          "name": "openagbfirm:latest",
+          "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+          "use": "existing local image, identity checked before every invocation; no implicit pull"
+        },
+        "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+        "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+      }
+    },
+    "release": {
+      "build_id": "m4-release-9508941707e6",
+      "firm": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 36352,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 276992,
+            "method": 1,
+            "offset": 36864
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "e4784e93fcaa17df7229837307488cd76461bcc8b3637971125045653df39ac0",
+        "bytes": 313856
+      },
+      "tools": {
+        "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+        "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+        "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+        "make": "GNU Make 4.3",
+        "python": "Python 3.11.2",
+        "firm_builder": {
+          "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+        },
+        "dma330as": {
+          "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+        },
+        "reference_container": {
+          "name": "openagbfirm:latest",
+          "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+          "use": "existing local image, identity checked before every invocation; no implicit pull"
+        },
+        "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+        "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+      }
+    }
+  },
+  "memory": {
+    "debug_arm11_end": "0x1ffe7454",
+    "arm11_limit": "0x1ffef000",
+    "fcram_work_bytes": 885312,
+    "wpa_arena_bytes": 131072,
+    "core0_stack_bytes": 8192,
+    "measured_hardware_stack_high_water": null
+  },
+  "coverage_gaps": [
+    "M4-003 full-MTU ICMP and concurrent SD download hardware retest",
+    "M4-003 hardware throughput measurement",
+    "new upstream supplicant ten-minute memory and wrong-key hardware regression",
+    "WPA/TKIP and WEP integration held at operator request",
+    "WPA3 SAE and PMF capabilities unverified"
+  ],
+  "prior_hardware": "M4-002 failed on SIZE with 1524-byte body; authentication, DHCP and three GTK exchanges observed; exact offending contents unknown",
+  "release_warning": "LTO serial compilation warning; no source warnings"
+}

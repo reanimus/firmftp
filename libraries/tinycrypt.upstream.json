@@ -1,0 +1,11 @@
+{
+  "commit": "cf24c907a61c01bc2c4e1ee0ae24457c27a840a2",
+  "files": {
+    "lib/source/sha256.c": "a8ad4bb2c09e31e4ab86c1b4f8fa073937a42e2694afb4dde6cb1b3c7a4b5ffd",
+    "lib/source/utils.c": "5039b34c8e912927d8fea4fbadc65d8d8c7a80707e21494dc79da99f64ebe0da",
+    "lib/include/tinycrypt/sha256.h": "90eb15d8cd82f81ba163c53b199c04eb9e5fda52a41901bb380dd80097f57902",
+    "lib/include/tinycrypt/utils.h": "57106184d39f829b0cc525d088331bec034d7f1314e12768970aa98ebd6caaf3",
+    "lib/include/tinycrypt/constants.h": "89c80a6d5f468ebde82fb525a6dd72685cb27720fd385da6e3f3f2a19fba48ec",
+    "LICENSE": "b2d451fcba3577b118741d733d37ebd15bdd0b6b381e554a7345bdbfa3743108"
+  }
+}

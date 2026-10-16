@@ -1,0 +1,60 @@
+# firmftp log v1
+# build=firmftp-debug-2373ac09d50e
+[000000.000][I] boot: firmftp firmftp-debug-2373ac09d50e; console 3DS XL
+[000000.023][I] FTP: Export directory: sd:/
+[000000.023][W] FTP: Export root may expose configuration, logs or boot files
+[000000.426][I] network: Starting Wi-Fi
+[000002.534][I] network: Scanning for configured network
+[000005.167][I] network: Connecting to configured network
+[000012.201][I] network: Connected; FTP service ready at <IPv4>:2121
+[000017.486][I] FTP: Local write unlock accepted (direct uploads)
+[000024.407][I] FTP: Client 1 connected from <IPv4>; awaiting login
+[000024.425][I] FTP: Client 1 login successful
+[000024.445][I] FTP: Client 1 created directory: /firmftp-ascii-850bff78f986
+[000024.493][I] FTP: Client 1 receiving file: /firmftp-ascii-850bff78f986/text.txt
+[000024.753][I] FTP: Client 1 Upload complete: /firmftp-ascii-850bff78f986/text.txt (31052 bytes)
+[000024.787][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/text.txt
+[000024.870][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/text.txt (31052 bytes)
+[000024.916][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/text.txt
+[000025.037][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/text.txt (37059 bytes)
+[000025.070][I] FTP: Client 1 receiving file: /firmftp-ascii-850bff78f986/local-crlf.txt
+[000025.086][I] FTP: Client 1 Upload complete: /firmftp-ascii-850bff78f986/local-crlf.txt (5 bytes)
+[000025.191][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/local-crlf.txt
+[000025.198][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/local-crlf.txt (8 bytes)
+[000025.243][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/local-crlf.txt
+[000025.250][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/local-crlf.txt (5 bytes)
+[000025.291][I] FTP: Client 1 receiving file: /firmftp-ascii-850bff78f986/lines.txt
+[000025.310][I] FTP: Client 1 Upload complete: /firmftp-ascii-850bff78f986/lines.txt (19 bytes)
+[000025.356][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/lines.txt
+[000025.364][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/lines.txt (19 bytes)
+[000025.398][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/lines.txt
+[000025.406][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/lines.txt (22 bytes)
+[000025.446][I] FTP: Client 1 receiving file: /firmftp-ascii-850bff78f986/empty.txt
+[000025.456][I] FTP: Client 1 Upload complete: /firmftp-ascii-850bff78f986/empty.txt (0 bytes)
+[000025.495][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/empty.txt
+[000025.498][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/empty.txt (0 bytes)
+[000025.543][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/empty.txt
+[000025.545][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/empty.txt (0 bytes)
+[000025.583][I] FTP: Client 1 receiving file: /firmftp-ascii-850bff78f986/tail.txt
+[000025.598][I] FTP: Client 1 Upload complete: /firmftp-ascii-850bff78f986/tail.txt (10 bytes)
+[000025.716][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/tail.txt
+[000025.731][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/tail.txt (10 bytes)
+[000025.776][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/tail.txt
+[000025.783][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/tail.txt (10 bytes)
+[000025.863][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/text.txt
+[000025.980][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/text.txt (37059 bytes)
+[000026.050][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/text.txt
+[000026.112][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/text.txt (30028 bytes)
+[000026.234][I] FTP: Client 1 sending file: /firmftp-ascii-850bff78f986/text.txt
+[000026.330][I] FTP: Client 1 Download complete: /firmftp-ascii-850bff78f986/text.txt (37059 bytes)
+[000026.351][I] FTP: Client 1 deleted file: /firmftp-ascii-850bff78f986/text.txt
+[000026.366][I] FTP: Client 1 deleted file: /firmftp-ascii-850bff78f986/local-crlf.txt
+[000026.381][I] FTP: Client 1 deleted file: /firmftp-ascii-850bff78f986/lines.txt
+[000026.393][I] FTP: Client 1 deleted file: /firmftp-ascii-850bff78f986/empty.txt
+[000026.411][I] FTP: Client 1 deleted file: /firmftp-ascii-850bff78f986/tail.txt
+[000026.436][I] FTP: Client 1 removed directory: /firmftp-ascii-850bff78f986
+[000026.455][I] FTP: Client 1 disconnected
+[000031.256][I] service: Stopping service
+[000031.260][I] network: Service stopped
+[000031.264][I] FTP: exit totals: uploads 5, transfers 18; written 31086 B, synced 31086 B, download ACKed 172331 B
+[000031.264][I] shutdown: Shutting down

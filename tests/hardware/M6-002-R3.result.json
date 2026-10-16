@@ -1,0 +1,77 @@
+{
+  "test_id": "M6-002-R3",
+  "evidence": "HARDWARE_PASS",
+  "scope": "Existing-file readback only; not an upload-to-download transition or full M6 pass",
+  "artifact_sha256": "3c67a380fbdd44f8793e19a155b9c1d0833a79625c6474225d9a4ce6ec3cb7ea",
+  "displayed_build_id": "firmftp-debug-0f897653176f",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "ap_model": "two TP-Link Omada EAP660",
+  "security_mode": "WPA2/WPA3 mixed; WPA2-PSK/CCMP",
+  "band": "2.4 GHz",
+  "expected_result": "Download six existing deterministic files with writes locked and matching SHA-256",
+  "observed_result": {
+    "files_verified": 6,
+    "read_queued_acked_bytes": 34604594,
+    "transfers": 6,
+    "aborts": 0,
+    "filesystem_errors": 0,
+    "io_errors": 0,
+    "writes_unlocked": false,
+    "uploads": 0,
+    "group_updates": 1,
+    "clean_stop": true,
+    "config_and_root_checks": true
+  },
+  "file_hash_results": [
+    {
+      "path": "large32.bin",
+      "bytes": 33554432,
+      "sha256": "33b6aa2e14aa42818db92470705d8bd612004464fa63a79859cf78f379e61240",
+      "download_seconds": 62.924
+    },
+    {
+      "path": "concurrent.bin",
+      "bytes": 1048593,
+      "sha256": "93513902ca696d5666cfebbe008c992048a8c04aec93f5c62b732c165dbc9373",
+      "download_seconds": 1.888
+    },
+    {
+      "path": "empty.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "download_seconds": 0.039
+    },
+    {
+      "path": "small.bin",
+      "bytes": 31,
+      "sha256": "30726c77ff641e29a2633c4689164298376cf322d8da842d5e2fab43bee5aeae",
+      "download_seconds": 0.029
+    },
+    {
+      "path": "unaligned file.bin",
+      "bytes": 1025,
+      "sha256": "722436abc88004bfafe294e3f2ad22f7a2c118cf7917ddf4fc312391b1cf486b",
+      "download_seconds": 0.033
+    },
+    {
+      "path": "sentinel.bin",
+      "bytes": 513,
+      "sha256": "adaa601b9ca46c35260969c4d5d8012bdab39522d5b044c788b3945d4493f7f3",
+      "download_seconds": 0.041
+    }
+  ],
+  "throughput": {
+    "large_download_seconds": 62.924,
+    "large_download_KiB_per_second": 520.76
+  },
+  "client_report": "tests/hardware/M6-002-R3-client.json",
+  "sanitized_log_path": "tests/hardware/M6-002-R3-log-excerpt.txt",
+  "full_log_sha256": "1cf6bb5284d5c56b11cead0db3d2ca51bdf18ebe37f1e2ee40090019ca90fd8b",
+  "operator_report": "That test passed.",
+  "launch_type_and_steps": "Requested one full power-off launch directly through Luma; operator reported the test passed. Log does not independently prove launch method.",
+  "recovery_result": "Requested B/A with LOG CLOSED 0, START shutdown and normal boot; operator reported the test passed. Log independently records cancellation, clean stop and healthy root check.",
+  "repeat_count": 1,
+  "interpretation": "The uploaded data is intact and can be downloaded on fresh connections. Prior ConnectionResetError during the large upload/readback roundtrip remains unexplained; this pass does not establish whether its final upload reply or following download setup failed.",
+  "next_experiment": "M6-002-R4: fresh fixture, unchanged FIRM, original upload/download client with enhanced subphase and completion diagnostics; no AP interruption or soak."
+}

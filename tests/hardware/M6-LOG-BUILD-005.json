@@ -1,0 +1,64 @@
+{
+  "test_id": "M6-LOG-BUILD-005",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "c1b75099a66ef779158b181b49bc74b4f54e3b2f54fc6cdd50499e9d050a00b2",
+  "debug": {
+    "build_id": "firmftp-debug-c1b75099a66e",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 338944,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "cd5da37e7d7ac80d9b0f154eb70c004ec3eb2b6fa1824d86b8c9cd1046068f51",
+    "bytes": 376832
+  },
+  "release": {
+    "build_id": "firmftp-release-c1b75099a66e",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 36864,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 326144,
+        "method": 1,
+        "offset": 37376
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "c05c05dbe81429cbc072927e9e74264f3bfbd81caccb48f84bf0f9156a1468d6",
+    "bytes": 363520
+  },
+  "change": "Remove m2_stage/m3_stage timing-table replay from manual and exit snapshots; retain current stage/error and all existing chronological transition callbacks.",
+  "tests": {
+    "c_sanitizer_suites": 24,
+    "python_tests": 114,
+    "result": "PASS",
+    "host_log": "build/snapshot-host-final.log"
+  },
+  "build_logs": [
+    "build/snapshot-debug-final.log",
+    "build/snapshot-release-final.log"
+  ],
+  "hardware": "HARDWARE_PENDING: M6-LOG-005. SD unmounted; deployment pending. No new result inferred for M6-LOG-004."
+}

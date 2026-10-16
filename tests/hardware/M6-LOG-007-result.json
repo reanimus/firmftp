@@ -1,0 +1,45 @@
+{
+  "test_id": "M6-LOG-007-RESULT",
+  "classification": "HARDWARE_FAIL",
+  "build_id": "firmftp-debug-6f526165ad7b",
+  "client_report_sha256": "01686474640cebd289584a759fc27069709aaa0c7157b57e29ffd8fe22b9312e",
+  "console_log_sha256": "3ae6acd04c364b9dfa7f0d99d128768bae1d35aa39a42ba0e9324f84a49d7d72",
+  "observed": {
+    "client_result": "FAIL",
+    "failed_stage": "roundtrips",
+    "failure": "ConnectionResetError",
+    "elapsed_seconds": 217.901,
+    "checks": {
+      "locked_authorization": "PASS",
+      "no_overwrite": "PASS"
+    },
+    "large_upload_bytes": 33554432,
+    "large_upload_completion": true,
+    "large_readback_bytes": 0,
+    "large_file_sd_readback_sha256_matches_pattern": true,
+    "service_running_after_failure": true,
+    "filesystem_errors": 0,
+    "rx_dropped": 0,
+    "group_updates": 1
+  },
+  "timeline_seconds": {
+    "large_upload_start": 96.58,
+    "large_upload_complete": 302.622,
+    "large_readback_start": 302.665,
+    "large_readback_cancelled": 302.671,
+    "manual_diagnostics": 317.639,
+    "stop_requested": 322.956,
+    "shutdown_logged": 327.575
+  },
+  "interpretation": "Upload is intact. The client reports a connection reset at the start of large readback. The server reports control cancellation, with no radio/storage failure. The available logs do not identify who initiated the data reset or why. Cause remains unresolved.",
+  "not_established": [
+    "cold-launch procedure",
+    "normal boot after shutdown",
+    "AP loss/recovery",
+    "full M6 gate"
+  ],
+  "private_sources": [
+    "local/log-levels-007/result.json",
+    "SD automatic chronological log (not copied to public evidence)"
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "test_id": "CLIENT-COMPAT-001-RESULT",
+  "classification": "HARDWARE_PASS",
+  "scope": "Focused resume, UTF-8 FTP names, machine-readable metadata, timestamp consistency, refusal preserving destination, rename and cleanup",
+  "build_id": "firmftp-debug-0ddc9f60694a",
+  "artifact_sha256": "9e92e200b12b978366743b672e3a783548f64b220436c01c4791cc13515192d0",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4 (previously recorded)",
+  "ap": "Two TP-Link Omada EAP660; mixed WPA2/3 using WPA2-CCMP 2.4 GHz (previously recorded)",
+  "operator_response": "Done.",
+  "client": {
+    "test_id": "CLIENT-COMPAT-001",
+    "result": "PASS",
+    "checks": {
+      "features": "PASS",
+      "UTF-8 upload and metadata": "PASS",
+      "resumed downloads": "PASS",
+      "resumed upload": "PASS",
+      "bounds and metadata options": "PASS",
+      "rename and cleanup": "PASS"
+    },
+    "files": [
+      {
+        "bytes": 1039,
+        "sha256": "55ec93b537175ecffc402bfa68c64efff41e2ca840cef2b83637197c3e4e0144"
+      }
+    ],
+    "directory": "<fixture>",
+    "timestamp_utc": "20261011012552",
+    "clock_accuracy": "Not checked: raw RTC must be set to UTC independently.",
+    "elapsed_seconds": 0.892
+  },
+  "console_log": {
+    "build_matches": true,
+    "service_ready_seconds": 14.755,
+    "error_lines": 0,
+    "warning_lines": 1,
+    "expected_warning": "Broad export root",
+    "expected_negative_test": "FTP 554 rejects restart beyond EOF; subsequent readback matches",
+    "service_stop_and_shutdown_logged": true,
+    "unicode_names_replaced_in_logs": true
+  },
+  "sd_inspection": {
+    "fixture_directory_absent": true,
+    "configuration_only_authorized_timezone_change": true,
+    "timezone_offset_minutes": -420,
+    "protected_existing_files_verified": 16,
+    "legacy_logs_preserved": 4,
+    "previous_rotating_logs_shifted_and_hash_preserved": 4,
+    "payload_hash_matches": true,
+    "missing_metadata_sidecars": [
+      "3ds/firmftp/._firmftp.ini"
+    ],
+    "metadata_note": "AppleDouble ._firmftp.ini was present before deployment and is now absent; intervening authorized INI replacement occurred. Exact removal timing is not established; not attributed to the FIRM."
+  },
+  "private_source_sha256": {
+    "report": "79c7d07379a29b0300a7673bdc93311e66621ce12817f7800ec701ef68071325",
+    "console_log": "35c3d63ca002e6f3f51d1e8b7e2a3965b2dd99b7cb94cdf5ba0c127b44328f0a"
+  },
+  "sanitized_log": "tests/hardware/CLIENT-COMPAT-001-console.log",
+  "not_established": [
+    "Quantitative clock error or drift against an external UTC reference was not measured by the scripted client",
+    "Explicit cold-launch procedure, physical poweroff and unchanged normal boot not separately confirmed",
+    "Independent ordinary FTP client UI compatibility",
+    "Large resume prefixes and resumed-transfer hardware fault injection",
+    "Full M6 ten-cold-launch and 30-minute mixed-transfer acceptance"
+  ],
+  "known_issue": "Logger sanitizes each non-ASCII byte to ?. FTP/filesystem Unicode names pass; file-log UTF-8 preservation was incorrectly claimed in the request.",
+  "operator_followup": "I synced the RTC on the 3DS to UTC before running the test.",
+  "clock_setup": {
+    "rtc_synchronized_to_utc_before_test": true,
+    "evidence": "Operator confirmation after the run",
+    "timezone_offset_minutes": -420,
+    "timestamp_consistency": "PASS",
+    "note": "The original client report below records the automated checks only; UTC synchronization was separately confirmed by the operator. Synchronization method was not specified."
+  }
+}

@@ -1,0 +1,25 @@
+# firmftp log v1
+# build=firmftp-debug-b355cb031ab2
+[000000.000][I] boot: firmftp firmftp-debug-b355cb031ab2; console 3DS XL
+[000000.023][I] FTP: Export directory: sd:/
+[000000.023][W] FTP: Export root may expose configuration, logs or boot files
+[000000.637][I] network: Starting Wi-Fi
+[000002.747][I] network: Scanning for configured network
+[000005.380][I] network: Connecting to configured network
+[000015.425][I] network: Connected; FTP service ready at [IP]:2121
+[000053.925][I] FTP: Local write unlock accepted (direct uploads)
+[000055.942][I] FTP: Client 1 connected from [IP]; awaiting login
+[000055.984][I] FTP: Client 1 login successful
+[000056.459][I] FTP: Client 1 created directory: /firmftp-resume-d0f134d63db4
+[000056.511][I] FTP: Client 1 receiving file: /firmftp-resume-d0f134d63db4/resume.bin
+[000057.524][I] FTP: Client 1 Upload cancelled: /firmftp-resume-d0f134d63db4/resume.bin (65537 bytes)
+[000057.524][I] FTP: Client 1 disconnected
+[000057.529][I] FTP: Client 2 connected from [IP]; awaiting login
+[000057.550][I] FTP: Client 2 login successful
+[000057.620][I] FTP: Client 2 sending file: /firmftp-resume-d0f134d63db4/resume.bin
+[000058.042][I] FTP: Client 2 Download complete: /firmftp-resume-d0f134d63db4/resume.bin (65537 bytes)
+[000058.057][I] FTP: Client 2 disconnected
+[000063.783][I] service: Stopping service
+[000063.787][I] network: Service stopped
+[000063.791][I] FTP: exit totals: uploads 0, transfers 1; written 65537 B, synced 65537 B, download ACKed 65537 B
+[000063.791][I] shutdown: Shutting down

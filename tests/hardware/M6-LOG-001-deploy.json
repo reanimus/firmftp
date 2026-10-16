@@ -1,0 +1,17 @@
+{
+  "test_id": "M6-LOG-001-DEPLOY",
+  "classification": "BUILD_VERIFIED",
+  "build_id": "firmftp-debug-1ef8dfb4b98a",
+  "sha256": "3280b81cabc351736bd14d8aed6ac66db316745ef8ae868f97e89b613d02b845",
+  "sd_readback": "PASS",
+  "logging_settings": {
+    "log_level": "debug",
+    "log_file": 1
+  },
+  "other_private_settings_unchanged": true,
+  "boot_firmware_logs_unrelated_payloads_preserved": true,
+  "existing_fixture_metadata_preserved": true,
+  "rollback_ini": "local/logging-deploy/original.ini",
+  "fresh_fixture_manifest": "local/logging-001/manifest.json",
+  "hardware": "HARDWARE_PENDING"
+}

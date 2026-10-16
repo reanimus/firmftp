@@ -1,0 +1,67 @@
+{
+  "test_id": "M6-LOG-BUILD-001",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "1ef8dfb4b98afc921326c05b129b49dba282f6da4c1ba49fb054818f87494a98",
+  "debug": {
+    "build_id": "firmftp-debug-1ef8dfb4b98a",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 318464,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "3280b81cabc351736bd14d8aed6ac66db316745ef8ae868f97e89b613d02b845",
+    "bytes": 356352
+  },
+  "release": {
+    "build_id": "firmftp-release-1ef8dfb4b98a",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 36864,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 297472,
+        "method": 1,
+        "offset": 37376
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "788ad317f5b6f298a7279fc80421a11fd75a580974e91d42ca63bb894f0c96a9",
+    "bytes": 334848
+  },
+  "tests": {
+    "c_sanitizer_suites": 22,
+    "python_tests": 111,
+    "result": "PASS",
+    "host_log": "build/logging-host-final.log",
+    "new_coverage": "Chronological bounded logging, level/config parity, top-screen wrapping, native shared PXI ownership, extra file handle, periodic writes/sync, urgent ERROR during write/sync and busy ownership, failures/short writes/timeouts/overflow."
+  },
+  "build_logs": [
+    "build/logging-debug-final.log",
+    "build/logging-release-final.log"
+  ],
+  "fcram_arena_bytes": 1242048,
+  "fcram_arena_limit": 2097152,
+  "patch_check": "libn3ds patch applies cleanly to pinned original files in a temporary directory",
+  "hardware": "Pending M6-LOG-001; rendering, SD timings, throughput and cold-boot integration not yet tested."
+}

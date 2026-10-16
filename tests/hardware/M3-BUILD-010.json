@@ -1,0 +1,145 @@
+{
+  "test_id": "M3-BUILD-010",
+  "evidence": "BUILD_VERIFIED",
+  "date": "2026-10-08",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "4666930620f4b647d8b6300a9ec6d94ad4b7780e9943df23d3b6839fa46386de",
+  "diagnostic": "Dedicated passive scan for an unavailable RAM-only target with the configured network as positive witness; no association/auth/IP path",
+  "commands": [
+    "make test-host",
+    "python3 tools/build.py build --mode debug",
+    "python3 tools/build.py build --mode release"
+  ],
+  "debug": {
+    "build_id": "m3-debug-4666930620f4",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 138240,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "052bead277a8645b6cb18170c7ea6baa4a417932d3461cb6be60c09c6c3d139f",
+    "bytes": 176128
+  },
+  "release": {
+    "build_id": "m3-release-4666930620f4",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 35328,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 133632,
+        "method": 1,
+        "offset": 35840
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "d6081ac09c2711d1abea9a43728d62fc9fc0d36bfd1a2e83df01261d53d77411",
+    "bytes": 169472
+  },
+  "tools": {
+    "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+    "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+    "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+    "make": "GNU Make 4.3",
+    "python": "Python 3.11.2",
+    "firm_builder": {
+      "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+    },
+    "dma330as": {
+      "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+    },
+    "reference_container": {
+      "name": "openagbfirm:latest",
+      "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+      "use": "existing local image, identity checked before every invocation; no implicit pull"
+    },
+    "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+    "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+  },
+  "host": {
+    "test_id": "M3-HOST-010",
+    "build_input_sha256": "4666930620f4b647d8b6300a9ec6d94ad4b7780e9943df23d3b6839fa46386de",
+    "result": "HOST_TESTED",
+    "sanitizers": "address,undefined",
+    "python_tests_passed": 59,
+    "fail_fast_sanitizers": true,
+    "compiler": "Apple clang version 21.0.0 (clang-2100.3.34.2)",
+    "python": "3.9.7",
+    "coverage": [
+      "RAM target length1..32 input preservation, zero/oversize/null/alias rejection and coincident configured-name handling.",
+      "Actual M2 WMI and M3 RSN observers receive shared synthetic packets with different matching configs; configured witness found while test target absent.",
+      "Unexpected test-target beacon is counted and prevents a pass, even with positive witness and AP_NOT_FOUND field; no observer packet suppression.",
+      "Incomplete scan, missing known witness, unknown profile, invalid firmware readiness, no networks, scan timeout/failure/cancel/transport errors, or attempted association/data cannot count as pass.",
+      "Existing actual M2 controller fixture retains AP_NOT_FOUND/NO_NETWORKS, bounded timeout/cancellation and timer-wrap cases.",
+      "All prior C/ASan/UBSan/fuzz/config/credentials/privacy/SD deployment tests, auth/GTK/actual lwIP/TCP/checksummed-stream suites retained."
+    ],
+    "fuzz_iterations": {
+      "config": 20000,
+      "m1": 5000,
+      "m2": 20000,
+      "m3_wire": 20000,
+      "m3_auth": 20000,
+      "group": 20000,
+      "ethernet": 20000,
+      "stream": 20000
+    }
+  },
+  "corrected_development_failures": [],
+  "debug_arm9_identical_to_passing_m3_007": true,
+  "arm9_debug_sha256": "cc34610c43e25e21ee83766ec86fa7b98b04404fe0cf6573a632ebe16f863010",
+  "native_warnings": {
+    "debug": [],
+    "release": [
+      "lto-wrapper: warning: using serial compilation of 2 LTRANS jobs"
+    ]
+  },
+  "arm11_bss_end": {
+    "debug": "0x1ffbdfd4",
+    "release": "0x1ffba48c",
+    "limit": "0x1ffef000"
+  },
+  "stack_review": {
+    "method": "Actual final debug disassembly: absent config fixed16 bytes including saved registers, classifier leaf/no stack, radio continuation48, write_log360 unchanged. Core0 stack8192 and RAM log12288 unchanged. No heap/queue addition; physical high-water not measured.",
+    "disassembly_sha256": "c44b366a87ec88e9e3a0f48fe7b1dc3b5abb3f1d31359859578cc76e0ed03ed2"
+  },
+  "native_entrypoints_not_linked": [
+    "m3_load_credentials_native",
+    "m3_take_nonce",
+    "m3_auth_init",
+    "m3_preflight",
+    "m3_tcp_seed",
+    "m2_begin_service",
+    "m2_data_try"
+  ],
+  "change_scope": "Dedicated absent-SSID scan branch, guarded classification, no association even on unexpected match, skip all auth/nonce input, clear private scan state on every continuation return, public diagnostic fields. Existing M2 passive scan commands/timers/error semantics unchanged.",
+  "logs": {
+    "host-m3-010-candidate.log": "62bb38ad0da51d5cac197ae9be954e7c78fcc92f47461ce215b15a8b4fcd3d91",
+    "host-m3-010-final.log": "85d0fb6e5461620d166f1d376228c4176bc2471d62808bbc49a5bea551e3b97e",
+    "native-m3-010-debug.log": "b573f872da322a5cb1f435914e104c2c6811258fd8b4b063c56baf55db11a899",
+    "native-m3-010-release.log": "515692a5325f8186b87f4a288bc567b1c73696af00335c20c9802a8a4dfd828c"
+  },
+  "hardware": "M3-010 HARDWARE_PENDING. M3-009 bad-key and M3-007 ten-minute traffic/GTK tests HARDWARE_PASS.",
+  "coverage_limits": [
+    "Synthetic target changes only a local matching config; operator must confirm physical scan sees configured AP and returns AP_NOT_FOUND.",
+    "Does not test RF loss after association or physical AP shutdown; disconnect/IP-session invalidation remains separate.",
+    "No auth input/nonce read in this artifact; current9 markers should remain unchanged after test.",
+    "Other console/AP/firmware combinations, release image, IPv6/FTP and native stack high-water remain unverified."
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "test_id": "M6-002",
+  "result": "PASS",
+  "checks": {
+    "existing_readbacks": "PASS"
+  },
+  "files": [
+    {
+      "path": "large32.bin",
+      "bytes": 33554432,
+      "sha256": "33b6aa2e14aa42818db92470705d8bd612004464fa63a79859cf78f379e61240",
+      "download_seconds": 62.924
+    },
+    {
+      "path": "concurrent.bin",
+      "bytes": 1048593,
+      "sha256": "93513902ca696d5666cfebbe008c992048a8c04aec93f5c62b732c165dbc9373",
+      "download_seconds": 1.888
+    },
+    {
+      "path": "empty.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "download_seconds": 0.039
+    },
+    {
+      "path": "small.bin",
+      "bytes": 31,
+      "sha256": "30726c77ff641e29a2633c4689164298376cf322d8da842d5e2fab43bee5aeae",
+      "download_seconds": 0.029
+    },
+    {
+      "path": "unaligned file.bin",
+      "bytes": 1025,
+      "sha256": "722436abc88004bfafe294e3f2ad22f7a2c118cf7917ddf4fc312391b1cf486b",
+      "download_seconds": 0.033
+    },
+    {
+      "path": "sentinel.bin",
+      "bytes": 513,
+      "sha256": "adaa601b9ca46c35260969c4d5d8012bdab39522d5b044c788b3945d4493f7f3",
+      "download_seconds": 0.041
+    }
+  ],
+  "transfer_attempts": [
+    {
+      "path": "large32.bin",
+      "bytes": 33554432,
+      "phase": "complete",
+      "upload_sent": 0,
+      "download_received": 33554432,
+      "download_verified": true
+    },
+    {
+      "path": "concurrent.bin",
+      "bytes": 1048593,
+      "phase": "complete",
+      "upload_sent": 0,
+      "download_received": 1048593,
+      "download_verified": true
+    },
+    {
+      "path": "empty.bin",
+      "bytes": 0,
+      "phase": "complete",
+      "upload_sent": 0,
+      "download_received": 0,
+      "download_verified": true
+    },
+    {
+      "path": "small.bin",
+      "bytes": 31,
+      "phase": "complete",
+      "upload_sent": 0,
+      "download_received": 31,
+      "download_verified": true
+    },
+    {
+      "path": "unaligned file.bin",
+      "bytes": 1025,
+      "phase": "complete",
+      "upload_sent": 0,
+      "download_received": 1025,
+      "download_verified": true
+    },
+    {
+      "path": "sentinel.bin",
+      "bytes": 513,
+      "phase": "complete",
+      "upload_sent": 0,
+      "download_received": 513,
+      "download_verified": true
+    }
+  ],
+  "mode": "readback_only",
+  "refusal_codes": [],
+  "client": "Python ftplib",
+  "elapsed_seconds": 65.18
+}

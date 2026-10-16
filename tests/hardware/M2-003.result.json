@@ -1,0 +1,208 @@
+{
+  "test_id": "M2-003",
+  "milestone": "M2",
+  "evidence": "HARDWARE_FAIL",
+  "protocol_readiness": "HARDWARE_PASS",
+  "recorded_date": "2026-10-07",
+  "artifact_sha256": "641b05c2ab04540a376f55243ca85314f7748ca835823a73cb1e76a28cfb23bc",
+  "artifact_bytes": 167936,
+  "sd_payload_matches_issued_firm": true,
+  "logged_build_id": "m2-debug-e30333158b83",
+  "displayed_build_id": null,
+  "source_revision": "UNBORN",
+  "source_dirty": true,
+  "build_input_sha256": "e30333158b8396b8e7fac7f643701e558077ccd819d2df57a475fd4dc60226a3",
+  "source_patch_sha256": "936f5022e1dfc778f89555aa0f54a3173b576cf4108bf6cb5aaf6a7c3ea4c47f",
+  "console_model": "3DS XL (operator model and MCU log agree)",
+  "loader_version": "Luma3DS 13.4 chainloader (previously supplied)",
+  "launch_type_and_steps": "One full power-off launch directly through Luma without HOME Menu; explicitly confirmed by operator.",
+  "firmware_profile": "ar6014-nwm-11264",
+  "firmware_profile_and_hashes": [
+    {
+      "firmware": "database.bin",
+      "bytes": 488,
+      "sha256": "58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03"
+    },
+    {
+      "firmware": "main_type4.bin",
+      "bytes": 42475,
+      "sha256": "99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b"
+    },
+    {
+      "firmware": "stub_code.bin",
+      "bytes": 790,
+      "sha256": "c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea"
+    },
+    {
+      "firmware": "stub_data.bin",
+      "bytes": 56,
+      "sha256": "3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d"
+    }
+  ],
+  "ap_model_security_mode_band_channel": "Existing private configuration unchanged; scanning not reached.",
+  "client_os_client_and_version": "N/A; scan diagnostic, SD evidence collected on macOS",
+  "last_stage": "CHANNEL QUERY",
+  "displayed_error": null,
+  "logged_error": "24 CHANNEL_LIST",
+  "elapsed_ticks": 979313,
+  "ticks_per_ms": 524,
+  "elapsed_ms": 1868.918,
+  "expected_result": "Progress beyond HTC READY into service connections, WMI readiness and passive scan, or capture the next named failure.",
+  "observed_result": "HTC READY accepted, all five services connected, WMI READY received; a 30-byte channel-list body was rejected before scan.",
+  "htc": {
+    "ready": true,
+    "max_endpoints": 22,
+    "control_endpoint": 1,
+    "credit_total": 10,
+    "credit_available": 9,
+    "credit_size": 1544,
+    "credit_returned": 1,
+    "rx_packets": 10,
+    "tx_packets": 8,
+    "endpoints": [
+      {
+        "endpoint": 1,
+        "service": "0100",
+        "maximum": 1538,
+        "debt": 1
+      },
+      {
+        "endpoint": 2,
+        "service": "0101",
+        "maximum": 1536,
+        "debt": 0
+      },
+      {
+        "endpoint": 3,
+        "service": "0102",
+        "maximum": 1536,
+        "debt": 0
+      },
+      {
+        "endpoint": 4,
+        "service": "0103",
+        "maximum": 1536,
+        "debt": 0
+      },
+      {
+        "endpoint": 5,
+        "service": "0104",
+        "maximum": 1536,
+        "debt": 0
+      }
+    ]
+  },
+  "wmi": {
+    "ready": true,
+    "version": "230000eb",
+    "version12": 2,
+    "version14": 3,
+    "phy": 2,
+    "unknown_events": 1,
+    "last_event": "000e",
+    "last_event_body_bytes": 30
+  },
+  "bootstrap": {
+    "verified_blobs": 4,
+    "expanded_bytes": 55143,
+    "uploaded_payload_bytes": 43865,
+    "bmi_version": "2300006f",
+    "bmi_type": 2,
+    "bmi_commands": 198,
+    "helper_result": "00000000",
+    "board_before": 0,
+    "board_after": 1,
+    "board_pointer": "00520e00"
+  },
+  "scan_done": false,
+  "channel_count": 0,
+  "ap_count": 0,
+  "target_count": 0,
+  "sd_before": true,
+  "sd_after": true,
+  "radio_quiesced": true,
+  "stage_timings": [
+    {
+      "stage": 0,
+      "start_ticks": 0
+    },
+    {
+      "stage": 1,
+      "start_ticks": 17245
+    },
+    {
+      "stage": 2,
+      "start_ticks": 18440
+    },
+    {
+      "stage": 3,
+      "start_ticks": 20952
+    },
+    {
+      "stage": 4,
+      "start_ticks": 27676
+    },
+    {
+      "stage": 5,
+      "start_ticks": 45746
+    },
+    {
+      "stage": 6,
+      "start_ticks": 64544
+    },
+    {
+      "stage": 7,
+      "start_ticks": 906002
+    },
+    {
+      "stage": 8,
+      "start_ticks": 918355
+    },
+    {
+      "stage": 9,
+      "start_ticks": 919124
+    },
+    {
+      "stage": 10,
+      "start_ticks": 923153
+    },
+    {
+      "stage": 11,
+      "start_ticks": 933052
+    },
+    {
+      "stage": 12,
+      "start_ticks": 958787
+    },
+    {
+      "stage": 13,
+      "start_ticks": 961280
+    },
+    {
+      "stage": 14,
+      "start_ticks": 968609
+    }
+  ],
+  "file_hash_results": {
+    "log_bytes": 4487,
+    "log_sha256": "e211608bed1f3f1ad483c839df56dd45862b3c5e6581a58c73b114a82b55e293"
+  },
+  "photo_paths": [],
+  "sanitized_log_paths": [
+    "tests/hardware/M2-003-run-0.log"
+  ],
+  "original_request_path": "tests/hardware/M2-003.request.md",
+  "recovery_result": "Operator explicitly confirms LOG CLOSED result 0, START shutdown and unchanged normal boot.",
+  "repeat_count": 1,
+  "operator_report": [
+    "The testing is done with the last payload.",
+    "Yes, all passed (cold launch, log closure, START shutdown and normal boot)."
+  ],
+  "diagnosis": "Endpoint-capacity correction is confirmed on hardware. Existing channel-list error does not distinguish state, header/count/length, frequency or duplicate rejection.",
+  "next_experiment": "M2-004: one cold launch with bounded channel-list validation diagnostics; preserve acceptance rules and radio operations.",
+  "limitations": [
+    "No channel header/count/frequency fields were logged; the exact rejection is unknown.",
+    "One protocol-readiness pass does not satisfy the five consecutive scans finding the known AP.",
+    "No association, WPA2, IP or FTP implementation."
+  ]
+}

@@ -1,0 +1,39 @@
+firmftp M1 diagnostic
+build=m1-debug-fcb5b7f91b69
+model=3DS XL
+network=OFF
+ftp_writes=OFF
+firmware_profile=NONE
+fixture_bytes=513 sd_before=1 sd_after=1
+input_edges=1
+radio_error=0 OK stage=11 RADIO ID OK elapsed_ticks=103439 quiesced=1
+controller_revision=0009 ports=0100 ocr=90ffff00 rca=0001
+cccr=11 sd_revision=00 caps=17 functions=1 io_enable=02 io_ready=02 irq_enable=00 bus=00
+vendor=0271 device=0201 identity_valid=1 common_cis=001000 f0_max_block=2048
+chip_id=0d000001 chip_id_valid=1 bmi_target_info=NOT_QUERIED
+commands=53 cmd52_read_bytes=43 cmd52_write_bytes=1 pio_read_bytes=4 pio_write_bytes=4 data_commands_ok=3
+last_command=5c35 arg=1408e804 response=00001000 status=00800425 error_status=00002000
+cis_headers=8 last_address=001028 id=ff length=00 id_valid=1 length_valid=0
+cis_empty_tuples=1 first_empty_address=001026 first_empty_id=14
+function=1 interface=00 extended=00 cis=001100 block_size=0
+ticks=346 stage=DISPLAY OK result=0
+ticks=445 stage=PXI result=0
+ticks=546 stage=SD MOUNT result=0
+ticks=11358 stage=CONFIG READ result=0
+ticks=12281 stage=EXPORT ROOT result=0
+ticks=12703 stage=SD FIXTURE BEFORE result=0
+ticks=13671 stage=RADIO HOST result=0
+ticks=13770 stage=RADIO RESET result=0
+ticks=93002 stage=SDIO CMD0 result=0
+ticks=93224 stage=SDIO OCR result=0
+ticks=99247 stage=SDIO RCA result=0
+ticks=99575 stage=SDIO SELECT result=0
+ticks=99903 stage=SDIO CCCR result=0
+ticks=102384 stage=SDIO CIS result=0
+ticks=107957 stage=SDIO FBR result=0
+ticks=109724 stage=SDIO FUNCTION result=0
+ticks=116018 stage=RADIO CHIP ID result=0
+ticks=117109 stage=RADIO ID OK result=0
+ticks=117735 stage=SD FIXTURE AFTER result=0
+ticks=119737 stage=M1 READY result=0
+ticks=6522707 stage=LOG CREATE result=0

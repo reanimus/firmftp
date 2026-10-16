@@ -1,0 +1,180 @@
+{
+  "test_id": "M3-004",
+  "milestone": "M3 bounded-padding / DHCP finite probe",
+  "evidence": "HARDWARE_FAIL",
+  "recorded_date": "2026-10-08",
+  "artifact_sha256": "fde171bdd8523af3f320d7951fde58f710533fbdb4225cb9d944c94b31c09142",
+  "artifact_bytes": 237568,
+  "logged_build_id": "m3-debug-5ee0da092616",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "source_patch_sha256": "b4e7ecb61ba4dc5bbab08912bb58226cee2dca002373104e31910d09ac9ac705",
+  "build_input_sha256": "5ee0da0926163c2e019c27acc47880e4572e6d3a40fc20c2b6ed87070a1960d6",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4 chainloader",
+  "launch_type_and_steps": "Operator replied Done to one full power-off/direct-Luma/no-HOME/save/LOG CLOSED0/START/normal-boot/remount request. Accepted as completion report, not a DHCP pass; external steps not independently logged.",
+  "ap_model": "two TP-Link Omada EAP660 APs",
+  "security_mode": "WPA2/WPA3 mixed; selected PSK/CCMP with optional PMF",
+  "band_channel": "2.4 GHz / 2462 MHz / channel 11",
+  "client_os_client_and_version": "macOS SD capture; no IP client in finite probe",
+  "last_stage": "M3 SAFE STOP",
+  "failure_stage": "DHCP WAIT",
+  "displayed_error": "14 DATA_FORMAT / 6 SNAP",
+  "expected_result": "Bounded frame handling, usable DHCP lease and safe cleanup.",
+  "observed_result": "Exact NWM frame extent: declared46/available46, body62, rejected SNAP prefix/OUI predicate; no padding accepted. DHCP reached CHECKING before stop. Key data/M4/two key commands/four sync submissions pass, three IP RX/two UDP; no ready lease. Both SD checks, radio reset and IP cleanup pass.",
+  "firmware_profile": "ar6014-nwm-11264",
+  "firmware_hashes": [
+    [
+      "database.bin",
+      "488",
+      "58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03"
+    ],
+    [
+      "main_type4.bin",
+      "42475",
+      "99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b"
+    ],
+    [
+      "stub_code.bin",
+      "790",
+      "c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea"
+    ],
+    [
+      "stub_data.bin",
+      "56",
+      "3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d"
+    ]
+  ],
+  "elapsed_ticks": 635303,
+  "ticks_per_ms": 524,
+  "elapsed_ms": 1212.41,
+  "dhcp_wait_ms": 791.372,
+  "m3_stages_ticks": {
+    "0": 1,
+    "1": 103,
+    "2": 17015,
+    "3": 137388,
+    "4": 167704,
+    "5": 0,
+    "6": 170315,
+    "7": 174882,
+    "8": 189128,
+    "9": 189231,
+    "10": 193798,
+    "11": 220624,
+    "12": 0
+  },
+  "identity": {
+    "vendor": "0271",
+    "device": "0201",
+    "chip": "0d000001",
+    "bmi": "2300006f",
+    "bmi_type": 2,
+    "wmi": "230000eb",
+    "wmi_fields": [
+      2,
+      3
+    ],
+    "phy": 2
+  },
+  "scan": {
+    "channels": 13,
+    "entries": 32,
+    "target_matches": 2,
+    "bss_events": 72,
+    "overflow": 9
+  },
+  "handshake": {
+    "m1_received": 1,
+    "m2_submitted": 1,
+    "m3_received": 1,
+    "mic_verified": true,
+    "mic_failures": 0,
+    "replay_rejected": 0,
+    "eapol_bytes": 163,
+    "encrypted_key_bytes": 64,
+    "validated_keydata_bytes": 56,
+    "gtk_index": 1,
+    "m4_submitted": 1,
+    "keys_submitted": 2,
+    "key_mask": 3,
+    "sync_submitted": 4,
+    "wmi_command_error": false
+  },
+  "rejected_frame": {
+    "endpoint": 2,
+    "nwm_info": "00",
+    "body_bytes": 62,
+    "check": "SNAP",
+    "length_present": true,
+    "declared": 46,
+    "available": 46,
+    "snap_valid": false,
+    "snap_type_not_decoded": true,
+    "padding": 0,
+    "padded_frames": 0,
+    "actual_llc_or_oui_bytes": "NOT_CAPTURED"
+  },
+  "ip": {
+    "started": true,
+    "lease_obtained": false,
+    "rx_frames": 3,
+    "rx_bytes": 764,
+    "udp_received": 2,
+    "arp_received": 0,
+    "icmp_received": 0,
+    "tx_queued": 3,
+    "tx_submitted": 3,
+    "tx_bytes": 742,
+    "tx_depth_at_stop": 0,
+    "tx_high": 1,
+    "stopped": true,
+    "address_cleared": true,
+    "mem_used": 0,
+    "mem_high": 392,
+    "pbuf_used": 0,
+    "pbuf_high": 1,
+    "udp_used": 0,
+    "timeouts_used": 4,
+    "dhcp_state_after_stop": 0,
+    "dhcp_state_before_stop": 8,
+    "dhcp_state_before_stop_name": "CHECKING",
+    "dhcp_states_seen": "0143",
+    "sampled_state_ids": [
+      0,
+      1,
+      6,
+      8
+    ]
+  },
+  "credits": {
+    "total": 10,
+    "available": 10,
+    "returned": 29,
+    "all_endpoint_debt": 0
+  },
+  "credential": {
+    "validated": true,
+    "reserved": true,
+    "slot": 2,
+    "filesystem_error": 0,
+    "note": "Ordinary reboot advanced beyond previous slots0/1. Auth contents not read."
+  },
+  "file_hash_results": {
+    "sanitized_log_path": "tests/hardware/M3-004-run-0.log",
+    "bytes": 9810,
+    "sha256": "b6eb03182a68ede58aeedf03d66877b4e1febf77e73746185257df1671802fda"
+  },
+  "photo_and_sanitized_log_paths": [
+    "tests/hardware/M3-004-run-0.log"
+  ],
+  "recovery_result": "Both SD checks1, radio quiesced1, IP/address/heap/pbuf/UDP/queue ownership cleared. Operator Done reports requested save/shutdown/normal boot completed.",
+  "repeat_count": 1,
+  "evidence_limits": [
+    "Padding was not the cause of this run's rejected frame: declared and available lengths match; no padding handled",
+    "Actual LLC/SNAP/OUI bytes not captured; do not identify STP/LLDP or another specific protocol",
+    "Pinned lwIP CHECKING implies ACK processing has entered address conflict detection; DHCP BOUND/readiness still not observed",
+    "Key/SYNC submission is not direct target execution acknowledgment; accepted DHCP progress supplies end-to-end data evidence",
+    "No ICMP, memory TCP or full M3 pass; log predates its own write/close and shutdown"
+  ]
+}

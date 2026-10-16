@@ -1,0 +1,100 @@
+{
+  "test_id": "TRANSMIT-ASCII-003",
+  "classification": "HARDWARE_PASS",
+  "result": "PASS",
+  "date": "2026-10-15",
+  "build_id": "firmftp-debug-2373ac09d50e",
+  "artifact_sha256": "d3d2ea53141be9143545cd38cce391187ea3eca73364984e27d6766f8021c490",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "ap": "TP-Link Omada EAP660 / WPA2-CCMP / 2.4 GHz",
+  "client": "Transmit 5.11.7 arm64; LibNcFTP 3.2.3",
+  "client_os": "macOS 27.0.1 (26A434)",
+  "configured_max_sessions": 5,
+  "transmit_parallel_transfers": 5,
+  "transfer_mode": "Settings unchanged; observed TYPE A for .txt and TYPE I for .bin",
+  "observed_peaks": {
+    "sessions": 5,
+    "uploads": 5,
+    "downloads": 5
+  },
+  "directory": "firmftp-transmit-2cb507a4dce7",
+  "files": {
+    "parallel-1.bin": {
+      "bytes": 2097152,
+      "sha256": "7c6f55427262f1e75a6a14f3c79d53d73d9d3cd9eb6d246c737f0b3f63cb31ca",
+      "matches_expected": true
+    },
+    "parallel-2.bin": {
+      "bytes": 2097152,
+      "sha256": "21507e22f1fec8c0363e169e17f8985890d89db5343731eb248c74a1f8f0dab7",
+      "matches_expected": true
+    },
+    "parallel-3.bin": {
+      "bytes": 2097152,
+      "sha256": "e52f952c5aa9abbbc134ecc7c989af36d1b82482d4352f761bedeea7d26a9769",
+      "matches_expected": true
+    },
+    "parallel-4.bin": {
+      "bytes": 2097152,
+      "sha256": "2410f58a1d02dc43a2df95eb81b8ae0154a683ee8103a04f14677e53365b6fc4",
+      "matches_expected": true
+    },
+    "parallel-5.bin": {
+      "bytes": 2097152,
+      "sha256": "2322e33ccfe7fce786bf01bf5ff3577ae70839a3c99c4fe2e3cc29b7a6754e51",
+      "matches_expected": true
+    },
+    "lf caf\u00e9.txt": {
+      "bytes": 6800,
+      "sha256": "5f1c8834905e65bdc327f11b23001b8ca1797b72fe689a02e1dfeec78387906c",
+      "matches_expected": true
+    },
+    "crlf.txt": {
+      "bytes": 2600,
+      "sha256": "c5997e247e735aeab3464ce1aa8c7f6075d5631baabc241eabd144ac289a1616",
+      "matches_expected": true
+    },
+    "unterminated.txt": {
+      "bytes": 25,
+      "sha256": "74f7bfd1e6160d469e0701fef5faefd8961371809b0364af21983498bdc3222a",
+      "matches_expected": true
+    }
+  },
+  "checks": {
+    "five_parallel_uploads": "PASS",
+    "five_parallel_downloads": "PASS",
+    "five_binary_roundtrip_hashes": "PASS",
+    "three_ASCII_roundtrips": "PASS",
+    "direct_SD_readback": "PASS",
+    "same_control_sessions_reused": "PASS"
+  },
+  "text_cases": [
+    "LF text with accented/Japanese contents and accented filename",
+    "CRLF upload normalized to LF",
+    "No final newline preserved"
+  ],
+  "UI": "Activity reported Uploaded 9 items and Downloaded 9 items (eight files plus directory); five simultaneous binary progress rows in both directions. Disconnect returned to Quick Connect. Settings were not changed.",
+  "transcript": "Selected UI excerpts; no packet capture. TYPE A SIZE 550 is nonblocking; no 421/426/451 replies observed. Existing LIST -a/-al probing falls back to LIST.",
+  "console_log": "TRANSMIT-ASCII-003-console.log",
+  "throughput": {
+    "method": "Aggregate fixture bytes divided by first start to last completion in monotonic console log; not a per-file rate or benchmark guarantee.",
+    "upload_stored_bytes": 10495185,
+    "upload_seconds": 24.033,
+    "upload_KiB_s": 426.46,
+    "download_wire_bytes": 10495985,
+    "download_seconds": 23.851,
+    "download_KiB_s": 429.75
+  },
+  "shutdown_evidence": "Operator answered Done to START/normal-boot/remount request. Correct-build log records orderly shutdown with all upload bytes synchronized. Transmit UI disconnected, but server-side sessions 3-7 were finally torn down during local shutdown.",
+  "error_records": 0,
+  "warning_records": 1,
+  "warning_explanation": "Expected full-SD export warning.",
+  "cleanup": "Disposable directory retained on SD and host for evidence; no deletion performed.",
+  "not_tested": [
+    "Staged ASCII on hardware",
+    "ASCII cancellation/resume in Transmit",
+    "Long soak or session capacity beyond five",
+    "Fresh explicit cold-launch procedure in this follow-up"
+  ]
+}

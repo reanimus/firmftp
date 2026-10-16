@@ -1,0 +1,106 @@
+{
+  "test_id": "M2-002",
+  "milestone": "M2",
+  "evidence": "HARDWARE_FAIL",
+  "diagnostic_capture": "HARDWARE_PASS",
+  "recorded_date": "2026-10-07",
+  "artifact_sha256": "f83ddbe4ecdf5310d04c859d07258d3d1a455ad0ce90c41d3beec1005bbbe1a7",
+  "artifact_bytes": 167936,
+  "sd_payload_matches_issued_firm": true,
+  "logged_build_id": "m2-debug-e2d9c624e313",
+  "displayed_build_id": null,
+  "source_revision": "UNBORN",
+  "source_dirty": true,
+  "build_input_sha256": "e2d9c624e313e3b02e7bb7154b8e5daa5af52cd258b0e5caefc1c5ecd64ab288",
+  "source_patch_sha256": "daf821e8540c3e0dae7fe731ad621ec7bb79fdcbaf0a7588b95ac5fb7deccee2",
+  "console_model": "3DS XL (operator model and MCU log agree)",
+  "loader_version": "Luma3DS 13.4 chainloader (previously supplied)",
+  "launch_type_and_steps": "Operator replied Done to the one-cold-launch/direct-Luma, A/log-close, START/shutdown and remount instructions; individual checkpoints not separately reconfirmed for this run.",
+  "firmware_profile_and_hashes": [
+    {
+      "firmware": "database.bin",
+      "bytes": "488",
+      "sha256": "58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03"
+    },
+    {
+      "firmware": "main_type4.bin",
+      "bytes": "42475",
+      "sha256": "99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b"
+    },
+    {
+      "firmware": "stub_code.bin",
+      "bytes": "790",
+      "sha256": "c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea"
+    },
+    {
+      "firmware": "stub_data.bin",
+      "bytes": "56",
+      "sha256": "3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d"
+    }
+  ],
+  "ap_model_security_mode_band_channel": "Unchanged private configuration; scan not reached.",
+  "client_os_client_and_version": "N/A; scan diagnostic, SD evidence collected on macOS",
+  "last_stage": "HTC READY WAIT",
+  "displayed_error": null,
+  "logged_error": "17 HTC_FORMAT",
+  "elapsed_ticks": 933044,
+  "ticks_per_ms": 524,
+  "elapsed_ms": 1780.618,
+  "expected_result": "Capture precise rejection and HTC metadata on one launch.",
+  "observed_result": "Diagnostic succeeds: matching lookahead/header, valid framing/trailer and eight-byte READY. Rejected only because firmware maximum endpoints 22 exceeds the local eight-slot table.",
+  "htc": {
+    "check": "12 READY_ENDPOINTS",
+    "lookahead": "00100200",
+    "header_valid": true,
+    "header": "00100200",
+    "control0": "08",
+    "control1": "00",
+    "payload_bytes": 8,
+    "control_valid": true,
+    "control_id": "0001",
+    "ready_valid": true,
+    "ready_credits": 10,
+    "ready_credit_size": 1544,
+    "ready_endpoints": 22,
+    "rx_packets": 1,
+    "tx_packets": 0,
+    "htc_ready": false,
+    "wmi_ready": false
+  },
+  "bootstrap": {
+    "verified_blobs": 4,
+    "expanded_bytes": 55143,
+    "uploaded_payload_bytes": 43865,
+    "bmi_version": "2300006f",
+    "bmi_type": 2,
+    "bmi_commands": 198,
+    "helper_result": "00000000",
+    "board_before": 0,
+    "board_after": 1,
+    "board_pointer": "00520e00"
+  },
+  "sd_before": true,
+  "sd_after": true,
+  "radio_quiesced": true,
+  "file_hash_results": {
+    "log_bytes": 3918,
+    "log_sha256": "ba4c63aceed02b6060f6d12a2744ef3fe3aedb6073fce5b036abea7a87588182"
+  },
+  "photo_paths": [],
+  "sanitized_log_paths": [
+    "tests/hardware/M2-002-run-0.log"
+  ],
+  "original_request_path": "tests/hardware/M2-002.request.md",
+  "recovery_result": "Both SD checks pass and radio is quiesced in the log. Done reports completion of the requested save/exit/remount procedure; normal boot was last explicitly confirmed for M2-001.",
+  "repeat_count": 1,
+  "operator_report": [
+    "Done."
+  ],
+  "diagnosis": "The READY maximum is target capacity. Local code incorrectly required that capacity to fit the host endpoint table. Accept the capability while independently bounding each actual service assignment before table access.",
+  "next_experiment": "M2-003: one cold launch after correcting capacity-versus-assignment validation.",
+  "limitations": [
+    "No raw HTC trailer was saved; host reproduction uses the logged READY/header fields and a synthetic trailer.",
+    "Service assignments, HTC/WMI readiness and scanning still lack a hardware pass.",
+    "The five earlier M2-001 failures had the same stage/counters but lacked this field; identical cause there is an inference."
+  ]
+}

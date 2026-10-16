@@ -1,0 +1,234 @@
+{
+  "test_id": "RELIABILITY-002",
+  "classification": "HARDWARE_PASS",
+  "scope": "Focused native AP-loss recovery with fresh login, active stale-control invalidation, local write relock, retained direct-upload prefix and binary/ASCII integrity after local re-unlock. Complements completed RELIABILITY-001 soak; not a new 30-minute run.",
+  "date": "2026-10-15",
+  "build_id": "firmftp-debug-b7166b1b6a07",
+  "artifact_sha256": "229e829e9cd62babb576d4d4777e26239300dc361e0ee839c029ca690a3cd883",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "ap": "Two TP-Link Omada EAP660; WPA2-CCMP / 2.4 GHz on console",
+  "client_index_sha256": "82be9d4847809c36fc627357550ca50a9373ba65dbe9da7d9754d9a9eea8d327",
+  "client_report": {
+    "test_id": "RELIABILITY-002",
+    "result": "PASS",
+    "checks": {
+      "create disposable directory": "PASS",
+      "concurrent mixed soak": "PASS",
+      "operator AP loss and recovery observation": "PASS",
+      "fresh FTP login after recovery": "PASS",
+      "active old-control invalidation probe": "PASS",
+      "recovery write lock and retained data": "PASS",
+      "post-recovery integrity": "PASS",
+      "final sentinel integrity": "PASS"
+    },
+    "directory": "firmftp-reliability-a08339b1431c",
+    "requested_seconds": 0,
+    "workers": 3,
+    "upload_mode": "direct",
+    "rounds": 1,
+    "completed_jobs": 5,
+    "binary_jobs": 3,
+    "ascii_jobs": 2,
+    "recent_jobs": [
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-a08339b1431c/firmftp-interop-72ad03967c19",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 20.513
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-a08339b1431c/firmftp-ascii-8451d535c167",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 3.449
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-a08339b1431c/firmftp-interop-18620a88f448",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 20.529
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-a08339b1431c/firmftp-interop-e3d496c5fa4a",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 15.898
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-a08339b1431c/firmftp-ascii-06cc6a15fdf6",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 1.539
+      }
+    ],
+    "retained_files": [
+      "sentinel.bin",
+      "ap-interrupted.bin"
+    ],
+    "elapsed_seconds": 165.515,
+    "expected_build_id": "firmftp-debug-b7166b1b6a07",
+    "soak_seconds": 20.533,
+    "thirty_minute_soak": false,
+    "recovery_address_changed": false,
+    "partial_upload_bytes": 65536,
+    "sentinel_sha256": "ba9fa32258312eade67d57ca3ba84a42deb4726882f4be005f0c4d03c6888f7a"
+  },
+  "native": {
+    "initial_ready_seconds": 12.866,
+    "link_loss_seconds": 92.255,
+    "recovered_ready_seconds": 161.79,
+    "recovery_seconds": 69.535,
+    "fresh_login_seconds": 174.167,
+    "second_local_unlock_seconds": 177.177,
+    "same_IP_after_recovery": true,
+    "attempts": 9,
+    "rescans": 8,
+    "full_restarts": 0,
+    "all_attempts_cleanup_clean": true,
+    "post_recovery_logins": 6,
+    "post_recovery_uploads": 7,
+    "shutdown_seconds": 199.926,
+    "uploads": 17,
+    "transfers": 56,
+    "written": 6616859,
+    "synced": 6616859,
+    "download_acked": 6978215,
+    "io_errors": 0,
+    "record_counts": {
+      "I": 224,
+      "D": 409,
+      "W": 2
+    }
+  },
+  "resources": {
+    "mem_high": 15568,
+    "mem_used_at_exit": 0,
+    "pbuf_high": 2,
+    "pbuf_used_at_exit": 0,
+    "tcp_pcbs_high": 28,
+    "tcp_pcbs_used_at_exit": 0,
+    "tcp_segments_high": 14,
+    "tcp_segments_used_at_exit": 0,
+    "auth_heap_high": 6384,
+    "auth_heap_used_at_exit": 0,
+    "rx_ring_high": 4093,
+    "fs_max_ms_before_loss": 666,
+    "fs_max_ms_after_recovery": 14
+  },
+  "SD_readback": {
+    "sentinel.bin": {
+      "bytes": 1033,
+      "sha256": "ba9fa32258312eade67d57ca3ba84a42deb4726882f4be005f0c4d03c6888f7a",
+      "result": "PASS"
+    },
+    "ap-interrupted.bin": {
+      "bytes": 65536,
+      "sha256": "7daca2095d0438260fa849183dfc67faa459fdf4936e1bc91eec6b281b27e4c2",
+      "result": "PASS"
+    }
+  },
+  "expected_nonfatal_events": "Full-SD export warning, actual network loss, deliberate transfer cancellations and locked STOR refusal. No ERROR records.",
+  "interpretation": "The corrected active old-control probe passed on unchanged FIRM; confirms session invalidation in this run. Consistent with the preceding passive-wait failure being a client-test issue. No packet trace proves which teardown packet was lost in that earlier run.",
+  "operator_response": "Done, in response to the focused retry and safe shutdown/remount instructions.",
+  "launch_and_shutdown_evidence": "Client records affirmative observation of loss/recovery. Native log and remounted SD confirm orderly service shutdown. Exact cold-launch steps and normal boot not separately described; not counted as explicit ten-launch evidence.",
+  "console_log": "RELIABILITY-002-console.log",
+  "raw_log_bytes": 54696,
+  "sanitization": "IPv4/MAC and private configuration substrings redacted; raw log remains only under ignored local/. No credential-bearing event identified.",
+  "remaining_coverage": [
+    "Ten explicitly documented cold launches",
+    "Staged-mode ASCII on hardware",
+    "Changed-DHCP-address recovery with this runner",
+    "Other console/AP combinations"
+  ],
+  "repeat_requested": false
+}

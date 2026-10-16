@@ -1,0 +1,56 @@
+{
+  "test_id": "M3-DEPLOY-007",
+  "evidence": "HOST_TESTED",
+  "date": "2026-10-08",
+  "command": "python3 tools/prepare_sd.py --bundle dist/m3-debug-831b90462a4a --sd-root /Volumes/Depth --reuse-config",
+  "sd_root": "/Volumes/Depth",
+  "build_id": "m3-debug-831b90462a4a",
+  "artifact": {
+    "filename": "firmftp-m3-debug-831b90462a4a.firm",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 232448,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "116962c891d6cfd89627adacba419601b0aa3222fd9f5dde4f423bf54c001b1e",
+    "bytes": 270336
+  },
+  "build_input_sha256": "831b90462a4a717d0f13a10d98df56bde7719486296bf7b6c179721c9cf957a8",
+  "source_patch_sha256": "87dddbf671ed24434b40265b419ebdb388b97a2386944603f0bac63507231356",
+  "bundle_zip": {
+    "path": "dist/m3-debug-831b90462a4a.zip",
+    "bytes": 4114709,
+    "sha256": "a8d53a82b2c5504564608f23a7f9fd62fec2e6610b2b61c279603828bbabba94"
+  },
+  "readback_sha256_bytes_and_embedded_id_match": true,
+  "removed_only_exact_recognized_prior_payload": "firmftp-m3-debug-826c6f6e9feb.firm",
+  "prior_log_entries_unchanged": 27,
+  "other_payloads_unchanged": 7,
+  "boot_firm_unchanged": true,
+  "private_config_unchanged": true,
+  "private_auth_contents_read": false,
+  "private_auth_size_mtime_unchanged": true,
+  "nonce_markers_unchanged": true,
+  "nonce_marker_count": 5,
+  "fixture_unchanged": true,
+  "rollback_bundle": {
+    "path": "dist/m3-debug-f77523ea7b68.zip",
+    "sha256": "675c27c7c23a2b8ef98cc3f1e08d7f0bfaeb6d72c441d40ac89a86b818b91266",
+    "unchanged": true
+  },
+  "previous_failed_test_bundle_unchanged": true,
+  "request_archive": "tests/hardware/M3-007.request.md",
+  "hardware": "HARDWARE_PENDING",
+  "next_observation": "One cold direct-Luma launch, ICMP and >=10-minute checksummed stream with authenticated GTK renewal, save LOG CLOSED0, START, normal boot, remount. Keep AP settings and existing auth material."
+}

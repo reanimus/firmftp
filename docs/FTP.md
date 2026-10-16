@@ -1,0 +1,362 @@
+# FTP and SD storage
+
+The server uses IPv4 passive FTP on the configured port. FTP is plaintext and
+intended for trusted LANs. There is no anonymous account or compiled-in password.
+The configured 1–32 sessions each own one control connection, passive listener,
+transfer, directory handle and up to two file handles for staged upload resume. Four sessions are enabled by the template;
+32-session hardware performance is not established.
+
+## Supported protocol
+
+`USER PASS QUIT NOOP SYST FEAT PWD CWD CDUP TYPE MODE STRU PASV EPSV LIST NLST RETR
+SIZE STOR ABOR MKD RMD DELE RNFR RNTO REST MLSD MLST MDTM MFMT OPTS ALLO` are implemented.
+XCWD/XPWD/XCUP/XMKD/XRMD are directory-command aliases. Files support binary
+`TYPE I`/`L 8` and text `TYPE A`/`A N` (the initial default). TYPE/MODE/STRU parameter
+keywords are case-insensitive; filenames/passwords are not case-folded by the
+parser. Only `MODE S` and `STRU F` are accepted. ALLO returns 202 because
+preallocation is unnecessary; it does not reserve space. EPSV is IPv4, including
+EPSV 1. Unsupported features return negative replies, including active PORT/EPRT,
+TLS, APPE and SITE. No complete FTP
+conformance claim is made. LIST dates use actual FAT local dates; unknown dates
+are shown as `??? ?? ????`. MDTM is query-only.
+ABOR accepts ordinary commands and Telnet IP/DM framing. A bounded incremental
+Telnet decoder refuses all DO/WILL options with WONT/DONT, consumes WONT/DONT and
+two-byte commands, and skips at most 1,088 bytes of subnegotiation. IAC IAC decodes
+to one byte before UTF-8 validation (0xff is not valid UTF-8). It does not implement
+Telnet interrupt scheduling or discard arbitrary application input on a SYNCH.
+Synthetic TCP tests cover urgent-marked DM through the actual lwIP receive path;
+Transmit upload/download cancellation and resume passed on 02a4ca9adf06
+(TRANSMIT-ABORT-002); exact TCP wire framing was not captured.
+Framing bytes and option refusals follow
+[RFC 854](https://www.rfc-editor.org/rfc/rfc854.txt); this is a bounded FTP
+compatibility decoder, not a general Telnet terminal implementation.
+
+QUIT waits for the outstanding operation and its terminal reply, then sends 221.
+It stops accepting subsequent commands while allowing transfer data to finish.
+Existing transfer inactivity deadlines still apply. ABOR, control loss and local
+shutdown retain cancellation semantics. This is not full ordered pipelining.
+LIST/NLST arguments remain literal paths, including names such as `-al`; no shell
+options or wildcard expansion are supported. LIST/NLST on a regular file returns
+one entry using its basename; on a directory it returns the directory contents.
+MLSD remains directory-only; MLST describes one object without a data connection.
+
+LIST modes are synthetic application access hints: files are `-rw-rw-rw-` when
+writes are enabled and locally unlocked and the FAT read-only bit is clear,
+otherwise `-r--r--r--`. Directories are `drwxrwxrwx` when unlocked/writable and
+`dr-xr-xr-x` otherwise; FAT's read-only bit is not a directory access permission.
+These bits do not promise success when a file is busy, the card is physically
+write-protected or later I/O fails. FAT has no POSIX owner/group permissions.
+Names with spaces, hyphens and non-ASCII text remain present and unmodified.
+
+LIST uses FAT local time via the configured UTC offset. Dates within the previous
+183 days (and at most one hour into the future for clock skew) display `Mon DD
+HH:MM`; older/future dates use `Mon DD  YYYY`. The existing once-per-second RTC
+sample supplies current UTC without extra I/O in the listing path. An unavailable
+RTC retains explicit years; unavailable file dates show `??? ?? ????`.
+Prefer MDTM/MLST/MLSD UTC metadata for precise timestamps.
+
+Control input is a bounded byte stream: split CRLF, LF-only endings and multiple
+commands are handled. After Telnet decoding, embedded NUL/control bytes, bare CR
+followed by a non-LF byte, invalid UTF-8 and overlong lines are rejected. Limits:
+1,087-byte command text (excluding CRLF), 1,023-byte UTF-8 virtual path, three failed logins, five-minute
+idle control timeout, 15-second passive accept timeout and 60-second transfer
+inactivity timeout. Healthy service and progressing transfers have no total
+lifetime cap. Excess clients receive 421, or a reset if no reply resources remain.
+A transfer whose passive data connection never opens fails with 425; a stalled
+established transfer fails with 426.
+
+Passive data must originate from the control peer's IPv4 address. Keep the host
+network interface unchanged during a transfer; moving from Wi-Fi to Ethernet can
+change that address. Listeners are authenticated, single-use, expire when unused,
+and exclude active/bound/TIME_WAIT tuples. Old sessions/listeners are closed on
+link/IP loss before service reopens with a valid interface.
+
+## Decision: parallel sessions, no general command pipelining
+
+2026-10-15 — Use independent FTP control sessions for concurrent transfers, with
+one outstanding operation per session. Do not advertise general ordered command
+pipelining. Correctly parsing split commands or multiple commands in one TCP read
+does not promise to queue arbitrary operations until earlier ones finish.
+
+During an active operation, ABOR requests cancellation (subject to the storage
+commit/drain rules below), QUIT waits for the operation and its terminal reply
+before 221, and NOOP may reply immediately. Other validly parsed commands receive
+450 while busy. STAT is not implemented. This deliberately preserves responsive
+cancellation rather than adopting a queue that defers every command.
+
+[RFC 959 §5.4](https://www.rfc-editor.org/rfc/rfc959.html#section-5.4) describes
+alternating commands/replies, including waiting for transfer completion, with
+exceptions for commands usable during transfers.
+[RFC 1123 §4.1.2.10](https://www.rfc-editor.org/rfc/rfc1123.html#section-4.1.2.10)
+requires stream parsing independent of TCP read boundaries;
+[§4.1.3.3](https://www.rfc-editor.org/rfc/rfc1123.html#section-4.1.3.3) tolerates
+servers that accept and defer ABOR/STAT during transfers. Neither establishes a
+general ordered-command queue. [Bernstein's recommendation](https://cr.yp.to/ftp/pipelining.html)
+offers a stronger pipelining contract and advises clients to use it only when
+advertised; his preference to omit ABOR is not our compatibility policy.
+
+**HARDWARE_PASS evidence:** Transmit 5.11.7 cancellation/resume used ABOR and
+retained the same control session in
+[TRANSMIT-ABORT-002](../tests/hardware/TRANSMIT-ABORT-002-result.json).
+[TRANSMIT-ASCII-003](../tests/hardware/TRANSMIT-ASCII-003-result.json) verified five
+overlapping transfers using five independent sessions. These workflows did not
+require general pipelining; they do not establish behavior for every client.
+Reconsider a bounded ordered queue only with a concrete client need and tests
+for reply ordering, backpressure, cancellation and queue exhaustion. Preserve
+working cancellation and do not advertise Bernstein's experimental greeting
+without implementing its guarantees.
+
+## Text transfers
+
+`TYPE A` and `TYPE A N` use LF line endings on SD. Downloads encode every local
+LF as CRLF and every literal CR as CR-NUL. Uploads decode CRLF to LF and CR-NUL
+to CR, even across receive/chunk boundaries. A bare LF is accepted; an unmatched
+CR (including one at EOF) is preserved. No final newline is added. Other bytes,
+including NUL and UTF-8/high-bit bytes, pass unchanged; there is no character-set
+transcoding. A CRLF file already on SD contains a literal CR plus an LF under
+this convention, so its ASCII download contains CR-NUL followed by CRLF. Use
+binary mode when existing bytes/line endings must be preserved exactly.
+
+`SIZE` in ASCII mode returns 550 rather than reading the entire file to count
+converted bytes. This does not mean the file cannot be transferred. `REST`
+requires binary `TYPE I` or `L 8`; in ASCII mode even `REST 0` returns 504. TYPE
+changes consume any previous restart marker, as do other intervening commands.
+`SIZE` in binary mode and MLST/MLSD Size describe stored bytes. These choices
+avoid treating an offset in the converted stream as an offset into the SD file.
+
+Conversion is bounded: at most 1024 stored bytes are read/written per job and
+at most 1024 bytes are sent per socket call. A read can expand into a 2048-byte
+session buffer; an upload retains at most one pending CR. Receive-window credit
+tracks consumed network bytes and is released after the corresponding converted
+bytes are written, including the pending CR at EOF. Upload completion still
+requires sync/close/publication; download completion requires acknowledgment of
+every converted byte. The direct/staged authorization and cancellation rules
+apply equally to ASCII transfers.
+
+Sources: [RFC 959 §3.1.1.1](https://www.rfc-editor.org/rfc/rfc959.html#section-3.1.1.1),
+[RFC 854 NVT](https://www.rfc-editor.org/rfc/rfc854.html), and
+[RFC 3659 §4.2](https://www.rfc-editor.org/rfc/rfc3659.html#section-4.2).
+FTP-ASCII-001 passed all six scripted native checks on `2373ac09d50e` with direct
+uploads. Both upload modes have host coverage; native staged-mode remains untested.
+Transmit ASCII round trips subsequently passed with five concurrent transfer
+sessions in TRANSMIT-ASCII-003.
+[Hardware result](../tests/hardware/FTP-ASCII-001-result.json).
+
+## Paths and uploads
+
+Every operation uses one shared normalizer. FTP `/` maps to the configured SD
+root; escaping `..`, another drive, ambiguous FAT trailing-dot/space forms and
+invalid separators are rejected. Strict UTF-8 names are supported; spaces
+and literal `%` are preserved without Unicode normalization. Malformed UTF-8,
+ASCII/C1 control characters and invalid FAT punctuation are rejected. Native FatFs
+already uses UTF-8 APIs and Unicode long names; CP437 only describes short-name
+conversion. Each component supports up to 255 UTF-16 code units (up to 765 UTF-8
+bytes); the complete virtual path supports 1,023 UTF-8 bytes including its leading
+slash. Staged uploads also need room for their 12-byte temporary leaf within that
+limit. Invalid/unrepresentable listing names are skipped and counted. File logs
+preserve UTF-8; the bitmap console replaces each non-ASCII byte with `?`. There are no SD symbolic links. See [root configuration](CONFIGURATION.md).
+
+Uploads require authenticated login, `allow_writes=1`, and local X unlock while
+serving. Reconnect relocks all sessions. Existing files may be replaced; directories may not.
+`upload_mode=staged` is the default, including when omitted. In this mode,
+concurrent uploads publish serially: the last successful completion wins.
+`upload_mode=direct` enables conventional in-place uploads and reboot resume;
+see below. Both modes retain the same authentication and local unlock.
+
+
+Each staged upload exclusively creates `Fxxxxxxx.TMP` in its destination directory,
+writes bounded chunks, then checks sync and close. If the destination exists, the
+serialized ARM9 commit moves it to an unused `Bxxxxxxx.TMP`, moves the completed
+upload into place, then removes the backup before replying 226. Readers and other
+metadata jobs cannot interleave this commit. An interrupted pre-commit transfer
+leaves the original unchanged. If publication fails with the final name definitely
+absent, rollback attempts to restore the old name. Ambiguous errors preserve the
+remaining temporary/backup names and return failure, even if publication occurred.
+
+Both reserved 8.3 namespaces are hidden from FTP; matching pre-existing files are
+never adopted or deleted. Cleanup removes only the exact temporary created by a
+live transfer, or the backup created by that serialized commit. There is no startup
+wildcard cleanup. FAT replacement is not power-loss atomic: after a crash or I/O
+failure the old contents may remain under the backup name. Inspect retained
+`Fxxxxxxx.TMP`/`Bxxxxxxx.TMP` locally before recovering or removing them.
+
+## Direct uploads and recovery across reboot
+
+With `upload_mode=direct`, STOR opens the requested filename with a FatFs writer
+lock. STOR without a nonzero REST offset truncates/replaces its existing contents
+at open. Interrupted uploads, ABOR, control loss, link loss and graceful START
+shutdown retain the bytes written under that name. Partial files survive normal
+shutdown/reboot without a journal or ownership guessing. Clients query SIZE and
+resume using REST/STOR; final sync/close is still required before 226.
+
+The writer lock prevents simultaneous readers, writers, deletion, rename and
+MFMT of that file, including short-name aliases. Directory ancestor protections
+remain in force. Metadata queries may reflect the last synced size while a writer
+is active; resume after its handle has closed. A nonzero restart offset is checked
+again after acquiring the writer lock and cannot extend a shorter/replaced file.
+On successful completion, the suffix is truncated at the new endpoint. On failure
+while resuming inside a file, untouched old suffix bytes may remain.
+
+Direct uploads sync accumulated writes every five seconds during progress and
+again on final completion; normal cancellation closes/syncs the file. Sync/close
+errors return failure and never trigger automatic deletion. Power loss can still
+lose unsynced data or damage FAT metadata; this is not crash-atomic storage.
+Interrupted overwrites do not restore the original contents. Use staged mode when
+preserving the old destination is required, or a client-managed `.part` name and
+rename workflow. No startup scans or automatic partial-file cleanup are needed.
+
+## Resume and metadata
+
+`REST <decimal offset>` applies once to the immediately following RETR or STOR;
+any intervening command clears it. Binary mode is required for the transfer.
+Offsets beyond the file size or FAT file limit are refused with 554; EOF is valid.
+RETR seeks without transmitting the prefix. In staged mode, STOR copies the existing prefix into
+its exclusive staging file in bounded chunks, then appends incoming bytes and
+uses the existing synchronized replacement commit. Missing nonzero-offset sources
+are refused. The old destination survives cancellation and pre-commit failures.
+An offset inside a file replaces its entire suffix; REST 0 is an ordinary upload.
+
+In staged mode, incomplete staging files are still removed on cancellation. REST resumes from an
+existing, published file; it does not recover hidden temporary files or preserve
+newly received partial uploads across disconnects. Clients must ensure the stored
+prefix matches their local file. Copying a large prefix costs SD reads/writes and
+can require increasing the client's timeout before new network data flows.
+`received`, `written`, and `synced` count incoming payload; `prefix_copied` separately
+counts filesystem-written resume-prefix bytes, including partial failed writes.
+
+FEAT advertises REST STREAM, MDTM, UTF8 and MLST with Type/Size/Modify facts.
+MLSD lists a directory; MLST describes one path (default current directory).
+`OPTS MLST Type;Size;Modify;` selects facts per session; unknown facts are ignored,
+empty selection is allowed, malformed selection leaves previous settings intact.
+Directory entries omit Size; unavailable times omit Modify. MDTM returns 550 if
+there is no valid timestamp. `OPTS UTF8 ON` succeeds; UTF8 OFF is unsupported.
+
+FAT stores local time without a timezone at two-second resolution. The INI's
+`timezone_offset_minutes` (minutes east of UTC, default 0) converts existing FAT
+values to UTC for MDTM and Modify. New FAT timestamps convert the raw UTC MCU RTC
+in the other direction. The RTC is refreshed each second; the FIRM never writes
+it, reads Nintendo's OS adjustment, or implements NTP. Until the raw RTC has been
+set to UTC independently, new timestamps may be inaccurate. Invalid RTC/calendar
+values produce unknown timestamps. The offset is fixed, not a DST rule; historical
+FAT times cannot identify their original zone or daylight-saving offset.
+
+## File management and locking
+
+`MKD` (`XMKD`) creates one directory; `DELE` removes a file; `RMD` (`XRMD`) removes
+an empty directory. Every mutation requires login, configured writes and local X
+unlock. All commands share the canonical path checks and refuse the virtual root.
+There is no server-side recursive deletion. A client can explicitly traverse and
+remove a directory tree within the configured export.
+
+`RNFR` selects a source and replies 350; the immediately following `RNTO` moves or
+renames it and replies 250. Sources are session-local; any intervening command
+consumes the selection. Existing destination objects are refused. Files and
+directories can move between directories within the export, but moving a directory
+into itself or its descendants is rejected using resolved FAT cluster identities.
+A moved/deleted working-directory path in another session may become stale; that
+client can return to `/`. Renaming never silently changes another client's CWD.
+
+FatFs `FF_FS_LOCK=100` allows shared readers but refuses conflicting writers,
+delete, rename or replacement of open objects, including case and short-name
+aliases. The ARM9 wrapper additionally protects ancestors of every open file or
+directory by resolving physical directory clusters. This covers the active file
+log too. The lock budget covers 65 files, 32 directories and internal lookups;
+two files per session cover the source and staging file during resume. Failed closes keep their slots reserved
+rather than reusing a possibly locked object. Busy replies are 450, ordinary
+missing/denied paths 550, unexpected storage failures 451.
+
+Metadata operations are serialized under the existing filesystem owner. Once a
+mutation or upload commit is dispatched, ABOR reports that commit is in progress;
+control loss and shutdown still drain it. Lost replies can leave an operation
+completed, so clients must inspect the destination before retrying.
+
+Filesystem-written, synchronized, TCP-queued and TCP-ACKed bytes are separate
+counters. Download 226 follows successful close and TCP acknowledgment. Upload
+226 follows filesystem completion and publication. Receive credit is withheld
+until storage accepts data; short writes and sync/close errors fail the transfer.
+Individual files have the FAT UINT32_MAX limit, not a whole-file RAM allocation.
+
+ABOR, reset, control loss, link loss and local stop drain owned storage before
+cleanup. A clean data FIN is an ordinary EOF; FTP cannot infer whether a sender
+intended more bytes. FAT rename is not a guarantee of power-loss atomicity.
+Never remove mounted media or deliberately interrupt writes.
+
+## Implementation references
+
+[source/ftp](../source/ftp/), [lwIP adapter](../source/ftp/ftp_lwip.c), and
+[native storage](../source/arm11/ftp_storage.c) contain current behavior.
+The [architecture](ARCHITECTURE.md) describes execution and cache ownership.
+M4/M5/M6 design narratives are [archived](INDEX.md#detailed-implementation-and-historical-evidence);
+current evidence is indexed in [testing](TESTING.md).
+
+`MFMT YYYYMMDDhhmmss[.fraction] path` sets modification time in UTC after the same
+write authorization/unlock as STOR. It changes metadata only and preserves file
+contents. The configured timezone converts to local FAT time; fractions and odd
+seconds round down to FAT's two-second precision. Success returns the actual
+stored value as `213 Modify=YYYYMMDDhhmmss; /path`. Invalid dates return 501;
+unrepresentable dates, missing/invalid targets and locked writes are refused.
+The export root cannot be retimestamped. File and ancestor locks are checked
+explicitly because FatFs `f_utime` itself does not enforce sharing locks.
+
+### Filesystem error diagnostics
+
+A negative reply caused by a filesystem operation includes numeric `operation`
+and `result` fields after the standard FTP reply code. The first failure is kept
+through cleanup, then cleared before the next operation. Result values belong to
+the storage backend (native libn3ds/FatFs versus the host adapter); they are not
+FTP status codes. Replies do not include private filesystem paths or credentials.
+The compatibility client records these numeric fields without copying arbitrary
+server reply text, so a failure remains diagnosable when SD logging also fails.
+
+## Compatibility review: Bernstein FTP guidance (2026-10-15)
+
+**SOURCE_REVIEWED:** the [overview](https://cr.yp.to/ftp.html), its sixteen linked
+protocol sections and linked Unix LIST-format discussion, compared with source
+and TRANSMIT-001. Ignored research snapshots live under `.firecrawl/`. Treat this
+as practical, sometimes historical advice alongside the supported RFC subset.
+
+The first implementation batch, FTP-INTEROP-001, adds Telnet-aware ABOR parsing,
+TYPE L 8/case-insensitive parameter keywords, directory aliases, ALLO 202,
+LF-only endings, orderly QUIT and 425 for a passive connection that never opens.
+Details and limitations are above. Host checks cover fragmented framing and
+backpressure, real lwIP urgent-marked payload, cancellation followed by another
+transfer on the same control session, staged/direct upload sync failures and
+QUIT reply ordering. Scripted native checks and actual Transmit cancellation/
+resume passed on 02a4ca9adf06; see FTP-INTEROP-001 and TRANSMIT-ABORT-002.
+[Framing](https://cr.yp.to/ftp/request.html),
+[transfer types](https://cr.yp.to/ftp/type.html),
+[directory aliases](https://cr.yp.to/ftp/cwd.html),
+[ALLO](https://cr.yp.to/ftp/stor.html),
+[ABOR/QUIT](https://cr.yp.to/ftp/pipelining.html),
+[transfer replies](https://cr.yp.to/ftp/retr.html).
+
+The second implementation batch, FTP-LISTING-001, adds single-file LIST/NLST,
+synthetic access modes and recent-time/old-year dates while preserving directory
+contents, MLSD/MLST and literal paths. Unexpected STAT/OPEN/DIROPEN failures now
+return 451, consistent with later read errors; missing/denied targets remain 550,
+busy handles 450 and restart-range errors 554. Numeric operation/result details
+survive cleanup. Native write-protected media errors map to denied access.
+Host error injection tests this distinction without damaging console media.
+The six scripted listing checks passed on native hardware with `b043b4ce6a64`,
+including recent/old dates, machine metadata, literal paths and file integrity;
+unexpected I/O failures remain host-tested only.
+[Hardware result](../tests/hardware/FTP-LISTING-001-result.json).
+[LIST](https://cr.yp.to/ftp/list.html),
+[Unix format](https://cr.yp.to/ftp/list/binls.html).
+
+General ordered pipelining remains deferred under the
+[parallel-session decision](#decision-parallel-sessions-no-general-command-pipelining).
+
+Retain passive peer-IP checks, listener cleanup, TCP_NODELAY, conventional SYST,
+one-shot REST and synchronized uploads. Same-IP checks do not authenticate clients
+sharing a host/NAT; retain the trusted-LAN limitation.
+[Security discussion](https://cr.yp.to/ftp/security.html).
+
+Do not hide names containing spaces/hyphens, replace MLSD with EPLF, fake POSIX
+CHMOD success on FAT or adopt unconventional PASV IPv6 encoding. Keep EPSV for
+future IPv6. Retain ABOR because the client actually uses it, despite the author's
+preference to omit it. The previous four-session versus five-transfer Transmit
+mismatch was resolved in the tested setup by configuring `max_sessions=5`:
+TRANSMIT-ASCII-003 verified five overlapping transfers in both directions with
+matching hashes. The template still defaults to four; capacity beyond five has
+not been established on hardware. [Result](../tests/hardware/TRANSMIT-ASCII-003-result.json).

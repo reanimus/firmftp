@@ -1,0 +1,55 @@
+{
+  "test_id": "M3-DEPLOY-008",
+  "evidence": "HOST_TESTED",
+  "date": "2026-10-08",
+  "command": "python3 tools/prepare_sd.py --bundle dist/m3-debug-ed8bac440c8b --sd-root /Volumes/Depth --reuse-config",
+  "sd_root": "/Volumes/Depth",
+  "build_id": "m3-debug-ed8bac440c8b",
+  "artifact": {
+    "filename": "firmftp-m3-debug-ed8bac440c8b.firm",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 232448,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "db6f69bead3ccc110faa903e12c474e46d0a10af2e965832aaaaae869693ebe9",
+    "bytes": 270336
+  },
+  "build_input_sha256": "ed8bac440c8b8b3fed8edd9c77de3bb004d365d094b193f594f5660074a98540",
+  "source_patch_sha256": "a229dcfaafcb7149102b29028dc40fc4b52bac5bfac60feb2dba06d2e7bb260a",
+  "bundle_zip": {
+    "path": "dist/m3-debug-ed8bac440c8b.zip",
+    "bytes": 4132431,
+    "sha256": "34018b45f79e20cc99958a2760e5f617b1f6f7ca7936d245fa74d4026e1e8118"
+  },
+  "readback_sha256_bytes_and_embedded_id_match": true,
+  "removed_only_exact_recognized_prior_payload": "firmftp-m3-debug-831b90462a4a.firm",
+  "prior_log_entries_unchanged": 28,
+  "other_payloads_unchanged": 7,
+  "boot_firm_unchanged": true,
+  "private_config_unchanged": true,
+  "private_auth_contents_read": false,
+  "private_auth_size_mtime_unchanged": true,
+  "nonce_markers_unchanged": true,
+  "nonce_marker_count": 6,
+  "fixture_unchanged": true,
+  "rollback_bundle": {
+    "path": "dist/m3-debug-831b90462a4a.zip",
+    "sha256": "a8d53a82b2c5504564608f23a7f9fd62fec2e6610b2b61c279603828bbabba94",
+    "unchanged": true
+  },
+  "request_archive": "tests/hardware/M3-008.request.md",
+  "hardware": "HARDWARE_PENDING",
+  "next_observation": "One short cold direct-Luma launch without a client; deliberately incorrect RAM PMK must be rejected before IP, save LOG CLOSED0, START, normal boot, power off/remount. Keep AP and saved auth unchanged."
+}

@@ -1,0 +1,166 @@
+[000000.000][I] boot: firmftp firmftp-debug-0e3d10a0c698; console 3DS XL
+[000000.026][I] FTP: Export directory: sd:/
+[000000.026][W] FTP: Export root may expose configuration, logs or boot files
+[000000.363][I] network: Starting Wi-Fi
+[000002.473][I] network: Scanning for configured network
+[000005.106][I] network: Connecting to configured network
+[000013.065][I] network: Connected; FTP service ready at <IPv4>:2121
+[000037.027][I] FTP: Client 1 connected from <IPv4>; awaiting login
+[000037.056][I] FTP: Client 1 login successful
+[000037.095][I] FTP: Client 1 disconnected
+[000040.725][I] FTP: Local write unlock accepted
+[000042.170][I] FTP: Client 2 connected from <IPv4>; awaiting login
+[000042.192][I] FTP: Client 2 login successful
+[000042.245][I] FTP: Client 2 Upload failed: /<fixture>/sentinel.bin (0 bytes; FTP result 550)
+[000042.309][I] FTP: Client 2 sending file: /<fixture>/sentinel.bin
+[000042.323][I] FTP: Client 2 Download complete: /<fixture>/sentinel.bin (513 bytes)
+[000042.332][I] FTP: Client 2 disconnected
+[000042.350][I] FTP: Client 3 connected from <IPv4>; awaiting login
+[000042.369][I] FTP: Client 3 login successful
+[000042.409][I] FTP: Client 3 receiving file: /<fixture>/empty.bin
+[000042.427][I] FTP: Client 3 Upload complete: /<fixture>/empty.bin (0 bytes)
+[000042.460][I] FTP: Client 3 sending file: /<fixture>/empty.bin
+[000042.463][I] FTP: Client 3 Download complete: /<fixture>/empty.bin (0 bytes)
+[000042.485][I] FTP: Client 3 disconnected
+[000042.499][I] FTP: Client 4 connected from <IPv4>; awaiting login
+[000042.522][I] FTP: Client 4 login successful
+[000042.565][I] FTP: Client 4 receiving file: /<fixture>/small.bin
+[000043.063][I] FTP: Client 4 Upload complete: /<fixture>/small.bin (31 bytes)
+[000043.101][I] FTP: Client 4 sending file: /<fixture>/small.bin
+[000043.110][I] FTP: Client 4 Download complete: /<fixture>/small.bin (31 bytes)
+[000043.124][I] FTP: Client 4 disconnected
+[000043.139][I] FTP: Client 5 connected from <IPv4>; awaiting login
+[000043.148][I] FTP: Client 5 login successful
+[000043.178][I] FTP: Client 5 receiving file: /<fixture>/unaligned file.bin
+[000043.229][I] FTP: Client 5 Upload complete: /<fixture>/unaligned file.bin (1025 bytes)
+[000043.274][I] FTP: Client 5 sending file: /<fixture>/unaligned file.bin
+[000043.291][I] FTP: Client 5 Download complete: /<fixture>/unaligned file.bin (1025 bytes)
+[000043.298][I] FTP: Client 5 disconnected
+[000043.317][I] FTP: Client 6 connected from <IPv4>; awaiting login
+[000043.318][I] FTP: Client 7 connected from <IPv4>; awaiting login
+[000043.326][I] FTP: Client 6 login successful
+[000043.328][I] FTP: Client 7 login successful
+[000043.357][I] FTP: Client 6 receiving file: /<fixture>/large32.bin
+[000043.367][I] FTP: Client 7 receiving file: /<fixture>/concurrent.bin
+[000052.632][I] FTP: Client 7 Upload complete: /<fixture>/concurrent.bin (1048593 bytes)
+[000052.671][I] FTP: Client 7 sending file: /<fixture>/concurrent.bin
+[000056.757][I] FTP: Client 7 Download complete: /<fixture>/concurrent.bin (1048593 bytes)
+[000056.774][I] FTP: Client 7 disconnected
+[000214.120][I] FTP: Client 6 Upload complete: /<fixture>/large32.bin (33554432 bytes)
+[000214.154][I] FTP: Client 6 sending file: /<fixture>/large32.bin
+[000326.763][I] FTP: Client 6 Download complete: /<fixture>/large32.bin (33554432 bytes)
+[000326.773][I] FTP: Client 6 disconnected
+[000326.784][I] FTP: Client 8 connected from <IPv4>; awaiting login
+[000326.793][I] FTP: Client 8 login successful
+[000326.818][I] FTP: Client 8 receiving file: /<fixture>/abort.bin
+[000326.839][I] FTP: Client 8 Upload cancelled: /<fixture>/abort.bin (1024 bytes)
+[000326.847][I] FTP: Client 8 disconnected
+[000327.853][I] FTP: Client 9 connected from <IPv4>; awaiting login
+[000327.889][I] FTP: Client 9 login successful
+[000327.939][I] FTP: Client 9 sending file: /<fixture>/sentinel.bin
+[000327.945][I] FTP: Client 9 Download complete: /<fixture>/sentinel.bin (513 bytes)
+[000327.954][I] FTP: Client 9 disconnected
+[000327.962][I] FTP: Client 10 connected from <IPv4>; awaiting login
+[000327.971][I] FTP: Client 10 login successful
+[000328.013][I] FTP: Client 10 receiving file: /<fixture>/control_loss.bin
+[000328.053][I] FTP: Client 10 Upload cancelled: /<fixture>/control_loss.bin (1024 bytes)
+[000328.053][I] FTP: Client 10 disconnected
+[000329.035][I] FTP: Client 11 connected from <IPv4>; awaiting login
+[000329.045][I] FTP: Client 11 login successful
+[000329.086][I] FTP: Client 11 sending file: /<fixture>/sentinel.bin
+[000329.090][I] FTP: Client 11 Download complete: /<fixture>/sentinel.bin (513 bytes)
+[000329.096][I] FTP: Client 11 disconnected
+[000329.116][I] FTP: Client 12 connected from <IPv4>; awaiting login
+[000329.124][I] FTP: Client 12 login successful
+[000329.151][I] FTP: Client 12 receiving file: /<fixture>/reset.bin
+[000329.162][W] FTP: Client 12 data error (port 50013; result -14; state 12)
+[000329.181][I] FTP: Client 12 Upload cancelled: /<fixture>/reset.bin (1024 bytes)
+[000329.181][I] FTP: Client 12 disconnected
+[000330.160][I] FTP: Client 13 connected from <IPv4>; awaiting login
+[000330.177][I] FTP: Client 13 login successful
+[000330.225][I] FTP: Client 13 sending file: /<fixture>/sentinel.bin
+[000330.236][I] FTP: Client 13 Download complete: /<fixture>/sentinel.bin (513 bytes)
+[000330.241][I] FTP: Client 13 disconnected
+[000330.247][I] FTP: Client 14 connected from <IPv4>; awaiting login
+[000330.258][I] FTP: Client 14 login successful
+[000330.283][I] FTP: Client 14 disconnected
+[000330.290][I] FTP: Client 15 connected from <IPv4>; awaiting login
+[000330.299][I] FTP: Client 15 login successful
+[000330.313][I] FTP: Client 15 disconnected
+[000330.320][I] FTP: Client 16 connected from <IPv4>; awaiting login
+[000330.337][I] FTP: Client 16 login successful
+[000330.351][I] FTP: Client 16 disconnected
+[000330.375][I] FTP: Client 17 connected from <IPv4>; awaiting login
+[000330.397][I] FTP: Client 17 login successful
+[000330.418][I] FTP: Client 17 disconnected
+[000330.426][I] FTP: Client 18 connected from <IPv4>; awaiting login
+[000330.459][I] FTP: Client 18 login successful
+[000330.472][I] FTP: Client 18 disconnected
+[000330.484][I] FTP: Client 19 connected from <IPv4>; awaiting login
+[000330.502][I] FTP: Client 19 login successful
+[000330.525][I] FTP: Client 19 disconnected
+[000330.555][I] FTP: Client 20 connected from <IPv4>; awaiting login
+[000330.565][I] FTP: Client 20 login successful
+[000330.591][I] FTP: Client 20 disconnected
+[000330.599][I] FTP: Client 21 connected from <IPv4>; awaiting login
+[000330.608][I] FTP: Client 21 login successful
+[000330.643][I] FTP: Client 21 disconnected
+[000330.659][I] FTP: Client 22 connected from <IPv4>; awaiting login
+[000330.671][I] FTP: Client 22 login successful
+[000330.690][I] FTP: Client 22 disconnected
+[000330.700][I] FTP: Client 23 connected from <IPv4>; awaiting login
+[000330.708][I] FTP: Client 23 login successful
+[000330.725][I] FTP: Client 23 disconnected
+[000330.736][I] FTP: Client 24 connected from <IPv4>; awaiting login
+[000330.777][I] FTP: Client 24 login successful
+[000330.790][I] FTP: Client 24 disconnected
+[000330.800][I] FTP: Client 25 connected from <IPv4>; awaiting login
+[000330.807][I] FTP: Client 25 login successful
+[000330.835][I] FTP: Client 25 disconnected
+[000330.857][I] FTP: Client 26 connected from <IPv4>; awaiting login
+[000330.868][I] FTP: Client 26 login successful
+[000330.901][I] FTP: Client 26 disconnected
+[000330.907][I] FTP: Client 27 connected from <IPv4>; awaiting login
+[000330.924][I] FTP: Client 27 login successful
+[000330.938][I] FTP: Client 27 disconnected
+[000330.959][I] FTP: Client 28 connected from <IPv4>; awaiting login
+[000330.980][I] FTP: Client 28 login successful
+[000330.997][I] FTP: Client 28 disconnected
+[000331.007][I] FTP: Client 29 connected from <IPv4>; awaiting login
+[000331.015][I] FTP: Client 29 login successful
+[000331.032][I] FTP: Client 29 disconnected
+[000331.041][I] FTP: Client 30 connected from <IPv4>; awaiting login
+[000331.073][I] FTP: Client 30 login successful
+[000331.094][I] FTP: Client 30 disconnected
+[000331.104][I] FTP: Client 31 connected from <IPv4>; awaiting login
+[000331.117][I] FTP: Client 31 login successful
+[000331.204][I] FTP: Client 31 disconnected
+[000331.210][I] FTP: Client 32 connected from <IPv4>; awaiting login
+[000331.217][I] FTP: Client 32 login successful
+[000331.238][I] FTP: Client 32 disconnected
+[000331.246][I] FTP: Client 33 connected from <IPv4>; awaiting login
+[000331.265][I] FTP: Client 33 login successful
+[000331.292][I] FTP: Client 33 disconnected
+[000331.308][I] FTP: Client 34 connected from <IPv4>; awaiting login
+[000331.321][I] FTP: Client 34 login successful
+[000331.342][I] FTP: Client 34 disconnected
+[000331.348][I] FTP: Client 35 connected from <IPv4>; awaiting login
+[000331.369][I] FTP: Client 35 login successful
+[000331.418][I] FTP: Client 35 disconnected
+[000331.439][I] FTP: Client 36 connected from <IPv4>; awaiting login
+[000331.447][I] FTP: Client 36 login successful
+[000331.472][I] FTP: Client 36 disconnected
+[000331.478][I] FTP: Client 37 connected from <IPv4>; awaiting login
+[000331.486][I] FTP: Client 37 login successful
+[000331.497][I] FTP: Client 37 disconnected
+[000331.509][I] FTP: Client 38 connected from <IPv4>; awaiting login
+[000331.537][I] FTP: Client 38 login successful
+[000331.545][W] FTP: Client 38 sent a malformed command; connection closed
+[000331.547][I] FTP: Client 38 disconnected
+[000331.552][I] FTP: Client 39 connected from <IPv4>; awaiting login
+[000331.568][I] FTP: Client 39 login successful
+[000331.577][I] FTP: Client 39 disconnected
+[000337.136][I] service: Stopping service
+[000337.140][I] network: Service stopped
+[000344.628][I] FTP: exit totals: uploads 5, transfers 14; written 34607153 B, synced 34604081 B, download ACKed 34606133 B
+[000344.628][I] shutdown: Shutting down

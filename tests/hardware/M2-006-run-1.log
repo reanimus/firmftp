@@ -1,0 +1,142 @@
+firmftp M2 diagnostic
+build=m2-debug-9036ad596d8c
+model=3DS XL
+network=PASSIVE_SCAN_ONLY
+ftp_writes=OFF
+firmware_profile=ar6014-nwm-11264
+fixture_bytes=513 sd_before=1 sd_after=1
+input_edges=1
+radio_error=0 OK stage=11 RADIO ID OK elapsed_ticks=2490370 quiesced=1
+controller_revision=0009 ports=0100 ocr=90ffff00 rca=0001
+cccr=11 sd_revision=00 caps=17 functions=1 io_enable=02 io_ready=02 irq_enable=00 bus=00
+vendor=0271 device=0201 identity_valid=1 common_cis=001000 f0_max_block=2048
+chip_id=0d000001 chip_id_valid=1
+commands=2728 cmd52_read_bytes=45 cmd52_write_bytes=3 pio_read_bytes=61500 pio_write_bytes=46968 data_commands_ok=2674
+last_command=5c35 arg=141f0080 response=00001000 status=00800425 error_status=00002000
+cis_headers=8 last_address=001028 id=ff length=00 id_valid=1 length_valid=0
+cis_empty_tuples=1 first_empty_address=001026 first_empty_id=14
+function=1 interface=00 extended=00 cis=001100 block_size=0
+m2_attempted=1 firmware_io=0 failed_blob=255 ssid_configured=1
+m2_error=0 OK stage=16 SCAN COMPLETE elapsed_ticks=2386824 ticks_per_ms=524
+verified_blobs=4 expanded_bytes=55143 uploaded_payload_bytes=43865
+bmi_version=2300006f type=2 commands=198 last_cmd=1 helper_result=00000000
+board_before=0 board_after=1 board_pointer=00520e00
+htc_ready=1 wmi_ready=1 wmi_version=230000eb version12=2 version14=3 phy=2
+credit_total=10 available=10 size=1544 returned=5 control_ep=1 max_eps=22
+rx_packets=72 tx_packets=11 unknown_events=4 last_event=100a length=4
+host_status=01 cpu_status=00 error_status=00 count_status=00 lookahead_valid=01
+scan_done=1 status=0 channels=13 ap_count=30 target_count=2 bss_events=54 overflow=0
+htc_check=0 NONE lookahead=000e0201 header_valid=1 header=000e0201 control0=08 control1=00
+htc_payload_bytes=6 control_valid=0 control_id=0000 ready_valid=0 ready_credits=0 ready_credit_size=0 ready_endpoints=0
+htc_service_valid=0 service_id=0000 status=0 endpoint=0 maximum=0
+channel_check=0 NONE header_valid=1 byte0=00 count=13 payload_bytes=30 expected_bytes=28
+channel_entry_valid=0 index=255 frequency=0
+wmi_command_error_valid=0 command=0000 code=0
+firmware=database.bin bytes=488 sha256=58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03
+firmware=main_type4.bin bytes=42475 sha256=99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b
+firmware=stub_code.bin bytes=790 sha256=c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea
+firmware=stub_data.bin bytes=56 sha256=3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d
+endpoint=1 service=0100 maximum=1538 debt=0
+endpoint=2 service=0101 maximum=1536 debt=0
+endpoint=3 service=0102 maximum=1536 debt=0
+endpoint=4 service=0103 maximum=1536 debt=0
+endpoint=5 service=0104 maximum=1536 debt=0
+channel_index=0 mhz=2412
+channel_index=1 mhz=2417
+channel_index=2 mhz=2422
+channel_index=3 mhz=2427
+channel_index=4 mhz=2432
+channel_index=5 mhz=2437
+channel_index=6 mhz=2442
+channel_index=7 mhz=2447
+channel_index=8 mhz=2452
+channel_index=9 mhz=2457
+channel_index=10 mhz=2462
+channel_index=11 mhz=2467
+channel_index=12 mhz=2472
+ap_index=0 mhz=2412 rssi=-52 privacy_rsn_bits=3 target_match=0
+ap_index=1 mhz=2412 rssi=-54 privacy_rsn_bits=3 target_match=0
+ap_index=2 mhz=2412 rssi=-53 privacy_rsn_bits=3 target_match=1
+ap_index=3 mhz=2422 rssi=-92 privacy_rsn_bits=3 target_match=0
+ap_index=4 mhz=2437 rssi=-63 privacy_rsn_bits=3 target_match=0
+ap_index=5 mhz=2437 rssi=-68 privacy_rsn_bits=3 target_match=0
+ap_index=6 mhz=2437 rssi=-82 privacy_rsn_bits=3 target_match=0
+ap_index=7 mhz=2437 rssi=-82 privacy_rsn_bits=3 target_match=0
+ap_index=8 mhz=2437 rssi=-74 privacy_rsn_bits=3 target_match=0
+ap_index=9 mhz=2437 rssi=-79 privacy_rsn_bits=3 target_match=0
+ap_index=10 mhz=2437 rssi=-81 privacy_rsn_bits=3 target_match=0
+ap_index=11 mhz=2437 rssi=-81 privacy_rsn_bits=3 target_match=0
+ap_index=12 mhz=2437 rssi=-71 privacy_rsn_bits=3 target_match=0
+ap_index=13 mhz=2437 rssi=-81 privacy_rsn_bits=3 target_match=0
+ap_index=14 mhz=2437 rssi=-92 privacy_rsn_bits=0 target_match=0
+ap_index=15 mhz=2437 rssi=-81 privacy_rsn_bits=3 target_match=0
+ap_index=16 mhz=2437 rssi=-80 privacy_rsn_bits=3 target_match=0
+ap_index=17 mhz=2437 rssi=-81 privacy_rsn_bits=3 target_match=0
+ap_index=18 mhz=2442 rssi=-88 privacy_rsn_bits=3 target_match=0
+ap_index=19 mhz=2452 rssi=-94 privacy_rsn_bits=3 target_match=0
+ap_index=20 mhz=2462 rssi=-78 privacy_rsn_bits=3 target_match=0
+ap_index=21 mhz=2457 rssi=-85 privacy_rsn_bits=3 target_match=0
+ap_index=22 mhz=2462 rssi=-62 privacy_rsn_bits=3 target_match=0
+ap_index=23 mhz=2462 rssi=-61 privacy_rsn_bits=3 target_match=0
+ap_index=24 mhz=2462 rssi=-67 privacy_rsn_bits=3 target_match=0
+ap_index=25 mhz=2462 rssi=-90 privacy_rsn_bits=3 target_match=0
+ap_index=26 mhz=2462 rssi=-87 privacy_rsn_bits=3 target_match=0
+ap_index=27 mhz=2462 rssi=-35 privacy_rsn_bits=3 target_match=1
+ap_index=28 mhz=2462 rssi=-94 privacy_rsn_bits=3 target_match=0
+ap_index=29 mhz=2462 rssi=-35 privacy_rsn_bits=3 target_match=0
+m2_stage=0 start_ticks=1
+m2_stage=1 start_ticks=17244
+m2_stage=2 start_ticks=18435
+m2_stage=3 start_ticks=20943
+m2_stage=4 start_ticks=27662
+m2_stage=5 start_ticks=45738
+m2_stage=6 start_ticks=64491
+m2_stage=7 start_ticks=905992
+m2_stage=8 start_ticks=918350
+m2_stage=9 start_ticks=919118
+m2_stage=10 start_ticks=923147
+m2_stage=11 start_ticks=933049
+m2_stage=12 start_ticks=958788
+m2_stage=13 start_ticks=961281
+m2_stage=14 start_ticks=968604
+m2_stage=15 start_ticks=984092
+m2_stage=16 start_ticks=2386722
+ticks=345 stage=DISPLAY OK result=0
+ticks=444 stage=PXI result=0
+ticks=544 stage=SD MOUNT result=0
+ticks=11341 stage=CONFIG READ result=0
+ticks=12495 stage=EXPORT ROOT result=0
+ticks=12897 stage=SD FIXTURE BEFORE result=0
+ticks=13858 stage=FW SD LOAD result=0
+ticks=22007 stage=RADIO HOST result=0
+ticks=22108 stage=RADIO RESET result=0
+ticks=101340 stage=SDIO CMD0 result=0
+ticks=101563 stage=SDIO OCR result=0
+ticks=107587 stage=SDIO RCA result=0
+ticks=107914 stage=SDIO SELECT result=0
+ticks=108242 stage=SDIO CCCR result=0
+ticks=110722 stage=SDIO CIS result=0
+ticks=116296 stage=SDIO FBR result=0
+ticks=118063 stage=SDIO FUNCTION result=0
+ticks=124354 stage=RADIO CHIP ID result=0
+ticks=125444 stage=RADIO ID OK result=0
+ticks=125550 stage=FW VALIDATE result=0
+ticks=142794 stage=COLD STATE result=0
+ticks=143985 stage=BMI TARGET INFO result=0
+ticks=146492 stage=RADIO CLOCKS result=0
+ticks=153212 stage=HELPER LOAD result=0
+ticks=171288 stage=HELPER EXECUTE result=0
+ticks=190040 stage=MAIN FW LOAD result=0
+ticks=1031542 stage=DATASET LOAD result=0
+ticks=1043900 stage=BMI HANDOFF result=0
+ticks=1044668 stage=BOARD READY result=0
+ticks=1048697 stage=HTC READY WAIT result=0
+ticks=1058599 stage=HTC CONNECT result=0
+ticks=1084338 stage=HTC SETUP result=0
+ticks=1086830 stage=WMI READY WAIT result=0
+ticks=1094154 stage=CHANNEL QUERY result=0
+ticks=1109641 stage=PASSIVE SCAN result=0
+ticks=2512272 stage=SCAN COMPLETE result=0
+ticks=2512865 stage=SD FIXTURE AFTER result=0
+ticks=2515010 stage=M2 READY result=0
+ticks=3133882 stage=LOG CREATE result=0

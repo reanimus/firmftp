@@ -1,0 +1,27 @@
+{
+  "test_id": "LOG-ROTATE-001-DEPLOY",
+  "classification": "BUILD_VERIFIED",
+  "build_id": "firmftp-debug-6c786392bf20",
+  "sha256": "4620df71bf85ab267f51026d48cf68bdb9fde11a7fd86ca90fcde965981c5479",
+  "sd_payload_readback": "PASS",
+  "changed_ini_keys": [
+    "log_file_max_bytes",
+    "log_keep_files"
+  ],
+  "test_limits": {
+    "log_file_max_bytes": 4096,
+    "log_keep_files": 3
+  },
+  "default_limits": {
+    "log_file_max_bytes": 1048576,
+    "log_keep_files": 8
+  },
+  "original_ini": "local/log-rotation-deploy/original.ini",
+  "other_settings_byte_preserved": true,
+  "protected_existing_files_and_legacy_logs_preserved": true,
+  "previous_rotation_files_backed_up": [],
+  "removed_payloads": [
+    "firmftp-debug-0e3d10a0c698.firm"
+  ],
+  "hardware": "HARDWARE_PENDING"
+}

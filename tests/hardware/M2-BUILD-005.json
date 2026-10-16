@@ -1,0 +1,96 @@
+{
+  "test_id": "M2-BUILD-005",
+  "evidence": "BUILD_VERIFIED",
+  "date": "2026-10-07",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "9036ad596d8cd603d0690187967e3e6cc1cfa597665c74d6af8efc6c572258b5",
+  "commands": [
+    "make test-host",
+    "python3 tools/build.py build --mode debug",
+    "python3 tools/build.py build --mode release"
+  ],
+  "debug": {
+    "build_id": "m2-debug-9036ad596d8c",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 130048,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "ca048e7b3b11c6937bce159ea437788f1a0e8853b90e86280224fc03cf2f4410",
+    "bytes": 167936
+  },
+  "release": {
+    "build_id": "m2-release-9036ad596d8c",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 35328,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 125440,
+        "method": 1,
+        "offset": 35840
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "8015a00abfe905c66b934a54d7b405f3b2f6a718d362df2d35b6ed0831f95aa4",
+    "bytes": 161280
+  },
+  "tools": {
+    "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+    "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+    "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+    "make": "GNU Make 4.3",
+    "python": "Python 3.11.2",
+    "firm_builder": {
+      "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+    },
+    "dma330as": {
+      "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+    },
+    "reference_container": {
+      "name": "openagbfirm:latest",
+      "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+      "use": "existing local image, identity checked before every invocation; no implicit pull"
+    },
+    "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+    "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+  },
+  "host": {
+    "test_id": "M2-HOST-005",
+    "build_input_sha256": "9036ad596d8cd603d0690187967e3e6cc1cfa597665c74d6af8efc6c572258b5",
+    "result": "HOST_TESTED",
+    "sanitizers": "address,undefined",
+    "python_tests_passed": 36,
+    "m2_fuzz_iterations": 20000,
+    "regression": "Count 13/body 30 with synthetic frequencies and surplus word fails before fix, then completes the fake-link scan using exactly the declared 13 entries.",
+    "guards": "Missing entries, odd/excess lengths, invalid/duplicate declared frequencies remain errors. Surplus values are not channels.",
+    "diagnostics": "Accepted frequencies plus public WMI command ID/error code; truncated messages remain failures and do not expose absent fields."
+  },
+  "debug_arm9_identical_to_previous_m2": true,
+  "native_warnings": 0,
+  "firmware_inputs": "No private firmware in build/test inputs; runtime profile unchanged.",
+  "hardware": "HARDWARE_PENDING M2-005. M2-004 identifies exact-length failure after HTC/WMI readiness.",
+  "coverage_limits": [
+    "Actual frequency words and surplus contents were not captured; host values are synthetic.",
+    "Surplus word meaning is unknown; count-based parsing is source-reviewed and the one-word size is hardware-observed.",
+    "No hardware scan pass, association, WPA2, IP or FTP.",
+    "No cross-mount reproducibility rerun for this revision; remote CI unrun."
+  ]
+}

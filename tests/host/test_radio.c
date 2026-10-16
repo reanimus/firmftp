@@ -1,0 +1,670 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "m2_radio.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static uint16_t u16(const uint8_t *p) { return (uint16_t)(p[0]|(uint16_t)p[1]<<8); }
+static uint32_t u32(const uint8_t *p) { return u16(p)|(uint32_t)u16(p+2)<<16; }
+static void p16(uint8_t *p,uint16_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); }
+static void p32(uint8_t *p,uint32_t v) { p16(p,(uint16_t)v); p16(p+2,(uint16_t)(v>>16)); }
+
+typedef struct {
+    M2Profile profile; M2Firmware firmware; M2Config config; M1Result identity;
+    uint8_t blobs[4][8],bmi[16],queue[16][128],address[4],data[4],block[2];
+    unsigned bmi_at,bmi_size,head,tail,io_calls,writes,ram_writes,uploads,execute,done,scans;
+    unsigned disconnects,key_deletes,channel_sets;
+    uint32_t clock,step,target_version,board_before;
+    bool credit_stall,response_stall,htc_stall,wmi_stall,channel_stall,scan_stall,cancel;
+    bool io_error,wrong_lookahead,zero_lookahead,bad_channels,bad_helper_response,bad_scan,low_credit,return_credit;
+    uint8_t ready[10],ready_flags,ready_endpoint,ready_trailer;
+    size_t ready_size;
+    bool ready_lookahead_record;
+    bool observed_channel_shape;
+    uint8_t control_endpoint;
+    unsigned network_count;
+    bool cancel_in_transfer;
+} Fake;
+static void setup(Fake *f)
+{
+    memset(f,0,sizeof(*f)); f->profile=*m2_profile(); f->step=1; f->network_count=1;
+    f->target_version=f->profile.bmi_version;
+    const uint8_t ready[8]={1,0,16,0,128,0,8,0};
+    memcpy(f->ready,ready,sizeof(ready)); f->ready_size=sizeof(ready);
+    f->control_endpoint=1;
+    f->identity=(M1Result){.vendor=f->profile.vendor,.device=f->profile.device,
+        .chip_id=f->profile.chip_id,.identity_valid=true,.chip_id_valid=true};
+    f->config.ssid_length=3; memcpy(f->config.ssid,"AP!",3);
+    for(unsigned i=0;i<4;++i) {
+        f->blobs[i][0]=0x7f; f->blobs[i][1]='a'; f->blobs[i][2]='b'; f->blobs[i][3]='c';
+        f->firmware.data[i]=f->blobs[i]; f->firmware.size[i]=f->profile.blobs[i].size=4;
+        assert(m2_sha256(f->blobs[i],4,f->profile.blobs[i].sha256));
+    }
+}
+static void queue(Fake *f,unsigned ep,const uint8_t *body,size_t size)
+{
+    if(f->tail==16&&f->head) {
+        memmove(f->queue,f->queue+f->head,(f->tail-f->head)*128);
+        f->tail-=f->head;f->head=0;
+    }
+    assert(f->tail<16 && size+6<=128);
+    uint8_t *p=f->queue[f->tail++]; memset(p,0,128); p[0]=(uint8_t)ep; p16(p+2,(uint16_t)size);
+    memcpy(p+6,body,size);
+}
+static void bss(Fake *f,unsigned index)
+{
+    uint8_t event[2+28+5+4]={0}; p16(event,0x1004); uint8_t *p=event+2;
+    p16(p,2412); p[2]=1; p16(p+4,(uint16_t)-42); p[6]=2; p[11]=(uint8_t)(index+1);
+    p16(p+26,16); p[28]=0; p[29]=3; memcpy(p+30,"AP!",3);
+    p[33]=48; p[34]=2; p[35]=1; queue(f,f->control_endpoint,event,sizeof(event));
+}
+static M1Error transfer(void *ctx,bool write,uint32_t address,uint8_t *p,size_t size)
+{
+    Fake *f=ctx; ++f->io_calls; f->clock+=f->step;
+    if(f->io_error||f->cancel_in_transfer) return f->cancel_in_transfer ? M1_CANCELLED:M1_DATA_TIMEOUT;
+    assert(size && size<=512); if(write) ++f->writes;
+    if(address==0x47d && write) { assert(size==3); memcpy(f->address+1,p,3); return M1_OK; }
+    if(address==0x47c && write) { assert(size==1); f->address[0]=p[0]; return M1_OK; }
+    if(address==0x479 && write) { assert(size==3); memcpy(f->address+1,p,3); return M1_OK; }
+    if(address==0x478 && write) {
+        assert(size==1); f->address[0]=p[0];
+        assert(u32(f->address)==f->profile.hi+0x300 && u32(f->data)==2); return M1_OK;
+    }
+    if(address==0x474) {
+        assert(size==4);
+        if(write) memcpy(f->data,p,4);
+        else {
+            uint32_t at=u32(f->address), value=0;
+            if(at==f->profile.hi+0x58) value=f->done ? 1:f->board_before;
+            else if(at==f->profile.hi+0x54) value=f->profile.hi+0xe00;
+            else if(at==f->profile.hi+0xe10) value=0x60000001;
+            else if(at==f->profile.hi) value=f->profile.hi+0x300;
+            else assert(0);
+            p32(p,value);
+        }
+        return M1_OK;
+    }
+    if(address==0x450 && !write) { memset(p,0,size); p[0]=!f->credit_stall; return M1_OK; }
+    if(address==0x405 && !write) {
+        memset(p,0,size); p[0]=(f->bmi_at<f->bmi_size && !f->response_stall); return M1_OK;
+    }
+    if(address==0x400 && !write) {
+        assert(size==16); memset(p,0,size);
+        if(f->head<f->tail && !f->htc_stall) {
+            p[0]=1; p[5]=1; memcpy(p+8,f->queue[f->head],4);
+            if(f->wrong_lookahead) p[8]^=1;
+            if(f->zero_lookahead) memset(p+8,0,4);
+        }
+        return M1_OK;
+    }
+    assert(address==0x1000-size);
+    if(!f->done) {
+        if(!write) {
+            assert(f->bmi_at+size<=f->bmi_size); memcpy(p,f->bmi+f->bmi_at,size); f->bmi_at+=(unsigned)size;
+            return M1_OK;
+        }
+        uint32_t cmd=u32(p); f->bmi_at=f->bmi_size=0;
+        if(cmd==8) {
+            assert(size==4); p32(f->bmi,UINT32_MAX); p32(f->bmi+4,12);
+            p32(f->bmi+8,f->target_version); p32(f->bmi+12,2); f->bmi_size=16;
+        } else if(cmd==6) { p32(f->bmi,0); f->bmi_size=4; }
+        else if(cmd==7) { assert(size==12); ++f->ram_writes; }
+        else if(cmd==3) { assert(size==12+u32(p+8)); ++f->ram_writes; f->uploads+=u32(p+8); }
+        else if(cmd==4) {
+            assert(size==12 && u32(p+4)==0x927000 && u32(p+8)==0x527000); ++f->execute;
+            p32(f->bmi,0); if(!f->bad_helper_response) f->bmi_size=4;
+        } else if(cmd==13) { assert(size==8 && (u32(p+4)==0x524c00 || !u32(p+4))); }
+        else if(cmd==14) { assert(size==8+u32(p+4)); f->uploads+=u32(p+4); }
+        else if(cmd==1) {
+            assert(size==4); ++f->done;
+            if(f->low_credit) f->ready[2]=1;
+            if(f->ready_lookahead_record) {
+                /* Synthetic ignored lookahead trailer; M2-002 logged the
+                   header and READY fields, not these trailer bytes. */
+                uint8_t ready[16]={0}; assert(f->ready_size==8);
+                memcpy(ready,f->ready,8); ready[8]=2; ready[9]=6;
+                queue(f,f->ready_endpoint,ready,sizeof(ready));
+            } else queue(f,f->ready_endpoint,f->ready,f->ready_size);
+            f->queue[f->tail-1][1]=f->ready_flags;
+            f->queue[f->tail-1][4]=f->ready_trailer;
+        } else assert(0);
+        return M1_OK;
+    }
+    if(!write) { assert(size==128 && f->head<f->tail); memcpy(p,f->queue[f->head++],128); return M1_OK; }
+    if(p[0]==2) { /* Independent check of data endpoint, block padding and payload. */
+        if(u16(p+2)==2) {
+            assert(size==128 && p[1]==1 && !p[4] && !p[5] && !p[6] && p[7]==2);
+            for(size_t i=8;i<size;++i) assert(!p[i]);
+            return M1_OK;
+        }
+        assert(size==256 && p[1]==1 && u16(p+2)==145 && !p[4] && !p[5]);
+        for(unsigned i=0;i<145;++i) assert(p[6+i]==(uint8_t)i);
+        for(unsigned i=151;i<256;++i) assert(!p[i]);
+        return M1_OK;
+    }
+    assert(size==128); unsigned ep=p[0],length=u16(p+2); const uint8_t *body=p+6;
+    for(unsigned i=length+6;i<size;++i) assert(p[i]==0); /* Never transmit stale RAM padding. */
+    if(!ep) {
+        unsigned cmd=u16(body);
+        if(cmd==2) {
+            assert(length==8); unsigned id=u16(body+2);
+            assert(id>=0x100 && id<=0x104);
+            uint8_t reply[10]={3,0}; p16(reply+2,(uint16_t)id); reply[5]=(uint8_t)(id-0xff);
+            if(id==0x100) reply[5]=f->control_endpoint;
+            p16(reply+6,1536); queue(f,0,reply,10);
+        } else {
+            assert(cmd==4 && length==2);
+            if(!f->wmi_stall) {
+                uint8_t ready[18]={1,0x10,2,3,4,5,6,7,2,0};
+                p32(ready+10,0x2300006f); p16(ready+14,2); p16(ready+16,2); queue(f,f->control_endpoint,ready,18);
+            }
+        }
+    } else {
+        assert(ep==f->control_endpoint && p[1]==1); unsigned cmd=u16(body);
+        if(cmd==0x0e) {
+            assert(length==2);
+            if(!f->channel_stall) {
+                uint8_t channels[32]={0x0e,0,0,1};
+                unsigned count=f->observed_channel_shape ? 13:1;
+                channels[3]=(uint8_t)count;
+                for(unsigned i=0;i<count;++i) p16(channels+4+2*i,(uint16_t)(2412+5*i));
+                if(f->bad_channels) p16(channels+4,999);
+                /* M2-004 count/size observed; frequencies and surplus word synthetic. */
+                if(f->observed_channel_shape) p16(channels+30,2484);
+                queue(f,f->control_endpoint,channels,4+2*count+(f->observed_channel_shape ? 2:0));
+            }
+        } else if(cmd==7) {
+            unsigned count=f->observed_channel_shape ? 13:1;
+            assert(length==20+2*count && u32(body+2)==1 && body[19]==count);
+            for(unsigned i=0;i<count;++i) assert(u16(body+20+2*i)==2412+5*i);
+            ++f->scans; /* Surplus word is never included in the scan list. */
+            if(!f->scan_stall) {
+                for(unsigned i=0;i<f->network_count;++i) bss(f,i);
+                uint8_t complete[6]={0x0a,0x10}; p32(complete+2,f->bad_scan ? 1:0); queue(f,f->control_endpoint,complete,6);
+            }
+        } else if(cmd==8) { assert(length==22 && !(body[13]&4) && u16(body+10)==200); }
+        else if(cmd==9) { assert(length==10 && body[2]==1); }
+        else if(cmd==3) {assert(length==2);++f->disconnects;}
+        else if(cmd==0x17) {assert(length==3&&body[2]==f->key_deletes%4);++f->key_deletes;}
+        else if(cmd==0x11) {
+            unsigned count=f->observed_channel_shape?13:1;
+            assert(length==6+2*count&&!body[2]&&!body[3]&&body[4]==2&&body[5]==count);
+            assert(f->key_deletes==4*f->disconnects);
+            for(unsigned i=0;i<count;++i) assert(u16(body+6+2*i)==2412+5*i);
+            ++f->channel_sets;
+        }
+        else if(cmd==0x47) { assert(length==6 && !u32(body+2)); }
+        else assert(0);
+        if(f->return_credit) {
+            const uint8_t report[4]={1,2,f->control_endpoint,1}; queue(f,f->control_endpoint,report,4);
+            uint8_t *packet=f->queue[f->tail-1]; packet[1]=2; packet[4]=4;
+        }
+    }
+    return M1_OK;
+}
+static M1Error direct(void *ctx,bool write,uint32_t address,uint8_t *v)
+{
+    Fake *f=ctx; assert(address==0x110 || address==0x111);
+    if(write) f->block[address-0x110]=*v; else *v=f->block[address-0x110];
+    return M1_OK;
+}
+static uint32_t clock_ticks(void *ctx) { return ((Fake *)ctx)->clock; }
+static bool cancelled(void *ctx) { return ((Fake *)ctx)->cancel; }
+static M2Error run(Fake *f,M2Radio *r)
+{
+    M1Link link={f,transfer,direct,clock_ticks,cancelled,1,NULL,NULL,NULL};
+    return m2_run(r,&link,&f->identity,&f->profile,&f->firmware,&f->config,NULL);
+}
+static void observe(void *ctx,const uint8_t *p,size_t n)
+{
+    unsigned *counts=ctx; assert(n>=2);
+    if(u16(p)==0x1001) ++counts[0];
+    if(u16(p)==0x1004) ++counts[1];
+    if(u16(p)==0x100a) ++counts[2];
+}
+static bool begin_service(void *ctx,uint32_t ms) { (void)ctx; return ms==0||ms==900000; }
+static void service_tests(void)
+{
+    Fake f; M2Radio r; setup(&f); f.clock=UINT32_MAX-10000;
+    M1Link link={&f,transfer,direct,clock_ticks,cancelled,1,begin_service,NULL,NULL};
+    assert(m2_run(&r,&link,&f.identity,&f.profile,&f.firmware,&f.config,NULL)==M2_OK);
+    assert(!m2_begin_service(&r,900001));
+    r.result.scan_done=false; assert(!m2_begin_service(&r,900000)); r.result.scan_done=true;
+    assert(m2_begin_service(&r,900000) && !m2_begin_service(&r,900000));
+    uint8_t ep; const uint8_t *p; size_t n;
+    f.clock=r.service_start+600000;
+    assert(m2_receive(&r,1,&ep,&p,&n)==M2_HTC_TIMEOUT);
+    f.clock=r.service_start+900000;
+    assert(m2_receive(&r,1,&ep,&p,&n)==M2_SESSION_TIMEOUT);
+    setup(&f); assert(m2_run(&r,&link,&f.identity,&f.profile,&f.firmware,&f.config,NULL)==M2_OK);
+    f.clock=r.started+M2_SESSION_MS;
+    assert(!m2_begin_service(&r,900000)); /* Expired bootstrap cannot be revived. */
+}
+static void rescan_tests(void)
+{
+    Fake f;M2Radio r;setup(&f);f.return_credit=true;f.observed_channel_shape=true;
+    M1Link link={&f,transfer,direct,clock_ticks,cancelled,1,begin_service,NULL,NULL};
+    assert(m2_run(&r,&link,&f.identity,&f.profile,&f.firmware,&f.config,NULL)==M2_OK);
+    assert(m2_rescan(&r,&f.config,NULL,NULL)==M2_ARGUMENT);
+    assert(m2_begin_service(&r,900000));
+    unsigned writes=f.ram_writes,uploaded=f.uploads;uint32_t start=r.service_start;
+    uint8_t stale[8]={0};queue(&f,2,stale,sizeof(stale));
+    bss(&f,9);uint8_t complete[6]={0x0a,0x10};queue(&f,f.control_endpoint,complete,sizeof(complete));
+    unsigned observed[3]={0};
+    assert(m2_rescan(&r,&f.config,observe,observed)==M2_OK);
+    assert(!r.recovering&&r.recovery_discarded==1&&r.result.target_count==1);
+    assert(observed[0]==0&&observed[1]==1&&observed[2]==1);
+    for(unsigned i=0;i<16;++i) {
+        f.network_count=0;
+        assert(m2_rescan(&r,&f.config,observe,observed)==M2_NO_NETWORKS);
+        assert(!r.result.ap_count&&!r.result.target_count);
+    }
+    f.network_count=1;assert(m2_rescan(&r,&f.config,observe,observed)==M2_OK);
+    assert(f.scans==19&&f.disconnects==18&&f.key_deletes==72&&f.channel_sets==18);
+    assert(f.ram_writes==writes&&f.uploads==uploaded&&f.done==1&&f.execute==1);
+    assert(r.service_start==start); /* Live transport/session deadline is retained. */
+    f.scan_stall=true;assert(m2_rescan(&r,&f.config,NULL,NULL)==M2_SCAN_TIMEOUT);
+    assert(!r.recovering);unsigned calls=f.io_calls;
+    assert(m2_rescan(&r,&f.config,NULL,NULL)==M2_ARGUMENT&&calls==f.io_calls);
+    setup(&f);f.return_credit=true;
+    assert(m2_run(&r,&link,&f.identity,&f.profile,&f.firmware,&f.config,NULL)==M2_OK);
+    assert(m2_begin_service(&r,900000));f.cancel=true;calls=f.io_calls;
+    assert(m2_rescan(&r,&f.config,NULL,NULL)==M2_CANCELLED&&calls==f.io_calls);
+    setup(&f);f.return_credit=true;
+    assert(m2_run(&r,&link,&f.identity,&f.profile,&f.firmware,&f.config,NULL)==M2_OK);
+    assert(m2_begin_service(&r,900000));
+    const uint8_t malformed[3]={0x0a,0x10,0};queue(&f,0,malformed,sizeof(malformed));
+    assert(m2_rescan(&r,&f.config,NULL,NULL)==M2_HTC_FORMAT&&!r.recovering);
+
+}
+static void persistent_scan_tests(void)
+{
+    Fake f;M2Radio r;setup(&f);f.return_credit=true;f.network_count=0;
+    M1Link link={&f,transfer,direct,clock_ticks,cancelled,1,begin_service,NULL,NULL};
+    assert(m2_run(&r,&link,&f.identity,&f.profile,&f.firmware,&f.config,NULL)==M2_NO_NETWORKS);
+    assert(m2_begin_service(&r,0));unsigned uploads=f.uploads;
+    for(unsigned i=0;i<100;++i) {
+        f.clock+=3600000;
+        assert(m2_rescan(&r,&f.config,NULL,NULL)==M2_NO_NETWORKS);
+    }
+    f.clock=UINT32_MAX-5000;f.network_count=1;
+    assert(m2_rescan(&r,&f.config,NULL,NULL)==M2_OK);
+    assert(f.uploads==uploads&&r.service_active&&!r.service_ms);
+    f.cancel=true;assert(m2_rescan(&r,&f.config,NULL,NULL)==M2_CANCELLED);
+}
+static void observed_session(void)
+{
+    Fake f; M2Radio r; setup(&f); unsigned counts[3]={0};
+    M1Link link={&f,transfer,direct,clock_ticks,cancelled,1,NULL,NULL,NULL};
+    assert(m2_run_observed(&r,&link,&f.identity,&f.profile,&f.firmware,&f.config,NULL,observe,counts)==M2_OK);
+    assert(counts[0]==1 && counts[1]==1 && counts[2]==1);
+    unsigned before=f.io_calls; r.result.credit_available=0;
+    assert(m2_control_try(&r,3,NULL,0)==M2_HTC_CREDITS && f.io_calls==before);
+    r.result.credit_available=1; f.io_error=true;
+    assert(m2_control_try(&r,3,NULL,0)==M2_IO); /* Failed TX cannot consume credits. */
+    assert(r.result.credit_available==1);
+    for(size_t i=0;i<sizeof(r.tx);++i) assert(!r.tx[i]); /* No retained WMI/key copy on failure. */
+    uint8_t ep; const uint8_t *p; size_t n;
+    f.io_error=false;
+    assert(m2_receive(&r,20,&ep,&p,&n)==M2_HTC_TIMEOUT);
+    assert(m2_receive(&r,0,&ep,&p,&n)==M2_ARGUMENT);
+    assert(m2_control_try(&r,3,NULL,1)==M2_ARGUMENT);
+    uint8_t data[145]; for(unsigned i=0;i<sizeof(data);++i) data[i]=(uint8_t)i;
+    before=f.io_calls; r.result.credit_available=0;
+    assert(m2_data_try(&r,2,data,sizeof(data))==M2_HTC_CREDITS && f.io_calls==before);
+    assert(m2_data_try(&r,1,data,sizeof(data))==M2_HTC_SERVICE && f.io_calls==before);
+    assert(m2_data_try(&r,2,data,1537)==M2_ARGUMENT && f.io_calls==before);
+    assert(m2_data_try(&r,2,data,23)==M2_ARGUMENT && f.io_calls==before);
+    r.result.credit_available=2; f.io_error=true;
+    assert(m2_data_try(&r,2,data,sizeof(data))==M2_IO && r.result.credit_available==2);
+    f.io_error=false;
+    assert(!m2_data_try(&r,2,data,sizeof(data)) && !r.result.credit_available);
+    assert(r.result.endpoints[2].debt==2);
+    before=f.io_calls;
+    assert(m2_data_try(&r,2,(uint8_t[]){0,0},2)==M2_ARGUMENT && f.io_calls==before);
+    assert(m2_data_try(&r,2,(uint8_t[]){1,2},2)==M2_ARGUMENT && f.io_calls==before);
+    r.result.credit_available=1;
+    assert(!m2_data_try(&r,2,(uint8_t[]){0,2},2) && !r.result.credit_available);
+    assert(r.result.endpoints[2].debt==3);
+}
+static void integration(void)
+{
+    Fake f; M2Radio r;
+    setup(&f); assert(run(&f,&r)==M2_OK);
+    assert(r.result.htc_ready && r.result.wmi_ready && r.result.scan_done && r.result.target_count==1);
+    assert(f.execute==1 && f.done==1 && f.scans==1 && r.result.upload_bytes==20);
+    assert(r.result.ap_count==1 && r.result.aps[0].rssi==-42 && r.result.aps[0].security==3);
+    setup(&f); f.blobs[0][1]^=1; assert(run(&f,&r)==M2_FIRMWARE_HASH && !f.io_calls);
+    setup(&f); f.firmware.size[3]=0; assert(run(&f,&r)==M2_FIRMWARE_SIZE && !f.io_calls);
+    setup(&f); f.identity.chip_id++; assert(run(&f,&r)==M2_UNSUPPORTED && !f.io_calls);
+    setup(&f); f.target_version++; assert(run(&f,&r)==M2_UNSUPPORTED && !f.ram_writes);
+    setup(&f); f.board_before=1; assert(run(&f,&r)==M2_NOT_COLD && !f.ram_writes);
+    setup(&f); f.credit_stall=true; assert(run(&f,&r)==M2_BMI_CREDIT_TIMEOUT && !f.ram_writes);
+    setup(&f); f.response_stall=true; assert(run(&f,&r)==M2_BMI_RESPONSE_TIMEOUT && !f.ram_writes);
+    setup(&f); f.bad_helper_response=true; assert(run(&f,&r)==M2_BMI_RESPONSE_TIMEOUT && !f.done);
+    setup(&f); f.htc_stall=true; assert(run(&f,&r)==M2_HTC_TIMEOUT && !f.scans);
+    setup(&f); f.wrong_lookahead=true; assert(run(&f,&r)==M2_HTC_FORMAT);
+    setup(&f); f.zero_lookahead=true; assert(run(&f,&r)==M2_HTC_FORMAT);
+    setup(&f); f.wmi_stall=true; assert(run(&f,&r)==M2_WMI_TIMEOUT && !f.scans);
+    setup(&f); f.channel_stall=true; assert(run(&f,&r)==M2_WMI_TIMEOUT && !f.scans);
+    setup(&f); f.bad_channels=true; assert(run(&f,&r)==M2_CHANNEL_LIST && !f.scans);
+    assert(r.result.channel.check==M2_CHANNEL_CHECK_FREQUENCY && r.result.channel.header_valid &&
+           r.result.channel.entry_valid && r.result.channel.frequency==999);
+    setup(&f); f.scan_stall=true; assert(run(&f,&r)==M2_SCAN_TIMEOUT);
+    setup(&f); f.network_count=0; assert(run(&f,&r)==M2_NO_NETWORKS);
+    setup(&f); f.bad_scan=true; assert(run(&f,&r)==M2_SCAN_FAILED);
+    setup(&f); f.config.ssid[0]='x'; assert(run(&f,&r)==M2_AP_NOT_FOUND);
+    setup(&f); f.config.ssid_length=0; assert(run(&f,&r)==M2_AP_UNCONFIGURED);
+    setup(&f); f.cancel=true; assert(run(&f,&r)==M2_CANCELLED && !f.io_calls);
+    setup(&f); f.io_error=true; assert(run(&f,&r)==M2_IO);
+    setup(&f); f.cancel_in_transfer=true; assert(run(&f,&r)==M2_CANCELLED);
+    setup(&f); f.clock=UINT32_MAX-100; assert(run(&f,&r)==M2_OK); /* Timer wrap. */
+    setup(&f); f.step=10000; assert(run(&f,&r)==M2_SESSION_TIMEOUT && !f.execute);
+    setup(&f); f.low_credit=true; assert(run(&f,&r)==M2_HTC_CREDITS && !f.scans);
+    setup(&f); f.low_credit=f.return_credit=true; assert(run(&f,&r)==M2_OK && r.result.credit_returned>=4);
+}
+/* Synthetic candidates for M2-001's otherwise indistinguishable first-message
+ * rejection. These are not copies of a hardware packet (none was logged). */
+static void htc_diagnostics(void)
+{
+    Fake f; M2Radio r;
+    setup(&f); f.wrong_lookahead=true;
+    assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_LOOKAHEAD_MATCH);
+    assert(r.result.htc.header_valid && r.result.htc.header==0x00080000 &&
+           r.result.htc.lookahead==0x00080001 && !r.result.htc.control_valid);
+    setup(&f); f.zero_lookahead=true;
+    assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_LOOKAHEAD);
+    assert(!r.result.htc.header_valid && !r.result.htc.ready_valid);
+    setup(&f); f.ready_flags=0x80;
+    assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_HEADER);
+    assert(r.result.htc.header==0x00088000 && !r.result.htc.ready_valid);
+    setup(&f); f.ready_endpoint=1;
+    assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_ENDPOINT);
+    assert(!r.result.htc.control_valid && !r.result.htc.ready_valid);
+    setup(&f); f.ready_flags=2; f.ready_trailer=9;
+    assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_TRAILER);
+    assert(r.result.htc.control[0]==9 && !r.result.htc.ready_valid);
+    for(size_t n=1;n<8;++n) {
+        setup(&f); f.ready_size=n;
+        assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_READY_LENGTH);
+        assert(r.result.htc.payload_bytes==n && !r.result.htc.ready_valid);
+        assert(r.result.htc.control_valid==(n>=2));
+    }
+    setup(&f); f.ready_size=10; f.ready[8]=1;
+    assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_READY_LENGTH);
+    assert(r.result.htc.payload_bytes==10 && r.result.htc.ready_valid &&
+           r.result.htc.ready_credits==16 && r.result.htc.ready_credit_size==128 &&
+           r.result.htc.ready_endpoints==8 && !r.result.htc_ready && !r.result.tx_packets);
+    setup(&f); p16(f.ready,0x1001); /* Never treat a WMI body as READY metadata. */
+    assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_READY_ID);
+    assert(r.result.htc.control_valid && r.result.htc.control_id==0x1001 &&
+           !r.result.htc.ready_valid && !r.result.htc.ready_credits);
+    const uint16_t bad_credits[]={0,256}, bad_sizes[]={0,M2_PACKET_MAX+1};
+    const uint8_t bad_endpoints[]={0,5};
+    for(unsigned i=0;i<2;++i) {
+        setup(&f); p16(f.ready+2,bad_credits[i]);
+        assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_READY_CREDITS);
+        assert(r.result.htc.ready_valid && r.result.htc.ready_credits==bad_credits[i]);
+        setup(&f); p16(f.ready+4,bad_sizes[i]);
+        assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_READY_CREDIT_SIZE);
+        assert(r.result.htc.ready_credit_size==bad_sizes[i]);
+        setup(&f); f.ready[6]=bad_endpoints[i];
+        assert(run(&f,&r)==M2_HTC_FORMAT && r.result.htc.check==M2_HTC_CHECK_READY_ENDPOINTS);
+        assert(r.result.htc.ready_endpoints==bad_endpoints[i] && !r.result.tx_packets && !f.scans);
+    }
+    setup(&f); assert(run(&f,&r)==M2_OK);
+    assert(r.result.htc.check==M2_HTC_CHECK_NONE && !r.result.htc.control_valid &&
+           !r.result.htc.ready_valid && !r.result.htc.ready_credits);
+    assert(!strcmp(m2_htc_check_name(M2_HTC_CHECK_READY_LENGTH),"READY_LENGTH"));
+    assert(!strcmp(m2_htc_check_name((M2HtcCheck)999),"UNKNOWN"));
+}
+static void endpoint_capacity(void)
+{
+    Fake f; M2Radio r;
+    /* READY values observed in M2-002. The trailer remains synthetic. */
+    setup(&f); p16(f.ready+2,10); p16(f.ready+4,1544); f.ready[6]=22;
+    f.ready_lookahead_record=true; f.ready_flags=2; f.ready_trailer=8;
+    assert(run(&f,&r)==M2_OK);
+    assert(u32(f.queue[0])==0x00100200 && r.result.max_endpoints==22 &&
+           r.result.credit_total==10 && r.result.credit_size==1544 && f.scans==1);
+    const uint8_t capacities[]={6,8,9,22,255};
+    for(unsigned i=0;i<sizeof(capacities);++i) {
+        setup(&f); f.ready[6]=capacities[i];
+        assert(run(&f,&r)==M2_OK && r.result.max_endpoints==capacities[i]);
+    }
+    setup(&f); f.ready[6]=22; f.control_endpoint=M2_ENDPOINTS-1;
+    assert(run(&f,&r)==M2_OK && r.result.control_endpoint==M2_ENDPOINTS-1);
+    const uint8_t rejected[]={0,M2_ENDPOINTS,21,22,255};
+    for(unsigned i=0;i<sizeof(rejected);++i) {
+        setup(&f); f.ready[6]=22; f.control_endpoint=rejected[i];
+        assert(run(&f,&r)==M2_HTC_SERVICE && r.result.htc.check==M2_HTC_CHECK_SERVICE);
+        assert(r.result.htc_ready && !r.result.wmi_ready && !f.scans);
+        assert(r.result.htc.service_valid && r.result.htc.service_id==0x100 &&
+               r.result.htc.service_endpoint==rejected[i] && r.result.htc.service_max_message==1536);
+        for(unsigned ep=1;ep<M2_ENDPOINTS;++ep) assert(!r.result.endpoints[ep].service);
+    }
+    setup(&f); f.ready[6]=6; f.control_endpoint=6; /* In local table, outside target limit. */
+    assert(run(&f,&r)==M2_HTC_SERVICE && !f.scans);
+    setup(&f); f.ready[6]=22; f.control_endpoint=2; /* Next service reuses endpoint 2. */
+    assert(run(&f,&r)==M2_HTC_SERVICE && !f.scans);
+}
+/* Synthetic 14-channel body: its size matches M2-003's log, but its contents
+ * were not captured. Exercise competing explanations without choosing one. */
+static void channel_diagnostics(void)
+{
+    uint8_t valid[32]={0x0e,0,0,14}, candidate[33];
+    for(unsigned i=0;i<13;++i) p16(valid+4+2*i,(uint16_t)(2412+5*i));
+    p16(valid+30,2484);
+    M2Radio d={0}; d.result.wmi_ready=true; d.result.stage=M2_CHANNEL_QUERY;
+    assert(m2_decode_wmi(&d,valid,sizeof(valid))==M2_OK);
+    assert(d.result.channels_ready && d.result.channel_count==14 && d.result.channels[13]==2484);
+    assert(d.result.channel.check==M2_CHANNEL_CHECK_NONE && d.result.channel.header_valid &&
+           d.result.channel.count==14 && d.result.channel.payload_bytes==30 &&
+           d.result.channel.expected_bytes==30 && !d.result.channel.entry_valid);
+    assert(m2_decode_wmi(&d,valid,sizeof(valid))==M2_CHANNEL_LIST &&
+           d.result.channel.check==M2_CHANNEL_CHECK_STATE && d.result.channel_count==14);
+    for(unsigned variant=0;variant<3;++variant) {
+        memset(&d,0,sizeof(d)); d.result.wmi_ready=variant!=0;
+        d.result.stage=variant==1 ? M2_WMI_READY:M2_CHANNEL_QUERY;
+        d.result.channels_ready=variant==2;
+        assert(m2_decode_wmi(&d,valid,sizeof(valid))==M2_CHANNEL_LIST &&
+               d.result.channel.check==M2_CHANNEL_CHECK_STATE && !d.result.channel.entry_valid);
+    }
+    const uint8_t counts[]={0,33,255};
+    for(unsigned i=0;i<sizeof(counts);++i) {
+        memset(&d,0,sizeof(d)); d.result.wmi_ready=true; d.result.stage=M2_CHANNEL_QUERY;
+        memcpy(candidate,valid,sizeof(valid)); candidate[2]=14; candidate[3]=counts[i];
+        assert(m2_decode_wmi(&d,candidate,sizeof(valid))==M2_CHANNEL_LIST &&
+               d.result.channel.check==M2_CHANNEL_CHECK_COUNT &&
+               d.result.channel.reserved==14 && d.result.channel.count==counts[i] &&
+               d.result.channel.expected_bytes==2u+2u*counts[i] && !d.result.channel.entry_valid);
+        assert(!d.result.channels_ready && !d.result.channel_count);
+    }
+    for(size_t length=2;length<=33;++length) {
+        if(length==sizeof(valid)) continue;
+        memset(&d,0,sizeof(d)); d.result.wmi_ready=true; d.result.stage=M2_CHANNEL_QUERY;
+        memcpy(candidate,valid,sizeof(valid)); candidate[32]=0;
+        assert(m2_decode_wmi(&d,candidate,length)==M2_CHANNEL_LIST);
+        assert(d.result.channel.check==(length<4 ? M2_CHANNEL_CHECK_HEADER:M2_CHANNEL_CHECK_LENGTH));
+        assert(d.result.channel.payload_bytes==length-2 && !d.result.channel.entry_valid &&
+               d.result.channel.header_valid==(length>=4) && !d.result.channels_ready);
+    }
+    const uint16_t invalid[]={0,2413,2480,5180};
+    for(unsigned i=0;i<sizeof(invalid)/sizeof(*invalid);++i) {
+        memset(&d,0,sizeof(d)); d.result.wmi_ready=true; d.result.stage=M2_CHANNEL_QUERY;
+        memcpy(candidate,valid,sizeof(valid)); p16(candidate+4+2*6,invalid[i]);
+        assert(m2_decode_wmi(&d,candidate,sizeof(valid))==M2_CHANNEL_LIST &&
+               d.result.channel.check==M2_CHANNEL_CHECK_FREQUENCY && d.result.channel.entry_valid &&
+               d.result.channel.entry_index==6 && d.result.channel.frequency==invalid[i]);
+        assert(!d.result.channels_ready && !d.result.channel_count);
+        for(unsigned j=0;j<M2_CHANNELS;++j) assert(!d.result.channels[j]);
+    }
+    /* A new truncated channel reply clears previously captured candidate fields. */
+    assert(m2_decode_wmi(&d,valid,2)==M2_CHANNEL_LIST && d.result.channel.check==M2_CHANNEL_CHECK_HEADER);
+    assert(!d.result.channel.header_valid && !d.result.channel.entry_valid && !d.result.channel.frequency &&
+           !d.result.channel.count && !d.result.channel.reserved && d.result.channel.entry_index==UINT8_MAX);
+    memset(&d,0,sizeof(d)); d.result.wmi_ready=true; d.result.stage=M2_CHANNEL_QUERY;
+    memcpy(candidate,valid,sizeof(valid)); p16(candidate+4+2*4,u16(valid+4+2*2));
+    assert(m2_decode_wmi(&d,candidate,sizeof(valid))==M2_CHANNEL_LIST &&
+           d.result.channel.check==M2_CHANNEL_CHECK_DUPLICATE && d.result.channel.entry_index==4 &&
+           d.result.channel.frequency==2422 && !d.result.channels_ready && !d.result.channel_count);
+    memset(&d,0,sizeof(d)); d.result.wmi_ready=true; d.result.stage=M2_CHANNEL_QUERY;
+    memcpy(candidate,valid,sizeof(valid)); candidate[2]=0xff; /* Reserved byte remains ignored. */
+    assert(m2_decode_wmi(&d,candidate,sizeof(valid))==M2_OK && d.result.channel.reserved==0xff);
+    M2ChannelDiagnostic saved=d.result.channel;
+    const uint8_t unrelated[]={0xff,0xff,'p','r','i','v','a','t','e'};
+    assert(m2_decode_wmi(&d,unrelated,sizeof(unrelated))==M2_OK);
+    assert(!memcmp(&saved,&d.result.channel,sizeof(saved))); /* No unrelated payload capture. */
+    assert(!strcmp(m2_channel_check_name(M2_CHANNEL_CHECK_DUPLICATE),"DUPLICATE"));
+    assert(!strcmp(m2_channel_check_name((M2ChannelCheck)255),"UNKNOWN"));
+}
+static void channel_surplus_word(void)
+{
+    Fake f; M2Radio r;
+    setup(&f); f.observed_channel_shape=true;
+    p16(f.ready+2,10); p16(f.ready+4,1544); f.ready[6]=22;
+    assert(run(&f,&r)==M2_OK && f.scans==1 && r.result.target_count==1);
+    assert(r.result.channel_count==13 && !r.result.channels[13] &&
+           r.result.channel.payload_bytes==30 && r.result.channel.expected_bytes==28 &&
+           r.result.channel.check==M2_CHANNEL_CHECK_NONE);
+    uint8_t p[36]={0x0e,0,0,13};
+    for(unsigned i=0;i<13;++i) p16(p+4+2*i,(uint16_t)(2412+5*i));
+    const uint16_t extra[]={0,2412,2484,5180,0xffff};
+    for(unsigned i=0;i<sizeof(extra)/sizeof(*extra);++i) {
+        memset(&r,0,sizeof(r)); r.result.wmi_ready=true; r.result.stage=M2_CHANNEL_QUERY;
+        p16(p+30,extra[i]);
+        assert(m2_decode_wmi(&r,p,32)==M2_OK && r.result.channel_count==13);
+        assert(!r.result.channels[13] && r.result.channels[12]==2472 &&
+               !r.result.channel.entry_valid && !r.result.channel.frequency);
+    }
+    /* Compact and one-surplus-word forms only; never ignore partial/excess words. */
+    for(size_t n=28;n<=sizeof(p);++n) {
+        memset(&r,0,sizeof(r)); r.result.wmi_ready=true; r.result.stage=M2_CHANNEL_QUERY;
+        M2Error error=m2_decode_wmi(&r,p,n);
+        if(n==30 || n==32) assert(error==M2_OK && r.result.channel_count==13);
+        else {
+            assert(error==M2_CHANNEL_LIST && r.result.channel.check==M2_CHANNEL_CHECK_LENGTH);
+            assert(!r.result.channels_ready && !r.result.channel_count);
+        }
+    }
+    memset(&r,0,sizeof(r)); r.result.wmi_ready=true; r.result.stage=M2_CHANNEL_QUERY;
+    p16(p+4+2*12,5180); /* A bad declared entry cannot hide behind the extra word. */
+    assert(m2_decode_wmi(&r,p,32)==M2_CHANNEL_LIST && r.result.channel.check==M2_CHANNEL_CHECK_FREQUENCY);
+    assert(r.result.channel.entry_index==12 && !r.result.channel_count && !r.result.channels_ready);
+    p16(p+4+2*12,2412);
+    assert(m2_decode_wmi(&r,p,32)==M2_CHANNEL_LIST && r.result.channel.check==M2_CHANNEL_CHECK_DUPLICATE);
+    assert(!r.result.channel_count && !r.result.channels_ready);
+}
+static void command_error_diagnostics(void)
+{
+    M2Radio d={0};
+    uint8_t error[]={0x05,0x10,0x08,0x00,0x01,0x7a};
+    assert(m2_decode_wmi(&d,error,5)==M2_WMI_COMMAND_ERROR);
+    assert(d.result.wmi_command_error_valid && d.result.wmi_command_error_id==8 &&
+           d.result.wmi_command_error_code==1);
+    assert(m2_decode_wmi(&d,error,6)==M2_WMI_COMMAND_ERROR && d.result.wmi_command_error_code==1);
+    for(size_t n=2;n<5;++n) {
+        assert(m2_decode_wmi(&d,error,n)==M2_WMI_COMMAND_ERROR);
+        assert(!d.result.wmi_command_error_valid && !d.result.wmi_command_error_id &&
+               !d.result.wmi_command_error_code);
+    }
+    const uint8_t unrelated[]={0xff,0xff,8,0,1};
+    assert(m2_decode_wmi(&d,unrelated,sizeof(unrelated))==M2_OK && !d.result.wmi_command_error_valid);
+    error[4]=0xff; /* Unknown status remains an actual failure, never success. */
+    assert(m2_decode_wmi(&d,error,5)==M2_WMI_COMMAND_ERROR && d.result.wmi_command_error_valid &&
+           d.result.wmi_command_error_code==0xff);
+}
+static void hashes_lz_config(void)
+{
+    uint8_t h[32]; char text[65];
+    assert(m2_sha256("abc",3,h));
+    for(unsigned i=0;i<32;++i) snprintf(text+2*i,3,"%02x",h[i]);
+    assert(!strcmp(text,"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+    assert(m2_sha256("",0,h));
+    for(unsigned i=0;i<32;++i) snprintf(text+2*i,3,"%02x",h[i]);
+    assert(!strcmp(text,"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+    uint32_t expanded=0;
+    const uint8_t literal[]={0x7f,1,2,3}; assert(m2_lz_size(literal,4,3,&expanded) && expanded==3);
+    assert(!m2_lz_size(literal,4,2,&expanded));
+    const uint8_t copy[]={0x7f,1,2,3,0x7f,3,3,4}; assert(m2_lz_size(copy,8,7,&expanded) && expanded==7);
+    const uint8_t escaped[]={0x7f,0x7f,0,1}; assert(m2_lz_size(escaped,4,2,&expanded) && expanded==2);
+    const uint8_t back[]={0x7f,0x7f,1,1}; assert(!m2_lz_size(back,4,100,&expanded));
+    const uint8_t truncated[]={0x7f,1,2,0x7f}; assert(!m2_lz_size(truncated,4,100,&expanded));
+    const uint8_t overflow[]={0x7f,1,0x7f,0xff,0xff,0xff,0xff,0xff}; assert(!m2_lz_size(overflow,8,100,&expanded));
+    M2Config c;
+    const char *valid="schema=m2-v1\nexport_root=sd:/ftp/\nfirmware_profile=ar6014-nwm-11264\nallow_log_write=1\nscan_ssid_hex=415021\n";
+    assert(!m2_parse_config(valid,strlen(valid),&c) && c.allow_log_write && c.ssid_length==3 && !memcmp(c.ssid,"AP!",3));
+    const char *invalid="schema=m2-v1\nexport_root=sd:/\n";
+    assert(m2_parse_config(invalid,strlen(invalid),&c) && !c.allow_log_write && !c.ssid_length);
+    assert(m2_parse_config(NULL,0,&c));
+}
+static void decoder_tests(void)
+{
+    M2Radio d={0}; uint8_t p[64]={1,2,10,0,8,0,0,0,1,6,1,1,1,1,1,1};
+    d.result.credit_total=4; d.result.credit_available=1; d.result.endpoints[1]=(M2Endpoint){0x100,1536,3};
+    uint8_t ep; const uint8_t *body; size_t n;
+    assert(m2_decode_htc(&d,p,16,&ep,&body,&n)==M2_OK && n==2 && d.result.credit_available==4);
+    assert(m2_decode_htc(&d,p,16,&ep,&body,&n)==M2_HTC_CREDITS && d.result.credit_available==4);
+    p[0]=8; assert(m2_decode_htc(&d,p,16,&ep,&body,&n)==M2_HTC_FORMAT);
+    p[0]=1; p[4]=12; assert(m2_decode_htc(&d,p,16,&ep,&body,&n)==M2_HTC_FORMAT);
+    p[4]=8; p[9]=5; assert(m2_decode_htc(&d,p,16,&ep,&body,&n)==M2_HTC_CREDITS);
+    uint8_t ready[18]={1,0x10,2};
+    for(size_t i=0;i<18;++i) assert(m2_decode_wmi(&d,ready,i)!=M2_OK);
+    assert(m2_decode_wmi(&d,ready,18)==M2_OK);
+    assert(m2_decode_wmi(&d,ready,18)==M2_WMI_FORMAT); /* Duplicate READY. */
+    uint8_t complete[6]={0x0a,0x10}; d.result.stage=M2_PASSIVE_SCAN;
+    assert(m2_decode_wmi(&d,complete,6)==M2_OK);
+    assert(m2_decode_wmi(&d,complete,6)==M2_WMI_FORMAT);
+    memset(&d,0,sizeof(d)); M2Config cfg={.ssid_length=3,.ssid={'A','P','!'}}; d.config=&cfg;
+    d.result.wmi_ready=true; d.result.stage=M2_PASSIVE_SCAN;
+    d.result.channel_count=1; d.result.channels[0]=2412;
+    uint8_t event[35]={0}; p16(event,0x1004); p16(event+2,2412); event[4]=1; event[8]=2;
+    event[30]=0; event[31]=3; memcpy(event+32,"AP!",3);
+    assert(m2_decode_wmi(&d,event,sizeof(event))==M2_OK && d.result.target_count==1);
+    assert(m2_decode_wmi(&d,event,sizeof(event))==M2_OK && d.result.ap_count==1 && d.result.target_count==1);
+    event[31]=4; assert(m2_decode_wmi(&d,event,sizeof(event))==M2_WMI_FORMAT && d.result.ap_count==1);
+    event[31]=3; p16(event+2,2484); assert(m2_decode_wmi(&d,event,sizeof(event))==M2_CHANNEL_LIST);
+    p16(event+2,2412); event[32]='x';
+    for(unsigned i=1;i<32;++i) { event[13]=(uint8_t)i; assert(m2_decode_wmi(&d,event,sizeof(event))==M2_OK); }
+    assert(d.result.ap_count==32 && d.result.target_count==1);
+    event[13]=32; assert(m2_decode_wmi(&d,event,sizeof(event))==M2_OK && d.result.ap_overflow==1);
+    event[32]='A'; assert(m2_decode_wmi(&d,event,sizeof(event))==M2_OK && d.result.target_count==2);
+    assert(d.result.ap_count==32); /* Matching AP replaces an unmatched overflow entry. */
+}
+static void fuzz(void)
+{
+    uint32_t rng=1; uint8_t p[M2_PACKET_MAX];
+    for(unsigned turn=0;turn<20000;++turn) {
+        for(unsigned i=0;i<sizeof(p);++i) { rng=rng*1664525u+1013904223u; p[i]=(uint8_t)(rng>>24); }
+        size_t n=rng%sizeof(p); M2Radio d={0}; M2Config cfg={0}; d.config=&cfg;
+        d.result.wmi_ready=true; d.result.stage=M2_PASSIVE_SCAN;
+        uint8_t ep; const uint8_t *body; size_t size; uint32_t expanded;
+        (void)m2_decode_htc(&d,p,n,&ep,&body,&size);
+        (void)m2_decode_wmi(&d,p,n);
+        (void)m2_lz_size(p,n,0x20000,&expanded);
+        (void)m2_parse_config((const char *)p,n,&cfg);
+        /* Keep outer framing valid to fuzz deeper trailer/IE length arithmetic. */
+        if(n>=6) {
+            p[0]=1; p[1]=2; p16(p+2,(uint16_t)(n-6));
+            d.result.endpoints[1].service=0x100;
+            (void)m2_decode_htc(&d,p,n,&ep,&body,&size);
+        }
+        if(n>=30) {
+            d.result.channel_count=1; d.result.channels[0]=2412;
+            p16(p,0x1004); p16(p+2,2412); p[4]=1; p[8]=2;
+            (void)m2_decode_wmi(&d,p,n);
+        }
+        if(n>=2) {
+            memset(&d,0,sizeof(d)); d.result.wmi_ready=true; d.result.stage=M2_CHANNEL_QUERY;
+            p16(p,0x000e); (void)m2_decode_wmi(&d,p,n);
+            p16(p,0x1005); (void)m2_decode_wmi(&d,p,n);
+        }
+    }
+}
+int main(void)
+{
+    hashes_lz_config(); integration(); observed_session(); service_tests(); rescan_tests(); persistent_scan_tests(); htc_diagnostics(); endpoint_capacity(); channel_diagnostics();
+    channel_surplus_word(); command_error_diagnostics(); decoder_tests(); fuzz();
+    puts("M2 host: bootstrap/scan fake transport, parser/deadline/error tests and 20000 fuzz inputs passed");
+    return 0;
+}

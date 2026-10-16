@@ -1,0 +1,69 @@
+{
+  "test_id": "M6-LOG-BUILD-002",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "a51eb4a7ea894f49c05cb1afe7d0f370d9b29efd73c39827be9a53b320cde521",
+  "debug": {
+    "build_id": "firmftp-debug-a51eb4a7ea89",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 338944,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "6ee543830cd371d107a0e138fe2888f055c22e3c6970ff53dffdc4665cdeada9",
+    "bytes": 376832
+  },
+  "release": {
+    "build_id": "firmftp-release-a51eb4a7ea89",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 36864,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 326144,
+        "method": 1,
+        "offset": 37376
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "63dab9fcc1b786f362c812fd4498e7f6cb764e7ec5ce4610ef665217183f7c12",
+    "bytes": 363520
+  },
+  "tests": {
+    "c_sanitizer_suites": 22,
+    "python_tests": 113,
+    "result": "PASS",
+    "host_log": "build/scroll-host-final.log",
+    "new_coverage": "Byte-ring minimum, wraparound and whole-line eviction; every adjacent row against a reference model; native Up/Down and viewport anchoring; full 200KB file output through a 64KiB queue; FTP completion latching; actual patched console LF/CRLF routine; config bounds/parity; urgent ERROR and file failure regressions."
+  },
+  "build_logs": [
+    "build/scroll-debug-final.log",
+    "build/scroll-release-final.log"
+  ],
+  "fcram_static_arena_bytes": 1110624,
+  "fcram_static_arena_limit": 2097152,
+  "scrollback_allocation": "One per-boot FCRAM allocation, 1650\u20138388608 bytes; default 196608",
+  "patch_check": "Complete libn3ds patch applies to pinned original files",
+  "initial_build_failure": "newlib funopen callback differs from macOS; use its fopencookie interface. Corrected before final verified builds.",
+  "hardware": "HARDWARE_PENDING: M6-LOG-002; earlier logging candidate also has no returned hardware result."
+}

@@ -1,0 +1,147 @@
+/* Actual native log/PXI binding and FTP storage share one fake controller. */
+#include <assert.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include "../../source/arm11/log_native.c"
+#include "ftp.h"
+static uint32_t clock_ms;static bool pending,log_owner;static u32 command;
+static bool corrupt_probe;
+static bool checking,files[LOG_FILE_MAX_COUNT];static unsigned active_slot,checks;
+static unsigned slot_of(const char *p)
+{unsigned slot=0;if(strcmp(p,"sdmc:/3ds/firmftp/events.log"))assert(sscanf(p,"sdmc:/3ds/firmftp/events.%u.log",&slot)==1&&slot<LOG_FILE_MAX_COUNT);return slot;}
+static size_t written;static unsigned log_writes,ftp_jobs,draws;static PrintConsole bottom,*selected=&bottom;
+static char allocated_history[LOG_SCROLLBACK_MIN];
+void *fcramAlloc(size_t n){assert(n==sizeof(allocated_history));return allocated_history;}
+uint32_t m0_ticks(void) {return clock_ms;}
+uint32_t m0_ticks_per_ms(void) {return 1;}
+void m0_fault(const char *s) {fprintf(stderr,"FAULT %s\n",s);abort();}
+PrintConsole *consoleSelect(PrintConsole *c) {PrintConsole *old=selected;selected=c;return old;}
+PrintConsole *consoleInit(GfxLcd lcd,PrintConsole *c) {assert(lcd==GFX_LCD_TOP);selected=c;return c;}
+u32 ee_printf(const char *fmt,...) {(void)fmt;assert(selected==&top);++draws;return 0;}
+void GFX_flushBuffers(void) {}
+void cleanDCacheRange(const void *p,size_t n) {(void)p;(void)n;}
+void m3_secret_clear(void *p,size_t n) {memset(p,0,n);}
+Result fStat(const char *p,FILINFO *out)
+{assert(!pending);assert(!strcmp(p,"sdmc:/ftp"));memset(out,0,sizeof(*out));out->fattrib=AM_DIR;strcpy(out->fname,"ftp");return 0;}
+bool PXI_beginCmd(u32 cmd,const u32 *args,u32 words)
+{
+ if(pending)return false;
+ assert(words>0);pending=true;command=cmd;
+ log_owner=cmd!=IPC_CMD9_FSTAT;
+ if(log_owner) {
+  if(cmd==IPC_CMD9_FOPEN) {assert(args[0]==(u32)path&&args[2]==(u32)handle);handle[0]=32;checking=args[4]==FA_READ;active_slot=slot_of(path);
+   if(checking)++checks;else{assert(!files[active_slot]);files[active_slot]=true;}}
+  else if(cmd==IPC_CMD9_FWRITE) {
+   assert(args[0]==(u32)batch&&args[2]==(u32)count&&args[4]==32);
+   assert(args[1]<=sizeof(batch));written=args[1];++log_writes;
+  } else if(cmd==IPC_CMD9_FREAD) {assert(args[0]==(u32)batch&&args[1]==sizeof(LOG_FILE_MAGIC)-1&&args[2]==(u32)count&&args[4]==32);}
+  else if(cmd==IPC_CMD9_FUNLINK) {unsigned s=slot_of(path);assert(files[s]);files[s]=false;}
+  else if(cmd==IPC_CMD9_FRENAME) {unsigned a=slot_of(path),b=slot_of(rename_path);assert(files[a]&&!files[b]&&b==a+1);files[b]=true;files[a]=false;}
+  else assert((cmd==IPC_CMD9_FSYNC||cmd==IPC_CMD9_FCLOSE)&&args[0]==32);
+ } else ++ftp_jobs;
+ return true;
+}
+bool PXI_pollCmd(u32 *result)
+{
+ assert(pending);pending=false;*result=log_owner?(command==IPC_CMD9_FOPEN&&checking&&!files[active_slot]?RES_FR_NO_FILE:0):RES_FR_NO_FILE;
+ if(command==IPC_CMD9_FWRITE)count[0]=(u32)written;
+ if(command==IPC_CMD9_FREAD){memcpy(batch,LOG_FILE_MAGIC,sizeof(LOG_FILE_MAGIC)-1);if(corrupt_probe)batch[0]='!';count[0]=sizeof(LOG_FILE_MAGIC)-1;}
+ return true;
+}
+extern uint8_t test_work[4096];
+#ifdef __APPLE__
+__asm__(".data\n.p2align 5\n.globl _test_work\n_test_work:\n.globl ___ftp_work_start\n___ftp_work_start:\n.space 4096\n.globl ___ftp_work_end\n___ftp_work_end:\n.text\n");
+#else
+__asm__(".data\n.p2align 5\n.globl test_work\ntest_work:\n.globl __ftp_work_start\n__ftp_work_start:\n.space 4096\n.globl __ftp_work_end\n__ftp_work_end:\n.text\n");
+#endif
+static bool ui(void) {++clock_ms;return false;}
+int main(void)
+{
+ FtpConfig c={.root="sd:/ftp/",.user="test",.password="not-private",.sessions=32};
+ assert(ftp_native_load(&c,NULL));log_native_init(ui);assert(selected==&bottom);
+ log_native_configure(LOG_DEBUG,LOG_DEBUG,true,LOG_SCROLLBACK_MIN,4096,8);log_native_resume();
+ event_log(&runtime_log,LOG_INFO,"test","boot message");
+ log_native_poll();assert(pending&&log_owner);
+ const FtpIo *ftp=ftp_native_storage(0);assert(!ftp->begin(ftp->fs_ctx,FTP_STAT,"/sample"));
+ log_native_pause();assert(!pending);
+ assert(ftp->begin(ftp->fs_ctx,FTP_STAT,"/sample"));assert(pending&&!log_owner);
+ log_native_resume();log_native_poll();assert(pending&&!log_owner); /* Logger cannot poll FTP's completion. */
+ FtpFsResult out;assert(ftp->poll(ftp->fs_ctx,&out));assert(out.error==FTP_UPLOAD_MISSING);
+ for(unsigned i=0;i<100;++i) {
+  clock_ms+=100;event_log(&runtime_log,LOG_INFO,"test","event %u",i);log_native_poll();
+  if(ftp->begin(ftp->fs_ctx,FTP_STAT,"/sample")) {assert(!log_owner);assert(ftp->poll(ftp->fs_ctx,&out));}
+ }
+ log_native_pause();assert(!pending&&log_writes&&ftp_jobs>1);
+ uint64_t before=runtime_log.next;assert(ftp_native_load(&c,NULL));assert(runtime_log.next==before);
+ clock_ms+=300;log_native_tick(KEY_DLEFT);assert(selected==&bottom&&draws&&scroll);
+ log_native_tick(KEY_DRIGHT);assert(!scroll);
+ /* File-only DEBUG traffic must not redraw or evict the display, including
+  * while the viewer is scrolled away from the live tail. */
+ event_log_levels(&runtime_log,LOG_INFO,LOG_DEBUG);log_native_tick(KEY_DUP);
+ uint64_t seq=runtime_log.next,rows=runtime_log.rows_added;unsigned old_draws=draws;
+ size_t old_scroll=scroll,old_used=runtime_log.used;uint64_t queued=file.queued;
+ for(unsigned i=0;i<200;++i)event_log(&runtime_log,LOG_DEBUG,"file only","detail %u",i);
+ clock_ms+=300;log_native_tick(0);
+ assert(runtime_log.next==seq&&runtime_log.rows_added==rows&&runtime_log.used==old_used);
+ assert(draws==old_draws&&scroll==old_scroll&&file.queued>queued);
+ log_native_tick(KEY_DRIGHT);
+ /* Single-row motion, including within wrapped entries and new-tail anchoring. */
+ event_log(&runtime_log,LOG_INFO,"test","%0200u",1u);clock_ms+=300;log_native_tick(0);
+ char saved[sizeof(view)];memcpy(saved,view,sizeof(view));
+ log_native_tick(KEY_DUP);assert(scroll==1);assert(!memcmp(view[1],saved,21*sizeof(view[0])));
+ log_native_tick(KEY_DDOWN);assert(scroll==0&&!memcmp(view,saved,sizeof(view)));
+ log_native_tick(KEY_DUP);memcpy(saved,view,sizeof(view));
+ event_log(&runtime_log,LOG_INFO,"test","new tail");clock_ms+=300;log_native_tick(0);
+ assert(!memcmp(view,saved,sizeof(view)));log_native_tick(KEY_DDOWN);log_native_tick(KEY_DDOWN);assert(!scroll);
+ /* Hold-to-repeat uses single rendered rows, including wrapped entries. */
+ log_native_input(KEY_DUP,KEY_DUP);assert(scroll==1);
+ clock_ms+=399;log_native_input(KEY_DUP,0);assert(scroll==1);
+ ++clock_ms;log_native_input(KEY_DUP,0);assert(scroll==2);
+ clock_ms+=74;log_native_input(KEY_DUP,0);assert(scroll==2);
+ ++clock_ms;log_native_input(KEY_DUP,0);assert(scroll==3);
+ clock_ms+=1000;log_native_input(KEY_DUP,0);assert(scroll==4); /* No burst. */
+ log_native_input(0,0);clock_ms+=500;log_native_input(0,0);assert(scroll==4);
+ memcpy(saved,view,sizeof(view));
+ log_native_input(KEY_DDOWN,KEY_DDOWN);assert(scroll==3);
+ assert(!memcmp(view,saved+sizeof(view[0]),21*sizeof(view[0])));
+ clock_ms+=400;log_native_input(KEY_DDOWN,0);assert(scroll==2);
+ clock_ms+=75;log_native_input(KEY_DDOWN,0);assert(scroll==1);
+ log_native_input(KEY_DUP|KEY_DDOWN,KEY_DUP);assert(scroll==1);
+ clock_ms+=500;log_native_input(KEY_DUP|KEY_DDOWN,0);assert(scroll==1);
+ log_native_input(KEY_DDOWN,0);assert(!scroll); /* Direction resumes immediately. */
+ clock_ms+=400;log_native_input(KEY_DDOWN,0);assert(!scroll); /* Live clamp. */
+ log_native_input(0,0);
+ clock_ms=UINT32_MAX-199;log_native_input(KEY_DUP,KEY_DUP);assert(scroll==1);
+ clock_ms+=399;log_native_input(KEY_DUP,0);assert(scroll==1);
+ ++clock_ms;log_native_input(KEY_DUP,0);assert(scroll==2); /* Timer wrap. */
+ log_native_input(KEY_DRIGHT,KEY_DRIGHT);assert(!scroll);
+ /* Actual viewer must show manual DEBUG records after they replace every old
+  * INFO line. With one-byte enums the old metadata flag silently disappeared. */
+ event_log_level(&runtime_log,LOG_INFO);
+ assert(event_log_diagnostics_begin(&runtime_log,true));
+ for(unsigned i=0;i<200;++i)event_log(&runtime_log,LOG_DEBUG,"details","snapshot row %03u",i);
+ event_log_diagnostics_end(&runtime_log);clock_ms+=300;log_native_tick(0);
+ assert(strstr(view[21],"snapshot row 199")&&strstr(view[0],"snapshot row 178"));
+ log_native_input(KEY_DUP,KEY_DUP);assert(strstr(view[21],"snapshot row 198"));
+ log_native_input(KEY_DDOWN,KEY_DDOWN);assert(strstr(view[21],"snapshot row 199"));
+ /* A giant entry arrives with FTP owning PXI: latch completion, stream full
+  * file bytes, and return that exact result later through FTP's normal poll. */
+ log_native_pause();assert(ftp->begin(ftp->fs_ctx,FTP_STAT,"/sample"));
+ static char huge[100001];memset(huge,'q',sizeof(huge)-1);
+ event_log(&runtime_log,LOG_ERROR,"test","%s",huge);
+ assert(ftp->poll(ftp->fs_ctx,&out)&&out.error==FTP_UPLOAD_MISSING);
+ log_native_flush(true);assert(file.finished&&!file.failed&&!pending&&checks>LOG_FILE_MAX_COUNT);
+ /* A foreign file is checked and closed, never scheduled for deletion. */
+ files[31]=true;corrupt_probe=true;assert(begin(NULL,LOG_CHECK,31,NULL,0));
+ int error=0;size_t bytes=0;assert(!poll(NULL,&error,&bytes)&&pending);
+ assert(!poll(NULL,&error,&bytes)&&pending);assert(poll(NULL,&error,&bytes)&&error==-4&&!pending);
+ assert(files[31]);
+ puts("Native log: actual shared PXI contention, stable IPC buffers, periodic progress, reload preservation, screen selection/scroll and close PASS");
+}
+
+Result fOpenDir(DHandle *h,const char *p) {(void)p;*h=1;return 0;}
+Result fReadDir(DHandle h,FILINFO *i,u32 n,u32 *count) {(void)h;(void)n;*count=1;strcpy(i->fname,"ftp");i->fattrib=AM_DIR;return 0;}
+Result fCloseDir(DHandle h) {(void)h;return 0;}
+
+bool clock_native_utc(int64_t *seconds) {*seconds=1792072800;return true;}

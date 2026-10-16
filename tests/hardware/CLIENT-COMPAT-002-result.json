@@ -1,0 +1,20 @@
+{
+  "test_id": "CLIENT-COMPAT-002",
+  "result": "FAIL",
+  "checks": {},
+  "files": [],
+  "directory": "firmftp-compat2-0f9d04cf6514",
+  "failed_stage": "connect",
+  "exception_type": "error_temp",
+  "recovery": "Use START and retain the disposable directory for inspection.",
+  "elapsed_seconds": 0.2,
+  "classification": "HARDWARE_FAIL",
+  "build_id": "firmftp-debug-747a04ffb0e7",
+  "artifact_sha256": "2f1a6cad03424a273249339c9299109c1c32297ff0f8403014b8fc53e99593d0",
+  "operator_confirmed_correct_build_and_remount": true,
+  "diagnosis": "Unresolved: legacy connect stage includes login, FEAT and MKD; numeric FTP reply not captured.",
+  "console_log": "Mounted events.log belongs to previous build 0ddc9f60694a; not evidence for this failure.",
+  "upload_resume": "NOT_RUN",
+  "reported_log_error": false,
+  "reported_physical_write_lock": false
+}

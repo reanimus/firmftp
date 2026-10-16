@@ -1,0 +1,10 @@
+{
+  "test_id": "M5-001",
+  "result": "FAIL",
+  "checks": {},
+  "files": [],
+  "client": "Python ftplib",
+  "elapsed_seconds": 0.107,
+  "failure": "CheckFailed",
+  "failed_stage": "locked_authorization"
+}

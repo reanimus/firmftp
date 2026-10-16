@@ -1,0 +1,147 @@
+# Logging
+
+The top screen always shows filtered chronological history. Optional SD logging is
+independent of FTP write authorization. START drains storage and shuts down; L+R
+requests detailed diagnostics. See the [message audit](LOG-MESSAGE-AUDIT.md) for
+individual templates and [configuration](CONFIGURATION.md) for validation rules.
+
+```ini
+log_level=info
+log_display_level=info
+log_file_level=debug
+log_file=1
+log_scrollback_bytes=196608
+log_file_max_bytes=1048576
+log_keep_files=8
+```
+
+## Levels and diagnostics
+
+Records use `[000012.345][I] component: message`, with elapsed monotonic seconds
+and E/W/I/D severity. ERROR covers failures; WARN covers unexpected/recoverable
+conditions; INFO covers user-facing network, service, client and file activity;
+DEBUG covers internal protocol states and detailed counters. The same filter
+is used for both outputs unless overridden: `log_level` defaults to INFO and
+supplies the fallback for each output. `log_display_level` and `log_file_level`
+override their respective output regardless of INI line order. Each accepts
+`error`, `warn`, `info` or `debug`; duplicate keys and invalid levels are rejected.
+The example above keeps INFO on screen and DEBUG in the file. File logging still
+requires `log_file=1`; a DEBUG file threshold alone does not enable writes.
+The shipped template retains INFO for both and disables file logging.
+There are no periodic diagnostic dumps.
+
+File-only events never enter screen scrollback, evict visible messages or trigger
+redraws. Formatting is skipped when neither active output accepts the event.
+File DEBUG still costs formatting and SD I/O; the existing bounded FIFO and storage
+backpressure apply. The header shows both thresholds and file state. Before INI
+is read, the small boot history uses INFO; retained boot entries are replayed to
+the file using its threshold before the display filter is applied. Earlier DEBUG
+events that were never retained cannot be recovered retroactively.
+
+L+R deliberately includes full DEBUG detail on screen and in an enabled file even
+at quiet levels, without changing either filter afterward. It requires
+release/repress and a five-second cooldown. Exit diagnostics respect each output's
+filter: ERROR/WARN add no summary, INFO adds transfer totals, DEBUG adds
+hardware/network/storage counters. For example, an INFO display gets exit totals
+while a DEBUG file also gets detailed counters. A disabled or failed file sink
+does not cause otherwise filtered detail to be generated. Snapshots append best effort;
+if the file queue fills, their optional tail is dropped with a marker when possible.
+Ordinary logs retain backpressure. No separate A-button save file exists.
+
+Addresses and validated FTP paths are logged; credentials, PASS arguments and file
+contents are not. Sanitize addresses/private filenames before sharing. Exception
+stack dumps are separate and can contain credentials or data, as accepted by the
+operator; exception handling does not recursively write through a failing SD path.
+
+## Screen history
+
+`log_scrollback_bytes` allocates a byte ring once from FCRAM, including 8-byte
+metadata per newline-delimited entry. Range: 1650–8388608 bytes. The minimum holds
+22 full-width rows of 66 characters plus newline and metadata. Whole oldest entries
+are evicted until a new entry fits. An entry larger than the ring occupies it alone
+and ends with `[display truncated]`; the next entry evicts it. File output remains
+independent and receives the full formatted text, subject to file errors/retention.
+
+Up/Down move one rendered row, including inside wrapped entries. Holding repeats
+after 400 ms, then every 75 ms. Left pages backward; Right returns live. New records
+preserve the scrolled view until its contents are evicted. Normal refresh is at
+most 4 Hz. The console patch prevents LF/CR at an exact-width boundary from causing
+an extra deferred wrap; scrollback keeps newline delimiters.
+
+## Rotating files
+
+When `log_file=1`, current builds use these paths across boots and build versions:
+
+```text
+sd:/3ds/firmftp/events.log       newest / active
+sd:/3ds/firmftp/events.1.log     previous
+sd:/3ds/firmftp/events.2.log     older
+...
+```
+
+`log_keep_files` counts the active file, with 1–32 accepted and eight by default.
+`log_file_max_bytes` includes the header, with 4096–16777216 accepted and 1 MiB by
+default. Every boot starts a new file; reaching the size limit rotates when more
+bytes arrive. Slot numbers reflect age, with 0 represented by `events.log`.
+Each file starts with `# firmftp log v1` and a build identity line; these are file
+metadata, not console events. Rotation itself does not add repetitive INFO logs.
+
+Before rotation, the logger probes all 32 exact reserved paths and validates the
+magic header of every existing file. It then removes expired slots, renames older
+files from highest slot downward, and exclusively creates the active file. No
+wildcards, recursive deletion, directory scans or arbitrary paths are used.
+Unrecognized/empty/truncated files are preserved and stop file logging with an
+ERROR on screen. Read/check/remove/rename/create errors also stop only file logging.
+A rename collision never overwrites the destination. No filesystem failure is
+reported as a successful save.
+
+The active file is synchronized and closed before rotation. Headers are synchronized
+before log bytes. A record can span files to maintain a hard per-file size limit;
+read retained files oldest-to-newest, ignoring the two metadata lines. All bytes are
+written in order, but retention deliberately discards old files. An entry larger
+than the total retention budget will eventually lose its oldest segments, even
+though formatting and file output do not truncate it at the screen-buffer limit.
+
+Reducing retention removes expired recognized slots at the next boot/rotation.
+Reducing maximum file size applies to new files; previously larger files remain
+until aged out. Legacy `events-<build>-<NNN>.log` files are preserved and are outside
+this new retention budget. Archive/remove those manually after collecting evidence.
+
+FAT directory updates are not a power-loss transaction. A crash during rename may
+leave gaps; the next rotation accepts them. A crash during header creation can leave
+an empty/partial file: preserve it for inspection, then move it out of the reserved
+namespace to restore logging. Do not deliberately cut power to test this.
+
+## Flush, synchronization and ownership
+
+A separate fixed 64 KiB FIFO feeds 1024-byte writes; file bytes do not depend on
+screen eviction. Small batches become eligible within two seconds, and dirty files
+sync every five seconds when storage is available. ERROR records bypass both timers:
+all queued bytes through that error are written and synchronized at the next safe
+filesystem opportunity, including when they cross a rotation boundary.
+
+One ARM9/PXI filesystem owner serializes FTP and logger jobs. Probe open/read/close
+steps retain ownership until complete. Every asynchronous operation has a five-second
+response deadline; an ownership/timeout failure is terminal because reusing buffers
+would be unsafe. Ordinary file errors disable the sink while screen/network service
+continues. Short writes, sync and close results are checked. START permits up to
+30 seconds to drain, then bounded cleanup before unmount. `log_file=0` performs no
+file probes, cleanup, rotation or writes.
+
+The tests exercise the production state machine, real native PXI binding, stream
+splits, retention/restarts, reduced counts, unknown files, busy storage, short writes
+and injected filesystem errors. [LOG-ROTATE-001](../tests/hardware/LOG-ROTATE-001-result.json)
+passed size/count rotation on the documented console during six verified downloads:
+three files retained at a 4096-byte cap, with ordered records and shutdown output.
+Legacy logs remained intact. Across-boot retention and injected failures retain
+host coverage; this run does not establish their hardware behavior.
+
+## Text encoding
+
+File output preserves UTF-8 text, including filenames and characters split across
+formatter or write batches. ASCII control bytes other than LF become `?`.
+Scrollback keeps the original bytes for replay; rendering substitutes `?` per
+non-ASCII byte for the existing bitmap font. Row counting and single-row scrolling
+use those rendered byte positions. Display truncation cuts are padded at UTF-8
+boundaries so replay does not end with a partial character. The attached file
+writer receives full entries independently of display truncation.

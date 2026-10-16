@@ -1,0 +1,81 @@
+{
+  "test_id": "LOG-LEVELS-001-BUILD",
+  "date": "2026-10-15",
+  "classifications": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "b7166b1b6a07f057410d21fd042243b10133f1db8b574106086fc66f2e9d1788",
+  "host_tests": {
+    "result": "HOST_TESTED",
+    "c_sanitizer_runs": 28,
+    "python_tests": 155,
+    "commands": [
+      "make test-host"
+    ],
+    "note": "Initial new test incorrectly waited for a disabled file sink to finish; corrected to assert zero I/O. Full suite rerun with loopback permissions after sandboxed FTP test servers could not start."
+  },
+  "commands": [
+    "make",
+    "make release",
+    "python3 tools/package.py --mode debug"
+  ],
+  "coverage": [
+    "All display/file threshold pairs and disabled file logging",
+    "Legacy fallback and explicit overrides independent of INI order; duplicate/invalid rejection in both parsers",
+    "File-only events preserve display storage, generation, row counts, scroll and redraw count",
+    "Retained early boot entries independently filtered for file replay",
+    "200 KB file-only entry streamed without display truncation or eviction",
+    "Exit routing, manual forced snapshots, ERROR synchronization and failed/finished sink behavior"
+  ],
+  "memory": {
+    "ftp_work_start": "0x20000000",
+    "ftp_work_end": "0x20171540",
+    "ftp_work_limit": "0x20200000"
+  },
+  "hardware": "Pending; not deployed this turn",
+  "debug": {
+    "build_id": "firmftp-debug-b7166b1b6a07",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 42496,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 363520,
+        "method": 1,
+        "offset": 43008
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "229e829e9cd62babb576d4d4777e26239300dc361e0ee839c029ca690a3cd883",
+    "bytes": 406528
+  },
+  "release": {
+    "build_id": "firmftp-release-b7166b1b6a07",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 41984,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 346624,
+        "method": 1,
+        "offset": 42496
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "bd4f3879c758c20def4c7c40f244e36b5e96d31828b248af5904d5b1da9e665b",
+    "bytes": 389120
+  }
+}

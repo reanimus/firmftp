@@ -1,0 +1,58 @@
+{
+  "test_id": "M6-BUILD-002",
+  "evidence": [
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "0f897653176fd220e42926f0047d5148b960f9940f87bd6107c15ab430810540",
+  "debug": {
+    "build_id": "firmftp-debug-0f897653176f",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 306176,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "3c67a380fbdd44f8793e19a155b9c1d0833a79625c6474225d9a4ce6ec3cb7ea",
+    "bytes": 344064
+  },
+  "release": {
+    "build_id": "firmftp-release-0f897653176f",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 36352,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 289280,
+        "method": 1,
+        "offset": 36864
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "8a7fcb7de6e29c6fd06caaac77dcab34d329bd4e95fe738011b2355c24774ade",
+    "bytes": 326144
+  },
+  "tests": {
+    "c_sanitizer_suites": 19,
+    "python_tests": 108,
+    "result": "PASS"
+  },
+  "change": "Remove startup pattern-file dependency and bundled fixture; config read/parse and root lookup remain. Preserve legacy-bundle deployment support.",
+  "hardware": "Pending launch of replacement artifact; no M6 speed or recovery result claimed."
+}

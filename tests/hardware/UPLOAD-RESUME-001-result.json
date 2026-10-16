@@ -1,0 +1,19 @@
+{
+  "test_id": "UPLOAD-RESUME-001",
+  "classification": "HARDWARE_PASS",
+  "build_id": "firmftp-debug-b355cb031ab2",
+  "artifact_sha256": "f46738be5d0080dee36ea2e933ead266dd0053d53b5d7f6f85c277c42f9f0f39",
+  "console": "3DS XL / Luma3DS 13.4 (existing operator record)",
+  "retained_bytes": 65537,
+  "prefix_sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617",
+  "complete_bytes": 262162,
+  "complete_sha256": "f32562f8defa22ecd17ec4254208b0a52dbd85c12b03b07599869e5c43a6f49e",
+  "independent_expected_payload_check": "PASS",
+  "cleanup": "Disposable directory absent on SD",
+  "boot_evidence": "Two distinct startup logs with zero-based uptime; operator reported completion of the shutdown/cold-launch procedure. Exact loader steps and normal boot not separately confirmed.",
+  "shutdown_evidence": "Both logs record stopping service and shutdown; written/synced byte totals match.",
+  "network": "Second launch recovered from one DISCONNECTED association attempt before serving.",
+  "errors": "No ERROR records; expected intentional upload cancellation in phase one.",
+  "limits": "Controlled interruption plus graceful shutdown; no sudden-power-loss claim. Earlier MKD 451 cause unresolved.",
+  "handoff_correction": "Issued request said 262161 bytes; actual deterministic fixture and successful report contain 262162 bytes."
+}

@@ -1,0 +1,106 @@
+{
+  "test_id": "M3-BUILD-001",
+  "evidence": "BUILD_VERIFIED",
+  "date": "2026-10-08",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "build_input_sha256": "22015f9c1e688143b1156f96208c9163cc6934cc1aa2727f316cb71645e8c96d",
+  "commands": [
+    "make test-host",
+    "python3 tools/build.py build --mode debug",
+    "python3 tools/build.py build --mode release"
+  ],
+  "debug": {
+    "build_id": "m3-debug-22015f9c1e68",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 134144,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "286d9b24c9715f48121493e804fc1f794b97521da7d425a11bdb47b7761734f4",
+    "bytes": 172032
+  },
+  "release": {
+    "build_id": "m3-release-22015f9c1e68",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 35328,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 129536,
+        "method": 1,
+        "offset": 35840
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "451aa0a5ed48619a29203ab8e484043f07ac0ec57a24f807cf639a7305197d49",
+    "bytes": 165376
+  },
+  "tools": {
+    "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+    "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+    "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+    "make": "GNU Make 4.3",
+    "python": "Python 3.11.2",
+    "firm_builder": {
+      "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+    },
+    "dma330as": {
+      "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+    },
+    "reference_container": {
+      "name": "openagbfirm:latest",
+      "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+      "use": "existing local image, identity checked before every invocation; no implicit pull"
+    },
+    "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+    "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+  },
+  "host": {
+    "test_id": "M3-HOST-001",
+    "build_input_sha256": "22015f9c1e688143b1156f96208c9163cc6934cc1aa2727f316cb71645e8c96d",
+    "result": "HOST_TESTED",
+    "sanitizers": "address,undefined",
+    "python_tests_passed": 42,
+    "m3_fuzz_iterations": 20000,
+    "coverage": [
+      "Actual RSN selection/association/EAPOL decoders",
+      "Profile, bounds, duplicate event, malformed input and timeout/cancel guards",
+      "Credit starvation/nonblocking M2 bridge and observed scan delivery",
+      "Private SD M2-to-M3 config migration, symlink/invalid-config refusal, recognized earlier-milestone cleanup",
+      "Prior M0/M1/M2 parser, transport and packaging suites"
+    ]
+  },
+  "debug_arm9_identical_to_known_good_m2": true,
+  "arm9_sha256": "cc34610c43e25e21ee83766ec86fa7b98b04404fe0cf6573a632ebe16f863010",
+  "native_warnings": {
+    "debug": [],
+    "release": [
+      "lto-wrapper: using serial compilation of 2 LTRANS jobs (build parallelism only)"
+    ]
+  },
+  "firmware_inputs": "No private blobs/credentials; same exact runtime profile; no new imports.",
+  "hardware": "HARDWARE_PENDING M3-001. No association or EAPOL evidence yet; M2 prerequisite has five passing reported cold launches.",
+  "coverage_limits": [
+    "Connection tuple and data/event layouts need physical-console evidence.",
+    "No WPA2 completion, entropy/nonce generation, EAPOL response, key installation, lwIP, DHCP, IP or FTP in this probe.",
+    "Full M3 traffic/wrong-password/disconnect gate remains pending.",
+    "Cross-mount reproducibility not repeated for this revision; remote CI unrun."
+  ]
+}

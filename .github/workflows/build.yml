@@ -1,0 +1,34 @@
+name: host-and-native
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  native_diagnostics:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build pinned host tools (no system install)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/ctr_firm_builder build/dma330as
+          git -C build/ctr_firm_builder init
+          git -C build/ctr_firm_builder remote add origin https://github.com/derrekr/ctr_firm_builder.git
+          git -C build/ctr_firm_builder fetch --depth 1 origin 3dd773dfe331962d073876b26ddcd38b3e79294e
+          git -C build/ctr_firm_builder checkout --detach FETCH_HEAD
+          git -C build/dma330as init
+          git -C build/dma330as remote add origin https://github.com/profi200/dma330as.git
+          git -C build/dma330as fetch --depth 1 origin 61a8748b67eabc74b76af93af9bb3fcf83d5667e
+          git -C build/dma330as checkout --detach FETCH_HEAD
+          make -C build/ctr_firm_builder
+          make -C build/dma330as VERS_STRING=v0.0.0-61a8748 VERS_MAJOR=0 VERS_MINOR=0
+      - name: Host tests, debug and release
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$PWD/build/ctr_firm_builder:$PWD/build/dma330as:$PATH"
+          make doctor
+          make test-host
+          make
+          make release
+          make package

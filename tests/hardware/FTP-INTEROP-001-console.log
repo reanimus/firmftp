@@ -1,0 +1,38 @@
+# firmftp log v1
+# build=firmftp-debug-02a4ca9adf06
+[000000.000][I] boot: firmftp firmftp-debug-02a4ca9adf06; console 3DS XL
+[000000.023][I] FTP: Export directory: sd:/
+[000000.023][W] FTP: Export root may expose configuration, logs or boot files
+[000000.441][I] network: Starting Wi-Fi
+[000002.550][I] network: Scanning for configured network
+[000005.182][I] network: Connecting to configured network
+[000014.474][I] network: Connected; FTP service ready at <IPv4 redacted>:2121
+[000016.535][I] FTP: Local write unlock accepted (direct uploads)
+[000031.838][I] FTP: Client 1 connected from <IPv4 redacted>; awaiting login
+[000036.611][I] FTP: Client 1 login successful
+[000036.692][I] FTP: Client 1 created directory: /firmftp-interop-15fd18805b6a
+[000036.987][I] FTP: Client 1 created directory: /firmftp-interop-15fd18805b6a/ leading space
+[000037.863][I] FTP: Client 1 created directory: /firmftp-interop-15fd18805b6a/-al
+[000038.034][I] FTP: Client 1 receiving file: /firmftp-interop-15fd18805b6a/fixture.bin
+[000048.223][I] FTP: Client 1 Upload complete: /firmftp-interop-15fd18805b6a/fixture.bin (2097169 bytes)
+[000048.264][I] FTP: Client 1 sending file: /firmftp-interop-15fd18805b6a/fixture.bin
+[000048.335][I] FTP: Client 1 Download cancelled: /firmftp-interop-15fd18805b6a/fixture.bin (24576 bytes)
+[000048.384][I] FTP: Client 1 sending file: /firmftp-interop-15fd18805b6a/fixture.bin
+[000054.892][I] FTP: Client 1 Download complete: /firmftp-interop-15fd18805b6a/fixture.bin (2097169 bytes)
+[000054.923][I] FTP: Client 1 receiving file: /firmftp-interop-15fd18805b6a/quit.bin
+[000055.207][I] FTP: Client 1 Upload complete: /firmftp-interop-15fd18805b6a/quit.bin (65537 bytes)
+[000055.210][I] FTP: Client 1 disconnected
+[000055.294][I] FTP: Client 2 connected from <IPv4 redacted>; awaiting login
+[000055.315][I] FTP: Client 2 login successful
+[000055.372][I] FTP: Client 2 sending file: /firmftp-interop-15fd18805b6a/quit.bin
+[000055.527][I] FTP: Client 2 Download complete: /firmftp-interop-15fd18805b6a/quit.bin (65537 bytes)
+[000055.576][I] FTP: Client 2 deleted file: /firmftp-interop-15fd18805b6a/fixture.bin
+[000055.591][I] FTP: Client 2 deleted file: /firmftp-interop-15fd18805b6a/quit.bin
+[000055.609][I] FTP: Client 2 removed directory: /firmftp-interop-15fd18805b6a/-al
+[000055.628][I] FTP: Client 2 removed directory: /firmftp-interop-15fd18805b6a/ leading space
+[000055.665][I] FTP: Client 2 removed directory: /firmftp-interop-15fd18805b6a
+[000055.677][I] FTP: Client 2 disconnected
+[000342.854][I] service: Stopping service
+[000342.858][I] network: Service stopped
+[000342.863][I] FTP: exit totals: uploads 2, transfers 5; written 2162706 B, synced 2162706 B, download ACKed 2187282 B
+[000342.863][I] shutdown: Shutting down

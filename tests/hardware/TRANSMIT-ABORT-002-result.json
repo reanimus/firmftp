@@ -1,0 +1,115 @@
+{
+  "test_id": "TRANSMIT-ABORT-002",
+  "date": "2026-10-15",
+  "build_id": "firmftp-debug-02a4ca9adf06",
+  "artifact_sha256": "10af1e454e406d1ed48f2f266d3c4a0dd4b395735d23cedf9fc764f59d5cdbd8",
+  "classification": "HARDWARE_PASS",
+  "client": "Transmit 5.11.7 (arm64), LibNcFTP 3.2.3",
+  "client_os": "macOS 27.0.1 (26A434)",
+  "console": "3DS XL / Luma3DS 13.4",
+  "ap": "TP-Link Omada EAP660 / WPA2-CCMP / 2.4 GHz",
+  "test_directory": "/firmftp-transmit-1069f17ddd3b/",
+  "settings_changed": false,
+  "concurrency": "One transfer at a time; binary TYPE I observed",
+  "observations": [
+    {
+      "check": "download cancellation",
+      "result": "PASS",
+      "reply_sequence": [
+        "426 Transfer aborted",
+        "226 Abort complete"
+      ],
+      "client_message": "Aborted successfully."
+    },
+    {
+      "check": "download resume",
+      "result": "PASS",
+      "control_session": "Same transcript connection 1, no new login between abort and REST/RETR",
+      "integrity": {
+        "bytes": 33554432,
+        "sha256": "cc5deb03e1579402ca753c77327b1dacfd008a35e7720938235f4d4cba76eb12",
+        "matches": true,
+        "resume_offset": 24271872
+      }
+    },
+    {
+      "check": "write lock",
+      "result": "PASS",
+      "reply": "550 Writes disabled or locally locked",
+      "recovery": "Operator pressed X, then upload accepted"
+    },
+    {
+      "check": "upload cancellation",
+      "result": "PASS",
+      "reply_sequence": [
+        "426 Transfer aborted",
+        "226 Abort complete"
+      ],
+      "client_message": "Aborted successfully.",
+      "subsequent_command": "MDTM succeeded on same control connection"
+    },
+    {
+      "check": "upload resume/readback",
+      "result": "PASS",
+      "resume_offset": 6327296,
+      "upload_reply": "226 Transfer complete",
+      "control_session": "Same transcript connection 1; REST 6327296 accepted then STOR completed",
+      "integrity": {
+        "bytes": 33554432,
+        "sha256": "cc5deb03e1579402ca753c77327b1dacfd008a35e7720938235f4d4cba76eb12",
+        "matches": true
+      }
+    },
+    {
+      "check": "post-upload SITE CHMOD",
+      "result": "UNSUPPORTED_NONBLOCKING",
+      "reply": "502 Unsupported command",
+      "detail": "Transmit continued to MDTM and full readback after optional CHMOD refusal."
+    }
+  ],
+  "remaining": [],
+  "limitations": [
+    "No packet capture; transcript establishes reply behavior, not raw Telnet/TCP URG framing",
+    "Single-transfer workflow does not retest session-capacity limits"
+  ],
+  "hashes": {
+    "upload/abort-upload.bin": {
+      "bytes": 33554432,
+      "sha256": "cc5deb03e1579402ca753c77327b1dacfd008a35e7720938235f4d4cba76eb12"
+    },
+    "readback/abort-upload.bin": {
+      "bytes": 33554432,
+      "sha256": "cc5deb03e1579402ca753c77327b1dacfd008a35e7720938235f4d4cba76eb12"
+    },
+    "downloads/resume.bin": {
+      "bytes": 33554432,
+      "sha256": "cc5deb03e1579402ca753c77327b1dacfd008a35e7720938235f4d4cba76eb12"
+    }
+  },
+  "sd_readback": {
+    "luma/payloads/firmftp-debug-02a4ca9adf06.firm": {
+      "bytes": 402432,
+      "sha256": "10af1e454e406d1ed48f2f266d3c4a0dd4b395735d23cedf9fc764f59d5cdbd8"
+    },
+    "firmftp-transmit-1069f17ddd3b/abort-upload.bin": {
+      "bytes": 33554432,
+      "sha256": "cc5deb03e1579402ca753c77327b1dacfd008a35e7720938235f4d4cba76eb12"
+    },
+    "firmftp-transmit-1069f17ddd3b/resume.bin": {
+      "bytes": 33554432,
+      "sha256": "cc5deb03e1579402ca753c77327b1dacfd008a35e7720938235f4d4cba76eb12"
+    }
+  },
+  "console_log": "TRANSMIT-ABORT-002-console.log",
+  "transcript": "TRANSMIT-ABORT-002-transcript-excerpts.txt",
+  "shutdown_evidence": "Operator answered Done to START, normal-boot check and remount request. Console log confirms stopping/shutdown and exactly 33554432 bytes written and synced.",
+  "launch_evidence": "Operator reconnected Transmit. Correct build confirmed by console log and SD payload hash; cold-launch procedure not separately reconfirmed.",
+  "error_records": 0,
+  "warning_records": 1,
+  "warning_explanation": "Expected full-SD export warning.",
+  "same_session_evidence": "All transfer operations on console Client 1; single login, no disconnect between ABOR and resumed operations. Transcript connection 1 reports both ABOR sequences successful.",
+  "transmit_disconnected_in_ui": true,
+  "disconnect_note": "Quick Connect pane visible after disconnect action; no QUIT appears in transcript. Console records final client teardown during local shutdown.",
+  "retained_files": "Existing disposable test directory retained, including new abort-upload.bin; no unrelated SD paths changed.",
+  "scope": "Focused actual Transmit upload/download cancellation, resume and integrity workflow; no general FTP compliance claim."
+}

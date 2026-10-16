@@ -1,0 +1,45 @@
+{
+  "test_id": "CLIENT-COMPAT-002",
+  "result": "PASS",
+  "checks": {
+    "MFMT and UTF-8": "PASS",
+    "long paths": "PASS",
+    "255 UTF-16 units": "PASS",
+    "invalid timestamp preserves contents": "PASS"
+  },
+  "files": [
+    {
+      "path_bytes": 54,
+      "leaf_utf8_bytes": 24,
+      "bytes": 4111,
+      "sha256": "f6ae8039df82ce16666daa31e365e1c3cf517eaa7e37f310e8f57ad98451ddcb"
+    },
+    {
+      "path_bytes": 910,
+      "leaf_utf8_bytes": 204,
+      "bytes": 4111,
+      "sha256": "f6ae8039df82ce16666daa31e365e1c3cf517eaa7e37f310e8f57ad98451ddcb"
+    },
+    {
+      "path_bytes": 795,
+      "leaf_utf8_bytes": 765,
+      "bytes": 4111,
+      "sha256": "f6ae8039df82ce16666daa31e365e1c3cf517eaa7e37f310e8f57ad98451ddcb"
+    }
+  ],
+  "directory": "firmftp-compat2-b162ec8c8a69",
+  "elapsed_seconds": 10.268,
+  "classification": "HARDWARE_PASS",
+  "build_id": "firmftp-debug-b355cb031ab2",
+  "artifact_sha256": "f46738be5d0080dee36ea2e933ead266dd0053d53b5d7f6f85c277c42f9f0f39",
+  "diagnostic_test_id": "STORAGE-ERROR-001",
+  "upload_mode": "direct (confirmed by log and mounted config)",
+  "file_log_utf8": "PASS; strict UTF-8 decode, accented/Japanese/emoji and 255-character Japanese leaf preserved",
+  "console_log": "tests/hardware/STORAGE-ERROR-001-console.log",
+  "error_log_count": 0,
+  "cleanup": "Disposable directory absent on SD",
+  "shutdown": "Service stop and shutdown recorded; physical power-off/normal boot not separately confirmed",
+  "launch": "Cold launch requested; not separately confirmed",
+  "previous_failure": "Did not recur; cause unresolved, no claimed fix",
+  "reboot_resume": "HARDWARE_PENDING"
+}

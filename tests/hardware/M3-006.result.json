@@ -1,0 +1,137 @@
+{
+  "test_id": "M3-006",
+  "milestone": "M3 ten-minute memory TCP",
+  "evidence": "HARDWARE_FAIL",
+  "date": "2026-10-08",
+  "artifact_sha256": "79796a1b5b9877a0c9ec5353c5575c76fcc018893e3f1b2a2c07567728c5347c",
+  "artifact_bytes": 266240,
+  "logged_build_id": "m3-debug-826c6f6e9feb",
+  "build_input_sha256": "826c6f6e9febf531aeeb2bb999367bb922cd987617c81755fba58df84a61cc83",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "source_patch_sha256": "2029fd4d9e8ae82f658bd346ca07fcca7c02fbac2672139c06ec48b7a3467c83",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4 chainloader",
+  "launch_type_and_steps": "M3-006 cold/direct-Luma procedure requested; operator reports client timeout and supplied saved console log on remounted SD. Cold/no-HOME/LOG CLOSED0/START/normal boot not separately confirmed in this message.",
+  "ap_model": "two TP-Link Omada EAP660 APs",
+  "security_mode": "WPA2/WPA3 mixed; selected WPA2-PSK/CCMP with optional PMF",
+  "band_channel": "2.4 GHz, channel1 (2412 MHz)",
+  "client_os_client_and_version": "Darwin27.0.0 / Python3.9.7 / tools/m3_client.py FFM3-v1",
+  "last_stage": "M3 SAFE STOP",
+  "displayed_error": "18 AUTH_FAILED / WPA2 FORMAT2",
+  "expected_result": ">=600000ms bidirectional checksummed stream with ICMP and cleanup",
+  "observed_result": "ICMP passes. 559 verified blocks/1756299 bytes each direction over client198.04s. Console stops on unsupported group-key-shaped EAPOL 0x1382; client then times out. No ten-minute or aggregate-final-hash pass.",
+  "elapsed_ticks": 144479692,
+  "ticks_per_ms": 524,
+  "tcp_run_until_stop_ms": 197954.374,
+  "firmware_profile_and_hashes": {
+    "profile": "ar6014-nwm-11264",
+    "verified_blobs": 4,
+    "chip": "0d000001",
+    "bmi": "2300006f/type2",
+    "wmi": "230000eb/2/3/phy2",
+    "hashes": {
+      "database.bin": "58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03",
+      "main_type4.bin": "99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b",
+      "stub_code.bin": "c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea",
+      "stub_data.bin": "3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d"
+    }
+  },
+  "failure_frame_metadata": {
+    "eapol_version": 2,
+    "descriptor": 2,
+    "key_info": "1382",
+    "key_length": 0,
+    "encrypted_key_bytes": 32,
+    "nwm_body_bytes": 155,
+    "snap": "888e",
+    "envelope_check": "OK",
+    "mic_validation_for_this_frame": "NOT_ATTEMPTED; class unsupported in issued code",
+    "interpretation": "Matches WPA2 group message1 shape; authenticity/content not established from metadata"
+  },
+  "authentication": {
+    "nonce_slot": 4,
+    "m1": 1,
+    "m2": 1,
+    "m3": 1,
+    "m3_mic_valid": true,
+    "mic_failures": 0,
+    "m4": 1,
+    "key_commands": 2,
+    "sync": 4,
+    "gtk_index": 2
+  },
+  "ip": {
+    "dhcp_bound": true,
+    "rx_frames": 5231,
+    "rx_bytes": 2226226,
+    "arp_received": 291,
+    "icmp_received": 6,
+    "udp_received": 568,
+    "tx_full": 416,
+    "tx_high": 4,
+    "rx_dropped": 0,
+    "heap_high": 4712,
+    "pbuf_high": 2,
+    "stopped": true,
+    "address_cleared": true
+  },
+  "tcp": {
+    "blocks": 559,
+    "bytes": 1756299,
+    "received": 1783131,
+    "consumed": 1783131,
+    "queued": 1783147,
+    "acked": 1781051,
+    "unacked_at_stop": 2096,
+    "pending": 0,
+    "pending_high": 1024,
+    "refused": 0,
+    "busy": 0,
+    "stream_error": 0,
+    "tcp_error": 0,
+    "done": false,
+    "stopped": true,
+    "secret_cleared": true,
+    "pcbs_high": 1,
+    "segments_high": 5
+  },
+  "cleanup": {
+    "sd_before": true,
+    "sd_after": true,
+    "radio_quiesced": true,
+    "heap_used": 0,
+    "pbuf_used": 0,
+    "udp_used": 0,
+    "tcp_pcbs": 0,
+    "tcp_listeners": 0,
+    "tcp_segments": 0,
+    "tx_queue": 0,
+    "timeouts": 5
+  },
+  "file_hash_results": [
+    {
+      "path": "tests/hardware/M3-006-run-0.log",
+      "bytes": 10009,
+      "sha256": "c98a2bfe4381a9888992b838ae92b3f397a3560b0eaa7e7f7e476c8895cdfd70"
+    },
+    {
+      "path": "tests/hardware/M3-006-client.json",
+      "bytes": 505,
+      "sha256": "52128c7b7b1c39404656e476626692fe41bd4301261ecf4107d6def6989e2847"
+    }
+  ],
+  "photo_and_sanitized_log_paths": [
+    "tests/hardware/M3-006-run-0.log",
+    "tests/hardware/M3-006-client.json"
+  ],
+  "recovery_result": "Log confirms SD/radio/IP/heap/pbuf/TCP cleanup; normal boot not explicitly reconfirmed in this report.",
+  "repeat_count": 1,
+  "next_smallest_experiment": "Authenticated group-key renewal with duplicate/replay/no-reinstallation tests, then one cold ten-minute TCP retry without AP changes.",
+  "evidence_limits": [
+    "This frame was rejected before MIC verification; no claim of authentic AP update solely from logged flags",
+    "Per-block checks pass for observed blocks, but no final aggregate SHA or ten-minute pass",
+    "TX queue pressure416 observed, not proof of leak/failure; heap high4712 and final0",
+    "Full M3 failures/recovery and other models/APs remain pending"
+  ]
+}

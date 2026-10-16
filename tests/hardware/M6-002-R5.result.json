@@ -1,0 +1,58 @@
+{
+  "test_id": "M6-002-R5",
+  "evidence": "HARDWARE_FAIL",
+  "scope": "Active-transfer AP-loss/recovery",
+  "displayed_build_id": "firmftp-debug-0f897653176f",
+  "artifact_sha256": "3c67a380fbdd44f8793e19a155b9c1d0833a79625c6474225d9a4ce6ec3cb7ea",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "ap_model": "two TP-Link Omada EAP660",
+  "security_mode": "WPA2/WPA3 mixed using WPA2-PSK/CCMP",
+  "operator_report": "It never recovered following the RECONNECT_WAIT.",
+  "client_report": "tests/hardware/M6-002-R5-client.json",
+  "observed_result": {
+    "baseline_checks": "PASS",
+    "five_roundtrip_hashes": "PASS",
+    "direct_sd_hashes": "PASS",
+    "sentinel_unchanged": true,
+    "interrupted_final_absent": true,
+    "temporary_files_absent": true,
+    "retries": 3,
+    "attempts": [
+      {
+        "attempt": 0,
+        "served": true,
+        "session_error": "DISCONNECTED",
+        "clean": true
+      },
+      {
+        "attempt": 1,
+        "boot_error": "AP_NOT_FOUND",
+        "clean": true
+      },
+      {
+        "attempt": 2,
+        "session_error": "DISCONNECTED",
+        "clean": true
+      },
+      {
+        "attempt": 3,
+        "associated": true,
+        "session_error": "AUTH_FAILED",
+        "auth_error": "STATE",
+        "eapol_frames": 1,
+        "m1_seen": false,
+        "clean": true
+      }
+    ],
+    "client_exit": "KeyboardInterrupt during ap_recovery",
+    "root_check": true
+  },
+  "interpretation": "Recovery ran to its bounded third retry; it did not hang in the backoff. Final attempt associated then failed before processing first EAPOL in the supplicant. Native FTP config reload zeroed the shared .ftp_work arena, including WPA heap/lwIP pools, while persistent initialized flags and lwIP timer pointers survived. This is a source-confirmed lifetime bug reproduced by native-reload host regression; consistent with final STATE failure. Earlier AP absence/disconnect are separate observations. Physical recovery after fix remains pending.",
+  "source_fix": "ftp_native_load clears NOLOAD arena once per payload boot, resets only its drained storage buffers on reload, and rejects reload with a pending ARM9 buffer owner. No security or retry-policy relaxation.",
+  "full_log_sha256": "0fc4ea952d273af1e5847da5310bd4c7a085e781a022a1945fb861f0a88fdb3e",
+  "sanitized_log_path": "tests/hardware/M6-002-R5-log-excerpt.txt",
+  "recovery_result": "All attempts clean/quiesced and SD root check passed; operator shutdown/normal boot not separately confirmed for this failed run.",
+  "repeat_count": 1,
+  "next_experiment": "M6-003: corrected allocator lifetime, same AP-loss/recovery test with a fresh fixture."
+}

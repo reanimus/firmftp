@@ -1,0 +1,80 @@
+{
+  "test_id": "FTP-ASCII-001-BUILD",
+  "date": "2026-10-15",
+  "classifications": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "2373ac09d50ef08d81e1dc9889402ee6905bbac112f28dc84ce6e1eb0b8c2e15",
+  "host_tests": {
+    "result": "HOST_TESTED",
+    "c_sanitizer_runs": 28,
+    "python_tests": 155,
+    "commands": [
+      "make test-host"
+    ],
+    "note": "Focused socket test first exposed a full-consumption assertion in the POSIX test adapter; retained-input handling fixed. An intermediate hardware-request edit failed syntax validation and was corrected before the passing full suite."
+  },
+  "debug": {
+    "build_id": "firmftp-debug-2373ac09d50e",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 42496,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 363520,
+        "method": 1,
+        "offset": 43008
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "d3d2ea53141be9143545cd38cce391187ea3eca73364984e27d6766f8021c490",
+    "bytes": 406528
+  },
+  "release": {
+    "build_id": "firmftp-release-2373ac09d50e",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 41984,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 346624,
+        "method": 1,
+        "offset": 42496
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "8b177cdc5d2a66041a3bb7eebdfd15e00f50d71a3d291b58aa134a81a0ef4bc1",
+    "bytes": 389120
+  },
+  "coverage": [
+    "Streaming LF/NVT CRLF and CR-NUL conversion; mixed, empty, unterminated and high-bit input",
+    "Every split of mixed upload data in staged/direct modes; pending CR at EOF and cancellation",
+    "Maximum expansion, bounded socket sends, delayed writes and ACK-gated completion",
+    "Actual lwIP receive-window credit with shrinking chunks beyond a whole window",
+    "Binary resume regression, ASCII SIZE 550 / REST 504 and continued session use",
+    "Operator script against actual C core over real sockets in both upload modes"
+  ],
+  "workspace": {
+    "start": "0x20000000",
+    "end": "0x20171540",
+    "reserved_end": "0x20200000"
+  },
+  "deployment": "Not deployed; known-good SD build b043b4ce6a64 unchanged.",
+  "not_tested": [
+    "Native hardware ASCII transfers",
+    "Transmit ASCII transfers on this build"
+  ]
+}

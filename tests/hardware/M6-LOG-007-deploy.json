@@ -1,0 +1,24 @@
+{
+  "test_id": "M6-LOG-007-DEPLOY",
+  "classification": "BUILD_VERIFIED",
+  "build_id": "firmftp-debug-6f526165ad7b",
+  "sha256": "c3cd3cbd7fe7c46e49e9cbc2ccf9c69da6714e9faf065695a6116e367e835533",
+  "sd_readback": "PASS",
+  "logging_settings": {
+    "log_level": "info",
+    "log_file": "1",
+    "log_scrollback_bytes": "1048576"
+  },
+  "private_configuration_byte_identical": true,
+  "boot_firmware_logs_unrelated_payloads_preserved": true,
+  "existing_fixture_metadata_preserved": true,
+  "removed_payloads": [
+    "firmftp-debug-3ced3c443e97.firm"
+  ],
+  "rollback_ini": "local/log-levels-deploy/original.ini",
+  "hardware": "HARDWARE_PENDING",
+  "fixture_manifest": "local/log-levels-007/manifest.json",
+  "fixture_directory": "ftp-fixtures-3efad9712aad",
+  "fixture_prepare_readback": "PASS",
+  "bundle_zip_sha256": "b5f1477959f93066b1e6f7973117a3a741562627c41a4f523afba7ad8be89f52"
+}

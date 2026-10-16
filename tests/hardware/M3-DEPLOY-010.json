@@ -1,0 +1,62 @@
+{
+  "test_id": "M3-DEPLOY-010",
+  "evidence": "HOST_TESTED",
+  "date": "2026-10-08",
+  "command": "python3 tools/prepare_sd.py --bundle dist/m3-debug-4666930620f4 --sd-root /Volumes/Depth --reuse-config",
+  "sd_root": "/Volumes/Depth",
+  "build_id": "m3-debug-4666930620f4",
+  "artifact": {
+    "filename": "firmftp-m3-debug-4666930620f4.firm",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 138240,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "052bead277a8645b6cb18170c7ea6baa4a417932d3461cb6be60c09c6c3d139f",
+    "bytes": 176128
+  },
+  "build_input_sha256": "4666930620f4b647d8b6300a9ec6d94ad4b7780e9943df23d3b6839fa46386de",
+  "source_patch_sha256": "2b8f03d721be5a1b68418bb6cda40e93927d896c095f0a3f91b1bb2f20a8b7a8",
+  "bundle_zip": {
+    "path": "dist/m3-debug-4666930620f4.zip",
+    "bytes": 3865490,
+    "sha256": "4eaa9a9b1b7ab92e37b17127ca26602a3dadf432a4119ba372a394e5a97a1512"
+  },
+  "readback_sha256_bytes_and_embedded_id_match": true,
+  "removed_only_exact_recognized_prior_payload": "firmftp-m3-debug-fed887e2100e.firm",
+  "prior_log_entries_unchanged": 31,
+  "other_payloads_unchanged": 7,
+  "boot_firm_unchanged": true,
+  "private_config_unchanged": true,
+  "private_auth_contents_read": false,
+  "private_auth_size_mtime_unchanged": true,
+  "nonce_markers_unchanged": true,
+  "nonce_marker_count": 9,
+  "fixture_unchanged": true,
+  "rollback_bundles": [
+    {
+      "path": "dist/m3-debug-831b90462a4a.zip",
+      "sha256": "a8d53a82b2c5504564608f23a7f9fd62fec2e6610b2b61c279603828bbabba94",
+      "unchanged": true
+    },
+    {
+      "path": "dist/m3-debug-fed887e2100e.zip",
+      "sha256": "d3835a0f4c78a20832d2878667a34092472734d2a7445eca717ab318a0c7c127",
+      "unchanged": true
+    }
+  ],
+  "request_archive": "tests/hardware/M3-010.request.md",
+  "hardware": "HARDWARE_PENDING",
+  "next_observation": "One short cold direct-Luma absent-AP test, APs available and no client. Expect AP_NOT_FOUND with known AP observed/test matches0 and no auth/IP/nonce. Save A/LOG CLOSED0, START/normal boot and remount. Link-loss check remains separate."
+}

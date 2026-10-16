@@ -1,0 +1,40 @@
+# firmftp log v1
+# build=firmftp-debug-0ddc9f60694a
+[000000.000][I] boot: firmftp firmftp-debug-0ddc9f60694a; console 3DS XL
+[000000.028][I] FTP: Export directory: sd:/
+[000000.028][W] FTP: Export <redacted> may expose configuration, logs or boot files
+[000003.151][I] network: Starting Wi-Fi
+[000005.266][I] network: Scanning for configured network
+[000007.898][I] network: Connecting to configured network
+[000014.755][I] network: Connected; FTP service ready at <IPv4>:2121
+[000056.418][I] FTP: Local write unlock accepted
+[000058.168][I] FTP: Client 1 connected from <IPv4>; awaiting login
+[000058.181][I] FTP: Client 1 login successful
+[000058.227][I] FTP: Client 1 created directory: /<fixture>
+[000058.254][I] FTP: Client 1 receiving file: /<fixture>/caf?? ????????? ????.bin
+[000058.363][I] FTP: Client 1 Upload complete: /<fixture>/caf?? ????????? ????.bin (16394 bytes)
+[000058.467][I] FTP: Client 1 sending file: /<fixture>/caf?? ????????? ????.bin
+[000058.502][I] FTP: Client 1 Download complete: /<fixture>/caf?? ????????? ????.bin (16394 bytes)
+[000058.530][I] FTP: Client 1 sending file: /<fixture>/caf?? ????????? ????.bin
+[000058.565][I] FTP: Client 1 Download complete: /<fixture>/caf?? ????????? ????.bin (16393 bytes)
+[000058.602][I] FTP: Client 1 sending file: /<fixture>/caf?? ????????? ????.bin
+[000058.639][I] FTP: Client 1 Download complete: /<fixture>/caf?? ????????? ????.bin (15371 bytes)
+[000058.667][I] FTP: Client 1 sending file: /<fixture>/caf?? ????????? ????.bin
+[000058.711][I] FTP: Client 1 Download complete: /<fixture>/caf?? ????????? ????.bin (15370 bytes)
+[000058.743][I] FTP: Client 1 sending file: /<fixture>/caf?? ????????? ????.bin
+[000058.745][I] FTP: Client 1 Download complete: /<fixture>/caf?? ????????? ????.bin (0 bytes)
+[000058.786][I] FTP: Client 1 receiving file: /<fixture>/caf?? ????????? ????.bin
+[000058.830][I] FTP: Client 1 Upload complete: /<fixture>/caf?? ????????? ????.bin (14 bytes)
+[000058.855][I] FTP: Client 1 sending file: /<fixture>/caf?? ????????? ????.bin
+[000058.861][I] FTP: Client 1 Download complete: /<fixture>/caf?? ????????? ????.bin (1039 bytes)
+[000058.895][I] FTP: Client 1 Upload failed: /<fixture>/caf?? ????????? ????.bin (0 bytes; FTP result 554)
+[000058.923][I] FTP: Client 1 sending file: /<fixture>/caf?? ????????? ????.bin
+[000058.929][I] FTP: Client 1 Download complete: /<fixture>/caf?? ????????? ????.bin (1039 bytes)
+[000058.985][I] FTP: Client 1 renamed to: /<fixture>/renomm??.bin
+[000059.004][I] FTP: Client 1 deleted file: /<fixture>/renomm??.bin
+[000059.023][I] FTP: Client 1 removed directory: /<fixture>
+[000059.028][I] FTP: Client 1 disconnected
+[000061.879][I] service: Stopping service
+[000061.883][I] network: Service stopped
+[000061.893][I] FTP: exit totals: uploads 2, transfers 12; written 16408 B, synced 16408 B, download ACKed 65739 B
+[000061.893][I] shutdown: Shutting down

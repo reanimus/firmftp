@@ -1,0 +1,60 @@
+# firmftp log v1
+# build=firmftp-debug-651a86b1ff87
+[000000.000][I] boot: firmftp firmftp-debug-651a86b1ff87; console 3DS XL
+[000000.027][I] FTP: Export directory: sd:/
+[000000.027][W] FTP: Export root may expose configuration, logs or boot files
+[000000.518][I] network: Starting Wi-Fi
+[000002.630][I] network: Scanning for configured network
+[000005.262][I] network: Connecting to configured network
+[000012.438][I] network: Connected; FTP service ready at <IPv4>:2121
+[000022.494][I] FTP: Client 1 connected from <IPv4>; awaiting login
+[000022.511][I] FTP: Client 1 login successful
+[000022.590][I] FTP: Client 1 disconnected
+[000027.382][I] FTP: Local write unlock accepted
+[000029.013][I] FTP: Client 2 connected from <IPv4>; awaiting login
+[000029.037][I] FTP: Client 2 login successful
+[000029.072][I] FTP: Client 2 created directory: /<fixture>
+[000029.100][I] FTP: Client 2 created directory: /<fixture>/nested
+[000029.147][I] FTP: Client 2 receiving file: /<fixture>/original.bin
+[000034.818][I] FTP: Client 2 Upload complete: /<fixture>/original.bin (1048576 bytes)
+[000034.860][I] FTP: Client 2 sending file: /<fixture>/original.bin
+[000037.172][I] FTP: Client 2 Download complete: /<fixture>/original.bin (1048576 bytes)
+[000037.214][I] FTP: Client 2 receiving file: /<fixture>/original.bin
+[000037.285][I] FTP: Client 2 Upload complete: /<fixture>/original.bin (1037 bytes)
+[000037.320][I] FTP: Client 2 sending file: /<fixture>/original.bin
+[000037.393][I] FTP: Client 2 Download complete: /<fixture>/original.bin (1037 bytes)
+[000037.436][I] FTP: Client 2 receiving file: /<fixture>/empty.bin
+[000037.465][I] FTP: Client 2 Upload complete: /<fixture>/empty.bin (3 bytes)
+[000037.501][I] FTP: Client 2 receiving file: /<fixture>/empty.bin
+[000037.548][I] FTP: Client 2 Upload complete: /<fixture>/empty.bin (0 bytes)
+[000037.586][I] FTP: Client 2 sending file: /<fixture>/empty.bin
+[000037.589][I] FTP: Client 2 Download complete: /<fixture>/empty.bin (0 bytes)
+[000037.621][I] FTP: Client 2 receiving file: /<fixture>/original.bin
+[000037.651][I] FTP: Client 2 Upload cancelled: /<fixture>/original.bin (0 bytes)
+[000037.691][I] FTP: Client 2 sending file: /<fixture>/original.bin
+[000037.700][I] FTP: Client 2 Download complete: /<fixture>/original.bin (1037 bytes)
+[000037.738][I] FTP: Client 2 renamed to: /<fixture>/nested/moved file.bin
+[000037.778][I] FTP: Client 2 renamed to: /<fixture>/renamed
+[000037.821][I] FTP: Client 2 sending file: /<fixture>/renamed/moved file.bin
+[000037.838][I] FTP: Client 2 Download complete: /<fixture>/renamed/moved file.bin (1037 bytes)
+[000038.064][I] FTP: Client 2 sending file: /<fixture>/renamed/moved file.bin
+[000038.075][I] FTP: Client 2 Download complete: /<fixture>/renamed/moved file.bin (1037 bytes)
+[000038.113][I] FTP: Client 2 receiving file: /<fixture>/locked.bin
+[000060.834][I] FTP: Client 2 Upload complete: /<fixture>/locked.bin (4194304 bytes)
+[000060.882][I] FTP: Client 2 sending file: /<fixture>/locked.bin
+[000060.966][I] FTP: Client 3 connected from <IPv4>; awaiting login
+[000060.996][I] FTP: Client 3 login successful
+[000061.084][I] FTP: Client 3 disconnected
+[000061.115][I] FTP: Client 2 Download cancelled: /<fixture>/locked.bin (62464 bytes)
+[000061.177][I] FTP: Client 2 sending file: /<fixture>/locked.bin
+[000070.660][I] FTP: Client 2 Download complete: /<fixture>/locked.bin (4194304 bytes)
+[000070.702][I] FTP: Client 2 deleted file: /<fixture>/locked.bin
+[000070.731][I] FTP: Client 2 deleted file: /<fixture>/renamed/moved file.bin
+[000070.759][I] FTP: Client 2 removed directory: /<fixture>/renamed
+[000070.777][I] FTP: Client 2 deleted file: /<fixture>/empty.bin
+[000070.816][I] FTP: Client 2 removed directory: /<fixture>
+[000070.830][I] FTP: Client 2 disconnected
+[000076.820][I] service: Stopping service
+[000076.829][I] network: Service stopped
+[000078.047][I] FTP: exit totals: uploads 5, transfers 12; written 5243920 B, synced 5243920 B, download ACKed 5309492 B
+[000078.047][I] shutdown: Shutting down

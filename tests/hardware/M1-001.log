@@ -1,0 +1,33 @@
+firmftp M1 diagnostic
+build=m1-debug-dc6a74c9def7
+model=3DS XL
+network=OFF
+ftp_writes=OFF
+firmware_profile=NONE
+fixture_bytes=513 sd_before=1 sd_after=1
+input_edges=1
+radio_error=15 CIS_FORMAT stage=7 SDIO CIS elapsed_ticks=94056 quiesced=1
+controller_revision=0009 ports=0100 ocr=90ffff00 rca=0001
+cccr=11 sd_revision=00 caps=17 functions=1 io_enable=00 io_ready=00 irq_enable=00 bus=00
+vendor=0271 device=0201 identity_valid=0 common_cis=001000 f0_max_block=2048
+chip_id=00000000 chip_id_valid=0 bmi_target_info=NOT_QUERIED
+commands=38 cmd52_read_bytes=32 cmd52_write_bytes=0 pio_read_bytes=0 pio_write_bytes=0 data_commands_ok=0
+last_command=0434 arg=00204e00 response=00001000 status=00800421 error_status=00002000
+function=1 interface=00 extended=00 cis=000000 block_size=0
+ticks=346 stage=DISPLAY OK result=0
+ticks=446 stage=PXI result=0
+ticks=546 stage=SD MOUNT result=0
+ticks=11533 stage=CONFIG READ result=0
+ticks=12583 stage=EXPORT ROOT result=0
+ticks=12980 stage=SD FIXTURE BEFORE result=0
+ticks=13935 stage=RADIO HOST result=0
+ticks=14035 stage=RADIO RESET result=0
+ticks=93267 stage=SDIO CMD0 result=0
+ticks=93489 stage=SDIO OCR result=0
+ticks=99514 stage=SDIO RCA result=0
+ticks=99843 stage=SDIO SELECT result=0
+ticks=100171 stage=SDIO CCCR result=0
+ticks=102652 stage=SDIO CIS result=0
+ticks=108436 stage=SD FIXTURE AFTER result=0
+ticks=110427 stage=RADIO SAFE STOP result=15
+ticks=31949362 stage=LOG CREATE result=0

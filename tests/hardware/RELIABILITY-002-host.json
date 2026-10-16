@@ -1,0 +1,32 @@
+{
+  "test_id": "RELIABILITY-002-HOST",
+  "classifications": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "HARDWARE_PENDING"
+  ],
+  "date": "2026-10-15",
+  "native_build_id": "firmftp-debug-b7166b1b6a07",
+  "native_artifact_sha256": "229e829e9cd62babb576d4d4777e26239300dc361e0ee839c029ca690a3cd883",
+  "native_bytes": 406528,
+  "native_inputs_unchanged": 782,
+  "native_build_note": "Unchanged previously verified FIRM. No build or SD deployment required. Client-only fix.",
+  "client_index": {
+    "sha256": "82be9d4847809c36fc627357550ca50a9373ba65dbe9da7d9754d9a9eea8d327",
+    "files": {
+      "reliability_client.py": "a125880c67cabfe1002d7227863e38f842a1b3570671f2a30468f78c7f7ea1b4",
+      "ftp_ascii_client.py": "2ec0a12e83f7c6d9faab7556d334c8637e3ca7db222ead20dc9453dd26c23164",
+      "ftp_interop_client.py": "6f2518a42164db4ab57f4a29adc4852cca7237e7ee1aa23db01c98ff9b564117"
+    }
+  },
+  "host_tests": {
+    "command": "make test-host",
+    "result": "PASS",
+    "c_sanitizer_runs": 28,
+    "python_tests": 167,
+    "scope": "Actual C-core loopback direct/staged restart, fresh-login failure, live-old-session rejection; fake socket lost-FIN/RST requiring active probe, timeout/response-size/total-deadline and error classification."
+  },
+  "kit": "dist/reliability-client-82be9d484780",
+  "request": "RELIABILITY-002-request.md",
+  "hardware": "Short recovery retry pending. RELIABILITY-001 30-minute soak passed; client recovery checks did not complete."
+}

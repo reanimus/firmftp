@@ -1,0 +1,130 @@
+{
+  "test_id": "M4-BUILD-005",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "hardware": "HARDWARE_PENDING",
+  "source_sha256": "e18866eb2361e3fa4118bbce2f67f814f7b37a9c86a00a6d6418909a5dfa7bfa",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "tests": {
+    "result": "PASS",
+    "c_sanitizer_suites": 16,
+    "python_tests": 93,
+    "sanitizers": "address,undefined",
+    "commands": [
+      "make test-host",
+      "python3 tools/build.py build --mode debug",
+      "python3 tools/build.py build --mode release"
+    ],
+    "coverage": "Actual coordinated M1 four-bit transition; unrelated card/host bits preserved, E4MI disabled; CMD53 requires matching widths; odd/even transfers; failed readbacks, E4MI stuck, cancel after card switch, missing response, R5 error, precondition guards and reset cleanup; existing auth/lwIP/FTP regressions."
+  },
+  "artifacts": {
+    "debug": {
+      "build_id": "m4-debug-e18866eb2361",
+      "firm": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 37376,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 297984,
+            "method": 1,
+            "offset": 37888
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "a7b3b8d7d6476ecce81c809f055f05495943f48531f492d46c7e8b7e95f59cb4",
+        "bytes": 335872
+      },
+      "tools": {
+        "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+        "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+        "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+        "make": "GNU Make 4.3",
+        "python": "Python 3.11.2",
+        "firm_builder": {
+          "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+        },
+        "dma330as": {
+          "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+        },
+        "reference_container": {
+          "name": "openagbfirm:latest",
+          "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+          "use": "existing local image, identity checked before every invocation; no implicit pull"
+        },
+        "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+        "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+      }
+    },
+    "release": {
+      "build_id": "m4-release-e18866eb2361",
+      "firm": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 36352,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 281088,
+            "method": 1,
+            "offset": 36864
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "ac62ae03a95c2b0d8809dec49679e4a5fb80254dd4d8fc0c8948810d224a698e",
+        "bytes": 317952
+      },
+      "tools": {
+        "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+        "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+        "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+        "make": "GNU Make 4.3",
+        "python": "Python 3.11.2",
+        "firm_builder": {
+          "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+        },
+        "dma330as": {
+          "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+        },
+        "reference_container": {
+          "name": "openagbfirm:latest",
+          "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+          "use": "existing local image, identity checked before every invocation; no implicit pull"
+        },
+        "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+        "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+      }
+    }
+  },
+  "bus": {
+    "data_clock_hz": 4189247,
+    "bus_width_bits": 4,
+    "startup_width_bits": 1,
+    "mode": "byte-mode PIO; no DMA or block-mode change",
+    "retry_policy": "No retry/fallback after partial width switch; terminal radio reset"
+  },
+  "baseline": {
+    "test_id": "M4-004",
+    "build_id": "m4-debug-fc4abd1cf14b",
+    "large_file_kib_per_second": 249.016
+  },
+  "coverage_gaps": [
+    "Physical DAT1-3 integrity, throughput, GTK and clean shutdown on four-bit candidate",
+    "Other models remain unsupported",
+    "WPA/TKIP/WEP integration held; M5/M6 incomplete"
+  ],
+  "release_warning": "Serial LTO compilation only; no source warnings"
+}

@@ -1,0 +1,51 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import package
+from build import ROOT
+
+class PackageTests(unittest.TestCase):
+    def setUp(self):
+        self.root=Path(tempfile.mkdtemp(prefix="package-",dir=ROOT/"build/host"))
+        self.out=self.root/"build/debug"; self.out.mkdir(parents=True)
+        host=self.root/"build/host"; host.mkdir()
+        self.m={"build_input_sha256":"current","artifacts":{}}
+        (self.out/"verified.json").write_text(json.dumps(self.m))
+        (host/"verified.json").write_text(json.dumps({"build_input_sha256":"current"}))
+        self.a=patch.object(package,"ROOT",self.root); self.a.start(); self.addCleanup(self.a.stop)
+        self.b=patch.object(package,"source_identity",return_value=("current",{})); self.b.start(); self.addCleanup(self.b.stop)
+    def test_missing_success_sentinel(self):
+        (self.out/"verified.json").unlink()
+        with self.assertRaises(FileNotFoundError): package.checked_manifest("debug")
+    def test_changed_source(self):
+        with patch.object(package,"source_identity",return_value=("changed",{})),self.assertRaises(ValueError):
+            package.checked_manifest("debug")
+    def test_changed_host_tests(self):
+        (self.root/"build/host/verified.json").write_text('{"build_input_sha256":"old"}')
+        with self.assertRaises(ValueError): package.checked_manifest("debug")
+    def test_tampered_artifact(self):
+        self.m["artifacts"]={"firmftp-m0.firm":"not-the-hash"}
+        (self.out/"verified.json").write_text(json.dumps(self.m))
+        (self.out/"firmftp-m0.firm").write_bytes(b"tampered")
+        with self.assertRaises(ValueError): package.checked_manifest("debug")
+
+    def test_guides_and_public_evidence_are_packaged_directly(self):
+        docs=self.root/'docs'; docs.mkdir()
+        evidence=self.root/'tests/hardware'; evidence.mkdir(parents=True)
+        public=[docs/'RELEASE.md',evidence/'result.json',evidence/'console.log',
+                evidence/'request.md',evidence/'result-template.txt']
+        for p in public: p.write_text('public fixture')
+        for name in ('private.pcap','events.log.raw','firmware.bin','.DS_Store'):
+            (evidence/name).write_text('must not enter package')
+        self.assertEqual(set(package.documentation_files()),set(public))
+
+    def test_documentation_cannot_follow_symlinks(self):
+        docs=self.root/'docs'; docs.mkdir()
+        outside=self.root/'private.txt'; outside.write_text('must not enter package')
+        (docs/'RELEASE.md').symlink_to(outside)
+        with self.assertRaisesRegex(ValueError,'regular workspace files'):
+            package.documentation_files()
+
+if __name__=="__main__": unittest.main()

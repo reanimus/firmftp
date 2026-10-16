@@ -1,0 +1,59 @@
+{
+  "test_id": "M6-002-upload",
+  "evidence": "HARDWARE_FAIL",
+  "scope": "Client roundtrip attempt blocked before accepted upload; upload throughput unmeasured",
+  "displayed_build_id": "firmftp-debug-0f897653176f",
+  "artifact_sha256": "3c67a380fbdd44f8793e19a155b9c1d0833a79625c6474225d9a4ce6ec3cb7ea",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "observed_result": {
+    "ftp_serving": true,
+    "writes_configured": true,
+    "writes_unlocked": true,
+    "accepted_uploads": 0,
+    "upload_bytes": 0,
+    "sentinel_download_bytes": 513,
+    "filesystem_errors": 0,
+    "clean_service_stop": true
+  },
+  "client_result": {
+    "test_id": "M6-002",
+    "result": "FAIL",
+    "checks": {
+      "locked_authorization": "PASS",
+      "no_overwrite": "PASS"
+    },
+    "files": [],
+    "refusal_codes": [
+      {
+        "stage": "locked_authorization",
+        "code": "550"
+      },
+      {
+        "stage": "confinement_and_existing_file",
+        "code": "550"
+      },
+      {
+        "stage": "confinement_and_existing_file",
+        "code": "550"
+      }
+    ],
+    "client": "Python ftplib",
+    "elapsed_seconds": 13.281,
+    "failure": "error_perm",
+    "failed_stage": "roundtrips"
+  },
+  "interpretation": "The first roundtrip destination empty.bin already exists in the selected fixture directory. Source rejects an existing destination with 550. This explains the observed error_perm and zero accepted uploads; the client did not capture the exact failing reply. All five roundtrip destinations exist, but their creation history is not established by this run.",
+  "prior_association_failure": "Did not repeat in this saved run; cold-launch procedure not separately confirmed. Original failure remains unresolved intermittent evidence.",
+  "recovery_result": "Saved log and mounted SD available; LOG CLOSED, START and normal boot not separately confirmed for this run.",
+  "full_log_sha256": "145675fd92629fa86b710ef90f1395a339dd9004c16706a643a64c6ad9809efa",
+  "sanitized_log_path": "tests/hardware/M6-002-upload-log-excerpt.txt",
+  "next_experiment": "M6-002-R2: unchanged payload, fresh disposable fixture, upload integrity/timing without AP interruption.",
+  "fresh_fixture": {
+    "manifest": "local/m6-002/manifest.json",
+    "sd_directory": "sd:/ftp/ftp-fixtures-c6db942eeb3b/",
+    "sentinel_verified": true,
+    "other_files": 0
+  },
+  "changes": "Created only a new unique fixture directory and sentinel on SD; preserved old fixtures, payload and configuration."
+}

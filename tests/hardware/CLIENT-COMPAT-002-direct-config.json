@@ -1,0 +1,8 @@
+{
+  "test_id": "CLIENT-COMPAT-002-DIRECT-CONFIG",
+  "configuration_readback": "PASS",
+  "upload_mode": "direct",
+  "other_settings_preserved": true,
+  "private_backup_saved": true,
+  "hardware": "HARDWARE_PENDING"
+}

@@ -1,0 +1,299 @@
+{
+  "schema": "firmftp-payload-history-v1",
+  "payloads": [
+    {
+      "filename": "firmftp-m3-debug-f77523ea7b68.firm",
+      "bytes": 237568,
+      "sha256": "52eea1c404b48578429bdd9bd294bb4272534846ec7a357bef6873705c8cebc4",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m3-debug-5ee0da092616.firm",
+      "bytes": 237568,
+      "sha256": "fde171bdd8523af3f320d7951fde58f710533fbdb4225cb9d944c94b31c09142",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m3-debug-717b8a7e0951.firm",
+      "bytes": 233472,
+      "sha256": "e2d97e542d101e0d2a2e25b33765ddaaa52d04b307b0147daa27c0ca2082b0ea",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m3-debug-3474de6a4bb2.firm",
+      "bytes": 184320,
+      "sha256": "61635d3fac46514910fd18a2c9461d50adfaf85168aa595f224c82c9c72919b4",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m3-debug-22015f9c1e68.firm",
+      "bytes": 172032,
+      "sha256": "286d9b24c9715f48121493e804fc1f794b97521da7d425a11bdb47b7761734f4",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m2-debug-9036ad596d8c.firm",
+      "bytes": 167936,
+      "sha256": "ca048e7b3b11c6937bce159ea437788f1a0e8853b90e86280224fc03cf2f4410",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m0-debug-c15953d30020.firm",
+      "bytes": 139264,
+      "sha256": "82ea34472d82a3fef03bad520639051c2cc3063bf6c11cbe47db64c6e60f0076",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m1-debug-dc6a74c9def7.firm",
+      "bytes": 147456,
+      "sha256": "3dd6fe53013a66a8af2c47ca7dd2e02867d382d74b079f8f36f3dac19e11b7f6",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m1-debug-fcb5b7f91b69.firm",
+      "bytes": 147456,
+      "sha256": "54bd48a9197a49f06924b0874ef91c0f3e4061cc4e203693dc2e89d9f5dda752",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m2-debug-8ee08c33500d.firm",
+      "bytes": 163840,
+      "sha256": "7b3b640398834098ae86a65cba06707fe6cb21bfa06282c609170711fa003002",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m2-debug-e2d9c624e313.firm",
+      "bytes": 167936,
+      "sha256": "f83ddbe4ecdf5310d04c859d07258d3d1a455ad0ce90c41d3beec1005bbbe1a7",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m2-debug-e30333158b83.firm",
+      "bytes": 167936,
+      "sha256": "641b05c2ab04540a376f55243ca85314f7748ca835823a73cb1e76a28cfb23bc",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m2-debug-ec5bcc0f9159.firm",
+      "bytes": 167936,
+      "sha256": "539f267197fb866bd966c7c77b2240e74735d7569ac688ddcc4bf3a28055fb9d",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m3-debug-826c6f6e9feb.firm",
+      "bytes": 266240,
+      "sha256": "79796a1b5b9877a0c9ec5353c5575c76fcc018893e3f1b2a2c07567728c5347c",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m3-debug-831b90462a4a.firm",
+      "bytes": 270336,
+      "sha256": "116962c891d6cfd89627adacba419601b0aa3222fd9f5dde4f423bf54c001b1e",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m3-debug-ed8bac440c8b.firm",
+      "bytes": 270336,
+      "sha256": "db6f69bead3ccc110faa903e12c474e46d0a10af2e965832aaaaae869693ebe9",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m3-debug-fed887e2100e.firm",
+      "bytes": 270336,
+      "sha256": "1a9df41d2cb572d0177a0bdc1ee87a8f97737b2a44dfd27cb9ba903d927f1ad7",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m3-debug-4666930620f4.firm",
+      "bytes": 176128,
+      "sha256": "052bead277a8645b6cb18170c7ea6baa4a417932d3461cb6be60c09c6c3d139f",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m3-debug-aff8eca7bebf.firm",
+      "bytes": 278528,
+      "sha256": "3e08c43d46ad61c339bcb991873a44975fc43b17564ecf866b75997d6208131d",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m3-debug-1112370024d7.firm",
+      "bytes": 282624,
+      "sha256": "bdae617c12356a2eef98b650db842540b6d88c75168786d1f7685274c4301a3e",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m4-debug-b296907bb8e3.firm",
+      "bytes": 299008,
+      "sha256": "f766af25c35ca08b95f6a2204edb87c00f8e5abf908cb268fed690021ad2541a",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m4-debug-5d228fb2e45d.firm",
+      "bytes": 335872,
+      "sha256": "946a1be028a6aa1a0e616544b2dabb17251980c3cadabddb9c1ae94cc69de1b2",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m4-debug-9508941707e6.firm",
+      "bytes": 335872,
+      "sha256": "0eea3642f6bd4f4430a88739f1739e28bea9f9485add4c14a3bf78665ec53b78",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m4-debug-fc4abd1cf14b.firm",
+      "bytes": 335872,
+      "sha256": "8d01549061e93009ef0e1b8d7321e6598f57c1f56344cd775630540f1faf1a0c",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m4-debug-e18866eb2361.firm",
+      "bytes": 335872,
+      "sha256": "a7b3b8d7d6476ecce81c809f055f05495943f48531f492d46c7e8b7e95f59cb4",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-m4-debug-bc5ada9e1fbe.firm",
+      "bytes": 335872,
+      "sha256": "b0ca29ff2eadef345e557498ded09b8aae40eb274e0725baf640eb26475fe167",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m5-debug-c0f674d18b1a.firm",
+      "bytes": 339968,
+      "sha256": "4eab6ce8824292f919acc086d8f394894708662aef8189121d335ef86adbb697",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-m5-debug-213a1fcdc38a.firm",
+      "bytes": 344064,
+      "sha256": "165b88faf06c4273c64dc6ed5a09df943f44b908be26ab93553cdf0c012c148c",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-debug-3cd1b5be57f5.firm",
+      "bytes": 344064,
+      "sha256": "7f87d15479445f7747185979ffef6c2d9a54e3cc0da0d09630fe909b8cf85c6b",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-0f897653176f.firm",
+      "bytes": 344064,
+      "sha256": "3c67a380fbdd44f8793e19a155b9c1d0833a79625c6474225d9a4ce6ec3cb7ea",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-bca2b593a4cb.firm",
+      "bytes": 344064,
+      "sha256": "f7439b515eba330fad827ff494e0b6a21474ebbea514e85d677a136369b8ca18",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-debug-579fed609320.firm",
+      "bytes": 348160,
+      "sha256": "13dbc7e004a4517332849fb465a4b34f3e58437dc9a31de0a6d6cc23a05e2722",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-debug-1ef8dfb4b98a.firm",
+      "bytes": 356352,
+      "sha256": "3280b81cabc351736bd14d8aed6ac66db316745ef8ae868f97e89b613d02b845",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-a51eb4a7ea89.firm",
+      "bytes": 376832,
+      "sha256": "6ee543830cd371d107a0e138fe2888f055c22e3c6970ff53dffdc4665cdeada9",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-d307489169e2.firm",
+      "bytes": 376832,
+      "sha256": "0fcccb2b248439a66cf1a747d7ac71e44260244176f766122811a984a4eafa79",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-e349e0f28144.firm",
+      "bytes": 376832,
+      "sha256": "76036f3efcee9a9b0b6779c5b1f9bcc47ae494f6419570e6a7167c6d72a031f2",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-c1b75099a66e.firm",
+      "bytes": 376832,
+      "sha256": "cd5da37e7d7ac80d9b0f154eb70c004ec3eb2b6fa1824d86b8c9cd1046068f51",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-14cdaacabff5.firm",
+      "bytes": 376832,
+      "sha256": "b330960fbe94cd2034f7459f4b4e3caf3803a05114224d44cc2540383e24835a",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-3ced3c443e97.firm",
+      "bytes": 376832,
+      "sha256": "a4fcc6b252832d19719e03b6d8a3e269690e96da7f434cd9abf0e99c1321edc1",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-6f526165ad7b.firm",
+      "bytes": 380928,
+      "sha256": "c3cd3cbd7fe7c46e49e9cbc2ccf9c69da6714e9faf065695a6116e367e835533",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-be6472745a0b.firm",
+      "bytes": 380928,
+      "sha256": "8d6e31fcb992cf4dc8525afec07edcf1f1f5730f3766d400f582b7f867f110ed",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-0e3d10a0c698.firm",
+      "bytes": 385024,
+      "sha256": "53bb391fed65a1e217ed22f1af829ad2788cc5f1254177a9513ff068429c0009",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-6c786392bf20.firm",
+      "bytes": 385024,
+      "sha256": "4620df71bf85ab267f51026d48cf68bdb9fde11a7fd86ca90fcde965981c5479",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-debug-651a86b1ff87.firm",
+      "bytes": 392704,
+      "sha256": "7ffd9117ed6d3de20c32721709aa18b23801bca9ff3683f7f8facfeacff12b33",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-debug-0ddc9f60694a.firm",
+      "bytes": 396800,
+      "sha256": "9e92e200b12b978366743b672e3a783548f64b220436c01c4791cc13515192d0",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-debug-747a04ffb0e7.firm",
+      "bytes": 402432,
+      "sha256": "2f1a6cad03424a273249339c9299109c1c32297ff0f8403014b8fc53e99593d0",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-b355cb031ab2.firm",
+      "bytes": 402432,
+      "sha256": "f46738be5d0080dee36ea2e933ead266dd0053d53b5d7f6f85c277c42f9f0f39",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-debug-02a4ca9adf06.firm",
+      "bytes": 402432,
+      "sha256": "10af1e454e406d1ed48f2f266d3c4a0dd4b395735d23cedf9fc764f59d5cdbd8",
+      "role": "rollback"
+    },
+    {
+      "filename": "firmftp-debug-b043b4ce6a64.firm",
+      "bytes": 402432,
+      "sha256": "901ac54464cf9cfe91675792b5bd5e3c8b355f41e192dccccdbc0393c3a9d915",
+      "role": "rollback"
+    }
+  ]
+}

@@ -1,0 +1,860 @@
+{
+  "test_id": "RELIABILITY-001",
+  "classification": "HARDWARE_FAIL",
+  "scope": "Combined client procedure failed at passive stale-control recv; completed mixed soak passed, native Wi-Fi/DHCP/FTP readiness recovered. Post-recovery client integrity and write relock checks did not run.",
+  "date": "2026-10-15",
+  "build_id": "firmftp-debug-b7166b1b6a07",
+  "artifact_sha256": "229e829e9cd62babb576d4d4777e26239300dc361e0ee839c029ca690a3cd883",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "ap": "Two TP-Link Omada EAP660; WPA2-CCMP / 2.4 GHz on console",
+  "client": "Python reliability runner; client index 75eb5d6c3ae8535af364c769e84b0d15740d6c0960f0f2f7a0a6131b69d36899",
+  "checks": {
+    "thirty_minute_mixed_soak": "HARDWARE_PASS",
+    "native_recovered_FTP_ready": "HARDWARE_PASS",
+    "old_control_remote_invalidation": "FAIL_TIMEOUT",
+    "post_recovery_write_lock": "NOT_RUN",
+    "post_recovery_read_write_integrity": "NOT_RUN",
+    "retained_fixtures_SD_readback": "PASS",
+    "service_shutdown": "PASS"
+  },
+  "client_report": {
+    "test_id": "RELIABILITY-001",
+    "result": "FAIL",
+    "checks": {
+      "create disposable directory": "PASS",
+      "concurrent mixed soak": "PASS"
+    },
+    "directory": "firmftp-reliability-57949205a26f",
+    "requested_seconds": 1800,
+    "workers": 3,
+    "upload_mode": "direct",
+    "rounds": 82,
+    "completed_jobs": 246,
+    "binary_jobs": 123,
+    "ascii_jobs": 123,
+    "recent_jobs": [
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-d435a8d4f5f3",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 17.885
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-3127961b0072",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.307
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-8ae0406e5624",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 24.456
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-115ce78d4b80",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.131
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-6b0b5f65127e",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 25.398
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-28e566234508",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.257
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-562294356be5",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 17.842
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-c1a5bb74d07b",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.093
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-d74eb092d5e1",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 24.363
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-55c39f3c5fd5",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.073
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-101665740cef",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 24.07
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-296b64cc754c",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 3.901
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-e22a01a873b4",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 17.986
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-bd259ed34042",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 3.878
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-73b42ddbd10b",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 24.46
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-ccb4bb6ad1f9",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 3.896
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-38d053f737b5",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 24.227
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-7d5d04eb6713",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.394
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-33fe403f84b6",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 18.85
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-b5b27527e363",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.372
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-4dd3ca53d54b",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 24.485
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-438ef05e368d",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.017
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-241bc923c40d",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 25.544
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-02fc60801287",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 3.811
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-6e1bd4a1bb3a",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 17.55
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-5fa58ea523ab",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.013
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-d56dcf3dbb98",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 24.633
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-299e58de1851",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 3.618
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-cc9c9823e185",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 25.076
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-2983ed6be1aa",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 3.906
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-interop-11a1feae9c88",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 18.121
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-57949205a26f/firmftp-ascii-ff5edb4ef118",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.184
+      }
+    ],
+    "retained_files": [
+      "sentinel.bin"
+    ],
+    "elapsed_seconds": 2697.759,
+    "expected_build_id": "firmftp-debug-b7166b1b6a07",
+    "soak_seconds": 1813.146,
+    "thirty_minute_soak": true,
+    "failed_stage": "AP loss and old-session teardown",
+    "exception_type": "timeout",
+    "recovery_instruction": "Use START; retain the disposable directory and report."
+  },
+  "native": {
+    "initial_ready_seconds": 12.687,
+    "link_loss_seconds": 2702.95,
+    "recovered_ready_seconds": 2772.163,
+    "recovery_seconds": 69.213,
+    "same_IP_after_recovery": true,
+    "attempts": 9,
+    "rescans": 8,
+    "full_restarts": 0,
+    "gtk_updates_before_loss": 9,
+    "gtk_updates_during_soak": 6,
+    "all_attempts_cleanup_clean": true,
+    "post_recovery_client_logins": 0,
+    "post_recovery_writes_unlocked": false,
+    "shutdown_seconds": 2816.089,
+    "uploads": 862,
+    "transfers": 2831,
+    "written": 269902985,
+    "synced": 269902985,
+    "download_acked": 292562008,
+    "io_errors": 0,
+    "record_counts": {
+      "I": 8654,
+      "D": 6453,
+      "W": 2
+    }
+  },
+  "resources": {
+    "mem_high": 18096,
+    "mem_used_at_exit": 0,
+    "pbuf_high": 2,
+    "pbuf_used_at_exit": 0,
+    "tcp_pcbs_high": 72,
+    "tcp_pcbs_used_at_exit": 0,
+    "tcp_segments_high": 26,
+    "tcp_segments_used_at_exit": 0,
+    "auth_heap_high": 6384,
+    "auth_heap_used_at_exit": 0,
+    "rx_ring_high": 4096,
+    "fs_max_ms": 91
+  },
+  "SD_readback": {
+    "sentinel.bin": {
+      "bytes": 1033,
+      "sha256": "ba9fa32258312eade67d57ca3ba84a42deb4726882f4be005f0c4d03c6888f7a",
+      "result": "PASS"
+    },
+    "ap-interrupted.bin": {
+      "bytes": 65536,
+      "sha256": "7daca2095d0438260fa849183dfc67faa459fdf4936e1bc91eec6b281b27e4c2",
+      "result": "PASS"
+    }
+  },
+  "interpretation": "Source ftp_server_stop aborts controls during loss; log records clean teardown. Passive recv timing out is consistent with an abort reset lost while offline. No packet capture proves that cause. Fresh login and active old-tuple challenge are required before inferring a server reconnection failure.",
+  "operator_response": "Done. The AP restart test looks like it failed reconnection.",
+  "launch_and_shutdown_evidence": "Current log confirms native startup and orderly shutdown; operator remounted card. Exact cold-launch and unchanged normal-boot observations not separately confirmed.",
+  "console_log": "RELIABILITY-001-console.log",
+  "sanitization": "IPv4/MAC and private configuration substrings redacted; raw rotations retained only under ignored local/. No credential-bearing event identified.",
+  "next_test": "RELIABILITY-002: short recovery retry using unchanged FIRM; completed 30-minute soak need not repeat."
+}

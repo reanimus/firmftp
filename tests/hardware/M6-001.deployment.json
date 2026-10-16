@@ -1,0 +1,19 @@
+{
+  "test_id": "M6-001",
+  "action": "DEPLOYED_READBACK_VERIFIED",
+  "build_id": "firmftp-debug-3cd1b5be57f5",
+  "payload": "firmftp-debug-3cd1b5be57f5.firm",
+  "bytes": 344064,
+  "sha256": "7f87d15479445f7747185979ffef6c2d9a54e3cc0da0d09630fe909b8cf85c6b",
+  "bundle_sha256": "b812d095ae8ff74086c30e71a0bce8f3e0425ccd49d8c99cb8edd5eb74fed4ae",
+  "preserved": [
+    "boot.firm",
+    "private unified config",
+    "legacy config/passphrase",
+    "all existing M5 fixture files"
+  ],
+  "removed_superseded_payload": "firmftp-m5-debug-213a1fcdc38a.firm",
+  "rollback": "dist/m5-debug-213a1fcdc38a",
+  "fixture": "Fresh unique disposable FTP directory; sentinel readback verified; local/m6-001/manifest.json",
+  "hardware": "HARDWARE_PENDING"
+}

@@ -1,0 +1,31 @@
+{
+  "test_id": "RELEASE-CHECK-001-PACKAGE",
+  "classification": "BUILD_VERIFIED",
+  "date": "2026-10-15",
+  "artifacts": {
+    "debug": {
+      "build_id": "firmftp-debug-63abf930fc76",
+      "zip_bytes": 8430812,
+      "zip_sha256": "31bb9d6d5570c253efa077bd951720336a7e89a9efd117a4953aa0d2bfe6e066",
+      "firm_bytes": 406528,
+      "firm_sha256": "c785c5985284adbc858b5d52387189eb9d948be6c6ed51b6534b669c2edce45d",
+      "source_patch_sha256": "49b1941f7eb94e4ef19c1b6f737849e7698892c717f410f470630c0493faeaf9",
+      "bundle_members": 403,
+      "source_inputs_verified": 892,
+      "checks": "PASS: ZIP CRC, manifest/member checksums, SHA256SUMS, artifact and host-test identity, complete source input hashes, generated handoff in source archive, public config defaults, no private-path/blob/capture members, current guide links"
+    },
+    "release": {
+      "build_id": "firmftp-release-63abf930fc76",
+      "zip_bytes": 8445273,
+      "zip_sha256": "6dbced0c75d5f25b9378263be8cf68176ed59e4257ff787daa01f4627f5d8f4a",
+      "firm_bytes": 389120,
+      "firm_sha256": "1b5c24d22ce4abb17e5e55a4b7462ffd65c8d434a96d5bcc077d8ecab80e9bf1",
+      "source_patch_sha256": "49b1941f7eb94e4ef19c1b6f737849e7698892c717f410f470630c0493faeaf9",
+      "bundle_members": 403,
+      "source_inputs_verified": 892,
+      "checks": "PASS: ZIP CRC, manifest/member checksums, SHA256SUMS, artifact and host-test identity, complete source input hashes, generated handoff in source archive, public config defaults, no private-path/blob/capture members, current guide links"
+    }
+  },
+  "hardware": "Pending short check of new candidate; no SD deployment performed.",
+  "note": "External packaging receipt produced after immutable bundles; source/dependency/build/test evidence is inside each bundle. Only release compiler warning was serial LTRANS compilation, not a code diagnostic."
+}

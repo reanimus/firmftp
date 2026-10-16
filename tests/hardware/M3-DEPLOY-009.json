@@ -1,0 +1,56 @@
+{
+  "test_id": "M3-DEPLOY-009",
+  "evidence": "HOST_TESTED",
+  "date": "2026-10-08",
+  "command": "python3 tools/prepare_sd.py --bundle dist/m3-debug-fed887e2100e --sd-root /Volumes/Depth --reuse-config",
+  "sd_root": "/Volumes/Depth",
+  "build_id": "m3-debug-fed887e2100e",
+  "artifact": {
+    "filename": "firmftp-m3-debug-fed887e2100e.firm",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 232448,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "1a9df41d2cb572d0177a0bdc1ee87a8f97737b2a44dfd27cb9ba903d927f1ad7",
+    "bytes": 270336
+  },
+  "build_input_sha256": "fed887e2100ead3aa8e80dbb3ac5a6aa6f77fb72b32cddbcb0437a9adb5b07fa",
+  "source_patch_sha256": "b6ff47e1c5eee9566afe31abfe2eae9d45fac17d9b8cec3b3fdd1222320df55a",
+  "bundle_zip": {
+    "path": "dist/m3-debug-fed887e2100e.zip",
+    "bytes": 4150358,
+    "sha256": "d3835a0f4c78a20832d2878667a34092472734d2a7445eca717ab318a0c7c127"
+  },
+  "readback_sha256_bytes_and_embedded_id_match": true,
+  "removed_only_exact_recognized_prior_payload": "firmftp-m3-debug-ed8bac440c8b.firm",
+  "prior_log_entries_unchanged": 30,
+  "other_payloads_unchanged": 7,
+  "boot_firm_unchanged": true,
+  "private_config_unchanged": true,
+  "private_auth_contents_read": false,
+  "private_auth_size_mtime_unchanged": true,
+  "nonce_markers_unchanged": true,
+  "nonce_marker_count": 8,
+  "fixture_unchanged": true,
+  "rollback_bundle": {
+    "path": "dist/m3-debug-831b90462a4a.zip",
+    "sha256": "a8d53a82b2c5504564608f23a7f9fd62fec2e6610b2b61c279603828bbabba94",
+    "unchanged": true
+  },
+  "failed_m3_008_bundle_unchanged": true,
+  "request_archive": "tests/hardware/M3-009.request.md",
+  "hardware": "HARDWARE_PENDING",
+  "next_observation": "One short cold direct-Luma bad-key retry, no client/AP/password change; capture full/declared/available disconnect fields, final check, both SD reads, LOG CLOSED0, START and normal boot. M3-007 ten-minute pass remains valid."
+}

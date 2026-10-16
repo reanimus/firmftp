@@ -1,0 +1,11 @@
+--- a/src/utils/includes.h
++++ b/src/utils/includes.h
+@@ -33,7 +33,7 @@
+ #include <unistd.h>
+ #endif /* _MSC_VER */
+ 
+-#ifndef CONFIG_NATIVE_WINDOWS
++#if !defined(CONFIG_NATIVE_WINDOWS) && !defined(CONFIG_FIRMFTP)
+ #include <sys/socket.h>
+ #include <netinet/in.h>
+ #include <arpa/inet.h>

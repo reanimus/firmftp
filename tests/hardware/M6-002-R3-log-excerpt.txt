@@ -1,0 +1,14 @@
+build=firmftp-debug-0f897653176f
+config_read_ok=1 export_root_ok_after=1
+m3_attempted=1 error=5 CANCELLED stage=17 FTP SERVING elapsed_ticks=52690742
+associated=1 eapol_m1=1 disconnect_submitted=0 control_frames=1081 data_frames=29811 ignored_data=211 eapol_frames=3
+supplicant=hostap-9c6ac75f731c state=9 error=0 OK completed=1 ignored_eapol=0
+group_updates=1 last_ticks=717 max_ticks=717
+ip_started=1 dhcp_lease=1 dhcp_state=0 dhcp_before_stop=10 dhcp_states_seen=0543 ip_stopped=1 address_cleared=1
+ftp_sessions=6 logins=6 login_failures=0 commands=36 malformed=0 transfers=6 aborts=0 fs_errors=0 stopped=1
+ftp_read=34604594 queued=34604594 acked=34604594 max_fs_ms=5 skipped_entries=0
+ftp_writes_configured=1 unlocked=0 uploads=0 received=0 written=0 synced=0 retained_temps=0
+reconnect_attempts=1 retries=0 input_error=0 trace_overwritten=0
+attempt=0 radio=4 boot=0 session=5 served=1 clean=1 uploads=0 written=0 acked=34604594 io_errors=0 retained_temps=0
+attempt_resources=0 mem_high=9008 pbuf_high=2 tcp_high=12 segments_high=8 auth_high=6384 rx_ring_high=0 fs_max_ms=5
+ftp_rx_buffer_high=0 rx_refused=0 rx_retries=0 write_jobs=0 write_ms=0

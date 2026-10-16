@@ -1,0 +1,35 @@
+# Documentation
+
+Current behavior is described here. Milestone IDs label evidence, not application
+features or configuration files. AGENTS.md remains the original working contract;
+subsequent operator choices are recorded in the current guides and status.
+
+| Document | Purpose |
+| --- | --- |
+| [README](../README.md) | Product overview, setup and controls |
+| [Release candidate](RELEASE.md) | Supported scope, evidence, remaining acceptance and upgrade |
+| [Configuration](CONFIGURATION.md) | The single INI, defaults and validation |
+| [FTP](FTP.md) | Commands, storage behavior and limits |
+| [Logging](LOGGING.md) | Severity, scrolling, file rotation and failure behavior |
+| [Message audit](LOG-MESSAGE-AUDIT.md) | Log templates and their levels |
+| [Firmware preparation](FIRMWARE.md) | Local extraction of the operator's firmware |
+| [Build/testing](TESTING.md) | Reproducible commands, support matrix and evidence index |
+| [Architecture](ARCHITECTURE.md) | Ownership, memory, interfaces and recovery |
+| [References](REFERENCES.md) | Pinned sources, licenses and source-review records |
+| [Status](STATUS.md) | Current candidate, verified behavior and remaining gates |
+| [Test request](../TEST_REQUEST.md) | Only the current operator handoff |
+
+## Detailed implementation and historical evidence
+
+[M1 SDIO](M1-SDIO.md), [M2 radio](M2-RADIO.md), [M3 network](M3-NETWORK.md), and
+[the supplicant port](WPA-SUPPLICANT.md) retain register/protocol provenance and
+experiments. Earlier pass/fail claims apply only to their named artifacts.
+Current FTP and lifecycle behavior supersede the older M4–M6 descriptions.
+
+The pre-consolidation [status history](history/STATUS-2026-10-10.md),
+[later implementation history](history/STATUS-2026-10-15-pre-release.md),
+[test history](history/TESTING-2026-10-10.md),
+[architecture history](history/ARCHITECTURE-2026-10-10.md), and
+[source-review history](history/REFERENCES-2026-10-10.md) retain development detail.
+Sanitized requests/results remain under [tests/hardware](../tests/hardware/).
+Immutable `dist/` bundles retain their matching source, symbols and instructions.

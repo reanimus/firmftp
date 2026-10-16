@@ -1,0 +1,77 @@
+{
+  "test_id": "M4-005",
+  "result": "PASS",
+  "files": [
+    {
+      "path": "empty.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.055
+    },
+    {
+      "path": "small.bin",
+      "bytes": 31,
+      "sha256": "30726c77ff641e29a2633c4689164298376cf322d8da842d5e2fab43bee5aeae",
+      "seconds": 0.046
+    },
+    {
+      "path": "unaligned file.bin",
+      "bytes": 513,
+      "sha256": "adaa601b9ca46c35260969c4d5d8012bdab39522d5b044c788b3945d4493f7f3",
+      "seconds": 0.061
+    },
+    {
+      "path": "large32.bin",
+      "bytes": 33554432,
+      "sha256": "33b6aa2e14aa42818db92470705d8bd612004464fa63a79859cf78f379e61240",
+      "seconds": 72.106
+    },
+    {
+      "path": "concurrent.bin",
+      "bytes": 1048593,
+      "sha256": "93513902ca696d5666cfebbe008c992048a8c04aec93f5c62b732c165dbc9373",
+      "seconds": 4.798
+    }
+  ],
+  "checks": {
+    "full_mtu_icmp": "PASS",
+    "unauthenticated": "PASS",
+    "listings": "PASS",
+    "confinement": "PASS",
+    "abort": "PASS",
+    "concurrent_downloads": "PASS",
+    "control_loss_reconnect": "PASS",
+    "curl_listing": "PASS",
+    "curl_epsv_download": "PASS"
+  },
+  "client": "Python ftplib and system curl",
+  "elapsed_seconds": 76.644,
+  "transfer_progress": {
+    "empty.bin": {
+      "received_bytes": 0,
+      "seconds": 0.055,
+      "sha256_verified": true
+    },
+    "small.bin": {
+      "received_bytes": 31,
+      "seconds": 0.054,
+      "sha256_verified": true
+    },
+    "unaligned file.bin": {
+      "received_bytes": 513,
+      "seconds": 0.061,
+      "sha256_verified": true
+    },
+    "large32.bin": {
+      "received_bytes": 33554432,
+      "seconds": 72.106,
+      "sha256_verified": true
+    },
+    "concurrent.bin": {
+      "received_bytes": 1048593,
+      "seconds": 4.798,
+      "sha256_verified": true
+    }
+  },
+  "curl_version": "curl 8.7.1 (x86_64-apple-darwin26.0) libcurl/8.7.1 (SecureTransport) LibreSSL/3.3.6 zlib/1.2.12 nghttp2/1.69.0"
+}

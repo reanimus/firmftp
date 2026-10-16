@@ -1,0 +1,195 @@
+firmftp M3 WPA2 diagnostic
+build=m3-debug-aff8eca7bebf
+model=3DS XL
+network=WPA2_TCP_MEMORY
+authentication=SEE_COUNTERS
+ip=CLOSED_AFTER_PROBE
+ftp_writes=OFF
+firmware_profile=ar6014-nwm-11264
+fixture_bytes=513 sd_before=1 sd_after=1
+input_edges=2
+radio_error=4 CANCELLED stage=11 RADIO ID OK elapsed_ticks=45159996 quiesced=1
+controller_revision=0009 ports=0100 ocr=90ffff00 rca=0001
+cccr=11 sd_revision=00 caps=17 functions=1 io_enable=02 io_ready=02 irq_enable=00 bus=00
+vendor=0271 device=0201 identity_valid=1 common_cis=001000 f0_max_block=2048
+chip_id=0d000001 chip_id_valid=1
+commands=83304 cmd52_read_bytes=45 cmd52_write_bytes=3 pio_read_bytes=1632940 pio_write_bytes=52728 data_commands_ok=83249
+last_command=5c35 arg=14180000 response=00001000 status=40800421 error_status=00002000
+cis_headers=8 last_address=001028 id=ff length=00 id_valid=1 length_valid=0
+cis_empty_tuples=1 first_empty_address=001026 first_empty_id=14
+function=1 interface=00 extended=00 cis=001100 block_size=0
+m2_attempted=1 firmware_io=0 failed_blob=255 ssid_configured=1
+m2_error=0 OK stage=16 SCAN COMPLETE elapsed_ticks=2360995 ticks_per_ms=524
+verified_blobs=4 expanded_bytes=55143 uploaded_payload_bytes=43865
+bmi_version=2300006f type=2 commands=198 last_cmd=1 helper_result=00000000
+board_before=0 board_after=1 board_pointer=00520e00
+htc_ready=1 wmi_ready=1 wmi_version=230000eb version12=2 version14=3 phy=2
+credit_total=10 available=10 size=1544 returned=44 control_ep=1 max_eps=22
+rx_packets=1339 tx_packets=50 unknown_events=4 last_event=100a length=4
+host_status=01 cpu_status=00 error_status=00 count_status=00 lookahead_valid=01
+scan_done=1 status=0 channels=13 ap_count=20 target_count=2 bss_events=50 overflow=0
+htc_check=1 LOOKAHEAD lookahead=05de0001 header_valid=0 header=00000000 control0=00 control1=00
+htc_payload_bytes=0 control_valid=0 control_id=0000 ready_valid=0 ready_credits=0 ready_credit_size=0 ready_endpoints=0
+htc_service_valid=0 service_id=0000 status=0 endpoint=0 maximum=0
+channel_check=0 NONE header_valid=1 byte0=00 count=13 payload_bytes=30 expected_bytes=28
+channel_entry_valid=0 index=255 frequency=0
+wmi_command_error_valid=0 command=0000 code=0
+firmware=database.bin bytes=488 sha256=58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03
+firmware=main_type4.bin bytes=42475 sha256=99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b
+firmware=stub_code.bin bytes=790 sha256=c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea
+firmware=stub_data.bin bytes=56 sha256=3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d
+endpoint=1 service=0100 maximum=1538 debt=0
+endpoint=2 service=0101 maximum=1536 debt=0
+endpoint=3 service=0102 maximum=1536 debt=0
+endpoint=4 service=0103 maximum=1536 debt=0
+endpoint=5 service=0104 maximum=1536 debt=0
+channel_index=0 mhz=2412
+channel_index=1 mhz=2417
+channel_index=2 mhz=2422
+channel_index=3 mhz=2427
+channel_index=4 mhz=2432
+channel_index=5 mhz=2437
+channel_index=6 mhz=2442
+channel_index=7 mhz=2447
+channel_index=8 mhz=2452
+channel_index=9 mhz=2457
+channel_index=10 mhz=2462
+channel_index=11 mhz=2467
+channel_index=12 mhz=2472
+ap_index=0 mhz=2412 rssi=-49 privacy_rsn_bits=3 target_match=1
+ap_index=1 mhz=2412 rssi=-48 privacy_rsn_bits=3 target_match=0
+ap_index=2 mhz=2412 rssi=-48 privacy_rsn_bits=3 target_match=0
+ap_index=3 mhz=2437 rssi=-57 privacy_rsn_bits=3 target_match=0
+ap_index=4 mhz=2437 rssi=-77 privacy_rsn_bits=3 target_match=0
+ap_index=5 mhz=2437 rssi=-74 privacy_rsn_bits=3 target_match=0
+ap_index=6 mhz=2437 rssi=-74 privacy_rsn_bits=3 target_match=0
+ap_index=7 mhz=2437 rssi=-92 privacy_rsn_bits=3 target_match=0
+ap_index=8 mhz=2437 rssi=-74 privacy_rsn_bits=3 target_match=0
+ap_index=9 mhz=2442 rssi=-86 privacy_rsn_bits=3 target_match=0
+ap_index=10 mhz=2447 rssi=-94 privacy_rsn_bits=3 target_match=0
+ap_index=11 mhz=2447 rssi=-95 privacy_rsn_bits=3 target_match=0
+ap_index=12 mhz=2462 rssi=-55 privacy_rsn_bits=3 target_match=1
+ap_index=13 mhz=2462 rssi=-54 privacy_rsn_bits=3 target_match=0
+ap_index=14 mhz=2462 rssi=-54 privacy_rsn_bits=3 target_match=0
+ap_index=15 mhz=2462 rssi=-77 privacy_rsn_bits=3 target_match=0
+ap_index=16 mhz=2462 rssi=-90 privacy_rsn_bits=3 target_match=0
+ap_index=17 mhz=2462 rssi=-76 privacy_rsn_bits=3 target_match=0
+ap_index=18 mhz=2462 rssi=-75 privacy_rsn_bits=3 target_match=0
+ap_index=19 mhz=2462 rssi=-81 privacy_rsn_bits=3 target_match=0
+m2_stage=0 start_ticks=0
+m2_stage=1 start_ticks=17244
+m2_stage=2 start_ticks=18340
+m2_stage=3 start_ticks=20847
+m2_stage=4 start_ticks=27582
+m2_stage=5 start_ticks=45653
+m2_stage=6 start_ticks=64423
+m2_stage=7 start_ticks=906057
+m2_stage=8 start_ticks=918419
+m2_stage=9 start_ticks=919189
+m2_stage=10 start_ticks=923225
+m2_stage=11 start_ticks=933136
+m2_stage=12 start_ticks=958876
+m2_stage=13 start_ticks=961371
+m2_stage=14 start_ticks=968710
+m2_stage=15 start_ticks=984232
+m2_stage=16 start_ticks=2360893
+bad_pmk_test=0 ram_key_substituted=0 expected_auth_rejection=0
+absent_ap_test=0 ram_ssid_substituted=0 known_ap_matches=10 expected_ap_absence=0 auth_input_skipped=0
+m3_attempted=1 error=7 TRANSPORT stage=13 TCP CLIENT WAIT elapsed_ticks=42695309
+m3_profile=nwm-host-auth1-cipher4-match8-passive
+mac_seen=1 profile_known=1 selected=1 mhz=2412 rssi=-46 rsn_caps=008c compatible=1
+bss_matches=10 eligible_events=10 malformed_rsn=0 unsupported_security=0
+associated=1 eapol_m1=1 disconnect_submitted=0 control_frames=851 data_frames=387 ignored_data=179 eapol_frames=2
+m3_last_command=0004 bytes=1 last_event=1025 bytes=1 transport_error=8
+command_error_valid=0 id=0000 code=0 disconnect_valid=0 reason=0 status=0 bytes=0
+disconnect_full=0 declared_assoc_bytes=0 available_tail_bytes=0
+assoc_bytes=171 beacon_ie_bytes=152 request_bytes=0 response_bytes=0
+data_ep=2 info=00 bytes=62 ethertype=0000 eapol_version=2 descriptor=2 key_info=13ca key_length=16 key_data_bytes=64
+data_check=6 SNAP length_present=1 declared=46 available=46 llc_snap=0 snap_valid=0 snap_type=0000 padding=0
+padded_frames=0 padding_bytes=0 padded_arp_frames=0 padded_ip_frames=0
+unsupported_llc=38 unsupported_oui=0 ignored_check=6 ignored_declared=46 ignored_available=46 ignored_llc_snap=0 ignored_padding=0
+m3_stage=0 start_ticks=0
+m3_stage=1 start_ticks=104
+m3_stage=2 start_ticks=17018
+m3_stage=3 start_ticks=112449
+m3_stage=4 start_ticks=117455
+m3_stage=5 start_ticks=0
+m3_stage=6 start_ticks=120065
+m3_stage=7 start_ticks=124633
+m3_stage=8 start_ticks=135223
+m3_stage=9 start_ticks=135327
+m3_stage=10 start_ticks=139895
+m3_stage=11 start_ticks=166729
+m3_stage=12 start_ticks=3738078
+m3_stage=13 start_ticks=3738191
+m3_stage=14 start_ticks=0
+m3_stage=15 start_ticks=0
+m3_stage=16 start_ticks=0
+credential_error=0 OK filesystem_error=0 nonce_reserved=1 nonce_slot=9 passphrase_derived=0
+wpa2_error=0 OK m1_received=1 m2_submitted=1 m3_received=1 mic_verified=1 mic_failures=0 replay_rejected=0
+m3_message_bytes=163 encrypted_key_bytes=64 eapol_tx_frames=2 eapol_tx_body_bytes=268
+group_received=0 mic_verified=0 key_submitted=0 reply_submitted=0 duplicates=0 history=1 index=0 bytes=0 encrypted_bytes=0
+group_updates=0 last_ticks=0 max_ticks=0
+keys_ready=1 keydata_bytes=56 keydata_last_ie=221 gtk_index=1 key_mask=3 m4_submitted=1 keys_submitted=2 sync_submitted=4
+ip_started=1 dhcp_lease=1 dhcp_state=0 dhcp_before_stop=10 dhcp_states_seen=0543 ip_stopped=1 address_cleared=1
+ip_rx_frames=206 rx_bytes=47628 rx_dropped=0 tx_queued=18 tx_submitted=18 tx_bytes=1680 tx_discarded=0 tx_full=0 tx_depth=0 tx_high=1
+arp_received=8 icmp_received=3 udp_received=172 mem_used=0 mem_high=464 pbuf_used=0 pbuf_high=2 udp_used=0 timeouts_used=4
+tcp_started=1 accepted=0 error=0 OK peer_fin=0 closing=0 done=0 stopped=1 secret_cleared=1 elapsed_ms=74309
+stream_error=0 OK blocks=0 bytes=0 elapsed_ms=0 minimum_ms=600000 done=0
+tcp_received=0 consumed=0 queued=0 acked=0 refused=0 busy=0 pending=0 pending_high=0
+tcp_rx_segments=0 pcbs_used=0 pcbs_high=1 listeners=0 segments_used=0 segments_high=0
+stream_sha256=0000000000000000000000000000000000000000000000000000000000000000
+ticks=333 stage=DISPLAY OK result=0
+ticks=434 stage=PXI result=0
+ticks=534 stage=SD MOUNT result=0
+ticks=11027 stage=CONFIG READ result=0
+ticks=12747 stage=EXPORT ROOT result=0
+ticks=13153 stage=SD FIXTURE BEFORE result=0
+ticks=14131 stage=AUTH INPUT / KEY / NONCE result=0
+ticks=55079 stage=FW SD LOAD result=0
+ticks=63687 stage=RADIO HOST result=0
+ticks=63789 stage=RADIO RESET result=0
+ticks=143021 stage=SDIO CMD0 result=0
+ticks=143243 stage=SDIO OCR result=0
+ticks=149266 stage=SDIO RCA result=0
+ticks=149594 stage=SDIO SELECT result=0
+ticks=149922 stage=SDIO CCCR result=0
+ticks=152402 stage=SDIO CIS result=0
+ticks=157976 stage=SDIO FBR result=0
+ticks=159742 stage=SDIO FUNCTION result=0
+ticks=166034 stage=RADIO CHIP ID result=0
+ticks=167124 stage=RADIO ID OK result=0
+ticks=167232 stage=FW VALIDATE result=0
+ticks=184475 stage=COLD STATE result=0
+ticks=185572 stage=BMI TARGET INFO result=0
+ticks=188079 stage=RADIO CLOCKS result=0
+ticks=194814 stage=HELPER LOAD result=0
+ticks=212885 stage=HELPER EXECUTE result=0
+ticks=231654 stage=MAIN FW LOAD result=0
+ticks=1073288 stage=DATASET LOAD result=0
+ticks=1085650 stage=BMI HANDOFF result=0
+ticks=1086420 stage=BOARD READY result=0
+ticks=1090456 stage=HTC READY WAIT result=0
+ticks=1100367 stage=HTC CONNECT result=0
+ticks=1126108 stage=HTC SETUP result=0
+ticks=1128603 stage=WMI READY WAIT result=0
+ticks=1135941 stage=CHANNEL QUERY result=0
+ticks=1151464 stage=PASSIVE SCAN result=0
+ticks=2528125 stage=SCAN COMPLETE result=0
+ticks=2528280 stage=WPA2 AP SELECT result=0
+ticks=2528384 stage=ASSOC CONFIG result=0
+ticks=2545298 stage=ASSOC WAIT result=0
+ticks=2640729 stage=EAPOL WAIT result=0
+ticks=2645734 stage=EAPOL OBSERVED result=0
+ticks=2645838 stage=EAPOL M2 TX result=0
+ticks=2648344 stage=EAPOL M2 TX result=0
+ticks=2652913 stage=EAPOL M3 WAIT result=0
+ticks=2663503 stage=WPA2 MIC VERIFIED result=0
+ticks=2663606 stage=EAPOL M4 TX result=0
+ticks=2668175 stage=KEY INSTALL result=0
+ticks=2695009 stage=DHCP WAIT result=0
+ticks=6266358 stage=DHCP BOUND result=0
+ticks=6266471 stage=TCP CLIENT WAIT result=0
+ticks=45224334 stage=SD FIXTURE AFTER result=0
+ticks=45226929 stage=RADIO SAFE STOP result=4
+ticks=50838108 stage=LOG CREATE result=0

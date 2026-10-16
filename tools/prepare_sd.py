@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Copy a verified diagnostic bundle to an explicitly selected, backed-up SD card.
+Existing files are never replaced. After verified copying, prune only superseded
+firmftp payloads listed by exact filename/size/hash in this bundle's history,
+including earlier milestones and rollback builds. Keep the current payload and
+all unrecognized files. Host bundle archives remain available for rollback.
+"""
+import argparse
+import getpass
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+import sys
+from wifi_config import parse, ssid_setting
+
+def digest(data): return hashlib.sha256(data).hexdigest()
+
+def safe_path(root, relative):
+    path=root
+    for part in Path(relative).parts:
+        if part in ("", ".", "..") or ":" in part: raise ValueError("Invalid SD path")
+        path=path/part
+        if path.is_symlink(): raise ValueError("Refusing SD symlink: "+str(path))
+    return path
+
+def same_file(path, data):
+    return path.is_file() and path.stat().st_size==len(data) and path.read_bytes()==data
+
+def retired_payloads(bundle, manifest, root, current):
+    name='payload-history.json'
+    if name not in manifest['bundle_files']: return [] # Older bundles never authorize cleanup.
+    p=bundle/name
+    if p.stat().st_size>16384: raise ValueError('Payload history too large')
+    data=p.read_bytes()
+    if digest(data)!=manifest['bundle_files'][name]: raise ValueError('Bundle hash mismatch: '+name)
+    history=json.loads(data)
+    if (not isinstance(history,dict) or history.get('schema')!='firmftp-payload-history-v1' or
+        not isinstance(history.get('payloads'),list) or len(history['payloads'])>128):
+        raise ValueError('Invalid payload history')
+    seen=set(); entries=[]
+    for entry in history['payloads']:
+        if not isinstance(entry,dict) or set(entry)!={'filename','bytes','sha256','role'}:
+            raise ValueError('Invalid payload history entry')
+        name=entry['filename']; size=entry['bytes']; sha=entry['sha256']
+        if (not isinstance(name,str) or not re.fullmatch(r'firmftp-(?:m[0-6]-)?(debug|release)-[0-9a-f]{12}\.firm',name) or
+            name in seen or type(size) is not int or not 0<size<=4*1024*1024 or
+            not isinstance(sha,str) or not re.fullmatch(r'[0-9a-f]{64}',sha) or
+            entry['role'] not in ('rollback','retired')):
+            raise ValueError('Invalid payload history entry')
+        seen.add(name); entries.append(entry)
+    actions=[]
+    for entry in entries:
+        name=entry['filename']
+        # Role records past test status; the operator wants old milestones removed
+        # from the card too. Their host bundle archives remain available for rollback.
+        if name==current: continue
+        p=safe_path(root,'luma/payloads/'+name)
+        if not p.exists(): continue
+        if not p.is_file() or p.stat().st_size!=entry['bytes'] or digest(p.read_bytes())!=entry['sha256']:
+            print('Kept unrecognized contents: '+str(p)); continue
+        actions.append(entry)
+    return actions
+
+def m3_from_m2(root, *, plaintext=False):
+    """Copy a bounded, valid local selection; never echo its bytes or a parse value."""
+    path=safe_path(root,'3ds/firmftp/m2.ini')
+    if not path.is_file() or not 0<path.stat().st_size<=512:
+        raise ValueError('--from-m2-config requires an existing M2 config of 1..512 bytes')
+    values,ssid=parse(path.read_bytes(),'m2-v1')
+    # Canonicalize only the NEW M3 file; leave the existing M2 bytes untouched.
+    values['schema']='m3-preflight-v1'
+    values.setdefault('allow_log_write','0')
+    return (''.join(k+'='+values[k]+'\n' for k in
+                    ('schema','export_root','firmware_profile','allow_log_write')).encode('ascii')+
+            (ssid_setting(ssid) if plaintext else b'scan_ssid_hex='+ssid.hex().encode())+b'\n'+
+            (b'wifi_auth=passphrase\n' if plaintext else b''))
+
+def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False, keep_old=False, from_m2_config=False):
+    # The caller must select a real card with its existing Luma payload directory.
+    if sd_root.is_symlink(): raise ValueError("SD root must not be a symlink")
+    root=sd_root.resolve(strict=True)
+    if root==Path(root.anchor) or root==Path.home(): raise ValueError("Refusing broad destination")
+    if not safe_path(root,"luma/payloads").is_dir():
+        raise ValueError("Select the mounted SD root with existing luma/payloads/; do not select a payload folder")
+    manifest=json.loads((bundle/"manifest.json").read_text())
+    milestone=manifest.get("milestone","m0")
+    build_id=manifest["build_id"]
+    stable=milestone=="m6" and manifest.get("runtime_config")=="firmftp-v1"
+    prefix="firmftp" if stable else milestone
+    if milestone not in ("m0","m1","m2","m3","m4","m5","m6") or not re.fullmatch(prefix+r"-(debug|release)-[a-z0-9]{1,32}",build_id):
+        raise ValueError("Invalid bundle milestone or build ID")
+    if ssid is not None and (milestone not in ('m2','m3','m4','m5') or not isinstance(ssid,bytes) or not 1<=len(ssid)<=32):
+        raise ValueError('M2/M3 requires an SSID of 1..32 encoded bytes')
+    if reuse_config and (enable_logs or ssid is not None):
+        raise ValueError('--reuse-config cannot change log or SSID settings')
+    if from_m2_config and (milestone not in ('m3','m4','m5') or reuse_config or enable_logs or ssid is not None):
+        raise ValueError('--from-m2-config is for M3 only and cannot be combined with config overrides')
+    payload=(build_id if stable else 'firmftp-'+build_id)+'.firm'
+    retire=[] if keep_old else retired_payloads(bundle,manifest,root,payload)
+    unified=manifest.get('runtime_config')=='firmftp-v1'
+    if unified and (from_m2_config or enable_logs or ssid is not None):
+        raise ValueError('Edit firmftp.ini locally; legacy config overrides do not apply')
+    config_milestone="firmftp" if unified else ("m3" if milestone in ("m4","m5") else milestone)
+    config="sd/3ds/firmftp/"+config_milestone+".ini"
+    copies={config:"3ds/firmftp/"+config_milestone+".ini",
+            ("firmftp.firm" if stable else "firmftp-"+milestone+".firm"):"luma/payloads/"+payload}
+    # Archived payloads still require their original startup fixture. Current
+    # payloads explicitly declare that dependency removed in the manifest.
+    needs_fixture=manifest.get("startup_fixture",True)
+    if type(needs_fixture) is not bool: raise ValueError("Invalid startup fixture declaration")
+    if needs_fixture: copies["sd/3ds/firmftp/m0-test.bin"]="3ds/firmftp/m0-test.bin"
+    # Preflight all files and destinations before creating anything.
+    actions=[]
+    export_value="sd:/ftp/"
+    for source,dest in copies.items():
+        data=(bundle/source).read_bytes()
+        if digest(data)!=manifest["bundle_files"][source]: raise ValueError("Bundle hash mismatch: "+source)
+        target=safe_path(root,dest)
+        if source==config and from_m2_config:
+            data=m3_from_m2(root,plaintext=b'\nssid=\n' in data)
+        if source==config and reuse_config:
+            if not target.is_file() or not 0<target.stat().st_size<=(1536 if unified else 512):
+                raise ValueError('--reuse-config requires existing bounded configuration; migrate to firmftp.ini for this build')
+            data=target.read_bytes() # Preserved locally; never printed or added to bundle.
+            if unified:
+                from firmftp_config import parse as parse_unified
+                parse_unified(data)
+        if source==config and enable_logs:
+            if data.count(b"\nallow_log_write=0\n")!=1: raise ValueError("Unexpected example log configuration")
+            data=data.replace(b"\nallow_log_write=0\n",b"\nallow_log_write=1\n")
+        if source==config and ssid is not None:
+            placeholders=[p for p in (b'\nssid=\n',b'\nscan_ssid_hex=\n') if data.count(p)==1]
+            if len(placeholders)!=1: raise ValueError('Unexpected scan configuration')
+            placeholder=placeholders[0]
+            # Preserve compatibility when provisioning an older hex-only bundle.
+            setting=ssid_setting(ssid) if placeholder==b'\nssid=\n' else b'scan_ssid_hex='+ssid.hex().encode()
+            data=data.replace(placeholder,b'\n'+setting+b'\n')
+        if source==config and unified:
+            from export_root import relative
+            roots=[line.split(b'=',1)[1].rstrip(b'\r') for line in data.split(b'\n') if line.startswith(b'export_root=')]
+            if len(roots)!=1: raise ValueError('Missing or duplicate export root')
+            export_value=roots[0].decode('ascii');relative(export_value)
+            if export_value!='sd:/ftp/' and manifest.get('configurable_export_root') is not True:
+                raise ValueError('This older payload only supports sd:/ftp/')
+        if target.exists() and not same_file(target,data):
+            raise ValueError("Existing file differs; nothing copied: "+str(target))
+        actions.append((target,data))
+    from export_root import directory
+    export=directory(root,export_value)
+    for target,data in actions:
+        target.parent.mkdir(parents=True,exist_ok=True)
+        if not target.exists():
+            with target.open("xb") as f:
+                if f.write(data)!=len(data): raise OSError('Short SD write: '+str(target))
+                f.flush(); os.fsync(f.fileno())
+        print(str(target))
+    export.mkdir(parents=True,exist_ok=True)
+    # No old payload is removed unless every current file survived readback.
+    for target,data in actions:
+        safe_path(root,target.relative_to(root))
+        if not same_file(target,data): raise ValueError('SD readback mismatch: '+str(target))
+    removed=[]
+    for entry in retire:
+        target=safe_path(root,'luma/payloads/'+entry['filename'])
+        if (not target.is_file() or target.stat().st_size!=entry['bytes'] or
+            digest(target.read_bytes())!=entry['sha256']):
+            raise ValueError('Old payload changed; cleanup stopped: '+str(target))
+        target.unlink() # Exact recognized file only; never recursive.
+        removed.append(str(target)); print('Removed superseded payload: '+str(target))
+    return removed
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--bundle",type=Path,default=Path(__file__).resolve().parent,
+                    help="Unpacked bundle directory (defaults to this script's directory)")
+    ap.add_argument("--sd-root",required=True,type=Path,help="Mounted SD root, e.g. /Volumes/3DS_SPARE")
+    ap.add_argument("--enable-logs",action="store_true",help="Opt in to one new diagnostic log per boot, still requiring a local A press")
+    ap.add_argument("--prompt-ssid",action="store_true",help="Prompt privately for the known AP SSID and put it only in the SD M2/M3 config; no Wi-Fi password")
+    ap.add_argument('--reuse-config',action='store_true',help='Preserve existing SD configuration without prompting; payload validates it at launch')
+    ap.add_argument('--from-m2-config',action='store_true',help='Create M3 config from the existing private M2 selection/log setting, preserving the M2 file')
+    ap.add_argument('--keep-old',action='store_true',help='Keep all older firmftp payloads, including earlier milestones and rollback builds')
+    args=ap.parse_args()
+    try:
+        ssid=None
+        if args.prompt_ssid:
+            if not sys.stdin.isatty(): raise ValueError('--prompt-ssid requires a local terminal')
+            ssid=getpass.getpass('Known AP SSID (hidden; saved only on the SD): ').encode('utf-8')
+        prepare(args.bundle,args.sd_root,args.enable_logs,ssid,reuse_config=args.reuse_config,
+                keep_old=args.keep_old,from_m2_config=args.from_m2_config)
+    except (OSError,ValueError,KeyError) as e: ap.exit(1,str(e)+"\n")
+
+if __name__=="__main__": main()

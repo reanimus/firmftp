@@ -1,0 +1,84 @@
+{
+  "test_id": "M4-BUILD-007",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "hardware": "HARDWARE_PENDING",
+  "source_sha256": "031efa87655fda26c5982fa4c8413ec934c19498fd000899958a7e982282f08f",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "tests": {
+    "result": "PASS",
+    "c_sanitizer_suites": 16,
+    "python_tests": 93,
+    "sanitizers": "address,undefined",
+    "commands": [
+      "make test-host",
+      "python3 tools/build.py build --mode debug",
+      "python3 tools/build.py build --mode release"
+    ],
+    "font_checks": [
+      "Console source and font header match pinned donor hashes",
+      "Local donor patch dry-run passed",
+      "Debug/release ARM11 and FIRM contain Linux bitmap once and no Proggy bitmap",
+      "Application sources/headers unchanged except removal of font override",
+      "Finder metadata excluded; all remaining source inputs decode as text"
+    ],
+    "font_bitmap_sha256": "65d27be923efcac29017cd1ce80914cea51876d811c9adf7c3f92d257b14bfb8"
+  },
+  "artifacts": {
+    "debug": {
+      "build_id": "m4-debug-031efa87655f",
+      "firm": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 37376,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 297984,
+            "method": 1,
+            "offset": 37888
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "dc9aa02d2b8d1f469caf6209efa49bfee13860d9e6623dd9070430244c431d94",
+        "bytes": 335872
+      }
+    },
+    "release": {
+      "build_id": "m4-release-031efa87655f",
+      "firm": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 36352,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 281088,
+            "method": 1,
+            "offset": 36864
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "c6c9764f9edab1d762ce514eba3191ed3d5d2f9c3defe523711c32785efb649b",
+        "bytes": 317952
+      }
+    }
+  },
+  "limitations": [
+    "Physical-console display and exit check pending",
+    "Release build has the existing serial LTO warning"
+  ],
+  "packaging_note": "Initial packaging refused binary Finder metadata. Excluded .DS_Store from source inputs and rebuilt both modes; machine-local metadata preserved."
+}

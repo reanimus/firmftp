@@ -1,0 +1,126 @@
+{
+  "test_id": "M5-BUILD-002",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "hardware": "HARDWARE_PENDING",
+  "source_sha256": "213a1fcdc38ae1009802361101b6e8d98716244f3e0d52add402958819f3d689",
+  "source_revision": "UNBORN",
+  "dirty": true,
+  "tests": {
+    "result": "PASS",
+    "c_sanitizer_suites": 18,
+    "python_tests": 107,
+    "sanitizers": "address,undefined",
+    "commands": [
+      "make test-host",
+      "python3 tools/build.py build --mode debug",
+      "python3 tools/build.py build --mode release"
+    ],
+    "coverage": [
+      "Unified C/Python parser parity, malformed/duplicate/ambiguous input, bounded sizes, 20000 fuzz cases and output erasure",
+      "Migration preserves values including literal spaces, UTF-8/hex SSID and validates legacy PMK binding/digest",
+      "Exclusive config creation, existing-file preservation, symlink refusal, write/sync failure cleanup",
+      "Private unified config excluded from source; public template fixed/blank and fail-closed",
+      "Raw PMK and passphrase use existing derivation/device entropy, fail-closed errors and output clearing",
+      "Locked host FTP check returns 550; old-payload 502 appears in sanitized refusal-code report",
+      "All M5 upload, 32 MiB roundtrip, raw-lwIP window, cancellation and M4/curl regressions"
+    ],
+    "initial_failure": "Credential regression caught changed missing-passphrase error classification during API factoring; compatibility restored and full suite rerun passed."
+  },
+  "artifacts": {
+    "debug": {
+      "build_id": "m5-debug-213a1fcdc38a",
+      "firm": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 37376,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 306176,
+            "method": 1,
+            "offset": 37888
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "165b88faf06c4273c64dc6ed5a09df943f44b908be26ab93553cdf0c012c148c",
+        "bytes": 344064
+      },
+      "tools": {
+        "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+        "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+        "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+        "make": "GNU Make 4.3",
+        "python": "Python 3.11.2",
+        "firm_builder": {
+          "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+        },
+        "dma330as": {
+          "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+        },
+        "reference_container": {
+          "name": "openagbfirm:latest",
+          "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+          "use": "existing local image, identity checked before every invocation; no implicit pull"
+        },
+        "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+        "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+      }
+    },
+    "release": {
+      "build_id": "m5-release-213a1fcdc38a",
+      "firm": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 36352,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 285184,
+            "method": 1,
+            "offset": 36864
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "e75d7664d5955a919c2ca19ef7406833df5338cdb51c016519410e59a1a603e7",
+        "bytes": 322048
+      },
+      "tools": {
+        "compiler": "arm-none-eabi-gcc (devkitARM) 16.1.0",
+        "linker": "GNU ld (GNU Binutils) 2.46.0.20260210",
+        "objcopy": "GNU objcopy (GNU Binutils) 2.46.0.20260210",
+        "make": "GNU Make 4.3",
+        "python": "Python 3.11.2",
+        "firm_builder": {
+          "sha256": "564f335ba9addc32b98b6e5360f5c17dd7688c347ffe7eadf22214928f3a5467"
+        },
+        "dma330as": {
+          "sha256": "404d3ee9f2787b33a207b3b29ab0de7f6436d1f8600f4fbddf6a546e12e4ebb8"
+        },
+        "reference_container": {
+          "name": "openagbfirm:latest",
+          "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+          "use": "existing local image, identity checked before every invocation; no implicit pull"
+        },
+        "arm9_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"5TE\"\n  Tag_CPU_arch: v5TE\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_optimization_goals: Aggressive Speed\n",
+        "arm11_attributes": "Attribute Section: aeabi\nFile Attributes\n  Tag_CPU_name: \"6K\"\n  Tag_CPU_arch: v6K\n  Tag_ARM_ISA_use: Yes\n  Tag_THUMB_ISA_use: Thumb-1\n  Tag_FP_arch: VFPv2\n  Tag_ABI_PCS_wchar_t: 4\n  Tag_ABI_FP_denormal: Needed\n  Tag_ABI_FP_exceptions: Needed\n  Tag_ABI_FP_number_model: IEEE 754\n  Tag_ABI_align_needed: 8-byte\n  Tag_ABI_enum_size: small\n  Tag_ABI_VFP_args: VFP registers\n  Tag_ABI_optimization_goals: Aggressive Speed\n  Tag_CPU_unaligned_access: v6\n"
+      }
+    }
+  },
+  "limitations": [
+    "No physical-console run of unified config or native uploads yet",
+    "Existing serial LTO warning in release",
+    "Legacy files retained only for rollback; active configuration has no fallback"
+  ]
+}

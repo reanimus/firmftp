@@ -1,0 +1,82 @@
+{
+  "test_id": "M6-LOG-BUILD-008",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_sha256": "be6472745a0b6eeb12d271538f666f6a008c7fa2efb6c016878e898039c97657",
+  "debug": {
+    "build_id": "firmftp-debug-be6472745a0b",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 37376,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 343040,
+        "method": 1,
+        "offset": 37888
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "8d6e31fcb992cf4dc8525afec07edcf1f1f5730f3766d400f582b7f867f110ed",
+    "bytes": 380928
+  },
+  "release": {
+    "build_id": "firmftp-release-be6472745a0b",
+    "sections": [
+      {
+        "address": "0x8000040",
+        "size": 36864,
+        "method": 0,
+        "offset": 512
+      },
+      {
+        "address": "0x1ff89000",
+        "size": 330240,
+        "method": 1,
+        "offset": 37376
+      }
+    ],
+    "arm9_entry": "0x8000040",
+    "arm11_entry": "0x1ff89034",
+    "sha256": "3b091c7c859e26633833b3174dd4d451686962c3fba4b85b67d6a7072fe9bfcd",
+    "bytes": 367616
+  },
+  "changes": [
+    "Server acquired IPv4 and FTP port at INFO; accepted control peer IPv4 copied into session/event at INFO",
+    "Bounded socket lifecycle/reason metadata: routine DEBUG; error/rejection WARN",
+    "Served local shutdown says service stopped"
+  ],
+  "tests": {
+    "c_sanitizer_suites": 24,
+    "python_tests": 116,
+    "result": "PASS",
+    "host_log": "build/log-address-host-final.log",
+    "new_coverage": [
+      "Actual raw lwIP long upload (210 simulated seconds) then three immediate passive readbacks on same control session",
+      "Actual accepted peer IPv4 captured in event queue",
+      "Native service-ready callback formats acquired IPv4/port once, not each rekey",
+      "Peer-address log formatting and socket severity filters",
+      "Served cancellation logs stopped, not attempt cancelled"
+    ]
+  },
+  "memory": {
+    "debug_cpu_end": "0x1ffee268",
+    "cpu_limit": "0x1ffef000",
+    "debug_fcram_end": "0x20115120",
+    "fcram_limit": "0x20200000",
+    "event_queue_bytes": 18944
+  },
+  "build_logs": [
+    "build/log-address-debug.log",
+    "build/log-address-release.log"
+  ],
+  "limitation": "M6-LOG-007 reset was not reproduced by the host regression and remains unresolved; no transport fix or hardware pass claimed."
+}

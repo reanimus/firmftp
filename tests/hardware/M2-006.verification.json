@@ -1,0 +1,30 @@
+{
+  "test_id": "M2-EVIDENCE-006",
+  "recorded_date": "2026-10-08",
+  "scope": "Evidence capture and document validation; no new target build or physical launch performed by agent.",
+  "artifact_sha256": "ca048e7b3b11c6937bce159ea437788f1a0e8853b90e86280224fc03cf2f4410",
+  "bundle_sha256": "0ba0d38a5430a1b989c4dbab0017a430dbb4c982a478dc96fd103506b62e8a76",
+  "issued_build_input_sha256": "9036ad596d8cd603d0690187967e3e6cc1cfa597665c74d6af8efc6c572258b5",
+  "current_build_input_sha256": "daddc5af3d20aaf14d29bc4375c65e07957c581c2936b483d55c49098ba74adf",
+  "changed_build_inputs": {
+    "README.md": {
+      "issued_sha256": "da64cb557356f11fea785d87c6964cd0c236bf8694140f4c100d0dcaa11609a4",
+      "current_sha256": "ff686b95c158edd7eab8d5d648ae576046d782be37e640bdfa7d85454b353280"
+    }
+  },
+  "checks_passed": [
+    "All five log SHA-256 values match archived evidence and SD originals.",
+    "Four new runs pass firmware/identity/readiness/scan/SD/quiesce checks; gate is 5/5 including M2-005.",
+    "Per-run tick calculations and aggregate timing ranges agree.",
+    "All packaged members and immutable ZIP retain issued hashes; ZIP CRC check passes.",
+    "SD FIRM byte-matches the issued artifact.",
+    "Every build input except README.md status text matches the issued snapshot; AGENTS.md unchanged.",
+    "Archived issued requests preserved; current request closed.",
+    "Updated local Markdown links resolve."
+  ],
+  "native_build_rerun": false,
+  "host_tests_rerun": false,
+  "reason": "Only status/evidence documents and README status prose changed; existing M2-BUILD-005/M2-HOST-005 evidence still identifies the preserved tested payload.",
+  "sd_writes": false,
+  "hardware_result": "tests/hardware/M2-006.result.json"
+}

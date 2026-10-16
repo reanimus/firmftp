@@ -1,0 +1,13 @@
+{
+  "test_id": "M6-002-R4",
+  "evidence": "HOST_TESTED",
+  "artifact_sha256": "3c67a380fbdd44f8793e19a155b9c1d0833a79625c6474225d9a4ce6ec3cb7ea",
+  "host_manifest": "local/m6-003/manifest.json",
+  "sd_directory": "sd:/ftp/ftp-fixtures-aef688dd99c3/",
+  "sentinel_sha256": "adaa601b9ca46c35260969c4d5d8012bdab39522d5b044c788b3945d4493f7f3",
+  "fixture_contents": [
+    "sentinel.bin"
+  ],
+  "host_client_sha256": "37f7d358976d25a167c89fdc0277f8a66ede3b775ec13ff5c84f8ab75ea35ca2",
+  "changes": "Only new unique fixture directory and sentinel; no payload/config edits, existing files preserved."
+}

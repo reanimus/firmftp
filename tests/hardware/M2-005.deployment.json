@@ -1,0 +1,25 @@
+{
+  "test_id": "M2-005",
+  "evidence": "BUILD_VERIFIED",
+  "hardware": "HARDWARE_PENDING",
+  "build_id": "m2-debug-9036ad596d8c",
+  "sd_destination": "/Volumes/Depth/luma/payloads/firmftp-m2-debug-9036ad596d8c.firm",
+  "bytes": 167936,
+  "sha256": "ca048e7b3b11c6937bce159ea437788f1a0e8853b90e86280224fc03cf2f4410",
+  "readback_matches": true,
+  "embedded_build_id_present": true,
+  "setup_command": "python3 dist/m2-debug-9036ad596d8c/prepare_sd.py --sd-root /Volumes/Depth --reuse-config",
+  "removed_verified_older_payloads": [
+    "firmftp-m2-debug-ec5bcc0f9159.firm"
+  ],
+  "remaining_project_payloads": [
+    "firmftp-m2-debug-9036ad596d8c.firm"
+  ],
+  "configuration": "Existing local config reused and read back; no contents or digest recorded.",
+  "firmware_and_logs": "Preserved; latest SD log matches the archived M2-004 log.",
+  "host_archives": "Previously issued bundles preserved unchanged.",
+  "zip_bytes": 2336512,
+  "zip_sha256": "0ba0d38a5430a1b989c4dbab0017a430dbb4c982a478dc96fd103506b62e8a76",
+  "source_patch_sha256": "c04b5d56d010eb53eeeceb6fb0de973b23789f97563331a2b26ec3e5790e336d",
+  "package_verification": "All 36 manifest members and ZIP CRCs verified; bundled setup matches tested source."
+}
