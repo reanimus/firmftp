@@ -7,12 +7,12 @@
       "dependency": "libn3ds",
       "inventory": "libraries/libn3ds.upstream.json",
       "patches": {
-        "patches/libn3ds-platform.patch": "bec0507cd62274152c5341205f22128bcd0fa3c61a481aa4b1b3381ffe24ec5e"
+        "patches/libn3ds-platform.patch": "4b7b53b04eb8ccd52191ebf05deed3b21e50f5d2094a774656c001bb41e85bd1"
       },
       "patched_files": {
         "include/drivers/pxi.h": "73d2818d36a730fb2d8510127cc4add476e3a0258f110ca0f7c21f264a29011c",
-        "include/fs.h": "8dec682cffda0867be3e9183814e135d6965436be5772d7163f573d96a8aae5d",
-        "include/ipc_handler.h": "00602e2fcf05e2271f4a59f7a487f38ee00e282d4445f061b39ae41ea56d7aef",
+        "include/fs.h": "38cee56e5bd5fbadf4efd85c043cdba39656ccb0fa9ba617c3dff0c14e1c5f8d",
+        "include/ipc_handler.h": "14adf9dada6a7f50386085765a002a436434a2f1921817cf2bdf17fb8f2dea2d",
         "kernel/source/kevent.c": "475d9c0030791445fe44b27f613d752d02c02e51460fc339f4606f76766111df",
         "source/arm11/allocator/fcram.cpp": "0044e11e1800a7f9b1fa867c4d87d4c18031d1ffdb9a95c5bfdf9e45545729ce",
         "source/arm11/console.c": "8c9374299e1eaf76e4555fd7d195bcd3bddeea7d612866ae548cb9754bbdf0f6",
@@ -27,10 +27,10 @@
         "source/arm11/system.c": "194b29a053348cbc8b95833a2c375b2139ae33845ed244e234c3c763264c772b",
         "source/arm9/debug.c": "736ff474fde75c21fe05a33fd07901278110025fc96cf85d4c5820d1a728a7e7",
         "source/arm9/drivers/timer.c": "d2da11ff61e0fdc9e29c287230fe3b40e787b9f3ca6f79f4ad2db8032f3eb176",
-        "source/arm9/fatfs/diskio.c": "34b43a014381d43e82280fc1497a14cb2027749bb670e79553fb3db47858405d",
-        "source/arm9/fatfs/ffconf.h": "7b9d219548439e5e150535db53b7dce63e050d08f5d7883d205be9664d6b338c",
+        "source/arm9/fatfs/diskio.c": "ea432f0b6e3b83ae374345a43f9b666f0af76230d11ff2ac899c0d92815cae54",
+        "source/arm9/fatfs/ffconf.h": "a1a9073b9be748651f16fd39b5efebe25ee45b51aa91b5e8c8e1dcdcebfe3768",
         "source/arm9/fs.c": "bd9a2e0f2f8e7ab4e1beed2d73f96dfe05febd1295d7bbcfadb6518bc133f476",
-        "source/arm9/ipc_handler.c": "17214dd5725d198718167ad1e7198c62f28c9055a54f0aa5f9da1b039611f3ed",
+        "source/arm9/ipc_handler.c": "65cb467a74a81b34ad8df9df389ef3bb8a1d1012c547b2fea8d0617e290d3ca5",
         "source/arm9/system.c": "211a3143e743b9d53b8ce55f5a1b267977e4f903da067eb58f16b9b77d718098",
         "source/drivers/corelink_dma-330.c": "e525cec1dc203d2908a0cf78fca85723cb7ce86fb2dc73e81b43224fdfe98021",
         "source/drivers/pxi.c": "405f916b72516994bfed9b448986c17375e1ae348613b6d054a8033d93d70b13",

@@ -52,7 +52,7 @@ as a substitute for inter-CPU coherency.
 - HTC/WMI: bounded endpoint/credit queues, management events, Ethernet conversion.
 - Security: pinned upstream supplicant state machine; bounded native OS/driver,
   crypto and RNG adapters. WPA2/CCMP only; no silent security downgrade.
-- IP: lwIP 2.2.1, NO_SYS=1 raw API, IPv4 DHCP/ARP/ACD/ICMP/TCP. No sockets/netconn.
+- IP: lwIP 2.2.1, NO_SYS=1 raw API, IPv4 DHCP or static settings, ARP/ACD/ICMP/TCP. No sockets/netconn.
 - FTP/storage: per-session state and copied commands; asynchronous ARM9 operations.
 - Logging: bounded event metadata, application-context formatting, independent
   display/file thresholds, screen ring, file FIFO and asynchronous rotation.
@@ -66,6 +66,26 @@ Fatal IPC timeout preserves stage/stack diagnostics rather than speculatively re
 owned buffers. Panic requests ARM9 cleanup and retains local power-off controls.
 Stack dumps may contain sensitive material; normal logs exclude credentials.
 
+## IPv4 configuration
+
+`FirmftpConfig.ip` owns four-octet address/mask/gateway values; a zero-initialized
+`NetIpConfig` selects DHCP. The Wi-Fi session copies these settings on every
+attempt, after configuration reload. `net_ip_start` validates and copies them.
+The single ARM11 lwIP interface remains unaddressed until DHCP or static ACD
+completes. Manual mode attaches a separate fixed `struct acd`, without allocating
+a DHCP client PCB. Its application-context callback installs the address/mask/
+gateway on `ACD_IP_OK`, or clears the address and invalidates FTP on `ACD_DECLINE`.
+The session owner drains storage, stops/removes ACD and retries via existing
+recovery; it never chooses a replacement address or switches modes automatically.
+
+Static checking retains a 25-second attempt deadline, cancellation and the normal
+unlimited reconnection policy. lwIP supplies ARP probing/announcements and ongoing
+address defense. IP readiness and PASV use the same current interface in either
+mode. Historical diagnostic fields `lease`/`lease_obtained` (and `dhcp_lease` in
+snapshots) mean the last usable address in either mode; `static_ip` distinguishes
+manual assignment and `ip_conflict` records a conflict. DHCP state stays off in
+manual mode. Stop clears the interface, queued frames, ARP state and listeners.
+
 ## Storage and protocol completion
 
 One PXI request is outstanding at a time. ARM9's ISR captures the command; its main
@@ -77,7 +97,7 @@ FatFs has 100 sharing-lock slots. ARM9 retains bounded paths for open handles an
 checks physical ancestor identities before directory moves/removal. Typed unlink
 and staged replacement each execute as one serialized ARM9 request; see [FTP](FTP.md).
 Failed closes retain native slots/locks until a successful close or shutdown retry.
-The 44,000-byte firmware input buffer now uses the existing reserved FCRAM arena;
+The 44,608-byte firmware input buffer now uses the existing reserved FCRAM arena;
 ARM11 stack/heap guards and the two FIRM segment destinations are unchanged.
 
 `FtpConfig.root` stores at most 111 ASCII characters plus NUL. Every root component
@@ -193,3 +213,34 @@ numbering remain intact for compatibility or provenance. These are not current
 implementation-layer names. Archived requests/results retain their original tool
 paths and belong with their original bundles. New download fixture manifests use
 `firmftp-read-fixtures-v1`; the read client also accepts the old schema.
+
+## Private read-only NAND firmware loader
+
+At startup, before networking, ARM11 pauses/drains file logging and checks the
+four fixed SD override names. If none exists, private `IPC_CMD9_NWM` operations
+OPEN/READ/CRYPT/CLOSE let ARM9 select the installed NWM content. OPEN receives
+only the validated SD key-file path; there is no NAND pathname from ARM11 or FTP.
+ARM9 owns the optional SD key database and AES peripheral, reads eMMC through the
+existing SDMMC driver without resetting its controller, and briefly mounts FatFs
+volume 1. The public mount API still permits only volume 0. Volume 1 reports
+write protection and rejects every write/trim request at disk dispatch.
+
+One job is outstanding at a time. Input/output pointers are 32-byte aligned,
+range-checked Old-3DS FCRAM buffers; IPC cache maintenance transfers ownership.
+CRYPT additionally invalidates its in/out data on ARM9. Reads/decryption are at
+most 16 KiB; SDMMC/TMIO keep their bounded waits, AES has a 250 ms deadline and
+each NAND operation has a four-second/read-count bound. ARM11 pumps UI while
+waiting, drains accepted jobs after cancellation, and unconditionally closes
+private NAND state before releasing buffers. Private key bytes never cross IPC.
+
+Temporary FCRAM is at most 16 MiB for NCCH plus 8 MiB for expanded `.code`.
+The selected four blobs are copied into the persistent 44,608-byte firmware
+buffer; temporary buffers are cleared/freed on all exit paths. ARM9 uses a bounded
+16 KiB key database working buffer, erased after validation/installation, and
+small static metadata/sector buffers. Slot 04/05 keys serve NAND, slot 2C plus
+NCCH signature-derived keyY serves standard NCCH sections. Missing SD keys retain
+boot-initialized slots; no secrets are compiled into the payload. No persistent
+programming or runtime NAND service is available after loader cleanup.
+
+See [firmware](FIRMWARE.md) for the selection table, integrity checks, unsupported
+crypto and distinction from a full Nintendo signature-verification chain.

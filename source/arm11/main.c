@@ -20,6 +20,7 @@
 #include "platform.h"
 #include "sdio.h"
 #include "radio.h"
+#include "nwm.h"
 #include "wifi_session.h"
 #include "wifi_credentials.h"
 #include "net_ip.h"
@@ -291,6 +292,12 @@ static void preflight_stage(WifiSessionStage s) {
     attempt_served = true;
     recovery_online(&recovery);
   }
+  if (s == WIFI_STATIC_IP_WAIT) {
+    event_log(&runtime_log,
+              LOG_INFO,
+              "network",
+              "Checking configured static IPv4 address");
+  }
   if (s == WIFI_CONFIGURE) {
     event_log(
         &runtime_log, LOG_INFO, "network", "Connecting to configured network");
@@ -490,7 +497,8 @@ static void radio_continue(const SdioLink *link,
         initialized =
             wifi_auth_init(&authentication, material.pmk, material.nonce) &&
             net_tcp_seed(material.pmk, material.nonce);
-        connection.dhcp_probe = true;
+        connection.ip_enabled = true;
+        connection.ip_config = settings.ip;
         connection.tcp_probe = ftp_native_memory();
         if (!connection.tcp_probe) {
           connection.ftp_config = ftp_native_config();
@@ -708,7 +716,7 @@ static void show_radio(void) {
       ee_printf("Frame check: %-23s\n",
                 net_frame_check_name(connection_result->frame.check));
     } else {
-      ee_printf("WPA2: %-18s DHCP: %u\n",
+      ee_printf("WPA2: %-18s IPv4: %u\n",
                 wifi_auth_error_name(authentication.result.error),
                 net_ip_result()->lease_obtained);
     }
@@ -739,6 +747,10 @@ static void show_radio(void) {
               ip_result->lease[2],
               ip_result->lease[3]);
   }
+}
+
+static void firmware_progress(const char *name) {
+  stage(name, 0);
 }
 
 static void diagnostics(void) {
@@ -777,8 +789,51 @@ static void diagnostics(void) {
   if (ready) {
     log_native_flush(false);
     event_log(&runtime_log, LOG_INFO, "network", "Starting Wi-Fi");
-    stage("FW SD LOAD", 0);
-    firmware_io = radio_load_native(&firmware, &failed_blob);
+    stage("FW SOURCE", 0);
+    firmware_io = radio_load_native(&firmware,
+                                    settings.nand_keys_path,
+                                    &failed_blob,
+                                    pump,
+                                    firmware_progress);
+    if (!firmware_io) {
+      if (firmware.from_nand) {
+        event_log(&runtime_log,
+                  LOG_INFO,
+                  "firmware",
+                  "Loaded Wi-Fi firmware from NAND (NWM v%lu)",
+                  (unsigned long)firmware.nwm_version);
+        event_log(&runtime_log,
+                  LOG_DEBUG,
+                  "firmware",
+                  "NAND firmware: applied %lu key database entries; other "
+                  "slots retain boot keys",
+                  (unsigned long)firmware.nand_keys_loaded);
+      } else {
+        event_log(&runtime_log,
+                  LOG_INFO,
+                  "firmware",
+                  "Loaded Wi-Fi firmware from SD override");
+      }
+    } else if (firmware_io != NWM_CANCELLED) {
+      event_log(&runtime_log,
+                LOG_ERROR,
+                "firmware",
+                "Firmware loading failed: %s (result %lu)",
+                nwm_error_name(firmware_io),
+                (unsigned long)firmware_io);
+    }
+    if (!firmware_io) {
+      uint8_t checked, mismatches;
+      RadioError validation = radio_verify_firmware(
+          radio_profile(), &firmware, &checked, &mismatches);
+      if (!validation && mismatches) {
+        event_log(&runtime_log,
+                  LOG_WARN,
+                  "firmware",
+                  "Wi-Fi firmware differs from the tested version; "
+                  "compatibility may be affected");
+      }
+    }
     while (!firmware_io) {
       attempt_served = false;
       attempt_ready = 0;
@@ -831,7 +886,11 @@ static void diagnostics(void) {
                     ? credential_result.filesystem_error
                     : credential_result.error);
   } else if (firmware_io) {
-    stage_error("FAIL FW SD LOAD", firmware_io);
+    if (firmware_io == NWM_CANCELLED) {
+      stage("FW CANCELLED", 0);
+    } else {
+      stage_error("FAIL FW LOAD", firmware_io);
+    }
   } else if (sdio_result.error) {
     stage_level(sdio_result.error == SDIO_CANCELLED ? "SERVICE STOPPED"
                                                     : "RADIO SAFE STOP",
@@ -1034,7 +1093,8 @@ static void log_diagnostics(const char *reason, bool force) {
         "bootstrap_attempted=%u firmware_io=%lu failed_blob=%u "
         "ssid_configured=%u\n"
         "bootstrap_error=%u %s stage=%u %s elapsed_ticks=%lu ticks_per_ms=%lu\n"
-        "verified_blobs=%u expanded_bytes=%lu uploaded_payload_bytes=%lu\n"
+        "verified_blobs=%u firmware_mismatch_mask=%02x expanded_bytes=%lu "
+        "uploaded_payload_bytes=%lu\n"
         "bmi_version=%08lx type=%lu commands=%lu last_cmd=%lu "
         "helper_result=%08lx\n"
         "board_before=%lu board_after=%lu board_pointer=%08lx\n"
@@ -1059,6 +1119,7 @@ static void log_diagnostics(const char *reason, bool force) {
         (unsigned long)radio_result->elapsed_ticks,
         (unsigned long)platform_ticks_per_ms(),
         radio_result->verified_blobs,
+        radio_result->firmware_mismatch_mask,
         (unsigned long)radio_result->expanded_bytes,
         (unsigned long)radio_result->upload_bytes,
         (unsigned long)radio_result->bmi_version,
@@ -1154,13 +1215,18 @@ static void log_diagnostics(const char *reason, bool force) {
   }
   for (unsigned i = 0; ok && i < radio_result->verified_blobs && i < 4; ++i) {
     const RadioBlobSpec *b = &radio_profile()->blobs[i];
+    uint8_t digest[32];
     char hash[65];
+    if (!radio_sha256(firmware.data[i], firmware.size[i], digest)) {
+      ok = false;
+      break;
+    }
     for (unsigned j = 0; j < 32; ++j) {
-      snprintf(hash + 2 * j, 3, "%02x", b->sha256[j]);
+      snprintf(hash + 2 * j, 3, "%02x", digest[j]);
     }
     ok = append_log("firmware=%s bytes=%lu sha256=%s\n",
                     b->name,
-                    (unsigned long)b->size,
+                    (unsigned long)firmware.size[i],
                     hash);
   }
   for (unsigned i = 1; ok && i < RADIO_ENDPOINTS; ++i) {
@@ -1371,7 +1437,8 @@ static void log_diagnostics(const char *reason, bool force) {
         "keys_ready=%u key_mask=%u m4_submitted=%lu keys_submitted=%lu "
         "sync_submitted=%lu\n"
         "ip_started=%u dhcp_lease=%u dhcp_state=%u dhcp_before_stop=%u "
-        "dhcp_states_seen=%04x ip_stopped=%u address_cleared=%u\n"
+        "dhcp_states_seen=%04x ip_stopped=%u address_cleared=%u "
+        "static_ip=%u ip_conflict=%u\n"
         "ip_rx_frames=%lu rx_bytes=%lu rx_dropped=%lu tx_queued=%lu "
         "tx_submitted=%lu tx_bytes=%lu tx_discarded=%lu tx_full=%lu "
         "tx_depth=%u tx_high=%u\n"
@@ -1390,6 +1457,8 @@ static void log_diagnostics(const char *reason, bool force) {
         ip_result->dhcp_states_seen,
         ip_result->stopped,
         ip_result->address_cleared,
+        ip_result->static_address,
+        ip_result->address_conflict,
         (unsigned long)ip_result->rx_frames,
         (unsigned long)ip_result->rx_bytes,
         (unsigned long)ip_result->rx_dropped,
@@ -1627,7 +1696,7 @@ int main(void) {
       (unsigned)MCU_getSystemModel(),
       absent_ap_probe ? "Passive scan / IP disabled"
                       : (bad_pmk_probe ? "WPA2 rejection test / IP disabled"
-                                       : "WPA2 / DHCP / TCP  IP: --"));
+                                       : "WPA2 / IPv4 / TCP  IP: --"));
   ee_printf(
       "\x1b[21;1HL+R: diagnostics (5s cooldown)\nSTART: power off  B: stop "
       "service\n");

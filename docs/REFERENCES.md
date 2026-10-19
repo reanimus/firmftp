@@ -22,7 +22,7 @@ prepared, hash-verified copies without modifying the submodules. Upstream notice
 | tinycrypt | [cf24c907a61c](https://github.com/intel/tinycrypt/tree/cf24c907a61c01bc2c4e1ee0ae24457c27a840a2) | BSD-3-Clause; licenses/tinycrypt.txt |
 | mbedtls_sha1 | [e185d7fd8549](https://github.com/Mbed-TLS/mbedtls/tree/e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df) (official 3.6.5; selected files identical to original Android3DS import) | Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained |
 | hostap_reference | [d945ddd36808](https://git.w1.fi/cgit/hostap) | BSD-3-Clause reference; no source copied or linked |
-| godmode9_reference | [f3b9ec7a50b8](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2) | GPL-3.0; no source copied or linked |
+| godmode9_reference | [f3b9ec7a50b8](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2) | GPL-3.0; adapted AES register sequence, licenses/godmode9.txt |
 | lwip | [77dcd25a7250](https://github.com/lwip-tcpip/lwip/tree/77dcd25a72509eb83f72b033d219b1d40cd8eb95) | BSD-3-Clause; licenses/lwip.txt |
 | ftpd_reference | [ac23689a0e65](https://github.com/mtheall/ftpd/tree/ac23689a0e65a7b8b7015fbeda380be36070a4f9) | GPL-3.0; reference only, no source copied or linked |
 | wpa_supplicant | [9c6ac75f731c](https://git.w1.fi/hostap.git) | BSD-3-Clause; licenses/wpa_supplicant.txt |
@@ -49,7 +49,9 @@ primitives; TinyCrypt supplies SHA-256 for firmware integrity. See
 [the supplicant port](WPA-SUPPLICANT.md) for linked files and excluded modes.
 The compiler/newlib/libgcc are external toolchain components with their own notices.
 
-Calico, Android-Eclair-3DS/Linux, GodMode9 and ftpd are implementation/format
+The NAND loader adapts GodMode9’s AES register sequence under GPL-3.0 and uses
+its NAND/keydb/NCCH/TMD formats as references; see [firmware](FIRMWARE.md).
+Calico, Android-Eclair-3DS/Linux and ftpd are implementation/format
 references, not imported OS/runtime stacks. Their per-source licenses and exact
 reuse distinctions remain in the manifest and detailed source reviews. Nintendo
 firmware is never distributed, embedded into the build or replaced with fabricated

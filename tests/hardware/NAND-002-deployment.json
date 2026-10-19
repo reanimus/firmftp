@@ -1,0 +1,10 @@
+{
+  "test_id": "NAND-002",
+  "build_id": "firmftp-debug-3fdc0c769805",
+  "artifact_sha256": "b3dcf2effd0994d8914b521e759ee354f7db34579610a9e395b4a742482bb8d2",
+  "deployment": "PASS; payload readback verified",
+  "test_setup": "Both configured AES key database and SD firmware override remain absent; original backups intact.",
+  "preserved": "Private INI, boot.firm and every previous payload unchanged.",
+  "hardware": "HARDWARE_PENDING",
+  "next": "One cold launch using boot-initialized keys; save result before restoring explicit keys."
+}

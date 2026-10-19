@@ -1,4 +1,4 @@
-# Local Wi-Fi firmware preparation
+# Wi-Fi firmware loading and SD overrides
 
 Wi-Fi firmware is a separate runtime input, never a source/bundle input. The
 supported profile is `ar6014-nwm-11264`: SDIO 0271:0201, chip 0d000001, BMI version
@@ -8,8 +8,91 @@ the documented 3DS XL. Other profiles stop before speculative uploads; see
 
 The four exact blob sizes/hashes are in `config/firmware-profiles.json`, sourced
 from the [pinned extractor](https://github.com/Octoblimp/Android-Eclair-3DS/blob/3227b806deb5bd1a3ba1a03fb4fc94a5bab23162/scripts/extract_n3ds_firmware.py).
-No firmware is downloaded. A different NWM version is accepted only if all four
-blobs have these exact hashes. No calibration data is fabricated or substituted.
+These are reference fingerprints, not an allowlist or a required NWM title
+version. Different hashes cause one WARN at startup: “Wi-Fi firmware differs from
+the tested version; compatibility may be affected”. The warning follows the normal
+display/file level filters. DEBUG diagnostics record the actual sizes and hashes.
+No firmware is downloaded. No calibration data is fabricated or substituted.
+
+Main firmware may be 1–43,000 bytes, subject to valid Atheros compression and a
+bounded expansion below the dataset address. The fixed bootstrap layout still
+requires 488-byte database, 790-byte helper code and 56-byte helper data. Missing
+files, invalid lengths/streams, target identity mismatches and unsupported protocols
+remain errors. A warning does not certify authenticity or hardware compatibility.
+
+The operator reports identical helpers/database across the public releases they
+examined and identical main firmware from system 7.2.0 onward (EUR archive mapping).
+Earlier main sizes are 41,043, 41,056, 42,072, 42,105 and 42,114 bytes. This is
+operator-supplied analysis, not independent verification or a physical test of
+those older variants. The profile/directory name remains unchanged for compatibility.
+The loader now reads the installed NWM title from **SysNAND** when no SD blob is
+provided. NAND-002 demonstrated native NAND loading with boot-initialized keys on the
+documented retail 3DS XL (NWM v11264); see [result](../tests/hardware/NAND-002-result.json).
+NAND-003 then demonstrated the same NAND loading with one explicit SD key entry
+applied; see [result](../tests/hardware/NAND-003-result.json). This does not show
+that the entry was necessary: boot-initialized keys already worked. Other
+models/crypto remain unverified, and the SD blob path remains available as a fallback.
+
+## Automatic NAND loading
+
+The loader first checks the four filenames in
+`sd:/3ds/firmftp/firmware/ar6014-nwm-11264/`. If **any** is present, all four must
+form a valid SD override. A partial, unreadable or malformed override fails;
+it does not silently switch to NAND. With none present (including an empty
+folder), the loader reads only title `0004013000002d02` from SysNAND.
+
+The NCSD partition walker permits a leading partition at sector zero, as
+GodMode9's `ValidateNandNcsdHeader` does. It still rejects overlaps and extents
+outside either the physical NAND or the header's declared size. NAND-001 exposed
+an incorrect sector-1 lower bound in the first candidate; NAND-002 verified loading after that fix.
+
+ARM9 temporarily mounts the decrypted CTRNAND FAT partition read-only, selects
+the TMD boot-content record, and reads the corresponding NWM NCCH. The loader
+checks TMD content-info hashes, the content hash, exheader/ExeFS/`.code` hashes,
+section bounds and bounded decompression. These detect corruption and wrong keys;
+they **do not implement Nintendo's RSA signature trust chain**. This is not a
+claim to reproduce all OS validation or authenticate an attacker-modified title.
+Unsupported crypto, ambiguous metadata and unsupported pool layouts fail visibly.
+NAND is unmounted and temporary module buffers are released before radio upload
+or FTP startup. It is never exported through FTP, and the disk adapter rejects
+writes and trim even if an upper layer requests them.
+
+### Console keys
+
+The optional INI setting is:
+
+```ini
+nand_keys_path=sd:/gm9/out/aeskeydb.bin
+```
+
+This is GodMode9's `OUTPUT_PATH` plus `KEYDB_NAME`. Omission uses that default;
+existing configurations need no edit. An override must be an absolute `sd:/`
+ASCII filename of at most 111 characters, with no dot components, empty path
+components, trailing dots/spaces, wildcards or other drive prefixes.
+
+Use the unencrypted **AES key database** produced by your own GodMode9, not a
+raw bootrom, OTP or NAND dump. GodMode9's `BuildKeyDb` produces unencrypted
+32-byte `AesKeyInfo` records. The loader bounds the file to 16 KiB, validates
+records before installation, and selects only unnamed retail/all-unit keys for
+slots 04/05 (NAND X/Y/normal) and 2C (NCCH X). Complete NAND normal keys take
+precedence over X/Y pairs. Other keys are ignored. Duplicate applicable entries,
+malformed files and encrypted applicable records are rejected with a useful
+error; encrypted databases must first be decrypted locally with GodMode9.
+
+Missing file/directory leaves boot-initialized keys in place. Missing individual
+entries also leave their slots unchanged; the subsequent hashes and decrypted
+filesystem structure determine whether they work. Other SD errors fail. This
+means a key dump may not be necessary on a compatible chainloader. The first
+candidate targets the documented retail 3DS XL; development-key detection and
+newer/seed/fixed-key NCCH crypto are not implemented.
+
+The reader opens the key database read-only, installs volatile AES slots and
+wipes its working key buffer. No keys travel over IPC, enter logs, or get copied
+to bundles. DEBUG reports only the number of installed entries. Keep dumps out
+of the repository. A full-SD FTP export exposes files in `gm9/out` like other
+SD files; choose a narrower root if those files should not be served.
+
+## Optional manual SD override
 
 ## Copy only the NWM module using the installed GodMode9
 
@@ -42,8 +125,8 @@ The installed version/menu wording may differ; no update is required.
 
    The helper accepts decrypted NCCH `.app`/`.cxi`, or extracted compressed or
    decompressed `.code`. It rejects encrypted/wrong-title/truncated inputs and
-   bounds backwards-LZSS decompression to 8 MiB. It validates all four hashes
-   before any output. No files are written without `--out`.
+   bounds backwards-LZSS decompression to 8 MiB. It checks structure and identifies all four blobs
+   before any output; differing reference hashes warn. No files are written without `--out`.
 6. Once the check passes, create only the project firmware parent directory,
    then extract to the exact runtime profile directory:
 
@@ -55,20 +138,47 @@ The installed version/menu wording may differ; no update is required.
 
    Existing identical sets are accepted; differing files, symlinks, unrelated
    output directory names, and repository/bundle destinations are refused.
-   Only the four verified blobs are published. Firmware remains separate from
+   Only the four structurally checked blobs are published. Firmware remains separate from
    `prepare_sd.py`, source archives and release bundles.
 
 If extraction fails, return the error and file byte size/SHA-256 if requested.
 Do not send the module, blob bytes, screenshots containing secrets, or a full
-card/NAND dump. A mismatch needs investigation, never a forced accept switch.
+card/NAND dump. A hash mismatch is advisory; a structural or ambiguous-extraction failure needs
+investigation and cannot be bypassed.
 
 ## Extraction provenance and limits
 
-The pointer-table layout (end/start at 0x00100000) and four expected digests come
-from the pinned Android3DS extractor; no source module was redistributed. Local
-parsing is stricter about section bounds, title ID, file sizes and destinations.
-Backwards-LZSS semantics were cross-checked against [GodMode9 codelzss.c](https://github.com/d0k3/GodMode9/blob/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2/arm9/source/game/codelzss.c).
-The donor Python decompressor's speculative invalid-reference clamp is not used.
-GodMode9 is GPL-3.0; the extraction reference repository is Apache-2.0; these are
-source/specification observations, not imported implementations. Host tests use
-synthetic modules/blobs, so passing them is not verification of the user's NWM.
+The native and host extractors select **type 4 by its slot**, not by its length
+or fingerprint. They scan the decompressed `.code` on four-byte alignment for
+this literal pool (addresses have `.code` base `0x00100000`):
+
+| Offset | Value / end-then-start pointer pair |
+| --- | --- |
+| 0x00 / 0x04 | `0x00524c00` / `0x000003ed` |
+| 0x10 / 0x14 | Main type 4 |
+| 0x20 / 0x24 | Database |
+| 0x28 | `0x0053fe18` |
+| 0x2c / 0x30 | Stub code |
+| 0x34 | `0x00527000` |
+| 0x38 / 0x3c | Stub data |
+
+Type 1/5 are not loaded. All selected ranges must be in-bounds, disjoint and
+separate from the table. Duplicate pools fail. The operator supplied this layout
+from their `nwm_pool.py` analysis of 194 releases (NWM v0 through v11264), following
+GBATEK's literal-pool method. The older, unobserved layout is deliberately not
+supported. Synthetic tests exercise the layout; the release survey is operator
+analysis, not our physical-console evidence.
+
+Native format/crypto references are pinned at GodMode9
+[f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2):
+
+- `arm9/source/nand/nand.c`: NCSD partition selection, CID-derived counter, CTR decryption.
+- `arm9/source/crypto/aes.c`: AES register/key FIFO sequence adapted in `nwm_native.c`, originally by megazig, alignment changes by d0k3; GPL-3.0.
+- `arm9/source/crypto/keydb.h`, `utils/keydbutil.c`, `common/common.h`: key-record layout and dump path/unencrypted output.
+- `arm9/source/game/ncch.c`, `tmd.c`, `codelzss.c`: section counters, content metadata and backwards-LZSS semantics.
+
+The four reference digests remain from the pinned Android3DS extractor above.
+No proprietary module or keys are redistributed. Native NCCH input is capped at
+16 MiB, decompressed code at 8 MiB and main compressed firmware at 43,000 bytes.
+The donor Python decompressor's invalid-reference clamp is not used. Host tests
+use synthetic data and do not verify electrical access or AES on real hardware.

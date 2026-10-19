@@ -21,21 +21,33 @@ bool radio_sha256(const void *data, size_t size, uint8_t digest[32]) {
          tc_sha256_final(digest, &state) == 1;
 }
 
+bool radio_firmware_size_valid(const RadioProfile *profile,
+                               unsigned blob,
+                               size_t size) {
+  return profile && blob < 4 && size &&
+         (blob == 1 ? size <= 43000 : size == profile->blobs[blob].size);
+}
+
 RadioError radio_verify_firmware(const RadioProfile *profile,
                                  const RadioFirmware *firmware,
-                                 uint8_t *verified) {
-  if (!profile || !firmware || !verified) {
+                                 uint8_t *verified,
+                                 uint8_t *mismatch_mask) {
+  if (!profile || !firmware || !verified || !mismatch_mask) {
     return RADIO_ARGUMENT;
   }
   *verified = 0;
+  *mismatch_mask = 0;
   for (unsigned i = 0; i < 4; ++i) {
     uint8_t hash[32];
-    if (!firmware->data[i] || firmware->size[i] != profile->blobs[i].size) {
+    if (!firmware->data[i] ||
+        !radio_firmware_size_valid(profile, i, firmware->size[i])) {
       return RADIO_FIRMWARE_SIZE;
     }
-    if (!radio_sha256(firmware->data[i], firmware->size[i], hash) ||
-        memcmp(hash, profile->blobs[i].sha256, 32)) {
+    if (!radio_sha256(firmware->data[i], firmware->size[i], hash)) {
       return RADIO_FIRMWARE_HASH;
+    }
+    if (memcmp(hash, profile->blobs[i].sha256, sizeof(hash))) {
+      *mismatch_mask |= (uint8_t)(1u << i);
     }
     ++*verified;
   }

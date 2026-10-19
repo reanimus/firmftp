@@ -1,0 +1,197 @@
+# firmftp.ini.defaults - complete configuration reference
+#
+# Reference only: the payload does not load this file. Edit the separate
+# sd:/3ds/firmftp/firmftp.ini, starting from config/firmftp.ini.
+# All assignments below are commented out, including mutually exclusive choices.
+# This annotated reference exceeds the runtime INI's 1536-byte size limit.
+# Copy only the settings you need; do not rename this entire file to firmftp.ini.
+#
+# "Default" means the value used when a setting is absent. "Required" means
+# there is no runtime default; "Template" identifies the supplied starter value.
+# <required>, <optional> and <log_level> are explanations, not literal values.
+#
+# Syntax: key=value; no sections, quotes, escapes or inline comments.
+# Names and enum values are case-sensitive. Spaces in values are literal.
+# Blank lines and lines beginning with # are ignored. LF and CRLF are accepted.
+# Runtime limits: 1536 bytes total (including comments), 127 bytes per line.
+# Unknown keys, duplicate keys and invalid combinations are rejected.
+# Keep real credentials, keys and other private values outside the repository.
+
+# --- Format, storage and firmware ---
+
+# Required. Possible values: firmftp-v1 only. Template: firmftp-v1.
+# schema=firmftp-v1
+
+# Required. Template: sd:/ftp/.
+# Possible values: an existing SD directory, including sd:/, in canonical form.
+# Use the exact lowercase sd:/ prefix, a trailing /, and at most 111 ASCII bytes.
+# No empty/dot components, trailing dots/spaces, alternate drive prefixes,
+# backslashes, wildcards, quotes or : < > | within path components.
+# Use actual directory names, not generated FAT short aliases.
+# Missing or ambiguous directories fail; there is no fallback to the SD root.
+# Sensitive locations, including sd:/, are allowed with a startup warning.
+# export_root=sd:/ftp/
+
+# Required. Possible values: ar6014-nwm-11264 only. Template: same.
+# This selects the radio profile, not an alternate firmware source or filename.
+# Explicit SD firmware overrides NAND loading. Non-reference hashes warn.
+# firmware_profile=ar6014-nwm-11264
+
+# Default: sd:/gm9/out/aeskeydb.bin.
+# Possible values: a canonical ASCII SD file path, 5-111 bytes, starting sd:/.
+# No trailing /, empty/dot components, trailing dots/spaces, backslashes,
+# wildcards, quotes or : < > | within path components.
+# Used for NAND loading. An absent file leaves boot-initialized AES keys intact;
+# a present malformed/unreadable file causes a visible error.
+# nand_keys_path=sd:/gm9/out/aeskeydb.bin
+
+# --- Wi-Fi (WPA2-Personal / CCMP) ---
+
+# Required: exactly one of ssid and scan_ssid_hex. Neither has a default.
+# Possible values: 1-32 bytes of valid UTF-8, without ASCII control characters
+# or DEL. Spaces, # and = are literal parts of the name. Length is in bytes.
+# ssid=<required>
+
+# Alternative SSID representation; do not combine with ssid.
+# Possible values: 2-64 hex digits, an even count encoding 1-32 arbitrary bytes.
+# Uppercase and lowercase hex are accepted. No 0x prefix or separators.
+# scan_ssid_hex=<optional>
+
+# Required: exactly one of wifi_passphrase and wifi_pmk. No default credentials.
+# Possible values: 8-63 printable ASCII characters (space through ~).
+# The WPA2 key is derived on the console using the configured SSID.
+# wifi_passphrase=<required>
+
+# Alternative to wifi_passphrase: an already-derived 32-byte WPA2 key.
+# Possible values: exactly 64 hex digits, uppercase or lowercase, no separators.
+# This is sensitive key material. Do not specify both credential forms.
+# wifi_pmk=<optional>
+
+# --- IPv4 ---
+
+# Default: dhcp. Possible values: dhcp, static.
+# DHCP mode rejects ip_address, ip_netmask and ip_gateway if they are present.
+# Static mode never silently falls back to DHCP.
+# ip_mode=dhcp
+
+# Required in static mode; no default. Omit in DHCP mode.
+# Possible values: four decimal octets (0-255), without leading zeroes or spaces.
+# Choose an unused host address; subnet network/broadcast addresses are invalid.
+# First octet must be 1-223, excluding 127 (loopback).
+# Example only: 192.168.1.50. Address-conflict checking runs before FTP starts.
+# ip_address=<required>
+
+# Required in static mode; no default. Omit in DHCP mode.
+# Possible values: a contiguous dotted-decimal mask from /1 through /30
+# (128.0.0.0 through 255.255.255.252). No /0, /31, /32 or CIDR suffix notation.
+# Example only: 255.255.255.0.
+# ip_netmask=<required>
+
+# Default in static mode: 0.0.0.0, including when the setting is absent.
+# Possible values: 0.0.0.0 for local-subnet-only access, or a different usable
+# host address in the same subnet as ip_address. Omit in DHCP mode.
+# Use four decimal octets without leading zeroes, as for ip_address.
+# ip_gateway=0.0.0.0
+
+# --- Service, authentication and transfers ---
+
+# Required. Possible values: ftp, memory. Template: ftp.
+# ftp runs the FTP server; memory runs the finite memory TCP diagnostic.
+# The other required FTP configuration fields are still required in memory mode.
+# mode=ftp
+
+# Required; no default. Possible values: 1-32 printable ASCII characters,
+# excluding colon (:). No compiled-in account or anonymous-access setting.
+# username=<required>
+
+# Required; no default. Possible values: 1-64 printable ASCII characters.
+# Spaces, #, = and colon are literal. Ordinary FTP sends credentials in plaintext.
+# password=<required>
+
+# Required. Possible values: integer 1024-65535. Template: 2121.
+# The control port must not fall within passive_first through passive_last.
+# port=2121
+
+# Required. Possible values: integer 1024-65535. Template: 50010.
+# First port of the inclusive passive data-port range.
+# passive_first=50010
+
+# Required. Possible values: integer 1024-65535. Template: 50073.
+# Must be >= passive_first. The range must contain at least max_sessions ports
+# and at most 256 ports, and must exclude the control port.
+# passive_last=50073
+
+# Required. Possible values: integer 1-32. Template: 4.
+# Maximum concurrent FTP control sessions; one transfer per session.
+# max_sessions=4
+
+# Default: 0. Possible values: 0, 1.
+# 0 disables FTP writes. 1 permits writes only after local X unlock each boot;
+# network recovery relocks writes. Applies to uploads and file management.
+# allow_writes=0
+
+# Default: staged. Possible values: staged, direct.
+# staged writes a temporary file and publishes after successful sync/close.
+# direct writes the destination in place and retains partial uploads for resume
+# across disconnections/reboots; existing contents may be overwritten.
+# Both modes require write permission and local unlock.
+# upload_mode=staged
+
+# --- Logging ---
+
+# Default: info. Possible values: error, warn, info, debug.
+# Shared threshold for display and file, unless overridden below.
+# Each level includes all more severe messages: error < warn < info < debug.
+# error: failures; warn: recoverable issues; info: normal user-facing activity;
+# debug: detailed developer diagnostics. File output still requires log_file=1.
+# log_level=info
+
+# Default: inherits log_level (info if neither is specified).
+# Possible values: error, warn, info, debug.
+# Overrides only the display threshold, regardless of INI key order.
+# Display logging remains active even when file logging is disabled.
+# log_display_level=<log_level>
+
+# Default: inherits log_level (info if neither is specified).
+# Possible values: error, warn, info, debug.
+# Overrides only the file threshold, regardless of INI key order.
+# Does not enable file output by itself.
+# log_file_level=<log_level>
+
+# Default: 0. Possible values: 0, 1.
+# 1 enables rotating SD file logs; independent of FTP write permission/unlock.
+# 0 disables file logging without disabling the top-screen log.
+# log_file=0
+
+# Legacy alias for log_file. Default: 0. Possible values: 0, 1.
+# Do not specify both log_file and allow_log_write, even with equal values.
+# allow_log_write=0
+
+# Default: 196608. Possible values: integer 1650-8388608, in bytes.
+# Bounded display scrollback ring. The minimum holds a full screen of full-width
+# lines. Oldest entries are evicted as needed. Wrapping does not truncate a log
+# entry unless that entry alone exceeds the display buffer; file output is
+# independent and retains the full entry.
+# log_scrollback_bytes=196608
+
+# Default: 1048576. Possible values: integer 4096-16777216, in bytes.
+# Maximum size per rotating file, including its header.
+# log_file_max_bytes=1048576
+
+# Default: 8. Possible values: integer 1-32.
+# Maximum retained log files, including the active file.
+# log_keep_files=8
+
+# --- Clock ---
+
+# Default: 0. Possible values: integer -840 through 840, minutes east of UTC.
+# Converts UTC RTC time to/from local FAT timestamps. No automatic DST rules.
+# Pacific examples: -480 for standard time, -420 for daylight time.
+# This does not set or synchronize the RTC, or read Nintendo's OS clock offset.
+# timezone_offset_minutes=0
+
+# --- Reload behavior ---
+# Network recovery reloads Wi-Fi/IP/FTP settings and relocks writes.
+# Logging settings are chosen at boot; restart to change their limits/levels.
+# Older payloads may reject newer keys; keep a matching private INI for rollback.
+# See docs/CONFIGURATION.md for configuration and docs/LOGGING.md for logging.

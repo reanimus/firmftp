@@ -2,7 +2,10 @@
 
 Current payloads read only `sd:/3ds/firmftp/firmftp.ini`. Start from the public
 [template](../config/firmftp.ini), filling private values locally. It deliberately
-has no usable credentials. Firmware remains a separate runtime input.
+has no usable credentials. The complete commented
+[firmftp.ini.defaults reference](../config/firmftp.ini.defaults) lists every
+setting, accepted values, omission defaults and required/template values. It is
+reference-only, not a loadable configuration. Firmware remains a separate runtime input.
 
 INI syntax is `key=value`, without sections, quoting, escapes or inline comments.
 Blank lines and lines beginning `#` are ignored. Spaces in values are literal.
@@ -15,9 +18,13 @@ fail visibly before serving. Credentials are never printed in parse errors.
 | `schema` | Required: `firmftp-v1` |
 | `export_root` | Required; template `sd:/ftp/` |
 | `firmware_profile` | Required: `ar6014-nwm-11264` |
+| `nand_keys_path` | `sd:/gm9/out/aeskeydb.bin`; optional SD AES key database for NAND loading; see [firmware](FIRMWARE.md) |
 | `ssid` | Required network name, 1–32 UTF-8 bytes |
 | `wifi_passphrase` | 8–63 printable ASCII characters; derived on console |
 | `wifi_pmk` | Alternative to passphrase: exactly 64 hex digits |
+| `ip_mode` | `dhcp`; `static` uses the manual IPv4 fields below |
+| `ip_address` / `ip_netmask` | Required with `ip_mode=static`; dotted-decimal IPv4 address and contiguous netmask |
+| `ip_gateway` | Static mode only; optional, defaults to `0.0.0.0` (local subnet only) |
 | `mode` | Required; `ftp` for normal use, `memory` for the finite diagnostic |
 | `username` / `password` | Required nonempty FTP credentials, up to 32 / 64 characters |
 | `port` | Template 2121; 1024–65535 |
@@ -38,6 +45,36 @@ to `ssid` for arbitrary SSID bytes; never specify both. `allow_log_write` remain
 an alias for `log_file`; specifying both is invalid. File log size/count settings
 are optional, so existing unified INIs receive the new rotation defaults.
 
+## Manual IPv4
+
+DHCP remains the default when `ip_mode` is omitted. To use a fixed address:
+
+```ini
+ip_mode=static
+ip_address=192.168.1.50
+ip_netmask=255.255.255.0
+ip_gateway=192.168.1.1
+```
+
+Choose an unused address appropriate to your LAN, reserved for this console or
+outside the DHCP server's allocation pool. The address and mask are required.
+Omitting `ip_gateway` is equivalent to `ip_gateway=0.0.0.0`: only hosts on the
+local subnet are reachable. A nonzero gateway must be a different usable host
+in that subnet. No DNS setting is needed for the FTP server.
+
+Addresses use exactly four decimal octets, without leading zeroes. Masks must be
+contiguous `/1` through `/30`; point-to-point `/31`, host-only `/32`, zero masks,
+network/broadcast host addresses, loopback and multicast/reserved addresses are
+rejected. Static fields in DHCP mode are rejected rather than silently ignored.
+The native parser and deployment validator enforce the same rules.
+
+After Wi-Fi authentication, lwIP probes the chosen address for conflicts before
+FTP starts. Static mode sends no DHCP requests and never falls back to DHCP.
+A detected conflict that requires giving up the address stops old sessions and
+logs a warning; normal recovery retries until the address becomes available or
+the user exits. Reconnection reloads and reapplies the configured mode, address,
+mask and gateway. The ready message and PASV responses use the current address.
+
 ## SD export root
 
 `sd:/` exposes the entire SD. Any existing SD directory is allowed, including
@@ -53,7 +90,7 @@ fail closed with no fallback. FTP `/` maps to precisely this selected root.
 
 The deployment helper explicitly provisions a missing configured directory;
 the running payload does not. Write opt-in and local unlock apply
-also when exporting the entire SD. No other volume or virtual filesystem exists.
+also when exporting the entire SD. No other volume or virtual filesystem is exposed to FTP.
 
 ## Reload and compatibility
 

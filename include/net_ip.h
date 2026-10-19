@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
+#include "net_config.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -41,8 +42,11 @@ NetFrameCheck net_nwm_frame(const uint8_t *p,
                             NetFrameInfo *frame_info);
 const char *net_frame_check_name(NetFrameCheck check);
 typedef struct {
+  bool static_address;
+  bool address_conflict;
   bool started;
   bool ready;
+  // Historical diagnostic name: true for either a lease or a checked static IP.
   bool lease_obtained;
   bool stopped;
   bool address_cleared;
@@ -82,7 +86,12 @@ typedef struct {
 // radio/filesystem. Peek borrows head until submitted/stop. Caller supplies
 // monotonically advancing milliseconds, handles radio credit deadline, and
 // stops on link loss/cancel.
-bool net_ip_start(const uint8_t mac[6], uint32_t seed, uint32_t now_ms);
+// Config is copied on start; NULL selects DHCP. Static IP is not ready until
+// ACD completes. A conflict revokes readiness and requires stop/restart.
+bool net_ip_start(const uint8_t mac[6],
+                  uint32_t seed,
+                  uint32_t now_ms,
+                  const NetIpConfig *config);
 void net_ip_tick(uint32_t now_ms);
 void net_ip_input(const uint8_t *p, size_t n);
 

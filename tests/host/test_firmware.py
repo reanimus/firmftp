@@ -13,11 +13,15 @@ class FirmwareTests(unittest.TestCase):
         self.p=copy.deepcopy(json.loads(firmware.PROFILE_FILE.read_text())['profiles'][0])
         self.code=bytearray(512)
         self.blobs={}
+        self.slots=(0x20,0x10,0x2c,0x38)
+        for offset,value in ((0,0x524c00),(4,0x3ed),(0x28,0x53fe18),(0x34,0x527000)):
+            struct.pack_into('<I',self.code,offset,value)
         for i,b in enumerate(self.p['blobs']):
             body=bytes([65+i])*(12+i)
+            if i==1: body=b'\xff'+body[1:]
             b['size']=len(body); b['sha256']=hashlib.sha256(body).hexdigest()
             pos=64+i*64
-            struct.pack_into('<II',self.code,i*8,firmware.CODE_BASE+pos+len(body),firmware.CODE_BASE+pos)
+            struct.pack_into('<II',self.code,self.slots[i],firmware.CODE_BASE+pos+len(body),firmware.CODE_BASE+pos)
             self.code[pos:pos+len(body)]=body
             self.blobs[b['name']]=body
     def ncch(self):
@@ -38,11 +42,34 @@ class FirmwareTests(unittest.TestCase):
             with self.assertRaises(firmware.FirmwareError): firmware.extract(data,self.p)
         for n in (0,8,0x104,0x180,0x200,0x800,0xa20):
             with self.assertRaises(firmware.FirmwareError): firmware.extract(self.ncch()[:n],self.p)
-    def test_wrong_hash_missing_and_pointer_overflow(self):
+    def test_unfamiliar_hash_warns_and_pointer_overflow_fails(self):
         self.code[64]^=1
+        blobs=firmware.extract(self.code,self.p)
+        self.assertEqual(firmware.mismatched_blobs(blobs,self.p),['database.bin'])
+        struct.pack_into('<II',self.code,0x20,0xffffffff,0xfffffff0)
         with self.assertRaises(firmware.FirmwareError): firmware.extract(self.code,self.p)
-        struct.pack_into('<II',self.code,0,0xffffffff,0xfffffff0)
-        with self.assertRaises(firmware.FirmwareError): firmware.extract(self.code,self.p)
+    def test_variable_main_size_and_ambiguous_candidates(self):
+        start=128; body=b'\xff'+b'Q'*30
+        self.code[start:start+len(body)]=body
+        struct.pack_into('<II',self.code,0x10,firmware.CODE_BASE+start+len(body),firmware.CODE_BASE+start)
+        blobs=firmware.extract(self.code,self.p)
+        self.assertEqual(blobs['main_type4.bin'],body)
+        self.assertEqual(firmware.mismatched_blobs(blobs,self.p),['main_type4.bin'])
+        parent=Path(tempfile.mkdtemp(prefix='firmftp-fw-variant-')).resolve()
+        firmware.write_set(parent/self.p['id'],blobs,self.p)
+        # Type 1 has a distinct, valid compressed image; only slot 4 is selected.
+        self.code[320:336]=b'\xfe'+b'R'*15
+        struct.pack_into('<II',self.code,8,firmware.CODE_BASE+336,firmware.CODE_BASE+320)
+        self.assertEqual(firmware.extract(self.code,self.p)['main_type4.bin'],body)
+        self.code[384:448]=self.code[:64]
+        with self.assertRaisesRegex(firmware.FirmwareError,'Ambiguous'):
+            firmware.carve(self.code,self.p)
+    def test_main_format_and_capacity(self):
+        for size in (41043,41056,42072,42105,42114,42475,43000):
+            body=b'\xff'+b'Q'*(size-1)
+            self.assertGreater(firmware.expanded_main_size(body,45592),0)
+        for body,limit in ((b'',45592),(b'\xff'*8,45592),(b'\xffQQQ',2),(b'x'*43001,45592)):
+            with self.assertRaises(firmware.FirmwareError): firmware.expanded_main_size(body,limit)
     def test_lzss_valid_and_corrupt(self):
         # Reverse stream: literals C/B/A then one 18-byte reference to ABC.
         # 5 compressed bytes + control + 8-byte footer, expands to 21 bytes.
@@ -71,11 +98,10 @@ class FirmwareTests(unittest.TestCase):
         for n in range(256):
             d=bytes([n])*n
             with self.assertRaises(firmware.FirmwareError): firmware.extract(d,self.p)
-    def test_excessive_candidate_hash_work_is_bounded(self):
-        code=bytearray(8192); size=self.p['blobs'][0]['size']
-        for i in range(257):
-            start=firmware.CODE_BASE+4096+i*4
-            struct.pack_into('<II',code,i*8,start+size,start)
-        with self.assertRaisesRegex(firmware.FirmwareError,'Excessive'):
-            firmware.carve(code,self.p)
+    def test_pool_bounds_and_no_hash_based_fallback(self):
+        for offset,value in ((0,0),(4,0),(0x28,0),(0x34,0),(0x24,firmware.CODE_BASE),
+                             (0x14,firmware.CODE_BASE+64)):
+            code=bytearray(self.code); struct.pack_into('<I',code,offset,value)
+            with self.assertRaises(firmware.FirmwareError): firmware.extract(code,self.p)
+        self.assertEqual(firmware.extract(self.code[:271],self.p),self.blobs)
 if __name__=='__main__': unittest.main()

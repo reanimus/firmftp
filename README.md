@@ -5,7 +5,7 @@ It initializes Wi-Fi directly, without Nintendo OS services. Tested on one
 **3DS XL with Luma3DS 13.4**, using **TP-Link Omada EAP660** access points in
 WPA2/WPA3 mixed mode; the console uses **2.4 GHz WPA2-Personal/CCMP**.
 
-- IPv4 DHCP and passive FTP, with 1–32 configurable sessions (default four).
+- IPv4 DHCP or manual address settings and passive FTP, with 1–32 configurable sessions (default four).
 - Browse/download, upload/replace, rename/move, delete and create/remove directories; writes require a local X unlock.
 - Configurable SD export directory, including `sd:/` for the whole card.
 - Persistent scanning/reconnection and responsive local shutdown.
@@ -29,8 +29,11 @@ make deps
 Cloning with `--recurse-submodules` also initializes them. Builds prepare and
 validate the selected library copies offline; see [dependencies](docs/DEPENDENCIES.md).
 
-1. Prepare the validated Wi-Fi firmware from your own console using
-   [firmware preparation](docs/FIRMWARE.md). Firmware is not included in builds.
+1. Wi-Fi firmware loads from the installed NWM title on NAND (first hardware
+   check pending). Existing SD blob sets take precedence. The optional
+   `nand_keys_path` defaults to `sd:/gm9/out/aeskeydb.bin`; see
+   [firmware loading and overrides](docs/FIRMWARE.md). Firmware and keys are not
+   included in builds.
 2. Fill in [config/firmftp.ini](config/firmftp.ini) locally and place it at
    `sd:/3ds/firmftp/firmftp.ini`. See [configuration](docs/CONFIGURATION.md).
    Existing legacy settings can be migrated with
@@ -64,7 +67,7 @@ commands, path rules, upload completion and cancellation.
 
 `make doctor`, `make`, `make release`, `make test-host`, `make package` (debug), and
 `make package-release` are the supported interface. The build wrapper uses the pinned devkitPro environment or
-the existing `openagbfirm:latest` container. No build downloads private firmware.
+the existing `3dsfirmdev:latest` container. No build downloads private firmware.
 See [build and test instructions](docs/TESTING.md).
 
 Project-owned C/C++ uses the [maintenance style guide](docs/CODING_STYLE.md).

@@ -1,0 +1,14 @@
+{
+  "test_id": "NAND-001",
+  "build_id": "firmftp-debug-be207b3e6a75",
+  "phase": "boot-keys-ready",
+  "artifact_sha256": "96bda789164cf432ade2d57136a3ff5a303b7951e55019484b9f4c3684cb15c4",
+  "payload_readback": "PASS",
+  "input_backup_readback": "PASS",
+  "boot_firm_and_prior_payloads": "UNCHANGED",
+  "configuration_change": "nand_keys_path=sd:/gm9/support/aeskeydb.bin; original INI retained privately; all other settings unchanged",
+  "firmware_override": "TEMPORARILY_MOVED",
+  "configured_key_database": "TEMPORARILY_MOVED",
+  "hardware": "HARDWARE_PENDING",
+  "next": "Cold-launch pass 1, collect log after START shutdown; then restore only AES keys for pass 2."
+}

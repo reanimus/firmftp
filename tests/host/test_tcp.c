@@ -134,7 +134,7 @@ static void start(bool connect) {
   ++port;
   window = 8192;
   assert(net_tcp_seed(pmk, nonce));
-  assert(net_ip_start(mac, 1234, now));
+  assert(net_ip_start(mac, 1234, now, NULL));
   size_t n;
   const uint8_t *p = net_ip_tx_peek(&n);
   assert(p && ipt_dhcp_type(p, n) == 1);

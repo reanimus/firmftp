@@ -1,0 +1,14 @@
+{
+  "test_id": "NAND-003",
+  "build_id": "firmftp-debug-3fdc0c769805",
+  "preparation": "AES key database restored and readback verified; firmware override remains absent",
+  "unchanged": [
+    "payload",
+    "private INI",
+    "boot.firm",
+    "prior payloads"
+  ],
+  "expected_applied_entries": 1,
+  "hardware": "HARDWARE_PENDING",
+  "previous_result": "NAND-002 passed NAND loading with zero applied key entries; raw log collected privately."
+}

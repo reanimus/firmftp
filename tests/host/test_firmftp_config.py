@@ -31,6 +31,59 @@ class UnifiedConfig(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):cfg.parse(data)
 
+    def test_static_ipv4_parity(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        defaults={b'ip_mode':b'static',b'ip_address':b'192.0.2.42',
+                  b'ip_netmask':b'255.255.255.0',b'ip_gateway':b'192.0.2.1'}
+        cases=[({},True),(defaults,True)]
+        for missing in defaults:
+            cases.append(({k:v for k,v in defaults.items() if k!=missing},missing==b'ip_gateway'))
+        cases += [({b'ip_mode':v},v==b'dhcp') for v in (b'dhcp',b'static',b'',b'auto',b'DHCP')]
+        for key,good,bad in (
+            (b'ip_address',[b'192.0.2.2',b'192.0.2.254'],
+             [b'0.0.0.0',b'127.0.0.1',b'224.0.0.1',b'255.255.255.255',b'192.0.2.0',b'192.0.2.255']),
+            (b'ip_netmask',[b'255.255.255.0',b'255.255.0.0',b'128.0.0.0'],
+             [b'0.0.0.0',b'255.0.255.0',b'255.255.255.255',b'255.255.255.254',b'127.0.0.0']),
+            (b'ip_gateway',[b'0.0.0.0',b'192.0.2.254'],
+             [b'192.0.2.42',b'192.0.3.1',b'192.0.2.0',b'192.0.2.255',b'127.0.0.1',b'224.0.0.1'])):
+            for value in good+bad:
+                cases.append((defaults|{key:value},value in good))
+            for value in (b'',b'192.0.2',b'192.0.2.1.1',b'192.0.2.256',b'192.0.02.1',
+                          b'0xc0.0.2.1',b'3221225985',b'192.0.2.-1',b'192.0.2.+1',
+                          b' 192.0.2.1',b'192.0.2.1 ',b'192..2.1',b'999999999999999.0.2.1'):
+                cases.append((defaults|{key:value},False))
+        cases += [(defaults|{b'ip_mode':b'dhcp'},False),
+                  (defaults|{b'ip_address':b'192.0.2.2',b'ip_netmask':b'255.255.255.252'},True)]
+        for settings,valid in cases:
+            for ordered in (list(settings.items()),list(reversed(settings.items()))):
+                data=base+b''.join(k+b'='+v+b'\n' for k,v in ordered)
+                with self.subTest(settings=settings):
+                    self.assertEqual(self.target(data),valid)
+                    if valid:cfg.parse(data)
+                    else:
+                        with self.assertRaises(ValueError):cfg.parse(data)
+        for key,value in defaults.items():
+            data=base+b''.join(k+b'='+v+b'\n' for k,v in defaults.items())+key+b'='+value+b'\n'
+            self.assertFalse(self.target(data))
+            with self.assertRaises(ValueError):cfg.parse(data)
+
+    def test_nand_key_path_parity(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        good=['sd:/gm9/out/aeskeydb.bin','sd:/Private keys/custom.bin','sd:/'+('a'*107)]
+        bad=['','sd:/','1:/key.bin','sdmc:/key.bin','sd:/../key.bin','sd://key.bin',
+             'sd:/folder./key.bin','sd:/folder /key.bin','sd:/a:b','sd:/a\\b','sd:/key*',
+             'sd:/'+('a'*108),'sd:/key.bin/','sd:/café.bin']
+        for path in good+bad:
+            data=base+b'nand_keys_path='+path.encode()+b'\n'
+            with self.subTest(path=path):
+                self.assertEqual(self.target(data),path in good)
+                if path in good:cfg.parse(data)
+                else:
+                    with self.assertRaises(ValueError):cfg.parse(data)
+        duplicate=base+b'nand_keys_path=sd:/key.bin\n'*2
+        self.assertFalse(self.target(duplicate))
+        with self.assertRaises(ValueError):cfg.parse(duplicate)
+
     def test_log_rotation_limits(self):
         cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
         for key,low,high in [('log_file_max_bytes',4096,16777216),('log_keep_files',1,32)]:

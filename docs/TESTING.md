@@ -1,5 +1,37 @@
 # Build, deployment and testing
 
+## Latest focused hardware evidence
+
+[NAND-002](../tests/hardware/NAND-002-result.json) passed installed NWM loading
+with boot-initialized keys; [NAND-003](../tests/hardware/NAND-003-result.json)
+passed loading with one explicit AES key entry applied. Both used debug build
+`3fdc0c769805` on the documented retail 3DS XL and reached FTP browsing. Evidence
+is limited to the recorded observations; other models/crypto remain unverified.
+Those NAND requests are complete. The temporarily moved keys/firmware
+have been restored, so the explicit SD firmware set takes precedence again.
+
+To repeat these checks, preserve the SD firmware under a fresh backup name and
+use a validated `nand_keys_path` or the default `sd:/gm9/out/aeskeydb.bin`.
+See [firmware loading](FIRMWARE.md) and the archived
+[boot-key](../tests/hardware/NAND-002-request.md) and
+[explicit-key](../tests/hardware/NAND-003-request.md) requests. Host tests alone
+cannot establish hardware AES correctness or compatibility with other variants.
+
+## Static IPv4 hardware evidence
+
+[STATIC-IP-001](../tests/hardware/STATIC-IP-001-result.json) passed static IPv4
+startup and FTP browsing on debug `56169cfa6dbd`. With the gateway omitted, the
+configured address became ready at 12.965 s; DHCP stayed off, two listings
+completed, and service stopped with the address cleared. No ERROR logs or IP
+conflicts. The operator reports everything working correctly.
+
+The [archived request](../tests/hardware/STATIC-IP-001-request.md) describes the
+focused procedure. The log does not show a file download/hash check, a nonzero
+gateway test or AP-loss recovery. Cold-launch and normal-boot steps were not
+separately confirmed. No repeat is requested for this scoped pass. Host coverage
+additionally includes DHCP/static switching, static address conflicts,
+no-gateway/routed behavior, actual-lwIP FTP transfers and listener/storage cleanup.
+
 ## Reproducible build
 
 Run from the repository root:
@@ -16,13 +48,17 @@ make package
 make package-release
 ```
 
-The Python wrapper selects the pinned local `openagbfirm:latest` devkitPro container
+The Python wrapper selects the pinned local `3dsfirmdev:latest` devkitPro container
 when devkitARM is not installed directly. It verifies the container identity and
 never pulls a floating image. The underlying container can also run
-`container run --rm -v "$(pwd):/app" -w /app openagbfirm:latest make`.
+`container run --rm -v "$(pwd):/app" -w /app 3dsfirmdev:latest make`.
 Tool/version details are recorded in each build manifest; dependencies and source
 pins are in [dependencies.json](../dependencies.json). Builds do not require private
 Wi-Fi firmware or credentials.
+
+`3dsfirmdev` is the local development image. GitHub Actions uses its separately
+pinned public devkitPro image and builds the FIRM helper tools from the pinned
+submodules; see [the workflow](../.github/workflows/build.yml).
 
 Submodule initialization is the explicit network step. Ordinary builds never
 fetch; they prepare exact selected files and apply the recorded local patches to

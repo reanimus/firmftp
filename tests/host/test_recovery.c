@@ -30,13 +30,14 @@ int main(void) {
         RECOVERY_RESTART);
   }
   assert(r.restarts == 1000 && r.backoff == 2);
-  for (unsigned e = 0; e <= WIFI_UNEXPECTED_AUTH; ++e) {
+  for (unsigned e = 0; e <= NET_IP_TIMEOUT; ++e) {
     r = (Recovery){0};
     RecoveryStep s =
         recovery_next(&r, RADIO_OK, (WifiSessionError)e, RADIO_OK, true);
     bool scan = e == WIFI_DISCONNECTED || e == NET_IP_LOST ||
                 e == WIFI_NO_WPA2_AES_AP || e == WIFI_ASSOC_TIMEOUT ||
-                e == WIFI_DHCP_TIMEOUT || e == WIFI_EAPOL_TIMEOUT ||
+                e == WIFI_DHCP_TIMEOUT || e == NET_IP_CONFLICT ||
+                e == NET_IP_TIMEOUT || e == WIFI_EAPOL_TIMEOUT ||
                 e == WIFI_AUTH_TIMEOUT || e == WIFI_AUTH_FAILED ||
                 e == WIFI_GROUP_TIMEOUT;
     assert(s.action == (scan                       ? RECOVERY_RESCAN

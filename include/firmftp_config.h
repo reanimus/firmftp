@@ -3,10 +3,14 @@
 #include "radio.h"
 #include "ftp.h"
 #include "event_log.h"
+#include "nwm.h"
+#include "net_config.h"
 #define FF_CONFIG_MAX 1536u
 // One private SD file; no secrets belong in the public blank template.
 typedef struct {
+  char nand_keys_path[NWM_KEYS_PATH_MAX];
   WifiConfig wifi;
+  NetIpConfig ip;
   FtpConfig ftp;
   uint8_t passphrase[64];
   uint8_t pmk[32];

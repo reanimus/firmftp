@@ -4,6 +4,24 @@ SOURCE_REVIEWED — current user-facing severity policy and message templates.
 Build identity and hardware status are in [STATUS](STATUS.md). C `%` placeholders
 represent values, not literal output; no private values are included.
 
+Firmware compatibility: `WARN`, source `firmware`, once after successful SD loading
+when any blob differs from its reference fingerprint:
+`Wi-Fi firmware differs from the tested version; compatibility may be affected`.
+The ordinary display/file level filters apply. The diagnostic firmware rows show
+actual loaded sizes/hashes; `firmware_mismatch_mask` identifies differing blobs.
+
+Static IPv4 adds these messages (source `network`):
+
+| Level | Message | When |
+| --- | --- | --- |
+| INFO | `Checking configured static IPv4 address` | Once per static connection attempt, before ACD. |
+| WARN | `Static IPv4 address is in use; check IP settings; retrying` | An ACD conflict requires relinquishing the configured address. |
+| WARN | `Static IPv4 address check timed out; retrying connection` | Static checking exceeds its attempt deadline. |
+
+`STATIC IP CHECK` / `STATIC IP READY` are DEBUG stage messages. The existing INFO
+ready message includes the selected IPv4 address and FTP port in either mode.
+DEBUG snapshots additionally include `static_ip` and `ip_conflict` flags.
+
 ## Severity policy
 
 | Level | Meaning and current use |
@@ -395,3 +413,17 @@ logs; unexpected filesystem failures retain the existing storage ERROR event.
 
 Client compatibility adds DEBUG snapshot field `ftp_resume_prefix_copied` (bytes
 written while copying an existing upload prefix). No periodic log lines are added.
+
+### NAND/SD firmware source
+
+| Level | Message | When |
+| --- | --- | --- |
+| INFO | `Loaded Wi-Fi firmware from NAND (NWM v...)` | NWM extraction and integrity checks succeeded |
+| INFO | `Loaded Wi-Fi firmware from SD override` | All four explicitly supplied SD files loaded |
+| DEBUG | `NAND firmware: applied ... key database entries; other slots retain boot keys` | Count only; never key bytes or fingerprints |
+| ERROR | `Firmware loading failed: ... (result ...)` | Filesystem, key database, integrity, layout, crypto or allocation error |
+
+Loader progress stages (`FW NAND OPEN`, `FW NAND READ`, `FW CONTENT CHECK`,
+`FW NCCH DECRYPT`, `FW CODE UNPACK`, `FW TYPE4 EXTRACT`) use the existing DEBUG
+stage log. Cancellation is not logged as a firmware error. Differing reference
+blob hashes retain the single WARN documented above.

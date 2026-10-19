@@ -34,7 +34,7 @@ def source_files():
         raise RuntimeError("Build inputs must be regular workspace files")
     for p in paths:
         if p.name in ("m4.ini","ftp.ini","firmftp.ini") and p not in (ROOT/"config/legacy/ftp.ini",ROOT/"config/firmftp.ini"): raise RuntimeError("Private console inputs cannot enter source bundle")
-        if p.suffix.lower() in ('.app','.cxi','.cia','.code') or p.name in ('main_type4.bin','stub_code.bin','stub_data.bin','database.bin','m3-auth.bin','m3-psk.txt') or p.name.startswith(('m3-auth-','m3-psk-')) or (p.name.startswith('nonce-') and p.suffix=='.used'):
+        if p.suffix.lower() in ('.app','.cxi','.cia','.code') or p.name in ('aeskeydb.bin','boot9.bin','otp.bin','essential.exefs','main_type4.bin','stub_code.bin','stub_data.bin','database.bin','m3-auth.bin','m3-psk.txt') or p.name.startswith(('m3-auth-','m3-psk-')) or (p.name.startswith('nonce-') and p.suffix=='.used'):
             raise RuntimeError('Private console inputs are forbidden in build/source inputs')
     public_config((ROOT/'config/legacy/scan.ini').read_text())
     public_config((ROOT/'config/legacy/wifi.ini').read_text(), 'm3-preflight-v1')

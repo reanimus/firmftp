@@ -28,10 +28,28 @@ for layer in ("config", "log", "sdio", "panic", "wifi_config"):
 subprocess.run([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
                 "-fno-omit-frame-pointer","-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/tinycrypt/lib/include",
                 *[str(p) for p in sorted((ROOT/'source/radio').glob('*.c'))],
-                       "libraries/tinycrypt/lib/source/sha256.c","libraries/tinycrypt/lib/source/utils.c","tests/host/test_radio.c","-o",str(out/'test-radio')],check=True)
+                       "source/nwm.c","source/nwm_keys.c","libraries/tinycrypt/lib/source/sha256.c","libraries/tinycrypt/lib/source/utils.c","tests/host/test_radio.c","-o",str(out/'test-radio')],check=True)
 subprocess.run([str(out/'test-radio')],check=True)
+subprocess.run([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined",
+                "-fno-sanitize-recover=all","-Iinclude","-Ilibraries/tinycrypt/lib/include",
+                "source/nwm.c","source/nwm_keys.c","libraries/tinycrypt/lib/source/sha256.c","libraries/tinycrypt/lib/source/utils.c",
+                "tests/host/test_nwm.c","-o",str(out/'test-nwm')],check=True)
+subprocess.run([str(out/'test-nwm')],check=True)
+
+native_flags=[cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-int-cast",
+              "-fsanitize=address,undefined","-fno-sanitize-recover=all","-Iinclude","-Ibuild/generated",
+              "-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
+              "-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/tinycrypt/lib/include"]
+for name,cpu,sources in (
+    ('nand-disk','__ARM9__',['tests/host/test_nand_disk.c']),
+    ('nwm-loader','__ARM11__',['tests/host/test_nwm_loader.c','source/nwm.c','source/nwm_keys.c',
+        'source/radio/radio_profile.c','source/radio/firmware_extract.c',
+        'libraries/tinycrypt/lib/source/sha256.c','libraries/tinycrypt/lib/source/utils.c'])):
+    subprocess.run([*native_flags,'-D'+cpu,*sources,'-o',str(out/('test-'+name))],check=True)
+    subprocess.run([str(out/('test-'+name))],check=True)
+
 subprocess.run([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                "-Iinclude","source/firmftp_config.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c",
+                "-Iinclude","source/firmftp_config.c","source/network/net_config.c","source/nwm_keys.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c",
                 "tests/host/test_firmftp_config.c","-o",str(out/'test-firmftp-config')],check=True)
 subprocess.run([str(out/'test-firmftp-config')],check=True)
 subprocess.run([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
@@ -68,6 +86,7 @@ for layer, sources in (
 ):
     subprocess.run([*common,*security,*sources,'tests/host/test_'+layer+'.c','-o',str(out/('test-'+layer))],check=True)
     subprocess.run([str(out/('test-'+layer))],check=True)
+subprocess.run([str(out/'test-ftp_lwip'),'--static'],check=True)
 subprocess.run([*common,'source/event_log.c','tests/host/test_log_rotation.c','-o',str(out/'test-log-rotation')],check=True)
 subprocess.run([str(out/'test-log-rotation')],check=True)
 subprocess.run([*common,'source/ftp/ftp.c','source/ftp/ftp_config.c','source/ftp/ftp_time.c',

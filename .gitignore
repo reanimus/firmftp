@@ -42,3 +42,9 @@ nonce-*.used
 # One active private configuration; public blank template only.
 **/firmftp.ini
 !config/firmftp.ini
+
+# Console key material must never enter source or release bundles.
+aeskeydb.bin
+boot9.bin
+otp.bin
+essential.exefs

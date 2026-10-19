@@ -850,8 +850,11 @@ RadioError radio_run_observed(RadioTransport *transport,
   transport->observe = observe;
   transport->observe_ctx = ctx;
   stage(transport, RADIO_VALIDATE);
-  RadioError e = radio_verify_firmware(
-      profile, firmware, &transport->result.verified_blobs);
+  RadioError e =
+      radio_verify_firmware(profile,
+                            firmware,
+                            &transport->result.verified_blobs,
+                            &transport->result.firmware_mismatch_mask);
   if (!e && (!probe_result->identity_valid || !probe_result->chip_id_valid ||
              probe_result->vendor != profile->vendor ||
              probe_result->device != profile->device ||

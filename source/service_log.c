@@ -209,6 +209,15 @@ void service_log_attempt(EventLog *log,
               "connection");
     return;
   }
+  if (session == NET_IP_CONFLICT || session == NET_IP_TIMEOUT) {
+    event_log(log,
+              LOG_WARN,
+              "network",
+              session == NET_IP_CONFLICT
+                  ? "Static IPv4 address is in use; check IP settings; retrying"
+                  : "Static IPv4 address check timed out; retrying connection");
+    return;
+  }
   if (served) {
     event_log(log,
               LOG_WARN,

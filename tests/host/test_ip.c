@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "net_ip.h"
 #include "ip_fixtures.h"
+#include "lwip/netif.h"
+#include "lwip/udp.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -206,8 +208,8 @@ static void unsupported_protocols(void) {
 }
 
 static void exchange(bool conflict) {
-  assert(net_ip_start(mac, 0x12345678, now));
-  assert(!net_ip_start(mac, 1, now));
+  assert(net_ip_start(mac, 0x12345678, now, NULL));
+  assert(!net_ip_start(mac, 1, now, NULL));
   size_t n;
   const uint8_t *p = net_ip_tx_peek(&n);
   assert(p && ipt_dhcp_type(p, n) == 1);
@@ -325,18 +327,123 @@ static void traffic(void) {
          !net_ip_result()->pbuf_used);
   clean();
   assert(net_ip_result()->tx_discarded == 4);
-  assert(net_ip_result()->dhcp_state_before_stop == 10 &&
-         net_ip_result()->dhcp_state == 0);
-  assert((net_ip_result()->dhcp_states_seen &
-          ((1 << 6) | (1 << 1) | (1 << 8) | (1 << 10))) ==
-         ((1 << 6) | (1 << 1) | (1 << 8) | (1 << 10)));
+  if (!net_ip_result()->static_address) {
+    assert(net_ip_result()->dhcp_state_before_stop == 10 &&
+           net_ip_result()->dhcp_state == 0);
+    assert((net_ip_result()->dhcp_states_seen &
+            ((1 << 6) | (1 << 1) | (1 << 8) | (1 << 10))) ==
+           ((1 << 6) | (1 << 1) | (1 << 8) | (1 << 10)));
+  }
   net_ip_input(echo, sizeof(echo));
   assert(!net_ip_tx_peek(&n)); /* Closed link cannot transmit. */
 }
 
+static NetIpConfig static_config(void) {
+  return (NetIpConfig){.manual = true,
+                       .address = {192, 0, 2, 42},
+                       .netmask = {255, 255, 255, 0},
+                       .gateway = {192, 0, 2, 1}};
+}
+
+static void static_start(bool gateway) {
+  NetIpConfig config = static_config();
+  if (!gateway) {
+    memset(config.gateway, 0, 4);
+  }
+  now += 10000;
+  assert(net_ip_start(mac, 1234, now, &config));
+  assert(!net_ip_result()->ready && !net_ip_result()->udp_used);
+  // The implementation owns a copy, not a pointer into the caller's buffer.
+  memset(&config, 0xff, sizeof(config));
+  unsigned probes = 0;
+  for (unsigned i = 0; i < 750 && !net_ip_result()->ready; ++i) {
+    now += 20;
+    net_ip_tick(now);
+    size_t size;
+    const uint8_t *packet;
+    while ((packet = net_ip_tx_peek(&size))) {
+      assert(!ipt_dhcp_type(packet, size));
+      if (size >= 42 && packet[13] == 6 &&
+          !memcmp(packet + 28, (uint8_t[4]){0}, 4)) {
+        ++probes;
+      }
+      net_ip_tx_submitted();
+    }
+  }
+  assert(probes == 3 && net_ip_result()->ready &&
+         net_ip_result()->lease_obtained && net_ip_result()->static_address &&
+         !net_ip_result()->address_conflict && !net_ip_result()->udp_used &&
+         !net_ip_result()->dhcp_state &&
+         !memcmp(net_ip_result()->lease, ipt_lease, 4));
+  assert(!memcmp(&netif_ip4_netmask(netif_default)->addr,
+                 (uint8_t[]){255, 255, 255, 0},
+                 4));
+  assert(!memcmp(&netif_ip4_gw(netif_default)->addr,
+                 gateway ? ipt_server : (uint8_t[4]){0},
+                 4));
+}
+
+static void static_route(bool gateway) {
+  // Off-subnet traffic must ARP for the configured router, not the remote IP.
+  struct udp_pcb *sender = udp_new();
+  struct pbuf *payload = pbuf_alloc(PBUF_TRANSPORT, 1, PBUF_RAM);
+  assert(sender && payload);
+  *(uint8_t *)payload->payload = 42;
+  ip_addr_t remote;
+  IP_ADDR4(&remote, 198, 51, 100, 1);
+  err_t error = udp_sendto(sender, payload, &remote, 1234);
+  assert(error == (gateway ? ERR_OK : ERR_RTE));
+  size_t size;
+  const uint8_t *packet = net_ip_tx_peek(&size);
+  if (gateway) {
+    assert(packet && size >= 42 && packet[13] == 6 && packet[21] == 1 &&
+           !memcmp(packet + 38, ipt_server, 4));
+  } else {
+    assert(!packet);
+  }
+  drain();
+  pbuf_free(payload);
+  udp_remove(sender);
+  // Resolve the pending router packet before the ordinary ICMP/queue tests.
+  uint8_t arp[60];
+  net_ip_input(arp, ipt_arp(arp, mac, false));
+  drain();
+}
+
+static void static_tests(void) {
+  for (unsigned gateway = 0; gateway < 2; ++gateway) {
+    static_start(gateway != 0);
+    static_route(gateway != 0);
+    traffic();
+  }
+  NetIpConfig config = static_config();
+  config.netmask[1] = 0;
+  assert(!net_ip_start(mac, 1, now, &config));
+  config = static_config();
+  assert(net_ip_start(mac, 1, now, &config));
+  uint8_t arp[60];
+  net_ip_input(arp, ipt_arp(arp, mac, true));
+  assert(net_ip_result()->address_conflict && !net_ip_result()->ready &&
+         !net_ip_result()->lease_obtained);
+  clean();
+  // Retry succeeds when the conflicting peer has gone away. Continued conflict
+  // during service revokes the address after lwIP's first defensive
+  // announcement.
+  static_start(true);
+  net_ip_input(arp, ipt_arp(arp, mac, true));
+  drain();
+  net_ip_input(arp, ipt_arp(arp, mac, true));
+  assert(net_ip_result()->address_conflict && !net_ip_result()->ready &&
+         ip4_addr_isany_val(*netif_ip4_addr(netif_default)));
+  clean();
+  // Cancellation while still probing also releases the ACD state cleanly.
+  assert(net_ip_start(mac, 1, now, &config));
+  clean();
+}
+
 static void fuzz(void) {
   now += 10000;
-  assert(net_ip_start(mac, 123, now));
+  assert(net_ip_start(mac, 123, now, NULL));
   drain();
   uint32_t seed = 42;
   for (unsigned i = 0; i < 20000; ++i) {
@@ -366,7 +473,7 @@ static void fuzz(void) {
 
 static void invalid_lease(void) {
   now += 10000;
-  assert(net_ip_start(mac, 1234, now));
+  assert(net_ip_start(mac, 1234, now, NULL));
   size_t n;
   const uint8_t *p = net_ip_tx_peek(&n);
   assert(p && ipt_dhcp_type(p, n) == 1);
@@ -389,8 +496,8 @@ static void invalid_lease(void) {
 }
 
 int main(void) {
-  assert(!net_ip_start(NULL, 1, 0));
-  assert(!net_ip_start((uint8_t[]){1, 0, 0, 0, 0, 0}, 1, 0));
+  assert(!net_ip_start(NULL, 1, 0, NULL));
+  assert(!net_ip_start((uint8_t[]){1, 0, 0, 0, 0, 0}, 1, 0, NULL));
   conversion();
   full_mtu_regression();
   short_frame_regression();
@@ -400,6 +507,9 @@ int main(void) {
   traffic();
   now += 10000;
   exchange(true);
+  static_tests();
+  exchange(false);
+  traffic();
   invalid_lease();
   fuzz();
   puts(

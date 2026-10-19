@@ -13,8 +13,9 @@ NO_SYS=1 raw API, IPv4/UDP/DHCP/ARP/ACD/ICMP/TCP. Calico/Linux are protocol refe
 compiler/linker/packager identities and native CPU/ABI/map checks accompany the bundle.
 
 Runtime profile **ar6014-nwm-11264**: SDIO0271:0201, chip0d000001,
-BMI2300006f/type2, WMI230000eb/fields2/3/PHY2. Existing user-provided runtime files
-under `sd:/3ds/firmftp/firmware/ar6014-nwm-11264/` remain required:
+BMI2300006f/type2, WMI230000eb/fields2/3/PHY2. NAND NWM is the default source;
+explicit SD files under `sd:/3ds/firmftp/firmware/ar6014-nwm-11264/` override it.
+Reference fingerprints (differences warn, not reject):
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -24,6 +25,9 @@ under `sd:/3ds/firmftp/firmware/ar6014-nwm-11264/` remain required:
 | stub_data.bin | 56 | 3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d |
 
 
+NAND/AES/key database reference: GodMode9 f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2;
+adapted AES sequence GPL-3.0, licenses/godmode9.txt. No keys or blobs bundled.
+
 Default Linux 6x10 font from the pinned libn3ds snapshot, unchanged; provenance
 hashes are in libraries/libn3ds.upstream.json. No separate font dependency.
 
@@ -31,15 +35,12 @@ hashes are in libraries/libn3ds.upstream.json. No separate font dependency.
 
 
 def request(m):
-    dependencies = DEPENDENCY_INVENTORY
-    return f'''# READABILITY-001 — HARDWARE_PENDING
+    return f'''# STATIC-IP-001 — HARDWARE_PENDING
 
-**Test ID / milestone:** READABILITY-001; C/C++ readability cleanup smoke check.
+**Test ID / milestone:** STATIC-IP-001; manual IPv4 configuration.
 
-**Question or hypothesis:** Does this exact packaged artifact cold-launch, serve
-ordinary clients and verified binary/ASCII transfers, then shut down normally?
-The completed 30-minute soak and AP recovery on b7166b1b6a07 remain valid evidence
-for that debug artifact; they are not fabricated passes for this new binary.
+**Question or hypothesis:** Does the console serve FTP at the configured address,
+without DHCP, after Wi-Fi authentication and address-conflict checking?
 
 **Source revision / dirty-tree patch digest:** {m['source_revision']}; dirty={m['dirty']}.
 source.patch SHA-256 `{m['source_patch_sha256']}`.
@@ -49,82 +50,69 @@ Build-input SHA-256 `{m['build_input_sha256']}`.
 `{m['validation']['sha256']}`.
 
 **Build mode / embedded build ID:** {m['mode']} / `{m['build_id']}`.
-Release uses LTO/NDEBUG; debug retains extra runtime checks. Their hardware
-results must be recorded separately even with a shared source identity.
 
-**Dependencies / expected firmware profile and hashes:**{dependencies}
+**Dependencies / expected firmware profile and hashes:** {DEPENDENCY_INVENTORY}
 
-**Changed since last known-good build:** Apply the checked-in clang-format style
-to project-owned C/C++; expand owner, buffer and length names; document API
-lifetimes, completion and recovery contracts. Add formatter checks to CI. Pinned
-upstream sources, compiler standards, protocol/configuration formats and runtime
-behavior are intended to remain unchanged. Hardware-tested release
-`firmftp-release-5c794d7df4c4` remains the rollback baseline. This artifact has not
-yet run on hardware and has not been deployed automatically.
+**Changed since known-good debug `3fdc0c769805`:** Manual IPv4 configuration,
+strict native/host validation, lwIP static address-conflict detection, distinct
+static status/warnings and recovery. DHCP remains the default. Omitting the
+static gateway means 0.0.0.0, so only the local subnet is reachable. Host tests
+cover both modes, routing, conflicts, FTP transfers and cleanup. Hardware pending.
 
-**Console and launch method needed:** Existing 3DS XL / Luma3DS 13.4; full power
-off, launch directly through Luma without HOME Menu. This request is one launch.
-The original ten-launch record can accumulate during ordinary use; do not repeat
-ten launches now or claim the target from an unspecified completion response.
+**Console and launch method needed:** Existing retail 3DS XL / Luma3DS 13.4.
+One full power-off launch directly through Luma without visiting HOME Menu.
 
 **AP/security/channel settings needed:** Existing Omada EAP660 / WPA2-CCMP 2.4 GHz.
-No AP restart or prolonged soak requested. Address changes are normal recovery,
-not a separate release gate. Connect clients to the address displayed by the FIRM.
+An unused LAN address reserved for this console or outside the DHCP allocation
+pool, with the correct subnet mask. Use a client on the same subnet when no
+static gateway is configured. No AP changes, long outage or soak required.
 
-**Exact SD files and destinations (no secrets):**
-- Bundle `{FIRM_NAME}` to `sd:/luma/payloads/{m['build_id']}.firm`.
-- Existing validated firmware and `sd:/3ds/firmftp/firmftp.ini`.
-- Preserve existing credentials, export root, upload mode, timezone and log settings.
-  For this write check use the existing `upload_mode=direct`, `allow_writes=1`,
-  `max_sessions=5`; writes still require X each boot. These are the operator's
-  existing test settings, not public configuration defaults.
-- One new `/firmftp-reliability-<12 hex digits>/` within the configured FTP root;
-  bounded rotating logs under `sd:/3ds/firmftp/`.
+**Exact SD files and destinations:**
+- FIRM to `sd:/luma/payloads/{m['build_id']}.firm` using the verified helper.
+- Private INI at `sd:/3ds/firmftp/firmftp.ini`; preserve credentials and other settings.
+- Keep the restored firmware and AES database in their normal locations.
+- Back up the INI privately before editing. Set `ip_mode=static`, `ip_address`
+  and `ip_netmask` to appropriate LAN values. Leave `ip_gateway` absent to test
+  its zero default; set it to the LAN router if routed access is needed.
+  Do not duplicate keys or use the documentation's example address blindly.
 
-**Preconditions and permitted writes:** Backed-up/spare SD, trusted LAN, room for
-less than 16 MiB of simultaneous disposable fixtures plus bounded logs. Close
-other FTP clients before the scripted check. Cleanup removes only exact owned
-files and empty child directories; the sentinel/parent remain for SD readback.
-No recursive deletion, card-fill, NAND/boot changes or deliberate power loss.
-Python 3.9+ standard library suffices; no credentials in commands.
+**Preconditions and permitted writes:** Backed-up/spare SD; trusted LAN. Deployment
+writes the distinct project payload and edits only the explicitly selected INI.
+The runtime may write configured logs. Read-only FTP browsing/download is enough;
+no local write unlock, key movement, NAND writes or boot configuration changes.
 
 **Numbered launch and client-test steps:**
-1. When ready to test, from the repository root deploy the verified artifact:
+1. After selecting the private static settings, deploy with:
    `python3 tools/prepare_sd.py --bundle dist/{m['build_id']} --sd-root /Volumes/Depth --reuse-config --keep-old`
-   From an extracted bundle use `python3 prepare_sd.py --bundle . --sd-root /Volumes/Depth --reuse-config --keep-old`.
-   Keep the known-good payload for this first candidate check. Safely eject, then
-   launch the new named payload directly through Luma from full power-off.
-2. Confirm build ID, wait for FTP ready, and browse with Transmit. Verify readable
-   logs and responsive input. Disconnect Transmit, then press X to unlock writes.
-3. From the repository root run:
-   `python3 tools/reliability_client.py --seconds 0 --workers 3 --upload-mode direct --build-id {m['build_id']} --report local/readability-001/result.json`
-   From an extracted bundle run `python3 reliability_client.py` with the same
-   arguments and a fresh report path. IP/credentials are prompted privately.
-   Zero seconds runs one brief concurrent round, not a 30-minute soak.
-4. On PASS or FAIL use START to drain/sync/unmount/power off. Confirm normal boot
-   still works, then remount SD at /Volumes/Depth for log and sentinel collection.
+   Eject normally and cold-launch the named payload. Check its displayed ID.
+2. Expect `Checking configured static IPv4 address`, followed within about ten
+   seconds after Wi-Fi authentication by FTP ready at the configured address.
+   No DHCP server response is required. Connect Transmit to that address and the
+   existing FTP port, list a directory and download a non-secret file. Compare
+   its contents or SHA-256 with the original. Note whether gateway was omitted.
+3. Press START for orderly sync/unmount/power-off, confirm normal boot, and
+   remount the SD for log collection. Report startup/FTP/shutdown observations.
+4. To return to DHCP, remove the three static address fields and set
+   `ip_mode=dhcp` (or remove it). An optional second launch checks the unchanged
+   DHCP path; no long soak is needed.
 
-**Expected on-screen stage sequence and pass condition:** Config/radio/security,
-DHCP, FTP ready at the displayed address, client login/listing, local unlock,
-verified transfers and normal shutdown. Client result PASS with three completed
-jobs, `thirty_minute_soak=false`, `recovery=NOT_RUN`. No unexplained ERROR or file
-log failure. Displayed identity must match this artifact.
+**Expected on-screen stage sequence and pass condition:** Firmware loading,
+scanning/connecting/WPA2, STATIC IP CHECK, STATIC IP READY, FTP SERVING. Stage
+names are DEBUG; the static check and ready address are INFO. The configured
+address is used and browsing/download succeeds. No unexpected error or hang.
 
-**Timeout/failure checkpoints and what to photograph or save:** Startup keeps
-seeking if the AP is unavailable; START remains available. Runner socket inactivity
-limit is 30s, helper limit 60s. Stop on failed integrity or I/O; retain report and
-files, record build/stage/error. A photo is only needed when the text cannot be
-reported. Do not remove mounted media or cut power during writes. Raw exception
-stack dumps can contain secrets; sanitize before sharing publicly.
+**Timeout/failure checkpoints and what to photograph or save:** Static checking
+has a 25-second attempt deadline. A conflicting address produces a WARN and
+normal reconnection retries; no silent DHCP fallback. Do not deliberately collide
+with another LAN host for this test. Invalid INI settings stop at configuration
+validation. Record build, last stage/error and log; sanitize private addresses.
+START remains available. Never remove mounted media or cut power during writes.
 
-**Safe exit, recovery, and rollback steps:** START drains/syncs/unmounts and powers
-off. Known-good `firmftp-debug-b7166b1b6a07` remains compatible with the existing
-INI and is preserved by --keep-old. Its FIRM SHA-256 is
-`229e829e9cd62babb576d4d4777e26239300dc361e0ee839c029ca690a3cd883`.
-Host bundle: `dist/firmftp-debug-b7166b1b6a07`. Preserve boot.firm and unrelated files.
+**Safe exit, recovery, and rollback steps:** START; remount normally. Restore the
+private INI backup before selecting the old payload, which rejects the new keys.
+Keep existing payloads and boot.firm intact. This bundle has not been deployed.
 
-**Requested result fields:** Displayed build/mode; explicit cold-launch procedure;
-client report, Transmit browse observation, console log, START and normal-boot
-result. Reuse console/AP/loader record. This new artifact is BUILD_VERIFIED and
-HARDWARE_PENDING until actually run. Prior passes are indexed in docs/RELEASE.md.
+**Requested result fields:** Displayed build, cold-launch procedure, whether the
+gateway was omitted, whether the shown IP matched (no need to share it), startup
+time, FTP listing/download comparison, log path, START shutdown and normal boot.
 '''

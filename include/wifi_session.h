@@ -39,7 +39,9 @@ typedef enum {
   TCP_DIAG_INIT_ERROR,
   TCP_DIAG_FAILED,
   WIFI_GROUP_TIMEOUT,
-  WIFI_UNEXPECTED_AUTH
+  WIFI_UNEXPECTED_AUTH,
+  NET_IP_CONFLICT,
+  NET_IP_TIMEOUT
 } WifiSessionError;
 
 typedef enum {
@@ -61,6 +63,8 @@ typedef enum {
   TCP_DIAG_DONE,
   WIFI_GROUP_UPDATE,
   FTP_SERVING,
+  WIFI_STATIC_IP_WAIT,
+  WIFI_STATIC_IP_READY,
   WIFI_STAGE_COUNT
 } WifiSessionStage;
 
@@ -178,8 +182,9 @@ typedef struct {
   uint8_t ap_rsnxe[18];
   uint16_t ap_rsn_bytes;
   uint16_t ap_rsnxe_bytes;
-  bool dhcp_probe; /* Native serving requires full keys+DHCP; old host fixtures
-                      may omit it. */
+  bool ip_enabled; /* Native serving requires keys and IP; auth-only fixtures
+                       may omit it. */
+  NetIpConfig ip_config; /* Copied settings, reapplied on every connection. */
   bool tcp_probe; /* Finite ten-minute memory diagnostic; host DHCP fixtures may
                      omit. */
   const FtpConfig *ftp_config;

@@ -984,7 +984,7 @@ static void dhcp_tests(void) {
     selected(&d, &c);
     assert(init_auth(&a, vector_pmk, vector_snonce));
     d.auth = &a;
-    d.dhcp_probe = true;
+    d.ip_enabled = true;
     d.ip_seed = 42;
     f.duplicate = mode == 1;
     f.no_dhcp = mode == 2;
@@ -1133,7 +1133,7 @@ static void negative_tests(void) {
       assert(init_auth(&a, vector_pmk, vector_snonce));
     }
     if (mode == 9) {
-      d.dhcp_probe = true; /* Inconsistent probe options rejected. */
+      d.ip_enabled = true; /* Inconsistent probe options rejected. */
     }
     WifiSessionError e = wifi_session_run(&d, &l, NULL);
     if (e != want[mode]) {
@@ -1319,6 +1319,31 @@ static void absent_tests(void) {
   assert(!wifi_absent_rejected(r, &known));
 }
 
+static void static_ip_tests(void) {
+  WifiConfig wifi = config();
+  WifiSession session;
+  WifiAuth auth;
+  Fake fake = {.auth_test = true, .full = true, .no_dhcp = true};
+  WifiLink transport = link(&fake);
+  transport.transmit = transmit;
+  transport.tx_endpoint = 2;
+  selected(&session, &wifi);
+  assert(init_auth(&auth, vector_pmk, vector_snonce));
+  session.auth = &auth;
+  session.ip_enabled = true;
+  session.ip_config = (NetIpConfig){.manual = true,
+                                    .address = {192, 0, 2, 42},
+                                    .netmask = {255, 255, 255, 0}};
+  assert(wifi_session_run(&session, &transport, NULL) == WIFI_OK);
+  assert(net_ip_result()->static_address && net_ip_result()->lease_obtained &&
+         !net_ip_result()->dhcp_state && !fake.reply_type &&
+         !session.result.stage_ticks[WIFI_DHCP_WAIT] &&
+         session.result.stage_ticks[WIFI_STATIC_IP_READY]);
+  assert(net_ip_result()->stopped && net_ip_result()->address_cleared &&
+         !net_ip_result()->ready && !net_ip_result()->udp_used &&
+         !net_ip_result()->pbuf_used && !net_ip_result()->mem_used);
+}
+
 static void group_tests(void) {
   WifiConfig c = config();
   WifiSession d;
@@ -1348,7 +1373,7 @@ static void group_tests(void) {
     selected(&d, &c);
     assert(init_auth(&a, vector_pmk, vector_snonce));
     d.auth = &a;
-    d.dhcp_probe = true;
+    d.ip_enabled = true;
     d.ip_seed = 42;
     if (mode == 11) {
       d.tcp_probe = true;
@@ -1443,7 +1468,7 @@ static void ftp_poll_budget(void) {
   selected(&d, &c);
   assert(init_auth(&a, vector_pmk, vector_snonce));
   d.auth = &a;
-  d.dhcp_probe = true;
+  d.ip_enabled = true;
   d.ip_seed = 42;
   d.ftp_config = &ftp;
   d.ftp_storage = &io;
@@ -1466,7 +1491,7 @@ static void ftp_poll_budget(void) {
   selected(&d, &c);
   assert(init_auth(&a, vector_pmk, vector_snonce));
   d.auth = &a;
-  d.dhcp_probe = true;
+  d.ip_enabled = true;
   d.ip_seed = 42;
   d.ftp_config = &ftp;
   d.ftp_storage = &io;
@@ -1485,10 +1510,10 @@ static void ftp_stage_input(void) {
   selected(&d, &c);
   d.link = &l;
   d.auth = &a;
-  d.dhcp_probe = true;
+  d.ip_enabled = true;
   d.result.stage = FTP_SERVING;
   a.result.key_mask = 3;
-  assert(net_ip_start(mac, 42, 0));
+  assert(net_ip_start(mac, 42, 0, NULL));
   uint8_t eth[60], wire[80];
   size_t n = sizeof(wire);
   size_t bytes = ipt_arp(eth, mac, false);
@@ -1563,6 +1588,7 @@ int main(void) {
   absent_tests();
   dhcp_tests();
   group_tests();
+  static_ip_tests();
   config_tests();
   ftp_poll_budget();
   ftp_stage_input();

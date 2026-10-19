@@ -52,7 +52,8 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   }
   // Legacy Wi-Fi parser has no storage ownership; its root field stays a
   // compatibility constant. Only the FTP configuration owns the real root.
-  FirmftpConfig parsed = {.log_level = LOG_INFO,
+  FirmftpConfig parsed = {.nand_keys_path = NWM_KEYS_DEFAULT,
+                          .log_level = LOG_INFO,
                           .log_scrollback_bytes = LOG_SCROLLBACK_DEFAULT,
                           .log_file_max_bytes = LOG_FILE_DEFAULT_BYTES,
                           .log_keep_files = LOG_FILE_DEFAULT_COUNT};
@@ -70,6 +71,9 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   bool max_seen = false;
   bool keep_seen = false;
   bool fat_seen = false;
+  bool nand_keys_seen = false;
+  bool ip_mode_seen = false;
+  unsigned ip_fields_seen = 0;
   for (size_t position = 0; position < data_size;) {
     size_t end = position;
     while (end < data_size && data[end] != '\n') {
@@ -132,6 +136,36 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       }
       parsed.raw_pmk = true;
       key_seen = true;
+    } else if (IS("ip_mode")) {
+      if (ip_mode_seen) {
+        goto done;
+      }
+      ip_mode_seen = true;
+      if (value_length == 4 && !memcmp(value_bytes, "dhcp", 4)) {
+        parsed.ip.manual = false;
+      } else if (value_length == 6 && !memcmp(value_bytes, "static", 6)) {
+        parsed.ip.manual = true;
+      } else {
+        goto done;
+      }
+    } else if (IS("ip_address") || IS("ip_netmask") || IS("ip_gateway")) {
+      unsigned field = IS("ip_address") ? 1u : IS("ip_netmask") ? 2u : 4u;
+      uint8_t *address = field == 1   ? parsed.ip.address
+                         : field == 2 ? parsed.ip.netmask
+                                      : parsed.ip.gateway;
+      if ((ip_fields_seen & field) ||
+          !net_ip_parse_address(value_bytes, value_length, address)) {
+        goto done;
+      }
+      ip_fields_seen |= field;
+    } else if (IS("nand_keys_path")) {
+      if (nand_keys_seen ||
+          !nwm_key_path_valid((const char *)value_bytes, value_length)) {
+        goto done;
+      }
+      nand_keys_seen = true;
+      memcpy(parsed.nand_keys_path, value_bytes, value_length);
+      parsed.nand_keys_path[value_length] = 0;
     } else if (IS("timezone_offset_minutes")) {
       bool *seen = &fat_seen;
       if (*seen || !value_length) {
@@ -247,6 +281,8 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   }
   int fat_offset = parsed.ftp.timezone_offset_minutes;
   if (!schema_seen || !key_seen ||
+      (parsed.ip.manual ? (ip_fields_seen & 3u) != 3u : ip_fields_seen != 0) ||
+      !net_ip_config_valid(&parsed.ip) ||
       wifi_parse_config(wifi_text, strlen(wifi_text), &parsed.wifi) ||
       !ftp_config((const uint8_t *)ftp_text, strlen(ftp_text), &parsed.ftp)) {
     goto done;

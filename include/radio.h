@@ -157,6 +157,9 @@ typedef struct {
 typedef struct {
   const uint8_t *data[4];
   size_t size[4];
+  bool from_nand;
+  uint32_t nwm_version;
+  uint32_t nand_keys_loaded;
 } RadioFirmware;
 
 typedef struct {
@@ -212,7 +215,10 @@ typedef struct {
   uint32_t credit_returned;
   uint8_t max_endpoints;
   uint8_t control_endpoint;
-  uint8_t verified_blobs;
+  uint8_t verified_blobs;  // Structurally checked blobs, including unfamiliar
+                           // versions.
+  uint8_t
+      firmware_mismatch_mask;  // Bit per blob that differs from the reference.
   uint8_t phy;
   uint8_t host_status;
   uint8_t cpu_status;
@@ -262,9 +268,15 @@ typedef struct {
 const RadioProfile *radio_profile(void);
 unsigned wifi_parse_scan_config(const char *data, size_t size, WifiConfig *out);
 bool radio_sha256(const void *data, size_t size, uint8_t digest[32]);
+// Reference hashes identify tested bytes; mismatches are advisory, not errors.
+// Main firmware may vary in size within the input/target expansion limits.
+bool radio_firmware_size_valid(const RadioProfile *profile,
+                               unsigned blob,
+                               size_t size);
 RadioError radio_verify_firmware(const RadioProfile *profile,
                                  const RadioFirmware *firmware,
-                                 uint8_t *verified);
+                                 uint8_t *verified,
+                                 uint8_t *mismatch_mask);
 bool radio_lz_size(const uint8_t *p,
                    size_t n,
                    size_t limit,
@@ -332,7 +344,18 @@ RadioError radio_decode_htc(RadioTransport *transport,
 RadioError radio_decode_wmi(RadioTransport *transport,
                             const uint8_t *p,
                             size_t n);
-// Native SD loader: fixed filenames, static cache-aligned buffers, exact sizes.
+// Native SD loader: fixed filenames and bounded, cache-aligned buffers.
 // Returns the actual filesystem error (or explicit size/short-read error).
 // It performs no radio operation. Firmware is hashed again by radio_run.
-uint32_t radio_load_native(RadioFirmware *out, uint8_t *failed_blob);
+uint32_t radio_extract_firmware(const uint8_t *code,
+                                size_t size,
+                                RadioFirmware *out,
+                                bool (*cancel)(void));
+// Native loader prefers any explicitly supplied SD blob; incomplete sets fail.
+// With no SD blobs it privately reads NWM from NAND, then releases all NAND
+// state.
+uint32_t radio_load_native(RadioFirmware *out,
+                           const char *nand_keys_path,
+                           uint8_t *failed_blob,
+                           bool (*cancel)(void),
+                           void (*progress)(const char *));

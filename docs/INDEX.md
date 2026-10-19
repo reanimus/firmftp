@@ -1,8 +1,8 @@
 # Documentation
 
-Current behavior is described here. Milestone IDs label evidence, not application
-features or configuration files. AGENTS.md remains the original working contract;
-subsequent operator choices are recorded in the current guides and status.
+Current behavior is described here. Milestone IDs label historical evidence, not
+application features or a current implementation plan. [AGENTS.md](../AGENTS.md)
+guides agents through the codebase, maintenance workflow and ownership rules.
 
 | Document | Purpose |
 | --- | --- |
@@ -15,6 +15,7 @@ subsequent operator choices are recorded in the current guides and status.
 | [Firmware preparation](FIRMWARE.md) | Local extraction of the operator's firmware |
 | [Build/testing](TESTING.md) | Reproducible commands, support matrix and evidence index |
 | [Dependencies](DEPENDENCIES.md) | Pinned submodules, generated subsets, local patches and offline source builds |
+| [C/C++ coding style](CODING_STYLE.md) | Readability conventions, formatter scope and checks |
 | [Architecture](ARCHITECTURE.md) | Ownership, memory, interfaces and recovery |
 | [References](REFERENCES.md) | Pinned sources, licenses and source-review records |
 | [Status](STATUS.md) | Current candidate, verified behavior and remaining gates |

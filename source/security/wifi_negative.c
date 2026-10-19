@@ -39,7 +39,7 @@ bool wifi_absent_rejected(const RadioResult *scan, const WifiSession *known) {
          !scan->target_count && connection_result->mac_seen &&
          connection_result->profile_known && connection_result->selected &&
          connection_result->security_compatible &&
-         connection_result->bss_matches && !known->auth && !known->dhcp_probe &&
+         connection_result->bss_matches && !known->auth && !known->ip_enabled &&
          !known->tcp_probe && !known->auth_rejection_probe &&
          !connection_result->error && !connection_result->associated &&
          !connection_result->eapol_m1 && !connection_result->last_command &&
@@ -60,7 +60,7 @@ bool wifi_bad_pmk_init(WifiSession *connection,
   wifi_auth_clear(connection->auth);
   connection->auth_rejection_probe = false;
   connection->result.bad_pmk_substituted = false;
-  connection->dhcp_probe = connection->tcp_probe = false;
+  connection->ip_enabled = connection->tcp_probe = false;
   if (!pmk || !nonce) {
     return false;
   }

@@ -76,7 +76,7 @@ static WifiSessionError service(WifiSession *connection) {
                          connection->started,
                          connection->tcp_probe
                              ? TCP_DIAG_SESSION_MS
-                             : (connection->dhcp_probe ? 35000 : 20000))
+                             : (connection->ip_enabled ? 35000 : 20000))
              ? WIFI_DEADLINE
              : WIFI_OK;
 }
@@ -309,19 +309,25 @@ static WifiSessionError flush_ip(WifiSession *connection) {
   return WIFI_OK;
 }
 
-static WifiSessionError dhcp_probe(WifiSession *connection) {
+static WifiSessionError ip_service(WifiSession *connection) {
   if (!wifi_auth_ready(connection->auth)) {
     return WIFI_AUTH_FAILED;
   }
-  stage(connection, WIFI_DHCP_WAIT);
+  stage(connection,
+        connection->ip_config.manual ? WIFI_STATIC_IP_WAIT : WIFI_DHCP_WAIT);
   uint32_t start = now(connection);
-  if (!net_ip_start(
-          connection->mac, connection->ip_seed, milliseconds(connection))) {
+  if (!net_ip_start(connection->mac,
+                    connection->ip_seed,
+                    milliseconds(connection),
+                    &connection->ip_config)) {
     return NET_IP_INIT;
   }
   while (!net_ip_result()->ready) {
+    if (net_ip_result()->address_conflict) {
+      return NET_IP_CONFLICT;
+    }
     if (expired(connection, start, 25000)) {
-      return WIFI_DHCP_TIMEOUT;
+      return connection->ip_config.manual ? NET_IP_TIMEOUT : WIFI_DHCP_TIMEOUT;
     }
     TRY(service(connection));
     TRY(service_auth(connection));
@@ -329,7 +335,8 @@ static WifiSessionError dhcp_probe(WifiSession *connection) {
     TRY(flush_ip(connection));
     TRY(poll(connection));
   }
-  stage(connection, WIFI_DHCP_BOUND);
+  stage(connection,
+        connection->ip_config.manual ? WIFI_STATIC_IP_READY : WIFI_DHCP_BOUND);
   start = now(connection);
   if (connection->ftp_config) {
     uint8_t lease[4];
@@ -346,7 +353,8 @@ static WifiSessionError dhcp_probe(WifiSession *connection) {
       uint32_t ms = milliseconds(connection);
       net_ip_tick(ms);
       if (!net_ip_result()->ready || memcmp(lease, net_ip_result()->lease, 4)) {
-        return NET_IP_LOST;
+        return net_ip_result()->address_conflict ? NET_IP_CONFLICT
+                                                 : NET_IP_LOST;
       }
       ftp_server_tick(ms);
       TRY(flush_ip(connection));
@@ -366,7 +374,8 @@ static WifiSessionError dhcp_probe(WifiSession *connection) {
       uint32_t ms = milliseconds(connection);
       net_ip_tick(ms);
       if (!net_ip_result()->ready || memcmp(lease, net_ip_result()->lease, 4)) {
-        return NET_IP_LOST;
+        return net_ip_result()->address_conflict ? NET_IP_CONFLICT
+                                                 : NET_IP_LOST;
       }
       tcp_diag_tick(ms);
       if (tcp_diag_result()->error) {
@@ -386,7 +395,7 @@ static WifiSessionError dhcp_probe(WifiSession *connection) {
     TRY(service_auth(connection));
     net_ip_tick(milliseconds(connection));
     if (!net_ip_result()->ready) {
-      return NET_IP_LOST;
+      return net_ip_result()->address_conflict ? NET_IP_CONFLICT : NET_IP_LOST;
     }
     TRY(flush_ip(connection));
     TRY(poll(connection));
@@ -475,8 +484,8 @@ static WifiSessionError run(WifiSession *connection) {
   if (connection->auth_rejection_probe) {
     return WIFI_UNEXPECTED_AUTH;
   }
-  if (connection->dhcp_probe) {
-    TRY(dhcp_probe(connection));
+  if (connection->ip_enabled) {
+    TRY(ip_service(connection));
   }
   net_ip_stop();
   stage(connection, WIFI_DISCONNECT);
@@ -497,12 +506,12 @@ WifiSessionError wifi_session_run(WifiSession *connection,
       !link->ticks_per_ms ||
       link->ticks_per_ms > UINT32_MAX / (2u * TCP_DIAG_SESSION_MS) ||
       ((connection->tcp_probe || connection->ftp_config) &&
-       !connection->dhcp_probe) ||
+       !connection->ip_enabled) ||
       (connection->ftp_config &&
        (connection->tcp_probe || !connection->ftp_storage)) ||
       (connection->auth_rejection_probe &&
        (!connection->auth || !connection->result.bad_pmk_substituted ||
-        connection->dhcp_probe || connection->tcp_probe)) ||
+        connection->ip_enabled || connection->tcp_probe)) ||
       !link->control_endpoint || link->control_endpoint >= RADIO_ENDPOINTS ||
       !link->data_endpoints || (link->data_endpoints & 1u) ||
       (link->data_endpoints & (1u << link->control_endpoint)) ||
@@ -566,28 +575,20 @@ const char *wifi_error_name(WifiSessionError e) {
                                       "TCP_INIT",
                                       "TCP_FAILED",
                                       "GROUP_TIMEOUT",
-                                      "UNEXPECTED_AUTH"};
+                                      "UNEXPECTED_AUTH",
+                                      "IP_CONFLICT",
+                                      "IP_TIMEOUT"};
   return (unsigned)e < sizeof(names) / sizeof(*names) ? names[e] : "UNKNOWN";
 }
 
 const char *wifi_stage_name(WifiSessionStage s) {
-  static const char *const names[] = {"WPA2 AP SELECT",
-                                      "ASSOC CONFIG",
-                                      "ASSOC WAIT",
-                                      "EAPOL WAIT",
-                                      "EAPOL OBSERVED",
-                                      "DISCONNECT",
-                                      "EAPOL M2 TX",
-                                      "EAPOL M3 WAIT",
-                                      "WPA2 MIC VERIFIED",
-                                      "EAPOL M4 TX",
-                                      "KEY INSTALL",
-                                      "DHCP WAIT",
-                                      "DHCP BOUND",
-                                      "TCP CLIENT WAIT",
-                                      "TCP STREAM RUN",
-                                      "TCP STREAM DONE",
-                                      "GROUP KEY UPDATE",
-                                      "FTP SERVING"};
+  static const char *const names[] = {
+      "WPA2 AP SELECT",  "ASSOC CONFIG",     "ASSOC WAIT",
+      "EAPOL WAIT",      "EAPOL OBSERVED",   "DISCONNECT",
+      "EAPOL M2 TX",     "EAPOL M3 WAIT",    "WPA2 MIC VERIFIED",
+      "EAPOL M4 TX",     "KEY INSTALL",      "DHCP WAIT",
+      "DHCP BOUND",      "TCP CLIENT WAIT",  "TCP STREAM RUN",
+      "TCP STREAM DONE", "GROUP KEY UPDATE", "FTP SERVING",
+      "STATIC IP CHECK", "STATIC IP READY"};
   return (unsigned)s < WIFI_STAGE_COUNT ? names[s] : "UNKNOWN";
 }

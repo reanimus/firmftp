@@ -249,18 +249,25 @@ static unsigned epsv(unsigned i) {
   return port;
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+  bool manual = argc == 2 && !strcmp(argv[1], "--static");
+  NetIpConfig ip_config = {.manual = true,
+                           .address = {192, 0, 2, 42},
+                           .netmask = {255, 255, 255, 0}};
   uint8_t pmk[32] = {1}, nonce[32] = {2};
-  assert(net_tcp_seed(pmk, nonce) && net_ip_start(mac, 1234, now));
+  assert(net_tcp_seed(pmk, nonce) &&
+         net_ip_start(mac, 1234, now, manual ? &ip_config : NULL));
   size_t n;
   const uint8_t *p = net_ip_tx_peek(&n);
-  assert(p && ipt_dhcp_type(p, n) == 1);
   uint8_t xid[4], b[600];
-  memcpy(xid, p + 46, 4);
-  net_ip_tx_submitted();
-  net_ip_input(b, ipt_reply(b, mac, xid, 2));
-  drain();
-  net_ip_input(b, ipt_reply(b, mac, xid, 5));
+  if (!manual) {
+    assert(p && ipt_dhcp_type(p, n) == 1);
+    memcpy(xid, p + 46, 4);
+    net_ip_tx_submitted();
+    net_ip_input(b, ipt_reply(b, mac, xid, 2));
+    drain();
+    net_ip_input(b, ipt_reply(b, mac, xid, 5));
+  }
   for (unsigned i = 0; i < 750 && !net_ip_result()->ready; ++i) {
     now += 20;
     net_ip_tick(now);
@@ -287,6 +294,8 @@ int main(void) {
          strstr((char *)peers[2].data, "421"));
   command(0, "USER user\r\nPASS password\r\nTYPE I\r\n");
   command(1, "USER user\r\nPASS password\r\nTYPE I\r\n");
+  command(0, "PASV\r\n");
+  assert(strstr((char *)peers[0].data, "(192,0,2,42,"));
   unsigned a = epsv(0), c = epsv(1);
   assert(a != c);
   uint8_t arp[60];
@@ -490,7 +499,15 @@ int main(void) {
   tick(10);
   command(1, "NOOP\r\n");
   assert(!peers[1].reset);
-  ftp_server_stop();
+  if (manual) {
+    net_ip_input(b, ipt_arp(b, mac, true));
+    drain();
+    net_ip_input(b, ipt_arp(b, mac, true));
+    assert(net_ip_result()->address_conflict && !net_ip_result()->ready &&
+           !ftp_server_start(now, &cfg, io));
+  } else {
+    ftp_server_stop();
+  }
   for (unsigned i = 0; i < 40 && !ftp_server_drained(); ++i) {
     tick(1);
   }
@@ -503,7 +520,7 @@ int main(void) {
          !r->tcp_seg_used);
   // IP restart requires a fresh lease before a new FTP listener.
   assert(!ftp_server_start(now, &cfg, io));
-  assert(net_ip_start(mac, 4321, now));
+  assert(net_ip_start(mac, 4321, now, NULL));
   p = net_ip_tx_peek(&n);
   assert(p && ipt_dhcp_type(p, n) == 1);
   memcpy(xid, p + 46, 4);

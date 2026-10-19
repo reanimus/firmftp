@@ -18,12 +18,13 @@ RecoveryStep recovery_next(Recovery *recovery,
   }
   bool retry_scan = boot == RADIO_NO_NETWORKS || boot == RADIO_AP_NOT_FOUND;
   if (boot == RADIO_OK) {
-    retry_scan =
-        session == WIFI_DISCONNECTED || session == NET_IP_LOST ||
-        session == WIFI_NO_WPA2_AES_AP || session == WIFI_ASSOC_TIMEOUT ||
-        session == WIFI_DHCP_TIMEOUT || session == WIFI_EAPOL_TIMEOUT ||
-        session == WIFI_AUTH_TIMEOUT || session == WIFI_AUTH_FAILED ||
-        session == WIFI_GROUP_TIMEOUT;
+    retry_scan = session == WIFI_DISCONNECTED || session == NET_IP_LOST ||
+                 session == WIFI_NO_WPA2_AES_AP ||
+                 session == WIFI_ASSOC_TIMEOUT ||
+                 session == WIFI_DHCP_TIMEOUT || session == NET_IP_CONFLICT ||
+                 session == NET_IP_TIMEOUT || session == WIFI_EAPOL_TIMEOUT ||
+                 session == WIFI_AUTH_TIMEOUT || session == WIFI_AUTH_FAILED ||
+                 session == WIFI_GROUP_TIMEOUT;
   }
   // A stalled transport needs a full quiesce/bootstrap, not guessed credits.
   // Invalid firmware, protocol layouts and unsafe storage/hardware state stop.

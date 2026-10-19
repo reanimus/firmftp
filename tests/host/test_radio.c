@@ -666,11 +666,31 @@ static void observed_session(void) {
   assert(r.result.endpoints[2].debt == 3);
 }
 
+static void firmware_versions(void) {
+  Fake f;
+  setup(&f);
+  static uint8_t main_firmware[43000];
+  memset(main_firmware, 'Q', sizeof(main_firmware));
+  main_firmware[0] = 0xff;
+  const size_t sizes[] = {41043, 41056, 42072, 42105, 42114, 42475, 43000};
+  f.firmware.data[1] = main_firmware;
+  for (unsigned i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
+    uint8_t checked, mismatches;
+    uint32_t expanded;
+    f.firmware.size[1] = sizes[i];
+    assert(radio_verify_firmware(
+               &f.profile, &f.firmware, &checked, &mismatches) == RADIO_OK);
+    assert(checked == 4 && mismatches == 2);
+    assert(radio_lz_size(main_firmware, sizes[i], 128 * 1024, &expanded));
+  }
+}
+
 static void integration(void) {
   Fake f;
   RadioTransport r;
   setup(&f);
   assert(run(&f, &r) == RADIO_OK);
+  assert(r.result.firmware_mismatch_mask == 0 && r.result.verified_blobs == 4);
   assert(r.result.htc_ready && r.result.wmi_ready && r.result.scan_done &&
          r.result.target_count == 1);
   assert(f.execute == 1 && f.done == 1 && f.scans == 1 &&
@@ -679,7 +699,17 @@ static void integration(void) {
          r.result.aps[0].security == 3);
   setup(&f);
   f.blobs[0][1] ^= 1;
-  assert(run(&f, &r) == RADIO_FIRMWARE_HASH && !f.io_calls);
+  assert(run(&f, &r) == RADIO_OK && r.result.verified_blobs == 4 &&
+         r.result.firmware_mismatch_mask == 1 && f.io_calls);
+  setup(&f);
+  f.firmware.size[1] = 3;
+  assert(run(&f, &r) == RADIO_OK && r.result.firmware_mismatch_mask == 2);
+  setup(&f);
+  memset(f.blobs[1], 0x7f, 4);
+  assert(run(&f, &r) == RADIO_FIRMWARE_FORMAT && !f.io_calls);
+  setup(&f);
+  f.firmware.size[1] = 43001;
+  assert(run(&f, &r) == RADIO_FIRMWARE_SIZE && !f.io_calls);
   setup(&f);
   f.firmware.size[3] = 0;
   assert(run(&f, &r) == RADIO_FIRMWARE_SIZE && !f.io_calls);
@@ -1268,6 +1298,7 @@ static void fuzz(void) {
 
 int main(void) {
   hashes_lz_config();
+  firmware_versions();
   integration();
   observed_session();
   service_tests();

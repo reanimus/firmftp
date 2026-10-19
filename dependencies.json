@@ -30,8 +30,8 @@
     "use": "base's offline scaler tool only; not in firmftp"
   },
   "build_container": {
-    "name": "openagbfirm:latest",
-    "digest": "sha256:5c6cd933dc7e7e9153dcc8ef03470ff1d94772f29a9a1844f4c4a75c64ca6a36",
+    "name": "3dsfirmdev:latest",
+    "digest": "sha256:3f87e8e66b57ad7de1717b495fc6fac9e2a46840792f97ca519277a7255a1202",
     "use": "existing local image, identity checked before every invocation; no implicit pull"
   },
   "ctr_firm_builder": {
@@ -97,8 +97,8 @@
   "godmode9_reference": {
     "url": "https://github.com/d0k3/GodMode9",
     "commit": "f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2",
-    "license": "GPL-3.0; no source copied or linked",
-    "use": "Read-only NWM extraction menu workflow and backwards-LZSS format review"
+    "license": "GPL-3.0; adapted AES sequence, licenses/godmode9.txt",
+    "use": "Read-only NAND/AES/keydb and NCCH/TMD/LZSS reference; AES register sequence adapted in source/arm9/nwm_native.c, no GodMode9 filesystem/runtime imported."
   },
   "lwip": {
     "url": "https://github.com/lwip-tcpip/lwip",

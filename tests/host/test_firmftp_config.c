@@ -26,6 +26,8 @@ int main(int argc, char **argv) {
       "writes=1\n";
   FirmftpConfig c;
   assert(firmftp_config((void *)base, strlen(base), &c));
+  assert(!strcmp(c.nand_keys_path, NWM_KEYS_DEFAULT));
+  assert(!c.ip.manual && net_ip_config_valid(&c.ip));
   assert(c.ftp.writes && !c.ftp.unlocked && c.wifi.allow_log_write &&
          c.wifi.plaintext_credentials);
   assert(c.passphrase_size == 16 &&
@@ -40,6 +42,10 @@ int main(int argc, char **argv) {
   assert(c.log_file_max_bytes == LOG_FILE_DEFAULT_BYTES &&
          c.log_keep_files == LOG_FILE_DEFAULT_COUNT);
   char opts[1024];
+  snprintf(
+      opts, sizeof(opts), "%snand_keys_path=sd:/Private keys/aes.bin\n", base);
+  assert(firmftp_config((void *)opts, strlen(opts), &c));
+  assert(!strcmp(c.nand_keys_path, "sd:/Private keys/aes.bin"));
   assert(c.ftp.timezone_offset_minutes == 0 && !c.ftp.direct_uploads);
   snprintf(opts, sizeof(opts), "%supload_mode=direct\n", base);
   assert(firmftp_config((void *)opts, strlen(opts), &c) &&
@@ -50,6 +56,18 @@ int main(int argc, char **argv) {
   snprintf(opts, sizeof(opts), "%stimezone_offset_minutes=-420\n", base);
   assert(firmftp_config((void *)opts, strlen(opts), &c) &&
          c.ftp.timezone_offset_minutes == -420);
+  snprintf(opts,
+           sizeof(opts),
+           "%sip_mode=static\nip_address=192.0.2.42\n"
+           "ip_netmask=255.255.255.0\n",
+           base);
+  assert(firmftp_config((void *)opts, strlen(opts), &c));
+  assert(c.ip.manual && !memcmp(c.ip.address, (uint8_t[]){192, 0, 2, 42}, 4) &&
+         !memcmp(c.ip.netmask, (uint8_t[]){255, 255, 255, 0}, 4) &&
+         !memcmp(c.ip.gateway, (uint8_t[4]){0}, 4));
+  strcat(opts, "ip_gateway=192.0.2.1\n");
+  assert(firmftp_config((void *)opts, strlen(opts), &c));
+  assert(!memcmp(c.ip.gateway, (uint8_t[]){192, 0, 2, 1}, 4));
   const char *levels[] = {"error", "warn", "info", "debug"};
   assert(c.log_display_level == LOG_INFO && c.log_file_level == LOG_INFO);
   for (unsigned i = 0; i < 4; ++i) {

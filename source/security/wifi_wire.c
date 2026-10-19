@@ -337,7 +337,7 @@ WifiSessionError wifi_decode_data(WifiSession *connection,
     }
   }
   if (connection_result->ethertype != 0x888e) {
-    if (connection->dhcp_probe && net_ip_result()->started &&
+    if (connection->ip_enabled && net_ip_result()->started &&
         !net_ip_result()->stopped && connection->auth &&
         connection->auth->result.key_mask == 3 &&
         (connection_result->ethertype == 0x800 ||
@@ -359,7 +359,7 @@ WifiSessionError wifi_decode_data(WifiSession *connection,
       (connection_result->stage != WIFI_EAPOL_WAIT &&
        connection_result->stage != WIFI_AUTH_TX &&
        connection_result->stage != WIFI_AUTH_WAIT &&
-       !(connection->dhcp_probe && connection_result->stage >= WIFI_M4_TX)) ||
+       !(connection->ip_enabled && connection_result->stage >= WIFI_M4_TX)) ||
       memcmp(eth, connection->mac, 6) ||
       memcmp(eth + 6, connection->bssid, 6)) {
     return WIFI_EAPOL_FORMAT;

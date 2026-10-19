@@ -19,9 +19,9 @@ include $(TOPDIR)/../libraries/libn3ds/libn3ds9.mk
 #---------------------------------------------------------------------------------
 #TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
-SOURCES		+=	../source ../source/arm9
+SOURCES		+=	../source ../source/arm9 ../libraries/tinycrypt/lib/source
 DATA		:=
-INCLUDES	+=	../include ../build/generated
+INCLUDES	+=	../include ../build/generated ../libraries/tinycrypt/lib/include
 DEFINES		:=	-D__ARM9__ -D__3DS__ 
 
 ifneq ($(strip $(NO_DEBUG)),)

@@ -5,6 +5,7 @@
 #include "lwip/init.h"
 #include "lwip/netif.h"
 #include "lwip/dhcp.h"
+#include "lwip/acd.h"
 #include "lwip/etharp.h"
 #include "lwip/timeouts.h"
 #include "lwip/stats.h"
@@ -13,6 +14,8 @@
 
 static struct netif interface;
 static struct dhcp client;
+static struct acd static_acd;
+static NetIpConfig configuration;
 static NetIpResult result;
 static uint8_t tx[NET_IP_TX_SLOTS][NET_ETH_MAX];
 static uint16_t lengths[NET_IP_TX_SLOTS];
@@ -66,12 +69,34 @@ static void changed(struct netif *n) {
   }
   unsigned first = ip4_addr1(ip);
   result.ready = active && netif_is_up(n) && netif_is_link_up(n) &&
-                 dhcp_supplied_address(n) && first > 0 && first != 127 &&
+                 (result.static_address || dhcp_supplied_address(n)) &&
+                 !result.address_conflict && first > 0 && first != 127 &&
                  first < 224 && !ip4_addr_isbroadcast(ip, n);
   if (result.ready) {
     result.lease_obtained = true;
     memcpy(result.lease, &netif_ip4_addr(n)->addr, 4);
   }
+}
+
+static void static_address_checked(struct netif *netif,
+                                   acd_callback_enum_t state) {
+  if (!active) {
+    return;
+  }
+  if (state == ACD_IP_OK && !result.address_conflict) {
+    ip4_addr_t address, netmask, gateway;
+    memcpy(&address.addr, configuration.address, 4);
+    memcpy(&netmask.addr, configuration.netmask, 4);
+    memcpy(&gateway.addr, configuration.gateway, 4);
+    netif_set_addr(netif, &address, &netmask, &gateway);
+  } else if (state == ACD_DECLINE) {
+    // Do not pick another address or fall back to DHCP. The session owner
+    // drains storage and retries the configured address through normal
+    // recovery.
+    result.address_conflict = true;
+    netif_set_addr(netif, IP4_ADDR_ANY4, IP4_ADDR_ANY4, IP4_ADDR_ANY4);
+  }
+  changed(netif);
 }
 
 static err_t output(struct netif *n, struct pbuf *packet) {
@@ -111,8 +136,12 @@ static err_t init_interface(struct netif *n) {
   return ERR_OK;
 }
 
-bool net_ip_start(const uint8_t mac[6], uint32_t seed, uint32_t now_ms) {
-  if (!mac || active || (mac[0] & 1)) {
+bool net_ip_start(const uint8_t mac[6],
+                  uint32_t seed,
+                  uint32_t now_ms,
+                  const NetIpConfig *config) {
+  if (!mac || active || (mac[0] & 1) ||
+      (config && !net_ip_config_valid(config))) {
     return false;
   }
   milliseconds = now_ms;
@@ -124,7 +153,10 @@ bool net_ip_start(const uint8_t mac[6], uint32_t seed, uint32_t now_ms) {
     sys_restart_timeouts(); /* Port was stopped; resume cyclic timers at this
                                clock epoch. */
   }
+  configuration = config ? *config : (NetIpConfig){0};
   memset(&result, 0, sizeof(result));
+  result.static_address = configuration.manual;
+  memset(&static_acd, 0, sizeof(static_acd));
   memset(&interface, 0, sizeof(interface));
   memset(&client, 0, sizeof(client));
   head = count = 0;
@@ -141,13 +173,24 @@ bool net_ip_start(const uint8_t mac[6], uint32_t seed, uint32_t now_ms) {
   memcpy(interface.hwaddr, mac, 6);
   netif_set_status_callback(&interface, changed);
   netif_set_link_callback(&interface, changed);
-  dhcp_set_struct(&interface, &client);
+  if (!configuration.manual) {
+    dhcp_set_struct(&interface, &client);
+  }
   netif_set_default(&interface);
   active = true;
   result.started = true;
   netif_set_up(&interface);
   netif_set_link_up(&interface);
-  if (dhcp_start(&interface) != ERR_OK) {
+  err_t error;
+  if (configuration.manual) {
+    ip4_addr_t address;
+    memcpy(&address.addr, configuration.address, 4);
+    acd_add(&interface, &static_acd, static_address_checked);
+    error = acd_start(&interface, &static_acd, address);
+  } else {
+    error = dhcp_start(&interface);
+  }
+  if (error != ERR_OK) {
     net_ip_stop();
     return false;
   }
@@ -228,7 +271,12 @@ void net_ip_stop(void) {
   active = false;
   tcp_diag_stop();
   netif_set_link_down(&interface);
-  dhcp_release_and_stop(&interface);
+  if (configuration.manual) {
+    acd_stop(&static_acd);
+    acd_remove(&interface, &static_acd);
+  } else {
+    dhcp_release_and_stop(&interface);
+  }
   // DHCP release may allocate an ARP pending packet even when linkoutput
   // refuses transmission. Administrative down must clean ARP after it.
   netif_set_down(&interface);

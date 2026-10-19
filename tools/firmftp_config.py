@@ -17,6 +17,7 @@ DEFAULTS='''# Private trusted-LAN settings. Fill in credentials locally; no defa
 schema=firmftp-v1
 export_root=sd:/ftp/
 firmware_profile=ar6014-nwm-11264
+nand_keys_path=sd:/gm9/out/aeskeydb.bin
 log_level=info
 # Optional per-output overrides (otherwise inherit log_level):
 #log_display_level=info
@@ -26,6 +27,12 @@ log_scrollback_bytes=196608
 log_file_max_bytes=1048576
 log_keep_files=8
 timezone_offset_minutes=0
+ip_mode=dhcp
+# For manual IPv4, use ip_mode=static and set address and netmask:
+#ip_address=192.168.1.50
+#ip_netmask=255.255.255.0
+# Gateway is optional; omitted or 0.0.0.0 means local subnet only.
+#ip_gateway=192.168.1.1
 ssid=
 wifi_passphrase=
 mode=ftp
@@ -50,7 +57,7 @@ def parse(data):
         k,sep,v=line.partition(b'=')
         if not sep or k in values:raise ValueError('Invalid or duplicate unified setting')
         values[k]=v
-    allowed={b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
+    allowed={b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
     if values.get(b'schema')!=b'firmftp-v1' or set(values)-allowed:raise ValueError('Unsupported unified configuration')
     keys=set(values)&{b'wifi_passphrase',b'wifi_pmk'}
     if len(keys)!=1:raise ValueError('Specify exactly one Wi-Fi credential')
@@ -70,6 +77,32 @@ def parse(data):
     for key,limit in ((b'timezone_offset_minutes',840),):
         value=values.get(key,b'0')
         if not re.fullmatch(b'-?[0-9]+',value) or not -limit<=int(value)<=limit:raise ValueError('Invalid clock offset')
+    path=values.get(b'nand_keys_path',b'sd:/gm9/out/aeskeydb.bin')
+    if (not 5<=len(path)<112 or not path.startswith(b'sd:/')
+        or any(c<32 or c>126 or c in b':\\*?"<>|' for c in path[4:])
+        or any(not part or part in (b'.',b'..') or part.endswith((b'.',b' ')) for part in path[4:].split(b'/'))):
+        raise ValueError('Invalid NAND key database path')
+    mode=values.get(b'ip_mode',b'dhcp')
+    fields={b'ip_address',b'ip_netmask',b'ip_gateway'}
+    present=set(values)&fields
+    if (mode not in (b'dhcp',b'static') or
+        (not {b'ip_address',b'ip_netmask'}<=present if mode==b'static' else bool(present))):
+        raise ValueError('Static IP requires address and netmask; DHCP takes no static settings')
+    if mode==b'static':
+        def address(key):
+            text=values.get(key,b'0.0.0.0')
+            if not re.fullmatch(rb'(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}',text):
+                raise ValueError('Invalid dotted-decimal IPv4 address')
+            octets=[int(part) for part in text.split(b'.')]
+            if any(part>255 for part in octets):raise ValueError('Invalid IPv4 octet')
+            return int.from_bytes(bytes(octets),'big')
+        ip,mask,gateway=(address(key) for key in (b'ip_address',b'ip_netmask',b'ip_gateway'))
+        host_mask=mask^0xffffffff
+        def usable_host(value):
+            return 0<value>>24<224 and value>>24!=127 and value&host_mask not in (0,host_mask)
+        if (not mask or host_mask<3 or host_mask&(host_mask+1) or not usable_host(ip)
+            or (gateway and (not usable_host(gateway) or gateway==ip or gateway&mask!=ip&mask))):
+            raise ValueError('Invalid static IPv4 subnet or gateway')
     wk={b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex'}
     fk={b'export_root',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'upload_mode'}
     wifi=b'schema=m3-preflight-v1\nwifi_auth=passphrase\nexport_root=sd:/ftp/\n'+b''.join(k+b'='+v+b'\n' for k,v in values.items() if k in wk)

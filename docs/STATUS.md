@@ -1,5 +1,111 @@
 # Current status
 
+## Manual IPv4 — focused HARDWARE_PASS
+
+The INI supports `ip_mode=static`, required `ip_address` / `ip_netmask`, and an
+optional `ip_gateway` defaulting to 0.0.0.0 (local subnet only). Omitted mode still
+selects DHCP. Native and host parsing reject incomplete/ambiguous settings,
+malformed dotted decimal, invalid subnet masks and invalid/off-subnet gateways.
+Static mode uses lwIP ACD before starting FTP, sends no DHCP, retries conflicts
+through normal recovery and reapplies settings on reconnection. Details and
+examples: [configuration](CONFIGURATION.md#manual-ipv4).
+
+Build `56169cfa6dbd` passed 32 C sanitizer runs, 183 Python tests, formatting for
+112 owned files and both debug/release FIRM/ELF/map/CPU/ABI validation. Tests cover
+both modes, omitted gateway, routing, ACD conflicts, actual-lwIP FTP/PASV,
+transfer/storage cleanup and restart. [Build evidence](../tests/hardware/STATIC-IP-001-build.json).
+The debug bundle is `dist/firmftp-debug-56169cfa6dbd.zip`, with the focused
+[STATIC-IP-001 handoff](../TEST_REQUEST.md). Debug `56169cfa6dbd` is now deployed with readback verification. The existing
+static-IP INI and all 18 snapshotted configuration/boot/payload/firmware/key files
+were preserved, with no removals. The later `firmftp.ini.defaults` reference was
+copied separately beside the INI; runtime source still matches the immutable
+bundle. [Deployment receipt](../tests/hardware/STATIC-IP-001-deployment.json).
+[STATIC-IP-001 passed](../tests/hardware/STATIC-IP-001-result.json) on the documented
+3DS XL: static checking started at 5.462 s and FTP was ready at 12.965 s, with the
+configured address and an omitted gateway (0.0.0.0). The log records DHCP off,
+no address conflict, one login and two completed directory listings (3479 bytes).
+There are no ERROR logs; the only WARN is the configured sensitive export root.
+The two filesystem errors are rejected LIST /-a and /-al probes before successful
+plain listings. Service stopped at 32.002 s, the address was cleared, and shutdown
+was requested at 32.007 s. The operator reports everything working correctly.
+
+This is a startup/browsing pass, not evidence of a checksummed file download,
+routed gateway traffic, physical conflict/recovery, exact cold-launch procedure
+or normal-boot verification. No repeat requested for the scoped check. Release
+is not deployed; preceding NAND evidence remains scoped to its existing build.
+
+## Read-only NAND firmware loading
+
+NAND-002 **HARDWARE_PASS** for NAND loading with boot-initialized keys on the
+retail 3DS XL: build `3fdc0c769805` loaded NWM v11264 at 1.088 s with zero applied
+key-database entries, reached FTP service at 12.973 s, and completed directory
+browsing. There were no ERROR logs; the WARN was the configured full-SD export.
+Two rejected LIST option probes (`/-a`, `/-al`) explain the filesystem-error
+counters; subsequent listings succeeded. Shutdown was requested at 38.365 s.
+Normal boot, the exact cold-launch procedure and a verified file-download hash
+were not explicitly reported for this run. [Result](../tests/hardware/NAND-002-result.json).
+
+NAND-003 **HARDWARE_PASS** for explicit key-file loading with the **same payload
+and INI**: NWM v11264 loaded at 1.329 s with one applied key-database entry,
+FTP service began at 14.023 s, and six listings completed. No ERROR logs; the
+same full-SD WARN and two rejected LIST option probes occurred. Shutdown was
+requested at 23.603 s. [Result](../tests/hardware/NAND-003-result.json).
+This demonstrates explicit loading, not that boot keys were insufficient.
+Cold-launch steps, normal boot and a file-download hash were not explicitly
+reconfirmed. Other console models and NWM versions remain unverified.
+
+NAND-001 **HARDWARE_FAIL** remains recorded: `be207b3e6a75` rejected the leading
+zero-offset partition with NCSD result 302. NAND-002's parser correction matches
+GodMode9 and retains overlap/physical/declared bounds checks.
+[Failure record](../tests/hardware/NAND-001-result.json).
+
+The current candidate implements automatic loading of installed NWM from SysNAND.
+Any explicitly supplied SD blob selects the SD override path; incomplete sets
+fail. Type 4 is selected by the validated literal-pool slot, including older
+main sizes, and differing reference fingerprints warn once. See
+[FIRMWARE](FIRMWARE.md) for source selection, validation and limitations.
+
+`nand_keys_path` defaults to `sd:/gm9/out/aeskeydb.bin`, GodMode9's dump location.
+The bounded reader selects only required key families, installs volatile AES
+slots, and erases its working buffer. Missing files retain boot-initialized keys;
+present malformed or applicable encrypted records fail visibly. NAND remains
+private, read-only, and unmounted before FTP startup. No keys or blobs are bundled.
+
+Retry candidate `firmftp-debug-3fdc0c769805` (482304 bytes) and release variant
+`firmftp-release-3fdc0c769805` (467968 bytes) pass native FIRM/map checks.
+All 31 C sanitizer runs and 182 Python tests pass; 110 owned files pass formatting.
+The host suite covers parser integrity/bounds, literal-pool selection, key records,
+configuration parity, SD override/cancellation cleanup, and rejection of NAND
+writes/trim. [Original loader validation](../tests/hardware/NAND-001-build.json);
+[retry validation](../tests/hardware/NAND-002-build.json).
+The requested paired test is complete; no hardware request is pending. The AES
+key database and firmware directory have been restored to their original SD
+locations with matching contents. The INI retains the actual key-file override
+`sd:/gm9/support/aeskeydb.bin`; its other settings, existing payloads and boot.firm
+are unchanged. Because the explicit firmware directory is restored, subsequent
+launches use SD firmware. NAND loading remains available when that override is
+absent. No new runtime code or rebuilt artifact was needed after these runs.
+
+The hardware-tested release remains `5c794d7df4c4` below.
+
+The earlier warning-only build `875e48ae0b03` passed 28 C sanitizer runs and 181
+Python tests before NAND integration. Its
+[record](../tests/hardware/FIRMWARE-COMPAT-001-build.json) remains scoped to that
+source; older firmware compatibility is not established by warning acceptance.
+
+## Local build environment
+
+Local builds now use digest-pinned `3dsfirmdev:latest`; the compiler and required
+FIRM helper identities match the previous image. `make doctor`, debug/release
+builds and the full host suite (28 C sanitizer runs, 179 Python tests) pass.
+Build `40a7453804a9` also includes the rewritten agent guide. Its release ARM9/ARM11
+images match `bbf89eba6cb5` byte-for-byte after source-ID substitution.
+[Validation record](../tests/hardware/BUILDER-001-build.json).
+GitHub Actions retains its separately pinned public devkitPro image. No SD
+deployment or new hardware run was performed; the hardware-tested baseline below
+is unchanged. Build outputs are in `build/debug/` and `build/release/`; no new
+bundle was created for this environment change.
+
 ## C/C++ readability cleanup
 
 Project-owned C/C++ now uses the OpenTitan-inspired [maintenance style](CODING_STYLE.md):

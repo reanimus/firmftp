@@ -1,0 +1,34 @@
+{
+  "test_id": "NAND-002",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "source_revision": "58e87e14dd822ecf56b2e061de177d2ec46d2d94",
+  "dirty": true,
+  "build_input_sha256": "3fdc0c76980501560a67f782085ffb103e4e74b53b12fda63097adc9fa74e0ee",
+  "change": "Initialize prior NCSD partition end to zero, matching GodMode9 and accepting leading zero-offset TWL ranges. Preserve overlap, physical bounds and declared bounds checks.",
+  "regression": "Synthetic zero-based TWL/FIRM/CTRNAND table passes for crypto 2/3; overlaps and physical/declared range overflow fail.",
+  "validation": {
+    "c_sanitizer_runs": 31,
+    "python_tests": 182,
+    "format": "PASS (110 files)",
+    "dependencies": "PASS",
+    "debug": "PASS",
+    "release": "PASS"
+  },
+  "artifacts": {
+    "debug": {
+      "build_id": "firmftp-debug-3fdc0c769805",
+      "bytes": 482304,
+      "sha256": "b3dcf2effd0994d8914b521e759ee354f7db34579610a9e395b4a742482bb8d2"
+    },
+    "release": {
+      "build_id": "firmftp-release-3fdc0c769805",
+      "bytes": 467968,
+      "sha256": "17434b00fefe62f7a5bf73c5051c29487739587a0b10fd8ea2a5a98a87f8f40f"
+    }
+  },
+  "hardware": "HARDWARE_PENDING; previous NAND-001 failure is recorded separately; retry keeps SD firmware and AES key database moved aside."
+}
