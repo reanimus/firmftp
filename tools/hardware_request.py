@@ -32,9 +32,9 @@ hashes are in libraries/libn3ds.upstream.json. No separate font dependency.
 
 def request(m):
     dependencies = DEPENDENCY_INVENTORY
-    return f'''# RELEASE-CHECK-001 — HARDWARE_PENDING
+    return f'''# READABILITY-001 — HARDWARE_PENDING
 
-**Test ID / milestone:** RELEASE-CHECK-001; release-candidate smoke check.
+**Test ID / milestone:** READABILITY-001; C/C++ readability cleanup smoke check.
 
 **Question or hypothesis:** Does this exact packaged artifact cold-launch, serve
 ordinary clients and verified binary/ASCII transfers, then shut down normally?
@@ -54,11 +54,13 @@ results must be recorded separately even with a shared source identity.
 
 **Dependencies / expected firmware profile and hashes:**{dependencies}
 
-**Changed since last known-good build:** Rename milestone-based implementation
-files, APIs, types, variables and host tools by subsystem/purpose. Update local
-libn3ds patch references and build metadata. Protocol bytes, existing INI formats,
-legacy migration and archived test evidence remain compatible. Host tests and
-native builds verify the refactor; this artifact has not yet run on hardware.
+**Changed since last known-good build:** Apply the checked-in clang-format style
+to project-owned C/C++; expand owner, buffer and length names; document API
+lifetimes, completion and recovery contracts. Add formatter checks to CI. Pinned
+upstream sources, compiler standards, protocol/configuration formats and runtime
+behavior are intended to remain unchanged. Hardware-tested release
+`firmftp-release-5c794d7df4c4` remains the rollback baseline. This artifact has not
+yet run on hardware and has not been deployed automatically.
 
 **Console and launch method needed:** Existing 3DS XL / Luma3DS 13.4; full power
 off, launch directly through Luma without HOME Menu. This request is one launch.
@@ -95,7 +97,7 @@ Python 3.9+ standard library suffices; no credentials in commands.
 2. Confirm build ID, wait for FTP ready, and browse with Transmit. Verify readable
    logs and responsive input. Disconnect Transmit, then press X to unlock writes.
 3. From the repository root run:
-   `python3 tools/reliability_client.py --seconds 0 --workers 3 --upload-mode direct --build-id {m['build_id']} --report local/release-check-001/result.json`
+   `python3 tools/reliability_client.py --seconds 0 --workers 3 --upload-mode direct --build-id {m['build_id']} --report local/readability-001/result.json`
    From an extracted bundle run `python3 reliability_client.py` with the same
    arguments and a fresh report path. IP/credentials are prompted privately.
    Zero seconds runs one brief concurrent round, not a 30-minute soak.

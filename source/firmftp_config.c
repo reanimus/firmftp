@@ -1,94 +1,270 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "firmftp_config.h"
 #include <string.h>
-static void wipe(void *p,size_t n) {volatile uint8_t *q=p;while(n--) *q++=0;}
-void firmftp_config_clear_key(FirmftpConfig *c)
-{wipe(c->passphrase,sizeof(c->passphrase));wipe(c->pmk,sizeof(c->pmk));c->passphrase_size=0;}
-static int hex(uint8_t c)
-{if(c>='0'&&c<='9') return c-'0';if(c>='a'&&c<='f') return c-'a'+10;if(c>='A'&&c<='F') return c-'A'+10;return -1;}
-static bool append(char *b,size_t capacity,const char *line,size_t n)
-{size_t used=strlen(b);if(used+n+1>=capacity) return false;memcpy(b+used,line,n);b[used+n]='\n';b[used+n+1]=0;return true;}
-bool firmftp_config(const uint8_t *data,size_t n,FirmftpConfig *out)
-{
- if(!out) return false;
- memset(out,0,sizeof(*out));if(!data||!n||n>FF_CONFIG_MAX) return false;
- /* Legacy Wi-Fi parser has no storage ownership; its root field stays a
-  * compatibility constant. Only the FTP configuration owns the real root. */
- FirmftpConfig c={.log_level=LOG_INFO,.log_scrollback_bytes=LOG_SCROLLBACK_DEFAULT,.log_file_max_bytes=LOG_FILE_DEFAULT_BYTES,.log_keep_files=LOG_FILE_DEFAULT_COUNT};char wifi[512]="schema=m3-preflight-v1\nwifi_auth=passphrase\nexport_root=sd:/ftp/\n",ftp[512]="schema=m4-v1\n";
- bool schema=false,key=false,ok=false,level_seen=false,display_level_seen=false,file_level_seen=false,file_seen=false,scroll_seen=false,max_seen=false,keep_seen=false,fat_seen=false;
- for(size_t pos=0;pos<n;) {
-  size_t end=pos;while(end<n&&data[end]!='\n') ++end;
-  size_t len=end-pos;if(len&&data[pos+len-1]=='\r') --len;
-  const char *line=(const char *)data+pos;pos=end<n?end+1:end;
-  if(len>127) goto done;
-  for(size_t i=0;i<len;++i) if((uint8_t)line[i]<32||(uint8_t)line[i]==127) goto done;
-  if(!len||line[0]=='#') continue;
-  const char *eq=memchr(line,'=',len);if(!eq) goto done;
-  size_t kn=(size_t)(eq-line),vn=len-kn-1;const uint8_t *v=(const uint8_t *)eq+1;
-#define IS(s) (kn==sizeof(s)-1&&!memcmp(line,s,kn))
-  if(IS("schema")) {if(schema||vn!=10||memcmp(v,"firmftp-v1",10)) goto done;schema=true;}
-  else if(IS("wifi_passphrase")) {
-   if(key||vn<8||vn>63) goto done;
-   for(size_t i=0;i<vn;++i) if(v[i]>126) goto done;
-   memcpy(c.passphrase,v,vn);c.passphrase_size=vn;key=true;
-  } else if(IS("wifi_pmk")) {
-   if(key||vn!=64) goto done;
-   for(unsigned i=0;i<32;++i) {int a=hex(v[i*2]),b=hex(v[i*2+1]);if(a<0||b<0) goto done;c.pmk[i]=(uint8_t)(a*16+b);}
-   c.raw_pmk=true;key=true;
-  } else if(IS("timezone_offset_minutes")) {
-   bool *seen=&fat_seen;
-   if(*seen||!vn)goto done;
-   *seen=true;bool minus=v[0]=='-';size_t i=minus?1:0;int64_t value=0,limit=840;
-   if(i==vn)goto done;
-   for(;i<vn;++i){if(v[i]<'0'||v[i]>'9'||value>(limit-(v[i]-'0'))/10)goto done;value=value*10+v[i]-'0';}
-   if(minus)value=-value;
-   c.ftp.timezone_offset_minutes=(int)value;
+
+static void wipe(void *buffer, size_t bytes) {
+  volatile uint8_t *cursor = buffer;
+  while (bytes--) {
+    *cursor++ = 0;
   }
-  else if(IS("export_root")) {if(!append(ftp,sizeof(ftp),line,len)) goto done;}
-  else if(IS("log_scrollback_bytes")) {
-   if(scroll_seen||!vn)goto done;
-   scroll_seen=true;size_t value=0;
-   for(size_t i=0;i<vn;++i){if(v[i]<'0'||v[i]>'9'||value>(LOG_SCROLLBACK_MAX-(v[i]-'0'))/10)goto done;value=value*10+v[i]-'0';}
-   if(value<LOG_SCROLLBACK_MIN||value>LOG_SCROLLBACK_MAX)goto done;
-   c.log_scrollback_bytes=value;
+}
+
+void firmftp_config_clear_key(FirmftpConfig *config) {
+  wipe(config->passphrase, sizeof(config->passphrase));
+  wipe(config->pmk, sizeof(config->pmk));
+  config->passphrase_size = 0;
+}
+
+static int hex(uint8_t digit) {
+  if (digit >= '0' && digit <= '9') {
+    return digit - '0';
   }
-  else if(IS("log_file_max_bytes")||IS("log_keep_files")) {
-   bool maximum=IS("log_file_max_bytes");bool *seen=maximum?&max_seen:&keep_seen;
-   size_t value=0,limit=maximum?LOG_FILE_MAX_BYTES:LOG_FILE_MAX_COUNT;
-   if(*seen||!vn)goto done;
-   *seen=true;
-   for(size_t i=0;i<vn;++i){if(v[i]<'0'||v[i]>'9'||value>(limit-(v[i]-'0'))/10)goto done;value=value*10+v[i]-'0';}
-   if(value<(maximum?LOG_FILE_MIN_BYTES:1)||value>limit)goto done;
-   if(maximum)c.log_file_max_bytes=value;else c.log_keep_files=(unsigned)value;
+  if (digit >= 'a' && digit <= 'f') {
+    return digit - 'a' + 10;
   }
-  else if(IS("log_level")||IS("log_display_level")||IS("log_file_level")) {
-   bool *seen=IS("log_level")?&level_seen:IS("log_display_level")?&display_level_seen:&file_level_seen;
-   LogLevel *level=IS("log_level")?&c.log_level:IS("log_display_level")?&c.log_display_level:&c.log_file_level;
-   if(*seen) goto done;
-   *seen=true;
-   if(vn==5&&!memcmp(v,"error",5)) *level=LOG_ERROR;
-   else if(vn==4&&!memcmp(v,"warn",4)) *level=LOG_WARN;
-   else if(vn==4&&!memcmp(v,"info",4)) *level=LOG_INFO;
-   else if(vn==5&&!memcmp(v,"debug",5)) *level=LOG_DEBUG;
-   else goto done;
-  } else if(IS("log_file")||IS("allow_log_write")) {
-   if(file_seen||vn!=1||(v[0]!='0'&&v[0]!='1')) goto done;
-   file_seen=true;c.log_file=v[0]=='1';
+  if (digit >= 'A' && digit <= 'F') {
+    return digit - 'A' + 10;
   }
-  else if(IS("ssid")||IS("scan_ssid_hex")||IS("firmware_profile")) {
-   if(!append(wifi,sizeof(wifi),line,len)) goto done;
-  } else if(IS("mode")||IS("username")||IS("password")||IS("port")||IS("passive_first")||IS("passive_last")||IS("max_sessions")||IS("allow_writes")||IS("upload_mode")) {
-   if(!append(ftp,sizeof(ftp),line,len)) goto done;
-  } else goto done;
+  return -1;
+}
+
+static bool append(char *buffer,
+                   size_t capacity,
+                   const char *line,
+                   size_t line_length) {
+  size_t used = strlen(buffer);
+  if (used + line_length + 1 >= capacity) {
+    return false;
+  }
+  memcpy(buffer + used, line, line_length);
+  buffer[used + line_length] = '\n';
+  buffer[used + line_length + 1] = 0;
+  return true;
+}
+
+bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
+  if (!out) {
+    return false;
+  }
+  memset(out, 0, sizeof(*out));
+  if (!data || !data_size || data_size > FF_CONFIG_MAX) {
+    return false;
+  }
+  // Legacy Wi-Fi parser has no storage ownership; its root field stays a
+  // compatibility constant. Only the FTP configuration owns the real root.
+  FirmftpConfig parsed = {.log_level = LOG_INFO,
+                          .log_scrollback_bytes = LOG_SCROLLBACK_DEFAULT,
+                          .log_file_max_bytes = LOG_FILE_DEFAULT_BYTES,
+                          .log_keep_files = LOG_FILE_DEFAULT_COUNT};
+  char wifi_text[512] =
+      "schema=m3-preflight-v1\nwifi_auth=passphrase\nexport_root=sd:/ftp/\n";
+  char ftp_text[512] = "schema=m4-v1\n";
+  bool schema_seen = false;
+  bool key_seen = false;
+  bool valid = false;
+  bool level_seen = false;
+  bool display_level_seen = false;
+  bool file_level_seen = false;
+  bool file_seen = false;
+  bool scroll_seen = false;
+  bool max_seen = false;
+  bool keep_seen = false;
+  bool fat_seen = false;
+  for (size_t position = 0; position < data_size;) {
+    size_t end = position;
+    while (end < data_size && data[end] != '\n') {
+      ++end;
+    }
+    size_t line_length = end - position;
+    if (line_length && data[position + line_length - 1] == '\r') {
+      --line_length;
+    }
+    const char *line = (const char *)data + position;
+    position = end < data_size ? end + 1 : end;
+    if (line_length > 127) {
+      goto done;
+    }
+    for (size_t i = 0; i < line_length; ++i) {
+      if ((uint8_t)line[i] < 32 || (uint8_t)line[i] == 127) {
+        goto done;
+      }
+    }
+    if (!line_length || line[0] == '#') {
+      continue;
+    }
+    const char *separator = memchr(line, '=', line_length);
+    if (!separator) {
+      goto done;
+    }
+    size_t key_length = (size_t)(separator - line),
+           value_length = line_length - key_length - 1;
+    const uint8_t *value_bytes = (const uint8_t *)separator + 1;
+#define IS(s) (key_length == sizeof(s) - 1 && !memcmp(line, s, key_length))
+    if (IS("schema")) {
+      if (schema_seen || value_length != 10 ||
+          memcmp(value_bytes, "firmftp-v1", 10)) {
+        goto done;
+      }
+      schema_seen = true;
+    } else if (IS("wifi_passphrase")) {
+      if (key_seen || value_length < 8 || value_length > 63) {
+        goto done;
+      }
+      for (size_t i = 0; i < value_length; ++i) {
+        if (value_bytes[i] > 126) {
+          goto done;
+        }
+      }
+      memcpy(parsed.passphrase, value_bytes, value_length);
+      parsed.passphrase_size = value_length;
+      key_seen = true;
+    } else if (IS("wifi_pmk")) {
+      if (key_seen || value_length != 64) {
+        goto done;
+      }
+      for (unsigned i = 0; i < 32; ++i) {
+        int high_nibble = hex(value_bytes[i * 2]),
+            low_nibble = hex(value_bytes[i * 2 + 1]);
+        if (high_nibble < 0 || low_nibble < 0) {
+          goto done;
+        }
+        parsed.pmk[i] = (uint8_t)(high_nibble * 16 + low_nibble);
+      }
+      parsed.raw_pmk = true;
+      key_seen = true;
+    } else if (IS("timezone_offset_minutes")) {
+      bool *seen = &fat_seen;
+      if (*seen || !value_length) {
+        goto done;
+      }
+      *seen = true;
+      bool minus = value_bytes[0] == '-';
+      size_t i = minus ? 1 : 0;
+      int64_t value = 0, limit = 840;
+      if (i == value_length) {
+        goto done;
+      }
+      for (; i < value_length; ++i) {
+        if (value_bytes[i] < '0' || value_bytes[i] > '9' ||
+            value > (limit - (value_bytes[i] - '0')) / 10) {
+          goto done;
+        }
+        value = value * 10 + value_bytes[i] - '0';
+      }
+      if (minus) {
+        value = -value;
+      }
+      parsed.ftp.timezone_offset_minutes = (int)value;
+    } else if (IS("export_root")) {
+      if (!append(ftp_text, sizeof(ftp_text), line, line_length)) {
+        goto done;
+      }
+    } else if (IS("log_scrollback_bytes")) {
+      if (scroll_seen || !value_length) {
+        goto done;
+      }
+      scroll_seen = true;
+      size_t value = 0;
+      for (size_t i = 0; i < value_length; ++i) {
+        if (value_bytes[i] < '0' || value_bytes[i] > '9' ||
+            value > (LOG_SCROLLBACK_MAX - (value_bytes[i] - '0')) / 10) {
+          goto done;
+        }
+        value = value * 10 + value_bytes[i] - '0';
+      }
+      if (value < LOG_SCROLLBACK_MIN || value > LOG_SCROLLBACK_MAX) {
+        goto done;
+      }
+      parsed.log_scrollback_bytes = value;
+    } else if (IS("log_file_max_bytes") || IS("log_keep_files")) {
+      bool maximum = IS("log_file_max_bytes");
+      bool *seen = maximum ? &max_seen : &keep_seen;
+      size_t value = 0,
+             limit = maximum ? LOG_FILE_MAX_BYTES : LOG_FILE_MAX_COUNT;
+      if (*seen || !value_length) {
+        goto done;
+      }
+      *seen = true;
+      for (size_t i = 0; i < value_length; ++i) {
+        if (value_bytes[i] < '0' || value_bytes[i] > '9' ||
+            value > (limit - (value_bytes[i] - '0')) / 10) {
+          goto done;
+        }
+        value = value * 10 + value_bytes[i] - '0';
+      }
+      if (value < (maximum ? LOG_FILE_MIN_BYTES : 1) || value > limit) {
+        goto done;
+      }
+      if (maximum) {
+        parsed.log_file_max_bytes = value;
+      } else {
+        parsed.log_keep_files = (unsigned)value;
+      }
+    } else if (IS("log_level") || IS("log_display_level") ||
+               IS("log_file_level")) {
+      bool *seen = IS("log_level")           ? &level_seen
+                   : IS("log_display_level") ? &display_level_seen
+                                             : &file_level_seen;
+      LogLevel *level = IS("log_level")           ? &parsed.log_level
+                        : IS("log_display_level") ? &parsed.log_display_level
+                                                  : &parsed.log_file_level;
+      if (*seen) {
+        goto done;
+      }
+      *seen = true;
+      if (value_length == 5 && !memcmp(value_bytes, "error", 5)) {
+        *level = LOG_ERROR;
+      } else if (value_length == 4 && !memcmp(value_bytes, "warn", 4)) {
+        *level = LOG_WARN;
+      } else if (value_length == 4 && !memcmp(value_bytes, "info", 4)) {
+        *level = LOG_INFO;
+      } else if (value_length == 5 && !memcmp(value_bytes, "debug", 5)) {
+        *level = LOG_DEBUG;
+      } else {
+        goto done;
+      }
+    } else if (IS("log_file") || IS("allow_log_write")) {
+      if (file_seen || value_length != 1 ||
+          (value_bytes[0] != '0' && value_bytes[0] != '1')) {
+        goto done;
+      }
+      file_seen = true;
+      parsed.log_file = value_bytes[0] == '1';
+    } else if (IS("ssid") || IS("scan_ssid_hex") || IS("firmware_profile")) {
+      if (!append(wifi_text, sizeof(wifi_text), line, line_length)) {
+        goto done;
+      }
+    } else if (IS("mode") || IS("username") || IS("password") || IS("port") ||
+               IS("passive_first") || IS("passive_last") ||
+               IS("max_sessions") || IS("allow_writes") || IS("upload_mode")) {
+      if (!append(ftp_text, sizeof(ftp_text), line, line_length)) {
+        goto done;
+      }
+    } else {
+      goto done;
+    }
 #undef IS
- }
- int fat_offset=c.ftp.timezone_offset_minutes;
- if(!schema||!key||wifi_parse_config(wifi,strlen(wifi),&c.wifi)||!ftp_config((const uint8_t *)ftp,strlen(ftp),&c.ftp)) goto done;
- c.ftp.timezone_offset_minutes=fat_offset;
- if(!display_level_seen)c.log_display_level=c.log_level;
- if(!file_level_seen)c.log_file_level=c.log_level;
- c.wifi.allow_log_write=c.log_file;
- c.wifi.plaintext_credentials=!c.raw_pmk;*out=c;ok=true;
+  }
+  int fat_offset = parsed.ftp.timezone_offset_minutes;
+  if (!schema_seen || !key_seen ||
+      wifi_parse_config(wifi_text, strlen(wifi_text), &parsed.wifi) ||
+      !ftp_config((const uint8_t *)ftp_text, strlen(ftp_text), &parsed.ftp)) {
+    goto done;
+  }
+  parsed.ftp.timezone_offset_minutes = fat_offset;
+  if (!display_level_seen) {
+    parsed.log_display_level = parsed.log_level;
+  }
+  if (!file_level_seen) {
+    parsed.log_file_level = parsed.log_level;
+  }
+  parsed.wifi.allow_log_write = parsed.log_file;
+  parsed.wifi.plaintext_credentials = !parsed.raw_pmk;
+  *out = parsed;
+  valid = true;
 done:
- wipe(&c,sizeof(c));wipe(wifi,sizeof(wifi));wipe(ftp,sizeof(ftp));return ok;
+  wipe(&parsed, sizeof(parsed));
+  wipe(wifi_text, sizeof(wifi_text));
+  wipe(ftp_text, sizeof(ftp_text));
+  return valid;
 }

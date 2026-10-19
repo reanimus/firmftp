@@ -3,5 +3,13 @@
 #include "event_log.h"
 #include "ftp.h"
 #include "recovery.h"
-void service_log_ftp(EventLog *,const FtpEvent *);
-void service_log_attempt(EventLog *,SdioError,RadioError,WifiSessionError,RadioError,bool clean,bool served,bool diagnostic);
+
+void service_log_ftp(EventLog *log, const FtpEvent *event_record);
+void service_log_attempt(EventLog *log,
+                         SdioError radio,
+                         RadioError boot,
+                         WifiSessionError session,
+                         RadioError transport,
+                         bool clean,
+                         bool served,
+                         bool diagnostic);

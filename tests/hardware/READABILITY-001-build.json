@@ -1,0 +1,62 @@
+{
+  "test_id": "READABILITY-001",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED",
+    "HARDWARE_PENDING"
+  ],
+  "source_revision": "3a9e727388941f7afd2965f5a1db3567b34f9ab0",
+  "dirty": true,
+  "build_input_sha256": "bbf89eba6cb59a90928390576d422c2fd444f071f6b8281c5b76800096ba496a",
+  "source_patch_sha256": "a6b8c7fc3b44f49427f16e628922547d35c0264c1f4231799db862e7dfb14b0d",
+  "change": "OpenTitan-inspired C/C++ formatting, descriptive ownership/length names, API contracts and pinned formatter enforcement. Python changes only support tooling and C-source test extraction.",
+  "style_reference": "https://opentitan.org/book/doc/contributing/style_guides/c_cpp_coding_style.html",
+  "formatter": {
+    "version": "23.1.3",
+    "owned_files": 101,
+    "check": "PASS"
+  },
+  "host_tests": {
+    "c_sanitizer_runs": 28,
+    "python_tests": 179,
+    "result": "PASS"
+  },
+  "commands": [
+    "make format",
+    "make check-format",
+    "python3 tools/dependencies.py --verify-source",
+    "make test-host",
+    "make",
+    "make release",
+    "git diff --check"
+  ],
+  "literal_audit": {
+    "checked_files": 101,
+    "mismatches": []
+  },
+  "dependency_reconstruction": "PASS; no upstream, selected-library, patch, wrapper or generated-vector changes",
+  "release_binary_comparison": {
+    "baseline": "firmftp-release-5c794d7df4c4",
+    "normalization": "Replace the old embedded 12-character source ID with bbf89eba6cb5 before comparison.",
+    "arm9_bin_identical": true,
+    "arm11_bin_identical": true,
+    "arm9_bytes": 41544,
+    "arm11_bytes": 346520,
+    "meaning": "Both release CPU load images are otherwise byte-identical to the hardware-tested baseline. This is build evidence, not a new physical-console test."
+  },
+  "artifacts": {
+    "debug": {
+      "build_id": "firmftp-debug-bbf89eba6cb5",
+      "bytes": 406528,
+      "sha256": "8b1f2b9d81ec0b57fdbe8ab5bff331a6355b5a9a0716ddb3d118a5fd65d14a64"
+    },
+    "release": {
+      "build_id": "firmftp-release-bbf89eba6cb5",
+      "bytes": 389120,
+      "sha256": "adc92ccbb5ad1d5c7f8b86fdbfb165dd20ffdd5373ab4c91602e33c95404e0f5"
+    }
+  },
+  "hardware": "Not deployed or tested on console; 5c794d7df4c4 remains the hardware-tested baseline.",
+  "ci": "Formatter job configured with exact Linux wheel hash; local formatter check passed. Hosted workflow has not been run."
+}

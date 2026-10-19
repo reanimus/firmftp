@@ -36,6 +36,11 @@ objects are shared. `make test-host` uses ASan/UBSan and the production portable
 state machines, native bindings with fake devices, actual lwIP TCP flows and
 configuration/provisioning tools. Mocks do not validate electrical timing.
 
+For C/C++ maintenance, run `make format` and `make check-format` with the pinned
+clang-format version. CI checks the same owned-source scope independently of the
+native compiler job. Python, generated vectors and upstream dependencies are
+excluded; see [coding style](CODING_STYLE.md).
+
 `make package` requires matching source/build/test identities. `dist/<build-id>`
 and its ZIP include the FIRM, ELF/maps, source and patch, pinned dependency/tool
 versions, sanitized template, documentation/history, public hardware evidence,

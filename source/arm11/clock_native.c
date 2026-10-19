@@ -8,25 +8,44 @@
 #include "ftp_time.h"
 #include "clock_native.h"
 #include "platform.h"
-/* One atomic word, exclusive cache line. ARM11 writes/cleans; ARM9 only reads
- * after invalidating. Never share the line with ARM9-owned data. */
+
+// One atomic word, exclusive cache line. ARM11 writes/cleans; ARM9 only reads
+// after invalidating. Never share the line with ARM9-owned data.
 static FTP_WORK alignas(32) uint32_t fat_clock[8];
 static int offset;
-static int64_t cached_utc;static bool valid_utc;
-bool clock_native_utc(int64_t *seconds)
-{if(!valid_utc)return false;*seconds=cached_utc;return true;}
-static uint32_t last;static bool enabled,polled;
-void clock_native_poll(uint32_t now)
-{
- if(!enabled||(polled&&(uint32_t)(now-last)<1000))return;
- last=now;polled=true;
- RtcTimeDate rtc;
- valid_utc=MCU_getRtcTimeDate(&rtc)&&ftp_rtc_utc((const uint8_t *)&rtc,0,&cached_utc);
- fat_clock[0]=valid_utc?ftp_utc_fat(cached_utc,offset):0;
- cleanDCacheRange(fat_clock,sizeof(fat_clock));
+static int64_t cached_utc;
+static bool valid_utc;
+bool clock_native_utc(int64_t *seconds) {
+  if (!valid_utc) {
+    return false;
+  }
+  *seconds = cached_utc;
+  return true;
 }
-void clock_native_configure(int fat_offset)
-{
- offset=fat_offset;enabled=true;polled=false;clock_native_poll(0);
- const u32 args[]={(u32)fat_clock};if(PXI_sendCmd(IPC_CMD9_FCLOCK,args,1))platform_fault("FS_CLOCK_SETUP");
+
+static uint32_t last;
+static bool enabled;
+static bool polled;
+void clock_native_poll(uint32_t now) {
+  if (!enabled || (polled && (uint32_t)(now - last) < 1000)) {
+    return;
+  }
+  last = now;
+  polled = true;
+  RtcTimeDate rtc;
+  valid_utc = MCU_getRtcTimeDate(&rtc) &&
+              ftp_rtc_utc((const uint8_t *)&rtc, 0, &cached_utc);
+  fat_clock[0] = valid_utc ? ftp_utc_fat(cached_utc, offset) : 0;
+  cleanDCacheRange(fat_clock, sizeof(fat_clock));
+}
+
+void clock_native_configure(int fat_offset) {
+  offset = fat_offset;
+  enabled = true;
+  polled = false;
+  clock_native_poll(0);
+  const u32 args[] = {(u32)fat_clock};
+  if (PXI_sendCmd(IPC_CMD9_FCLOCK, args, 1)) {
+    platform_fault("FS_CLOCK_SETUP");
+  }
 }

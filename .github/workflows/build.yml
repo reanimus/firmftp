@@ -1,6 +1,17 @@
 name: host-and-native
 on: [push, pull_request, workflow_dispatch]
 jobs:
+  formatting:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Check project-owned C/C++ formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/firmftp-format"
+          "$RUNNER_TEMP/firmftp-format/bin/pip" install --require-hashes --only-binary=:all: --no-deps -r tools/format-requirements.txt
+          CLANG_FORMAT="$RUNNER_TEMP/firmftp-format/bin/clang-format" make check-format
   native_diagnostics:
     runs-on: ubuntu-latest
     container:

@@ -6,555 +6,1592 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
+
 static FTP_WORK FtpEvent events[FTP_EVENT_CAPACITY];
-/* Serialized event-loop polling, never recursively entered. Keep the enlarged
- * directory/result scratch off the 8 KiB ARM11 application stack. */
+// Serialized event-loop polling, never recursively entered. Keep the enlarged
+// directory/result scratch off the 8 KiB ARM11 application stack.
 static FTP_WORK FtpFsResult poll_result;
-static unsigned event_head,event_count;
-static uint64_t event_sequence,event_dropped;
-static FtpEvent *event(FtpSession *f,FtpEventType type,int code)
-{
- if(event_count==FTP_EVENT_CAPACITY){++event_dropped;return NULL;}
- FtpEvent *e=&events[(event_head+event_count++)%FTP_EVENT_CAPACITY];
- memset(e,0,sizeof(*e));e->type=type;e->code=code;
- if(!f)return e;
- e->session=f->event_session;memcpy(e->peer,f->peer,4);e->state=f->state;
- if(type==FTP_EVENT_UPLOAD_START||type==FTP_EVENT_DOWNLOAD_START||
-    type==FTP_EVENT_TRANSFER_DONE||type==FTP_EVENT_TRANSFER_FAILED||type==FTP_EVENT_STORAGE_ERROR||type==FTP_EVENT_MANAGED) {
-  e->transfer=f->transfer_kind;
-  e->bytes=f->transfer_kind==FTP_TRANSFER_UPLOAD?f->upload_written:f->transfer_acked;
-  memcpy(e->path,f->path,sizeof(e->path));e->path[sizeof(e->path)-1]=0;
- }
- return e;
-}
-void ftp_event_socket(FtpSession *f,FtpSocketEvent kind,int code,uint16_t port)
-{FtpEvent *e=event(f,FTP_EVENT_SOCKET,code);if(e){e->socket=kind;e->port=port;}}
-bool ftp_event_pop(FtpEvent *e)
-{if(!e||!event_count)return false;*e=events[event_head];memset(&events[event_head],0,sizeof(*e));event_head=(event_head+1)%FTP_EVENT_CAPACITY;--event_count;return true;}
-uint64_t ftp_event_dropped(void) {return event_dropped;}
-void ftp_event_busy(void) {event(NULL,FTP_EVENT_BUSY,421);}
-static uint32_t temp_sequence; /* Shared by all sessions; bounded, never wraps. */
-static void erase(void *p,size_t n) { volatile unsigned char *b=p;while(n--) *b++=0; }
-static void reply(FtpSession *f,const char *fmt,...)
-{
- if(f->dead) return;
- va_list ap;va_start(ap,fmt);int n=vsnprintf(f->reply+f->reply_n,sizeof(f->reply)-f->reply_n,fmt,ap);va_end(ap);
- if(n<0||(size_t)n>=sizeof(f->reply)-f->reply_n) {f->dead=true;f->reply_n=0;return;}
- f->reply_n+=(size_t)n;
-}
-static void sockets(FtpSession *f)
-{
- f->io.unlisten(f->io.ctx);f->io.close_data(f->io.ctx,true);
- f->passive_port=0;f->connected=false;
-}
-static void cleanup(FtpSession *f,int code)
-{
- sockets(f);f->rename_ready=f->rename_pending=false;f->chunk_n=0;f->completion=code;f->state=FTP_CLEANUP;
-}
-static bool job(FtpSession *f,FtpOp op)
-{
- if(f->fs_pending) return false;
- if(op==FTP_UPLOAD_CREATE||op==FTP_UPLOAD_WRITE||op==FTP_UPLOAD_PUBLISH||op==FTP_UPLOAD_DROP) {
-  if(!f->io.upload||!f->io.upload(f->io.fs_ctx,op,f->path,f->temporary,f->chunk,op==FTP_UPLOAD_WRITE?f->chunk_n:0)) return false;
-  if(op==FTP_UPLOAD_WRITE){f->write_n=f->chunk_n;f->prefix_write=f->state==FTP_PREFIX_WRITE;}
- } else if(op==FTP_MKDIR||op==FTP_DELETE||op==FTP_RMDIR||op==FTP_RENAME) {
-  if(!f->io.manage||!f->io.manage(f->io.fs_ctx,op,op==FTP_RENAME?f->rename_from:f->path,f->path)) return false;
- } else if(op==FTP_DIRECT_OPEN){
-  if(!f->io.open_upload||!f->io.open_upload(f->io.fs_ctx,f->path,f->offset))return false;
- } else if(op==FTP_SET_TIME){
-  if(!f->io.set_time||!f->io.set_time(f->io.fs_ctx,f->path,f->fat_time))return false;
- } else if(op==FTP_SEEK) {
-  if(!f->io.seek||!f->io.seek(f->io.fs_ctx,f->offset))return false;
- } else if(!f->io.begin(f->io.fs_ctx,op,f->path)) return false; /* Shared owner busy; retry next tick. */
- f->job=op;f->fs_pending=true;f->job_at=f->now;return true;
-}
-void ftp_init(FtpSession *f,const FtpConfig *c,const FtpIo *io)
-{memset(f,0,sizeof(*f));f->config=c;f->io=*io;strcpy(f->cwd,"/");f->result.running=true;f->facts=7;}
-bool ftp_accept(FtpSession *f,uint32_t now) {return ftp_accept_from(f,now,NULL);}
-bool ftp_accept_from(FtpSession *f,uint32_t now,const uint8_t peer[4])
-{
- if(!f->result.running||f->result.session||f->fs_pending||f->file||f->dir) return false;
- FtpResult r=f->result;const FtpConfig *c=f->config;FtpIo io=f->io;uint8_t ip[4];memcpy(ip,f->address,4);
- ftp_init(f,c,&io);f->result=r;memcpy(f->address,ip,4);
- f->result.session=true;f->result.authenticated=false;f->result.transferring=false;
- if(peer)memcpy(f->peer,peer,4);
- f->event_session=++event_sequence;event(f,FTP_EVENT_CONNECTED,0);
- f->now=f->last=now;++f->result.sessions;reply(f,"220 firmftp; trusted LAN only\r\n");return true;
-}
-static bool secret_equal(const char *a,const char *b)
-{
- size_t an=strlen(a),bn=strlen(b);unsigned diff=(unsigned)(an^bn);
- for(size_t i=0;i<64;++i) diff|=(i<an?(unsigned char)a[i]:0)^(i<bn?(unsigned char)b[i]:0);
- return diff==0;
-}
-static void command(FtpSession *f)
-{
- uint64_t restart=f->restart;f->restart=0;
- bool rename_ready=f->rename_ready;f->rename_ready=f->rename_pending=false;
- char *arg=strchr(f->line,' ');if(arg) *arg++=0;else arg=f->line+strlen(f->line);
- for(char *p=f->line;*p;++p) {if(*p>='a'&&*p<='z') *p=(char)(*p-'a'+'A');if(*p<'A'||*p>'Z') {reply(f,"500 Invalid command\r\n");return;}}
- const char *cmd=f->line;++f->result.commands;
- /* RNTO must immediately follow a successful RNFR. Any intervening command,
-  * including re-login, NOOP and malformed sequence, consumes the token. */
- /* QUIT is orderly, unlike ABOR/control loss. Finish the outstanding operation
-  * and its terminal reply before 221; existing progress deadlines still apply. */
- if(!strcmp(cmd,"QUIT")) {f->quit_pending=true;return;}
- if(!strcmp(cmd,"NOOP")) {reply(f,"200 OK\r\n");return;}
- if(!strcmp(cmd,"ABOR")) {
-  if((f->state==FTP_UPLOAD_PUBLISHING||f->state==FTP_MANAGE||f->state==FTP_MFMT)&&f->fs_pending) {reply(f,"225 Commit already in progress\r\n");return;}
-  if(f->state!=FTP_IDLE) {++f->result.aborts;cleanup(f,226);}
-  else {sockets(f);reply(f,"225 No transfer\r\n");} return;
- }
- if(f->state!=FTP_IDLE) {reply(f,"450 Operation in progress\r\n");return;}
- if(!strcmp(cmd,"USER")) {
-  sockets(f);f->result.authenticated=false;f->user_ok=secret_equal(arg,f->config->user);
-  strcpy(f->cwd,"/");reply(f,"331 Password required\r\n");return;
- }
- if(!strcmp(cmd,"PASS")) {
-  bool good=secret_equal(arg,f->config->password)&&f->user_ok;f->user_ok=false;
-  if(good) {f->result.authenticated=true;++f->result.logins;event(f,FTP_EVENT_LOGIN,230);reply(f,"230 Logged in\r\n");}
-  else {f->result.authenticated=false;++f->result.login_failures;++f->attempts;event(f,FTP_EVENT_LOGIN_FAILED,530);reply(f,"530 Login failed\r\n");if(f->attempts>=3) f->closing=true;}
-  return;
- }
- if(!strcmp(cmd,"SYST")) {reply(f,"215 UNIX Type: L8\r\n");return;}
- if(!strcmp(cmd,"FEAT")) {reply(f,"211-Features\r\n EPSV\r\n PASV\r\n SIZE\r\n REST STREAM\r\n MDTM\r\n MFMT\r\n UTF8\r\n MLST Type%s;Size%s;Modify%s;\r\n211 End\r\n",f->facts&1?"*":"",f->facts&2?"*":"",f->facts&4?"*":"");return;}
- if(!strcmp(cmd,"AUTH")||!strcmp(cmd,"PBSZ")||!strcmp(cmd,"PROT")||!strcmp(cmd,"PORT")||!strcmp(cmd,"EPRT")) {reply(f,"502 Unsupported\r\n");return;}
- if(!f->result.authenticated) {reply(f,"530 Login required\r\n");return;}
- if(!strcmp(cmd,"ALLO")) {reply(f,"202 Preallocation unnecessary\r\n");return;}
- if(!strcmp(cmd,"MFMT")) {
-  if(!f->config->writes||!f->config->unlocked||!f->io.set_time){reply(f,"550 Writes disabled or locally locked\r\n");return;}
-  char *path=strchr(arg,' ');int64_t utc;
-  if(!path){reply(f,"501 Timestamp and path required\r\n");return;}
-  *path++=0;
-  if(!ftp_time_parse(arg,&utc)){reply(f,"501 Invalid timestamp\r\n");return;}
-  f->fat_time=ftp_utc_fat(utc,f->config->timezone_offset_minutes);
-  if(!f->fat_time){reply(f,"550 Timestamp outside FAT range\r\n");return;}
-  if(!*path||!ftp_path(f->cwd,path,f->path)||!strcmp(f->path,"/")){reply(f,"550 Invalid path or root\r\n");return;}
-  sockets(f);f->state=FTP_MFMT;return;
- }
- if(!strcmp(cmd,"OPTS")) {
-  if(!strcasecmp(arg,"UTF8 ON")){reply(f,"200 UTF8 enabled\r\n");return;}
-  if(!strncasecmp(arg,"MLST",4)&&(!arg[4]||arg[4]==' ')) {
-   unsigned facts=0;char *p=arg+4;if(*p)++p;
-   while(*p){char *end=strchr(p,';');if(!end||end==p){reply(f,"501 Invalid MLST fact list\r\n");return;}
-    *end=0;if(!strcasecmp(p,"Type"))facts|=1;else if(!strcasecmp(p,"Size"))facts|=2;else if(!strcasecmp(p,"Modify"))facts|=4;
-    for(char *q=p;*q;++q)if(!((*q>='A'&&*q<='Z')||(*q>='a'&&*q<='z')||(*q>='0'&&*q<='9')||*q=='.'||*q=='-')){reply(f,"501 Invalid fact\r\n");return;}
-    p=end+1;
-   }
-   f->facts=facts;reply(f,"200 MLST OPTS %s%s%s\r\n",facts&1?"Type;":"",facts&2?"Size;":"",facts&4?"Modify;":"");return;
+static unsigned event_head;
+static unsigned event_count;
+static uint64_t event_sequence;
+static uint64_t event_dropped;
+static FtpEvent *enqueue_event(FtpSession *session,
+                               FtpEventType type,
+                               int code) {
+  if (event_count == FTP_EVENT_CAPACITY) {
+    ++event_dropped;
+    return NULL;
   }
-  reply(f,"501 Unsupported option\r\n");return;
- }
- if(!strcmp(cmd,"REST")) {
-  if(!f->binary){reply(f,"504 Restart requires TYPE I or L 8\r\n");return;}
-  if(!*arg){reply(f,"501 Restart offset required\r\n");return;}
-  uint64_t value=0;
-  for(const char *p=arg;*p;++p){if(*p<'0'||*p>'9'){reply(f,"501 Invalid offset\r\n");return;}
-   /* Saturate numeric values above the supported file range; range errors
-    * belong to the subsequent transfer command, not REST syntax parsing. */
-   if(value<=UINT32_MAX)value=value*10+(unsigned)(*p-'0');
+  FtpEvent *event_record =
+      &events[(event_head + event_count++) % FTP_EVENT_CAPACITY];
+  memset(event_record, 0, sizeof(*event_record));
+  event_record->type = type;
+  event_record->code = code;
+  if (!session) {
+    return event_record;
   }
-  f->restart=value;reply(f,"350 Restart position accepted\r\n");return;
- }
- if(!strcmp(cmd,"PWD")||!strcmp(cmd,"XPWD")) {reply(f,"257 \"%s\"\r\n",f->cwd);return;}
- if(!strcmp(cmd,"TYPE")) {
-  if(!strcasecmp(arg,"I")||!strcasecmp(arg,"L 8")) {f->binary=true;reply(f,"200 Binary\r\n");}
-  else if(!strcasecmp(arg,"A")||!strcasecmp(arg,"A N")) {f->binary=false;reply(f,"200 ASCII; local LF line endings\r\n");}
-  else reply(f,"504 Unsupported type\r\n");
-  return;
- }
- if(!strcmp(cmd,"MODE")||!strcmp(cmd,"STRU")) {
-  reply(f,(!strcasecmp(arg,!strcmp(cmd,"MODE")?"S":"F"))?"200 OK\r\n":"504 Unsupported\r\n");return;
- }
- if(!strcmp(cmd,"PASV")||!strcmp(cmd,"EPSV")) {
-  bool epsv=!strcmp(cmd,"EPSV");
-  if(*arg&&(!epsv||strcmp(arg,"1"))) {reply(f,epsv?"522 IPv4 only (1)\r\n":"501 No argument\r\n");return;}
-  sockets(f);f->passive_port=f->io.listen(f->io.ctx,f->config->first,f->config->last);f->passive_at=f->now;
-  if(!f->passive_port) reply(f,"425 No passive port available\r\n");
-  else if(epsv) reply(f,"229 Entering Extended Passive Mode (|||%u|)\r\n",f->passive_port);
-  else reply(f,"227 Entering Passive Mode (%u,%u,%u,%u,%u,%u)\r\n",f->address[0],f->address[1],f->address[2],f->address[3],f->passive_port>>8,f->passive_port&255);
-  return;
- }
- bool rnfr=!strcmp(cmd,"RNFR"),rnto=!strcmp(cmd,"RNTO");
- FtpOp mutation=!strcmp(cmd,"MKD")||!strcmp(cmd,"XMKD")?FTP_MKDIR:
-  !strcmp(cmd,"RMD")||!strcmp(cmd,"XRMD")?FTP_RMDIR:
-  !strcmp(cmd,"DELE")?FTP_DELETE:rnto?FTP_RENAME:FTP_FS_NONE;
- if(rnfr||mutation) {
-  if(!f->config->writes||!f->config->unlocked||!f->io.manage) {reply(f,"550 Writes disabled or locally locked\r\n");return;}
-  if(rnto&&!rename_ready) {reply(f,"503 RNFR required immediately before RNTO\r\n");return;}
-  if(!*arg||!ftp_path(f->cwd,arg,f->path)||!strcmp(f->path,"/")) {reply(f,"550 Invalid path or export root\r\n");return;}
-  sockets(f);f->management=mutation;f->rename_pending=rnfr;
-  f->state=rnfr?FTP_RENAME_FROM:FTP_MANAGE;return;
- }
- bool stor=!strcmp(cmd,"STOR");
- if(stor&&(!f->config->writes||!f->config->unlocked||!f->io.upload||(f->config->direct_uploads&&!f->io.open_upload))) {sockets(f);reply(f,"550 Writes disabled or locally locked\r\n");return;}
- bool up=!strcmp(cmd,"CDUP")||!strcmp(cmd,"XCUP");
- bool cwd=!strcmp(cmd,"CWD")||!strcmp(cmd,"XCWD")||up,size=!strcmp(cmd,"SIZE"),retr=!strcmp(cmd,"RETR"),list=!strcmp(cmd,"LIST")||!strcmp(cmd,"NLST")||!strcmp(cmd,"MLSD"),mdtm=!strcmp(cmd,"MDTM"),mlst=!strcmp(cmd,"MLST");
- if(!cwd&&!size&&!retr&&!list&&!stor&&!mdtm&&!mlst) {reply(f,"502 Unsupported command\r\n");return;}
- if(up) arg="..";
- if((!list&&!mlst&&!*arg)||!ftp_path(f->cwd,arg,f->path)||(stor&&!strcmp(f->path,"/"))) {if(retr||list||stor) sockets(f);reply(f,"550 Invalid or outside-root path\r\n");return;}
- /* RFC 3659 section 4.2 permits refusing SIZE rather than scanning the file
-  * to count its converted wire representation. MLST Size remains local size. */
- if(size&&!f->binary) {reply(f,"550 Size unavailable for TYPE A; use TYPE I\r\n");return;}
- if((retr||stor)&&restart>UINT32_MAX){sockets(f);reply(f,"554 Restart offset out of range\r\n");return;}
- if(cwd) f->state=FTP_CWD_STAT;
- else if(size) f->state=FTP_SIZE_STAT;
- else if(mdtm)f->state=FTP_MDTM_STAT;
- else if(mlst)f->state=FTP_MLST_STAT;
- else {
-  if(!f->passive_port) {reply(f,"425 Use PASV or EPSV first\r\n");return;}
-  f->transfer_kind=stor?FTP_TRANSFER_UPLOAD:retr?FTP_TRANSFER_DOWNLOAD:FTP_TRANSFER_LIST;
-  f->offset=(uint32_t)restart;f->machine_listing=!strcmp(cmd,"MLSD");
-  f->uploading=stor;f->upload_eof=false;f->temp_owned=false;f->ascii_cr=false;f->chunk_credit=0;
-  f->upload_received=f->upload_written=f->upload_synced=0;f->sync_at=f->now;f->credit=0;f->temp_attempts=0;f->temporary[0]=0;
-  f->listing_single=false;
-  f->state=stor?(f->config->direct_uploads?FTP_DIRECT_CREATING:FTP_UPLOAD_CHECK):(retr?FTP_RETR_STAT:FTP_LIST_STAT);f->listing_names=!strcmp(cmd,"NLST");
-  f->result.transferring=true;f->transfer_queued=f->transfer_acked=0;
-  f->transfer_at=f->progress=f->now;
- }
-}
-/* RFC 854 IAC framing precedes FTP line/UTF-8 validation (RFC 959 section 5.2).
- * No Telnet options are enabled: DO/WILL receive WONT/DONT. IP/DM and other
- * two-byte commands are consumed; ABOR itself performs cancellation. lwIP's
- * urgent-marked payload follows the normal receive path, tested with real TCP.
- * Subnegotiation is ignored with a byte bound, never stored on heap/stack. */
-enum { TELNET_DATA,TELNET_IAC,TELNET_WILL,TELNET_WONT,TELNET_DO,TELNET_DONT,TELNET_SB,TELNET_SB_IAC };
-static int telnet_byte(FtpSession *f,uint8_t c)
-{
- switch(f->telnet_state) {
- case TELNET_DATA:if(c!=255)return 1;f->telnet_state=TELNET_IAC;return 0;
- case TELNET_IAC:
-  f->telnet_state=TELNET_DATA;
-  if(c==255)return 1; /* Escaped literal; still subject to UTF-8 validation. */
-  if(c==251)f->telnet_state=TELNET_WILL;
-  else if(c==252)f->telnet_state=TELNET_WONT;
-  else if(c==253)f->telnet_state=TELNET_DO;
-  else if(c==254)f->telnet_state=TELNET_DONT;
-  else if(c==250){f->telnet_state=TELNET_SB;f->telnet_bytes=0;}
-  return 0;
- case TELNET_WILL:case TELNET_DO:
-  /* ftp_feed never consumes input while a control reply is pending. */
-  f->reply[0]=(char)255;f->reply[1]=(char)(f->telnet_state==TELNET_DO?252:254);
-  f->reply[2]=(char)c;f->reply_n=3;
-  /* fall through */
- case TELNET_WONT:case TELNET_DONT:f->telnet_state=TELNET_DATA;return 0;
- case TELNET_SB:case TELNET_SB_IAC:
-  if(++f->telnet_bytes>FTP_LINE)return -1;
-  if(f->telnet_state==TELNET_SB_IAC)f->telnet_state=c==240?TELNET_DATA:TELNET_SB;
-  else if(c==255)f->telnet_state=TELNET_SB_IAC;
-  return 0;
- default:return -1;
- }
-}
-size_t ftp_feed(FtpSession *f,const uint8_t *p,size_t n)
-{
- size_t used=0;
- while(used<n&&!f->dead&&!f->closing&&!f->quit_pending&&!f->reply_n) {
-  uint8_t c=p[used++];f->last=f->now;
-  int decoded=telnet_byte(f,c);if(decoded<0)goto malformed;if(!decoded)continue;
-  if(f->cr&&c!='\n')goto malformed;
-  if(c=='\n') {
-   f->cr=false;
-   f->line[f->line_n]=0;if(!ftp_utf8(f->line))goto malformed;command(f);erase(f->line,sizeof(f->line));f->line_n=0;break;
+  event_record->session = session->event_session;
+  memcpy(event_record->peer, session->peer, 4);
+  event_record->state = session->state;
+  if (type == FTP_EVENT_UPLOAD_START || type == FTP_EVENT_DOWNLOAD_START ||
+      type == FTP_EVENT_TRANSFER_DONE || type == FTP_EVENT_TRANSFER_FAILED ||
+      type == FTP_EVENT_STORAGE_ERROR || type == FTP_EVENT_MANAGED) {
+    event_record->transfer = session->transfer_kind;
+    event_record->bytes = session->transfer_kind == FTP_TRANSFER_UPLOAD
+                              ? session->upload_written
+                              : session->transfer_acked;
+    memcpy(event_record->path, session->path, sizeof(event_record->path));
+    event_record->path[sizeof(event_record->path) - 1] = 0;
   }
-  if(c=='\r') {f->cr=true;continue;}
-  if(c<32||c==127||f->line_n>=sizeof(f->line)-1) goto malformed;
-  f->line[f->line_n++]=(char)c;continue;
-malformed:
-  ++f->result.malformed;event(f,FTP_EVENT_MALFORMED,500);erase(f->line,sizeof(f->line));f->line_n=0;
-  cleanup(f,0);reply(f,"500 Malformed or overlong line\r\n");f->closing=true;
- }
- return used;
+  return event_record;
 }
-void ftp_connected(FtpSession *f) {f->connected=true;f->progress=f->now;}
-void ftp_data_lost(FtpSession *f)
-{f->connected=false;if(f->result.transferring) {++f->result.aborts;cleanup(f,426);}else sockets(f);}
-size_t ftp_upload_receive(FtpSession *f,const uint8_t *p,size_t n)
-{
- if(f->state!=FTP_UPLOAD_RECEIVING||f->upload_eof||f->chunk_n||f->fs_pending||!n) return 0;
- /* Local text uses LF; RFC 959/854 NVT uses CRLF and CR-NUL. Retain one CR
-  * across receive boundaries. Bare LF and malformed bare CR are preserved,
-  * including a final CR at EOF. Other bytes (including UTF-8) pass unchanged.
-  * Reserve space for a CR retained from the previous call, so disk jobs are
-  * still <=1024 bytes. Credit counts WIRE bytes, not converted disk bytes. */
- bool pending=f->ascii_cr;
- size_t limit=FTP_CHUNK-(pending?1u:0u),out=0;
- if(n>limit)n=limit;
- if(f->binary){memcpy(f->chunk,p,n);out=n;}
- else for(size_t i=0;i<n;++i){
-  uint8_t c=p[i];
-  if(f->ascii_cr){
-   f->ascii_cr=false;
-   if(c=='\n'){f->chunk[out++]='\n';continue;}
-   f->chunk[out++]='\r';
-   if(c==0)continue;
+
+void ftp_event_socket(FtpSession *session,
+                      FtpSocketEvent kind,
+                      int code,
+                      uint16_t port) {
+  FtpEvent *event_record = enqueue_event(session, FTP_EVENT_SOCKET, code);
+  if (event_record) {
+    event_record->socket = kind;
+    event_record->port = port;
   }
-  if(c=='\r')f->ascii_cr=true;else f->chunk[out++]=c;
- }
- if((uint64_t)f->offset+f->upload_written+out+(f->ascii_cr?1u:0u)>FTP_UPLOAD_MAX_FILE) {cleanup(f,552);return 0;}
- f->chunk_n=out;f->chunk_credit=n+(pending?1u:0u)-(f->ascii_cr?1u:0u);
- f->upload_received+=n;f->result.received+=n;
- f->progress=f->last=f->now;return n;
 }
-size_t ftp_upload_credit(FtpSession *f) {size_t n=f->credit;f->credit=0;return n;}
-void ftp_upload_eof(FtpSession *f) {if(f->state==FTP_UPLOAD_RECEIVING||f->state==FTP_UPLOAD_CHECKPOINT) {f->upload_eof=true;f->progress=f->last=f->now;}}
-void ftp_acked(FtpSession *f,size_t n)
-{
- if(n>f->transfer_queued-f->transfer_acked) {cleanup(f,426);return;}
- f->transfer_acked+=n;f->result.acked+=n;f->progress=f->last=f->now;
-}
-void ftp_control_lost(FtpSession *f)
-{f->dead=true;f->reply_n=0;erase(f->line,sizeof(f->line));cleanup(f,0);}
-void ftp_stop(FtpSession *f) {f->result.running=false;ftp_control_lost(f);}
-bool ftp_session_done(const FtpSession *f)
-{return (f->dead||f->closing)&&!f->reply_n&&f->state==FTP_IDLE&&!f->fs_pending;}
-static int facts_line(FtpSession *f,const FtpFsResult *r,const char *name,char *out,size_t capacity)
-{
- char type[16]="",size[32]="",modify[24]="",stamp[15];
- if(f->facts&1)snprintf(type,sizeof(type),"type=%s;",r->directory?"dir":"file");
- if((f->facts&2)&&!r->directory)snprintf(size,sizeof(size),"size=%lu;",(unsigned long)r->size);
- if((f->facts&4)&&r->has_time&&ftp_time_text(r->modified,stamp))snprintf(modify,sizeof(modify),"modify=%s;",stamp);
- return snprintf(out,capacity,"%s%s%s %s\r\n",type,size,modify,name);
-}
-/* LIST permissions describe configured application access, not POSIX ownership.
- * Directory x means traversal; FAT RDO applies to regular files, not directories.
- * A writer lock or a later storage error can still refuse a listed operation. */
-static bool listing_line(FtpSession *f,const FtpFsResult *r,const char *name)
-{
- int n;
- if(f->listing_names)n=snprintf((char *)f->chunk,FTP_CHUNK,"%s\r\n",name);
- else if(f->machine_listing)n=facts_line(f,r,name,(char *)f->chunk,FTP_CHUNK);
- else {
-  char date[24]="??? ?? ????",stamp[15],check[15];
-  /* Validate UTC first, bounding arithmetic even for malformed adapter input. */
-  if(r->has_time&&ftp_time_text(r->modified,check)&&
-     ftp_time_text(r->modified+(int64_t)f->config->timezone_offset_minutes*60,stamp)) {
-   static const char *months[]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
-   unsigned month=(unsigned)(stamp[4]-'0')*10+(unsigned)(stamp[5]-'0');
-   unsigned day=(unsigned)(stamp[6]-'0')*10+(unsigned)(stamp[7]-'0');
-   /* Six-month convention: 183 days, with one hour of clock-skew tolerance.
-    * If RTC is unavailable, retain the explicit year rather than inventing now. */
-   bool recent=r->has_clock&&ftp_time_text(r->observed_at,check)&&
-    r->modified>=r->observed_at-183LL*86400&&r->modified<=r->observed_at+3600;
-   if(recent)snprintf(date,sizeof(date),"%s %2u %.2s:%.2s",months[month-1],day,stamp+8,stamp+10);
-   else snprintf(date,sizeof(date),"%s %2u  %.4s",months[month-1],day,stamp);
+
+bool ftp_event_pop(FtpEvent *event_record) {
+  if (!event_record || !event_count) {
+    return false;
   }
-  bool writable=f->config->writes&&f->config->unlocked&&(r->directory||!r->read_only);
-  const char *mode=r->directory?(writable?"drwxrwxrwx":"dr-xr-xr-x"):(writable?"-rw-rw-rw-":"-r--r--r--");
-  n=snprintf((char *)f->chunk,FTP_CHUNK,"%s 1 ftp ftp %13lu %s %s\r\n",mode,(unsigned long)r->size,date,name);
- }
- if(n<0||(size_t)n>=FTP_CHUNK)return false;
- f->chunk_n=(size_t)n;return true;
+  *event_record = events[event_head];
+  memset(&events[event_head], 0, sizeof(*event_record));
+  event_head = (event_head + 1) % FTP_EVENT_CAPACITY;
+  --event_count;
+  return true;
 }
-static void complete(FtpSession *f,FtpFsResult *r)
-{
- FtpOp op=f->job;f->fs_pending=false;f->job=FTP_FS_NONE;
- uint32_t ms=f->now-f->job_at;if(ms>f->result.max_fs_ms) f->result.max_fs_ms=ms;
- if(op==FTP_SOURCE_OPEN&&!r->error)f->source=true;
- if(op==FTP_SOURCE_CLOSE)f->source=false;
- if((op==FTP_OPEN||op==FTP_DIRECT_OPEN)&&!r->error) f->file=true;
- if(op==FTP_UPLOAD_CREATE&&!r->error) {f->file=true;f->temp_owned=true;}
- if(op==FTP_UPLOAD_WRITE) {
-  ++f->result.write_jobs;f->result.write_ms+=ms;
-  if(r->bytes>f->write_n) {r->error=1;r->bytes=0;}
-  if(f->prefix_write)f->result.prefix_copied+=r->bytes;
-  else {f->upload_written+=r->bytes;f->result.written+=r->bytes;}
-  if(!r->error&&r->bytes!=f->write_n) r->error=1;
-  if(!r->error) {if(!f->prefix_write)f->credit+=f->chunk_credit;f->chunk_credit=0;f->chunk_n=0;f->progress=f->last=f->now;}
- }
- if((op==FTP_UPLOAD_SYNC||(op==FTP_CLOSE&&f->uploading&&f->config->direct_uploads))&&!r->error) {
-  f->result.synced+=f->upload_written-f->upload_synced;f->upload_synced=f->upload_written;f->sync_at=f->now;
- }
- if(op==FTP_UPLOAD_DROP) {f->temp_owned=false;if(r->error) ++f->result.retained_temps;}
- if(op==FTP_UPLOAD_PUBLISH) {
-  /* Rename may have changed metadata before an I/O/sync error. Never unlink
-   * either name after an ambiguous commit, which could destroy shared data. */
-  f->temp_owned=false;
-  if(r->error) ++f->result.retained_temps;else ++f->result.uploads;
- }
- if(f->state==FTP_UPLOAD_CHECK&&!f->offset&&r->error==FTP_UPLOAD_MISSING) {f->state=FTP_UPLOAD_CREATING;return;}
- if(f->state==FTP_UPLOAD_CREATING&&r->error==FTP_UPLOAD_EXISTS&&f->temp_attempts<16) {f->temporary[0]=0;return;}
- if(op==FTP_DIROPEN&&!r->error) f->dir=true;
- if(op==FTP_CLOSE) f->file=false;
- if(op==FTP_DIRCLOSE) f->dir=false;
- if(r->error) {
-  if(!f->failure_result){f->failure_op=op;f->failure_result=r->error;}
-  ++f->result.fs_errors;
-  if(r->error!=FTP_UPLOAD_MISSING&&r->error!=FTP_UPLOAD_EXISTS&&r->error!=FTP_FS_DENIED&&r->error!=FTP_FS_BUSY&&r->error!=FTP_UPLOAD_RANGE) {++f->result.io_errors;event(f,FTP_EVENT_STORAGE_ERROR,r->error);}
-  if(f->state==FTP_CLEANUP) {if(f->completion!=0) f->completion=451;return;}
-  cleanup(f,r->error==FTP_UPLOAD_RANGE?554:r->error==FTP_FS_BUSY?450:r->error==FTP_FS_DENIED||r->error==FTP_UPLOAD_MISSING||r->error==FTP_UPLOAD_EXISTS?550:451);return;
- }
- if(f->state==FTP_CLEANUP) return;
- switch(f->state) {
- case FTP_UPLOAD_CHECK:
-  if(r->directory) cleanup(f,550);else if(f->offset>r->size)cleanup(f,554);else f->state=f->offset?FTP_PREFIX_OPEN:FTP_UPLOAD_CREATING;
-  break; /* Existing files are replaced only after successful staging. */
- case FTP_RENAME_FROM:
-  if(!f->rename_pending){reply(f,"503 Rename selection cancelled\r\n");f->state=FTP_IDLE;break;}
-  f->rename_pending=false;
-  strcpy(f->rename_from,f->path);f->rename_ready=true;f->state=FTP_IDLE;
-  reply(f,"350 Source accepted; send RNTO\r\n");break;
- case FTP_MFMT: {
-  int64_t utc;char stamp[15];
-  if(!ftp_fat_utc(f->fat_time,f->config->timezone_offset_minutes,&utc)||!ftp_time_text(utc,stamp)){cleanup(f,451);break;}
-  reply(f,"213 Modify=%s; %s\r\n",stamp,f->path);event(f,FTP_EVENT_MANAGED,FTP_SET_TIME);f->state=FTP_IDLE;break;
- }
- case FTP_MANAGE:
-  event(f,FTP_EVENT_MANAGED,(int)f->management);
-  if(f->management==FTP_MKDIR) reply(f,"257 \"%s\" created\r\n",f->path);
-  else reply(f,"250 File operation complete\r\n");
-  f->state=FTP_IDLE;break;
- case FTP_PREFIX_OPEN:f->state=FTP_UPLOAD_CREATING;break;
- case FTP_UPLOAD_CREATING:
-  if(f->source){f->prefix_remaining=f->offset;f->state=FTP_PREFIX_READ;}
-  else {event(f,FTP_EVENT_UPLOAD_START,0);reply(f,"150 Opening %s upload connection\r\n",f->binary?"binary":"ASCII");f->state=FTP_UPLOAD_RECEIVING;}break;
- case FTP_PREFIX_READ:
-  if(!r->bytes||r->bytes>FTP_CHUNK){cleanup(f,451);break;}
-  f->chunk_n=r->bytes>f->prefix_remaining?f->prefix_remaining:r->bytes;
-  memcpy(f->chunk,r->data,f->chunk_n);f->prefix_remaining-=(uint32_t)f->chunk_n;
-  f->result.file_read+=r->bytes;f->state=FTP_PREFIX_WRITE;break;
- case FTP_PREFIX_WRITE:f->state=f->prefix_remaining?FTP_PREFIX_READ:FTP_PREFIX_CLOSE;break;
- case FTP_PREFIX_CLOSE:event(f,FTP_EVENT_UPLOAD_START,0);reply(f,"150 Opening binary upload connection\r\n");f->state=FTP_UPLOAD_RECEIVING;break;
- case FTP_DIRECT_CREATING:event(f,FTP_EVENT_UPLOAD_START,0);reply(f,"150 Opening %s upload connection\r\n",f->binary?"binary":"ASCII");f->state=FTP_UPLOAD_RECEIVING;break;
- case FTP_UPLOAD_TRUNCATING:f->state=FTP_UPLOAD_SYNCING;break;
- case FTP_UPLOAD_CHECKPOINT:f->state=FTP_UPLOAD_RECEIVING;break;
- case FTP_UPLOAD_RECEIVING:break;
- case FTP_UPLOAD_SYNCING:f->state=FTP_UPLOAD_CLOSING;break;
- case FTP_UPLOAD_CLOSING:if(f->config->direct_uploads){++f->result.uploads;f->state=FTP_UPLOAD_FINISHED;}else f->state=FTP_UPLOAD_PUBLISHING;break;
- case FTP_UPLOAD_PUBLISHING:f->state=FTP_UPLOAD_FINISHED;break;
- case FTP_CWD_STAT:
-  if(r->directory) {strcpy(f->cwd,f->path);reply(f,"250 Directory changed\r\n");}else reply(f,"550 Not a directory\r\n");f->state=FTP_IDLE;break;
- case FTP_SIZE_STAT:
-  if(r->directory) reply(f,"550 Not a file\r\n");else reply(f,"213 %lu\r\n",(unsigned long)r->size);f->state=FTP_IDLE;break;
- case FTP_MDTM_STAT: {
-  char stamp[15];if(r->directory||!r->has_time||!ftp_time_text(r->modified,stamp))reply(f,"550 Modification time unavailable\r\n");else reply(f,"213 %s\r\n",stamp);
-  f->state=FTP_IDLE;break;
- }
- case FTP_MLST_STAT: {
-  /* Format into the session's larger control buffer, not its 1 KiB data chunk. */
-  reply(f,"250-Listing\r\n ");
-  int n=facts_line(f,r,f->path,f->reply+f->reply_n,sizeof(f->reply)-f->reply_n);
-  if(n<0||(size_t)n>=sizeof(f->reply)-f->reply_n){f->reply_n=0;reply(f,"451 Metadata too large\r\n");}
-  else {f->reply_n+=(size_t)n;reply(f,"250 End\r\n");}
-  f->state=FTP_IDLE;break;
- }
- case FTP_RETR_STAT:
-  if(r->directory) cleanup(f,550);else if(f->offset>r->size)cleanup(f,554);else {f->remaining=r->size-f->offset;f->state=FTP_RETR_OPEN;}break;
- case FTP_RETR_OPEN:
-  if(f->offset){f->state=FTP_RETR_SEEK;break;}
-  /* fall through */
- case FTP_RETR_SEEK: event(f,FTP_EVENT_DOWNLOAD_START,0);reply(f,"150 Opening %s data connection\r\n",f->binary?"binary":"ASCII");f->state=FTP_FILE_READ;break;
- case FTP_LIST_STAT:
-  if(r->directory){f->state=FTP_LIST_OPEN;break;}
-  if(f->machine_listing){cleanup(f,550);break;} /* MLSD is directory-only. */
-  if(!listing_line(f,r,strrchr(f->path,'/')+1)){cleanup(f,451);break;}
-  f->listing_single=true;reply(f,"150 Opening listing data connection\r\n");f->state=FTP_LIST_READ;break;
- case FTP_LIST_OPEN: reply(f,"150 Opening listing data connection\r\n");f->state=FTP_LIST_READ;break;
- case FTP_FILE_READ:
-  if(r->bytes>FTP_CHUNK||r->bytes>f->remaining||(!r->bytes&&f->remaining)) {cleanup(f,451);break;}
-  f->chunk_n=0;
-  if(f->binary){memcpy(f->chunk,r->data,r->bytes);f->chunk_n=r->bytes;}
-  else for(size_t i=0;i<r->bytes;++i){
-   uint8_t c=r->data[i];
-   if(c=='\n'||c=='\r'){f->chunk[f->chunk_n++]='\r';f->chunk[f->chunk_n++]=c=='\n'?'\n':0;}
-   else f->chunk[f->chunk_n++]=c;
-  }
-  f->remaining-=r->bytes;f->result.file_read+=r->bytes;break;
- case FTP_LIST_READ:
-  if(r->end) {f->state=FTP_FINISH;break;}
-  if(!memchr(r->name,0,sizeof(r->name))||!ftp_name(r->name)) {++f->result.skipped_entries;break;}
-  if(!listing_line(f,r,r->name))cleanup(f,451);
-  break;
- default:break;
- }
+
+uint64_t ftp_event_dropped(void) {
+  return event_dropped;
 }
-void ftp_tick(FtpSession *f,uint32_t now)
-{
- f->now=now;
- if(f->fs_pending) {if(f->io.poll(f->io.fs_ctx,&poll_result)) complete(f,&poll_result);}
- if(!f->result.session&&!f->fs_pending) {if(!f->result.running) f->result.stopped=true;return;}
- if(f->reply_n&&f->io.control(f->io.ctx,f->reply,f->reply_n)) {erase(f->reply,sizeof(f->reply));f->reply_n=0;}
- if(f->result.session&&!f->dead&&!f->closing&&now-f->last>=300000u&&!f->result.transferring) {reply(f,"421 Idle timeout\r\n");f->quit_pending=false;f->closing=true;cleanup(f,0);}
- if(f->passive_port&&f->state==FTP_IDLE&&now-f->passive_at>=15000u) sockets(f);
- if(f->result.transferring&&f->state!=FTP_CLEANUP&&((!f->connected&&now-f->passive_at>=15000u)||now-f->progress>=60000u)) {++f->result.aborts;cleanup(f,f->connected?426:425);}
- if(f->fs_pending) return;
- if(f->state==FTP_CLEANUP) {
-  if(f->source){job(f,FTP_SOURCE_CLOSE);return;}
-  if(f->file) {job(f,FTP_CLOSE);return;}
-  if(f->dir) {job(f,FTP_DIRCLOSE);return;}
-  if(f->temp_owned) {job(f,FTP_UPLOAD_DROP);return;}
-  if(f->reply_n) return;
-  if(f->completion==226) reply(f,"426 Transfer aborted\r\n226 Abort complete\r\n");
-  else if(f->completion&&f->failure_result) reply(f,"%d Filesystem failure (operation %u, result %d)\r\n",f->completion,(unsigned)f->failure_op,f->failure_result);
-  else if(f->completion) reply(f,"%d Operation failed\r\n",f->completion);
-  f->failure_op=FTP_FS_NONE;f->failure_result=0;
-  if(f->result.transferring) event(f,FTP_EVENT_TRANSFER_FAILED,f->completion);
-  f->transfer_kind=FTP_TRANSFER_NONE;f->state=FTP_IDLE;f->result.transferring=false;f->completion=0;f->uploading=false;f->upload_eof=false;f->credit=0;f->chunk_credit=0;f->ascii_cr=false;
- }
- if(f->quit_pending&&f->state==FTP_IDLE&&!f->reply_n&&!f->dead) {
-  f->quit_pending=false;sockets(f);f->closing=true;reply(f,"221 Goodbye\r\n");
- }
- if(ftp_session_done(f)) {if(f->result.session)event(f,FTP_EVENT_DISCONNECTED,0);f->result.session=false;f->result.authenticated=false;if(!f->result.running) f->result.stopped=true;return;}
- if(f->reply_n||f->dead||f->closing) return;
- switch(f->state) {
- case FTP_DIRECT_CREATING:job(f,FTP_DIRECT_OPEN);break;
- case FTP_UPLOAD_TRUNCATING:job(f,FTP_UPLOAD_TRUNCATE);break;
- case FTP_UPLOAD_CHECKPOINT:job(f,FTP_UPLOAD_SYNC);break;
- case FTP_UPLOAD_CHECK:job(f,FTP_STAT);break;
- case FTP_PREFIX_OPEN:job(f,FTP_SOURCE_OPEN);break;
- case FTP_PREFIX_READ:job(f,FTP_SOURCE_READ);break;
- case FTP_PREFIX_WRITE:job(f,FTP_UPLOAD_WRITE);break;
- case FTP_PREFIX_CLOSE:job(f,FTP_SOURCE_CLOSE);break;
- case FTP_RETR_SEEK:job(f,FTP_SEEK);break;
- case FTP_UPLOAD_CREATING:
-  if(!f->temporary[0]) {
-   size_t dir=(size_t)(strrchr(f->path,'/')-f->path)+1;
-   if(dir+12>=sizeof(f->temporary)||temp_sequence>=0x0fffffff) {cleanup(f,452);break;}
-   memcpy(f->temporary,f->path,dir);
-   snprintf(f->temporary+dir,sizeof(f->temporary)-dir,"F%07lX.TMP",(unsigned long)++temp_sequence);
-   ++f->temp_attempts;
+
+void ftp_event_busy(void) {
+  enqueue_event(NULL, FTP_EVENT_BUSY, 421);
+}
+
+// Shared by all sessions; bounded, never wraps.
+static uint32_t temp_sequence;
+static void erase(void *buffer, size_t bytes) {
+  volatile unsigned char *cursor = buffer;
+  while (bytes--) {
+    *cursor++ = 0;
   }
-  job(f,FTP_UPLOAD_CREATE);break;
- case FTP_UPLOAD_RECEIVING:
-  if(f->config->direct_uploads&&f->upload_written>f->upload_synced&&now-f->sync_at>=5000u){f->state=FTP_UPLOAD_CHECKPOINT;job(f,FTP_UPLOAD_SYNC);}
-  else if(f->chunk_n) job(f,FTP_UPLOAD_WRITE);
-  else if(f->upload_eof&&f->ascii_cr){f->chunk[0]='\r';f->chunk_n=f->chunk_credit=1;f->ascii_cr=false;job(f,FTP_UPLOAD_WRITE);}
-  else if(f->upload_eof) {f->state=f->config->direct_uploads?FTP_UPLOAD_TRUNCATING:FTP_UPLOAD_SYNCING;job(f,f->config->direct_uploads?FTP_UPLOAD_TRUNCATE:FTP_UPLOAD_SYNC);}
-  break;
- case FTP_UPLOAD_SYNCING:job(f,FTP_UPLOAD_SYNC);break;
- case FTP_UPLOAD_CLOSING:job(f,FTP_CLOSE);break;
- case FTP_UPLOAD_PUBLISHING:job(f,FTP_UPLOAD_PUBLISH);break;
- case FTP_UPLOAD_FINISHED:
-  if(!f->io.close_data(f->io.ctx,false)) break;
-  f->connected=false;f->io.unlisten(f->io.ctx);f->passive_port=0;
-  event(f,FTP_EVENT_TRANSFER_DONE,226);f->transfer_kind=FTP_TRANSFER_NONE;
-  f->state=FTP_IDLE;f->result.transferring=false;f->uploading=false;
-  ++f->result.transfers;reply(f,"226 Transfer complete\r\n");break;
- case FTP_MFMT:job(f,FTP_SET_TIME);break;
- case FTP_MANAGE:job(f,f->management);break;
- case FTP_MDTM_STAT:case FTP_MLST_STAT:case FTP_RENAME_FROM:case FTP_CWD_STAT:case FTP_SIZE_STAT:case FTP_RETR_STAT:case FTP_LIST_STAT: job(f,FTP_STAT);break;
- case FTP_RETR_OPEN:job(f,FTP_OPEN);break;
- case FTP_LIST_OPEN:job(f,FTP_DIROPEN);break;
- case FTP_FILE_READ:case FTP_LIST_READ:
-  if(!f->connected) break;
-  if(f->chunk_n) {
-   size_t n=f->chunk_n>FTP_CHUNK?FTP_CHUNK:f->chunk_n;
-   if(!f->io.data(f->io.ctx,f->chunk,n)) break;
-   f->transfer_queued+=n;f->result.queued+=n;f->chunk_n-=n;
-   if(f->chunk_n){memmove(f->chunk,f->chunk+n,f->chunk_n);break;}
-   /* data() copied the complete chunk; start the next bounded asynchronous
-    * read now rather than spending another radio-poll interval idle. */
+}
+
+static void queue_reply(FtpSession *session, const char *fmt, ...) {
+  if (session->dead) {
+    return;
   }
-  if(f->state==FTP_LIST_READ&&f->listing_single){f->state=FTP_FINISH;break;}
-  if(f->state==FTP_FILE_READ&&!f->remaining) {f->state=FTP_FINISH;break;}
-  job(f,f->state==FTP_FILE_READ?FTP_READ:FTP_DIRNEXT);break;
- case FTP_FINISH:
-  if(f->file) {job(f,FTP_CLOSE);break;}if(f->dir) {job(f,FTP_DIRCLOSE);break;}
-  if(f->transfer_acked==f->transfer_queued&&f->io.close_data(f->io.ctx,false)) {
-   f->connected=false;f->io.unlisten(f->io.ctx);f->passive_port=0;
-   event(f,FTP_EVENT_TRANSFER_DONE,226);f->transfer_kind=FTP_TRANSFER_NONE;
-   ++f->result.transfers;f->result.transferring=false;f->state=FTP_IDLE;reply(f,"226 Transfer complete\r\n");
-  }break;
- default:break;
- }
+  va_list ap;
+  va_start(ap, fmt);
+  int formatted_length =
+      vsnprintf(session->reply + session->reply_length,
+                sizeof(session->reply) - session->reply_length,
+                fmt,
+                ap);
+  va_end(ap);
+  if (formatted_length < 0 ||
+      (size_t)formatted_length >=
+          sizeof(session->reply) - session->reply_length) {
+    session->dead = true;
+    session->reply_length = 0;
+    return;
+  }
+  session->reply_length += (size_t)formatted_length;
+}
+
+static void close_transfer_sockets(FtpSession *session) {
+  session->io.unlisten(session->io.ctx);
+  session->io.close_data(session->io.ctx, true);
+  session->passive_port = 0;
+  session->connected = false;
+}
+
+static void begin_transfer_cleanup(FtpSession *session, int code) {
+  // Stop network activity immediately, but retain any accepted storage job.
+  // FTP_CLEANUP waits for it before closing handles and reporting completion.
+  close_transfer_sockets(session);
+  session->rename_ready = session->rename_pending = false;
+  session->chunk_length = 0;
+  session->completion = code;
+  session->state = FTP_CLEANUP;
+}
+
+static bool start_storage_job(FtpSession *session, FtpOp op) {
+  // A busy storage owner is normal backpressure. Retry on a later tick without
+  // changing the session's pending-job identity or reusing its data buffer.
+  if (session->storage_pending) {
+    return false;
+  }
+  if (op == FTP_UPLOAD_CREATE || op == FTP_UPLOAD_WRITE ||
+      op == FTP_UPLOAD_PUBLISH || op == FTP_UPLOAD_DROP) {
+    if (!session->io.upload ||
+        !session->io.upload(
+            session->io.fs_ctx,
+            op,
+            session->path,
+            session->temporary,
+            session->chunk,
+            op == FTP_UPLOAD_WRITE ? session->chunk_length : 0)) {
+      return false;
+    }
+    if (op == FTP_UPLOAD_WRITE) {
+      session->pending_write_length = session->chunk_length;
+      session->prefix_write = session->state == FTP_PREFIX_WRITE;
+    }
+  } else if (op == FTP_MKDIR || op == FTP_DELETE || op == FTP_RMDIR ||
+             op == FTP_RENAME) {
+    if (!session->io.manage ||
+        !session->io.manage(
+            session->io.fs_ctx,
+            op,
+            op == FTP_RENAME ? session->rename_from : session->path,
+            session->path)) {
+      return false;
+    }
+  } else if (op == FTP_DIRECT_OPEN) {
+    if (!session->io.open_upload ||
+        !session->io.open_upload(
+            session->io.fs_ctx, session->path, session->offset)) {
+      return false;
+    }
+  } else if (op == FTP_SET_TIME) {
+    if (!session->io.set_time ||
+        !session->io.set_time(
+            session->io.fs_ctx, session->path, session->fat_time)) {
+      return false;
+    }
+  } else if (op == FTP_SEEK) {
+    if (!session->io.seek ||
+        !session->io.seek(session->io.fs_ctx, session->offset)) {
+      return false;
+    }
+  } else if (!session->io.begin(session->io.fs_ctx, op, session->path)) {
+    return false; /* Shared owner busy; retry next tick. */
+  }
+  session->job = op;
+  session->storage_pending = true;
+  session->job_at = session->now;
+  return true;
+}
+
+void ftp_init(FtpSession *session,
+              const FtpConfig *session_config,
+              const FtpIo *io) {
+  memset(session, 0, sizeof(*session));
+  session->config = session_config;
+  session->io = *io;
+  strcpy(session->cwd, "/");
+  session->result.running = true;
+  session->facts = 7;
+}
+
+bool ftp_accept(FtpSession *session, uint32_t now) {
+  return ftp_accept_from(session, now, NULL);
+}
+
+bool ftp_accept_from(FtpSession *session, uint32_t now, const uint8_t peer[4]) {
+  if (!session->result.running || session->result.session ||
+      session->storage_pending || session->file || session->dir) {
+    return false;
+  }
+  FtpResult previous_result = session->result;
+  const FtpConfig *session_config = session->config;
+  FtpIo io = session->io;
+  uint8_t address[4];
+  memcpy(address, session->address, 4);
+  ftp_init(session, session_config, &io);
+  session->result = previous_result;
+  memcpy(session->address, address, 4);
+  session->result.session = true;
+  session->result.authenticated = false;
+  session->result.transferring = false;
+  if (peer) {
+    memcpy(session->peer, peer, 4);
+  }
+  session->event_session = ++event_sequence;
+  enqueue_event(session, FTP_EVENT_CONNECTED, 0);
+  session->now = session->last = now;
+  ++session->result.sessions;
+  queue_reply(session, "220 firmftp; trusted LAN only\r\n");
+  return true;
+}
+
+static bool secret_equal(const char *a, const char *b) {
+  size_t an = strlen(a), bn = strlen(b);
+  unsigned diff = (unsigned)(an ^ bn);
+  for (size_t i = 0; i < 64; ++i) {
+    diff |=
+        (i < an ? (unsigned char)a[i] : 0) ^ (i < bn ? (unsigned char)b[i] : 0);
+  }
+  return diff == 0;
+}
+
+static void dispatch_command(FtpSession *session) {
+  uint64_t restart = session->restart;
+  session->restart = 0;
+  bool rename_ready = session->rename_ready;
+  session->rename_ready = session->rename_pending = false;
+  char *argument = strchr(session->line, ' ');
+  if (argument) {
+    *argument++ = 0;
+  } else {
+    argument = session->line + strlen(session->line);
+  }
+  for (char *cursor = session->line; *cursor; ++cursor) {
+    if (*cursor >= 'a' && *cursor <= 'z') {
+      *cursor = (char)(*cursor - 'a' + 'A');
+    }
+    if (*cursor < 'A' || *cursor > 'Z') {
+      queue_reply(session, "500 Invalid command\r\n");
+      return;
+    }
+  }
+  const char *command = session->line;
+  ++session->result.commands;
+  // RNTO must immediately follow a successful RNFR. Any intervening command,
+  // including re-login, NOOP and malformed sequence, consumes the token.
+  // QUIT is orderly, unlike ABOR/control loss. Finish the outstanding operation
+  // and its terminal reply before 221; existing progress deadlines still apply.
+  if (!strcmp(command, "QUIT")) {
+    session->quit_pending = true;
+    return;
+  }
+  if (!strcmp(command, "NOOP")) {
+    queue_reply(session, "200 OK\r\n");
+    return;
+  }
+  if (!strcmp(command, "ABOR")) {
+    if ((session->state == FTP_UPLOAD_PUBLISHING ||
+         session->state == FTP_MANAGE || session->state == FTP_MFMT) &&
+        session->storage_pending) {
+      queue_reply(session, "225 Commit already in progress\r\n");
+      return;
+    }
+    if (session->state != FTP_IDLE) {
+      ++session->result.aborts;
+      begin_transfer_cleanup(session, 226);
+    } else {
+      close_transfer_sockets(session);
+      queue_reply(session, "225 No transfer\r\n");
+    }
+    return;
+  }
+  if (session->state != FTP_IDLE) {
+    queue_reply(session, "450 Operation in progress\r\n");
+    return;
+  }
+  if (!strcmp(command, "USER")) {
+    close_transfer_sockets(session);
+    session->result.authenticated = false;
+    session->user_ok = secret_equal(argument, session->config->user);
+    strcpy(session->cwd, "/");
+    queue_reply(session, "331 Password required\r\n");
+    return;
+  }
+  if (!strcmp(command, "PASS")) {
+    bool good =
+        secret_equal(argument, session->config->password) && session->user_ok;
+    session->user_ok = false;
+    if (good) {
+      session->result.authenticated = true;
+      ++session->result.logins;
+      enqueue_event(session, FTP_EVENT_LOGIN, 230);
+      queue_reply(session, "230 Logged in\r\n");
+    } else {
+      session->result.authenticated = false;
+      ++session->result.login_failures;
+      ++session->attempts;
+      enqueue_event(session, FTP_EVENT_LOGIN_FAILED, 530);
+      queue_reply(session, "530 Login failed\r\n");
+      if (session->attempts >= 3) {
+        session->closing = true;
+      }
+    }
+    return;
+  }
+  if (!strcmp(command, "SYST")) {
+    queue_reply(session, "215 UNIX Type: L8\r\n");
+    return;
+  }
+  if (!strcmp(command, "FEAT")) {
+    queue_reply(
+        session,
+        "211-Features\r\n EPSV\r\n PASV\r\n SIZE\r\n REST STREAM\r\n MDTM\r\n "
+        "MFMT\r\n UTF8\r\n MLST Type%s;Size%s;Modify%s;\r\n211 End\r\n",
+        session->facts & 1 ? "*" : "",
+        session->facts & 2 ? "*" : "",
+        session->facts & 4 ? "*" : "");
+    return;
+  }
+  if (!strcmp(command, "AUTH") || !strcmp(command, "PBSZ") ||
+      !strcmp(command, "PROT") || !strcmp(command, "PORT") ||
+      !strcmp(command, "EPRT")) {
+    queue_reply(session, "502 Unsupported\r\n");
+    return;
+  }
+  if (!session->result.authenticated) {
+    queue_reply(session, "530 Login required\r\n");
+    return;
+  }
+  if (!strcmp(command, "ALLO")) {
+    queue_reply(session, "202 Preallocation unnecessary\r\n");
+    return;
+  }
+  if (!strcmp(command, "MFMT")) {
+    if (!session->config->writes || !session->config->unlocked ||
+        !session->io.set_time) {
+      queue_reply(session, "550 Writes disabled or locally locked\r\n");
+      return;
+    }
+    char *path = strchr(argument, ' ');
+    int64_t utc;
+    if (!path) {
+      queue_reply(session, "501 Timestamp and path required\r\n");
+      return;
+    }
+    *path++ = 0;
+    if (!ftp_time_parse(argument, &utc)) {
+      queue_reply(session, "501 Invalid timestamp\r\n");
+      return;
+    }
+    session->fat_time =
+        ftp_utc_fat(utc, session->config->timezone_offset_minutes);
+    if (!session->fat_time) {
+      queue_reply(session, "550 Timestamp outside FAT range\r\n");
+      return;
+    }
+    if (!*path || !ftp_path(session->cwd, path, session->path) ||
+        !strcmp(session->path, "/")) {
+      queue_reply(session, "550 Invalid path or root\r\n");
+      return;
+    }
+    close_transfer_sockets(session);
+    session->state = FTP_MFMT;
+    return;
+  }
+  if (!strcmp(command, "OPTS")) {
+    if (!strcasecmp(argument, "UTF8 ON")) {
+      queue_reply(session, "200 UTF8 enabled\r\n");
+      return;
+    }
+    if (!strncasecmp(argument, "MLST", 4) &&
+        (!argument[4] || argument[4] == ' ')) {
+      unsigned facts = 0;
+      char *cursor = argument + 4;
+      if (*cursor) {
+        ++cursor;
+      }
+      while (*cursor) {
+        char *end = strchr(cursor, ';');
+        if (!end || end == cursor) {
+          queue_reply(session, "501 Invalid MLST fact list\r\n");
+          return;
+        }
+        *end = 0;
+        if (!strcasecmp(cursor, "Type")) {
+          facts |= 1;
+        } else if (!strcasecmp(cursor, "Size")) {
+          facts |= 2;
+        } else if (!strcasecmp(cursor, "Modify")) {
+          facts |= 4;
+        }
+        for (char *q = cursor; *q; ++q) {
+          if (!((*q >= 'A' && *q <= 'Z') || (*q >= 'a' && *q <= 'z') ||
+                (*q >= '0' && *q <= '9') || *q == '.' || *q == '-')) {
+            queue_reply(session, "501 Invalid fact\r\n");
+            return;
+          }
+        }
+        cursor = end + 1;
+      }
+      session->facts = facts;
+      queue_reply(session,
+                  "200 MLST OPTS %s%s%s\r\n",
+                  facts & 1 ? "Type;" : "",
+                  facts & 2 ? "Size;" : "",
+                  facts & 4 ? "Modify;" : "");
+      return;
+    }
+    queue_reply(session, "501 Unsupported option\r\n");
+    return;
+  }
+  if (!strcmp(command, "REST")) {
+    if (!session->binary) {
+      queue_reply(session, "504 Restart requires TYPE I or L 8\r\n");
+      return;
+    }
+    if (!*argument) {
+      queue_reply(session, "501 Restart offset required\r\n");
+      return;
+    }
+    uint64_t value = 0;
+    for (const char *cursor = argument; *cursor; ++cursor) {
+      if (*cursor < '0' || *cursor > '9') {
+        queue_reply(session, "501 Invalid offset\r\n");
+        return;
+      }
+      // Saturate numeric values above the supported file range; range errors
+      // belong to the subsequent transfer command, not REST syntax parsing.
+      if (value <= UINT32_MAX) {
+        value = value * 10 + (unsigned)(*cursor - '0');
+      }
+    }
+    session->restart = value;
+    queue_reply(session, "350 Restart position accepted\r\n");
+    return;
+  }
+  if (!strcmp(command, "PWD") || !strcmp(command, "XPWD")) {
+    queue_reply(session, "257 \"%s\"\r\n", session->cwd);
+    return;
+  }
+  if (!strcmp(command, "TYPE")) {
+    if (!strcasecmp(argument, "I") || !strcasecmp(argument, "L 8")) {
+      session->binary = true;
+      queue_reply(session, "200 Binary\r\n");
+    } else if (!strcasecmp(argument, "A") || !strcasecmp(argument, "A N")) {
+      session->binary = false;
+      queue_reply(session, "200 ASCII; local LF line endings\r\n");
+    } else {
+      queue_reply(session, "504 Unsupported type\r\n");
+    }
+    return;
+  }
+  if (!strcmp(command, "MODE") || !strcmp(command, "STRU")) {
+    queue_reply(session,
+                (!strcasecmp(argument, !strcmp(command, "MODE") ? "S" : "F"))
+                    ? "200 OK\r\n"
+                    : "504 Unsupported\r\n");
+    return;
+  }
+  if (!strcmp(command, "PASV") || !strcmp(command, "EPSV")) {
+    bool epsv = !strcmp(command, "EPSV");
+    if (*argument && (!epsv || strcmp(argument, "1"))) {
+      queue_reply(session,
+                  epsv ? "522 IPv4 only (1)\r\n" : "501 No argument\r\n");
+      return;
+    }
+    close_transfer_sockets(session);
+    session->passive_port = session->io.listen(
+        session->io.ctx, session->config->first, session->config->last);
+    session->passive_at = session->now;
+    if (!session->passive_port) {
+      queue_reply(session, "425 No passive port available\r\n");
+    } else if (epsv) {
+      queue_reply(session,
+                  "229 Entering Extended Passive Mode (|||%u|)\r\n",
+                  session->passive_port);
+    } else {
+      queue_reply(session,
+                  "227 Entering Passive Mode (%u,%u,%u,%u,%u,%u)\r\n",
+                  session->address[0],
+                  session->address[1],
+                  session->address[2],
+                  session->address[3],
+                  session->passive_port >> 8,
+                  session->passive_port & 255);
+    }
+    return;
+  }
+  bool rnfr = !strcmp(command, "RNFR"), rnto = !strcmp(command, "RNTO");
+  FtpOp mutation =
+      !strcmp(command, "MKD") || !strcmp(command, "XMKD")   ? FTP_MKDIR
+      : !strcmp(command, "RMD") || !strcmp(command, "XRMD") ? FTP_RMDIR
+      : !strcmp(command, "DELE")                            ? FTP_DELETE
+      : rnto                                                ? FTP_RENAME
+                                                            : FTP_FS_NONE;
+  if (rnfr || mutation) {
+    if (!session->config->writes || !session->config->unlocked ||
+        !session->io.manage) {
+      queue_reply(session, "550 Writes disabled or locally locked\r\n");
+      return;
+    }
+    if (rnto && !rename_ready) {
+      queue_reply(session, "503 RNFR required immediately before RNTO\r\n");
+      return;
+    }
+    if (!*argument || !ftp_path(session->cwd, argument, session->path) ||
+        !strcmp(session->path, "/")) {
+      queue_reply(session, "550 Invalid path or export root\r\n");
+      return;
+    }
+    close_transfer_sockets(session);
+    session->management = mutation;
+    session->rename_pending = rnfr;
+    session->state = rnfr ? FTP_RENAME_FROM : FTP_MANAGE;
+    return;
+  }
+  bool stor = !strcmp(command, "STOR");
+  if (stor && (!session->config->writes || !session->config->unlocked ||
+               !session->io.upload ||
+               (session->config->direct_uploads && !session->io.open_upload))) {
+    close_transfer_sockets(session);
+    queue_reply(session, "550 Writes disabled or locally locked\r\n");
+    return;
+  }
+  bool up = !strcmp(command, "CDUP") || !strcmp(command, "XCUP");
+  bool cwd = !strcmp(command, "CWD") || !strcmp(command, "XCWD") || up,
+       size = !strcmp(command, "SIZE"), retr = !strcmp(command, "RETR"),
+       list = !strcmp(command, "LIST") || !strcmp(command, "NLST") ||
+              !strcmp(command, "MLSD"),
+       mdtm = !strcmp(command, "MDTM"), mlst = !strcmp(command, "MLST");
+  if (!cwd && !size && !retr && !list && !stor && !mdtm && !mlst) {
+    queue_reply(session, "502 Unsupported command\r\n");
+    return;
+  }
+  if (up) {
+    argument = "..";
+  }
+  if ((!list && !mlst && !*argument) ||
+      !ftp_path(session->cwd, argument, session->path) ||
+      (stor && !strcmp(session->path, "/"))) {
+    if (retr || list || stor) {
+      close_transfer_sockets(session);
+    }
+    queue_reply(session, "550 Invalid or outside-root path\r\n");
+    return;
+  }
+  // RFC 3659 section 4.2 permits refusing SIZE rather than scanning the file
+  // to count its converted wire representation. MLST Size remains local size.
+  if (size && !session->binary) {
+    queue_reply(session, "550 Size unavailable for TYPE A; use TYPE I\r\n");
+    return;
+  }
+  if ((retr || stor) && restart > UINT32_MAX) {
+    close_transfer_sockets(session);
+    queue_reply(session, "554 Restart offset out of range\r\n");
+    return;
+  }
+  if (cwd) {
+    session->state = FTP_CWD_STAT;
+  } else if (size) {
+    session->state = FTP_SIZE_STAT;
+  } else if (mdtm) {
+    session->state = FTP_MDTM_STAT;
+  } else if (mlst) {
+    session->state = FTP_MLST_STAT;
+  } else {
+    if (!session->passive_port) {
+      queue_reply(session, "425 Use PASV or EPSV first\r\n");
+      return;
+    }
+    session->transfer_kind = stor   ? FTP_TRANSFER_UPLOAD
+                             : retr ? FTP_TRANSFER_DOWNLOAD
+                                    : FTP_TRANSFER_LIST;
+    session->offset = (uint32_t)restart;
+    session->machine_listing = !strcmp(command, "MLSD");
+    session->uploading = stor;
+    session->upload_eof = false;
+    session->temp_owned = false;
+    session->ascii_cr = false;
+    session->chunk_receive_credit = 0;
+    session->upload_received = session->upload_written =
+        session->upload_synced = 0;
+    session->sync_at = session->now;
+    session->credit = 0;
+    session->temp_attempts = 0;
+    session->temporary[0] = 0;
+    session->listing_single = false;
+    session->state =
+        stor ? (session->config->direct_uploads ? FTP_DIRECT_CREATING
+                                                : FTP_UPLOAD_CHECK)
+             : (retr ? FTP_RETR_STAT : FTP_LIST_STAT);
+    session->listing_names = !strcmp(command, "NLST");
+    session->result.transferring = true;
+    session->transfer_queued = session->transfer_acked = 0;
+    session->transfer_at = session->progress = session->now;
+  }
+}
+
+// RFC 854 IAC framing precedes FTP line/UTF-8 validation (RFC 959 section 5.2).
+// No Telnet options are enabled: DO/WILL receive WONT/DONT. IP/DM and other
+// two-byte commands are consumed; ABOR itself performs cancellation. lwIP's
+// urgent-marked payload follows the normal receive path, tested with real TCP.
+// Subnegotiation is ignored with a byte bound, never stored on heap/stack.
+enum {
+  TELNET_DATA,
+  TELNET_IAC,
+  TELNET_WILL,
+  TELNET_WONT,
+  TELNET_DO,
+  TELNET_DONT,
+  TELNET_SB,
+  TELNET_SB_IAC
+};
+
+static int telnet_byte(FtpSession *session, uint8_t c) {
+  switch (session->telnet_state) {
+    case TELNET_DATA:
+      if (c != 255) {
+        return 1;
+      }
+      session->telnet_state = TELNET_IAC;
+      return 0;
+    case TELNET_IAC:
+      session->telnet_state = TELNET_DATA;
+      if (c == 255) {
+        return 1; /* Escaped literal; still subject to UTF-8 validation. */
+      }
+      if (c == 251) {
+        session->telnet_state = TELNET_WILL;
+      } else if (c == 252) {
+        session->telnet_state = TELNET_WONT;
+      } else if (c == 253) {
+        session->telnet_state = TELNET_DO;
+      } else if (c == 254) {
+        session->telnet_state = TELNET_DONT;
+      } else if (c == 250) {
+        session->telnet_state = TELNET_SB;
+        session->telnet_bytes = 0;
+      }
+      return 0;
+    case TELNET_WILL:
+    case TELNET_DO:
+      // ftp_feed never consumes input while a control reply is pending.
+      session->reply[0] = (char)255;
+      session->reply[1] =
+          (char)(session->telnet_state == TELNET_DO ? 252 : 254);
+      session->reply[2] = (char)c;
+      session->reply_length = 3;
+      // fall through
+    case TELNET_WONT:
+    case TELNET_DONT:
+      session->telnet_state = TELNET_DATA;
+      return 0;
+    case TELNET_SB:
+    case TELNET_SB_IAC:
+      if (++session->telnet_bytes > FTP_LINE) {
+        return -1;
+      }
+      if (session->telnet_state == TELNET_SB_IAC) {
+        session->telnet_state = c == 240 ? TELNET_DATA : TELNET_SB;
+      } else if (c == 255) {
+        session->telnet_state = TELNET_SB_IAC;
+      }
+      return 0;
+    default:
+      return -1;
+  }
+}
+
+size_t ftp_feed(FtpSession *session, const uint8_t *data, size_t length) {
+  size_t used = 0;
+  while (used < length && !session->dead && !session->closing &&
+         !session->quit_pending && !session->reply_length) {
+    uint8_t byte = data[used++];
+    session->last = session->now;
+    int decoded = telnet_byte(session, byte);
+    if (decoded < 0) {
+      goto malformed;
+    }
+    if (!decoded) {
+      continue;
+    }
+    if (session->cr && byte != '\n') {
+      goto malformed;
+    }
+    if (byte == '\n') {
+      session->cr = false;
+      session->line[session->command_length] = 0;
+      if (!ftp_utf8(session->line)) {
+        goto malformed;
+      }
+      dispatch_command(session);
+      erase(session->line, sizeof(session->line));
+      session->command_length = 0;
+      break;
+    }
+    if (byte == '\r') {
+      session->cr = true;
+      continue;
+    }
+    if (byte < 32 || byte == 127 ||
+        session->command_length >= sizeof(session->line) - 1) {
+      goto malformed;
+    }
+    session->line[session->command_length++] = (char)byte;
+    continue;
+  malformed:
+    ++session->result.malformed;
+    enqueue_event(session, FTP_EVENT_MALFORMED, 500);
+    erase(session->line, sizeof(session->line));
+    session->command_length = 0;
+    begin_transfer_cleanup(session, 0);
+    queue_reply(session, "500 Malformed or overlong line\r\n");
+    session->closing = true;
+  }
+  return used;
+}
+
+void ftp_connected(FtpSession *session) {
+  session->connected = true;
+  session->progress = session->now;
+}
+
+void ftp_data_lost(FtpSession *session) {
+  session->connected = false;
+  if (session->result.transferring) {
+    ++session->result.aborts;
+    begin_transfer_cleanup(session, 426);
+  } else {
+    close_transfer_sockets(session);
+  }
+}
+
+size_t ftp_upload_receive(FtpSession *session,
+                          const uint8_t *data,
+                          size_t length) {
+  if (session->state != FTP_UPLOAD_RECEIVING || session->upload_eof ||
+      session->chunk_length || session->storage_pending || !length) {
+    return 0;
+  }
+  // Local text uses LF; RFC 959/854 NVT uses CRLF and CR-NUL. Retain one CR
+  // across receive boundaries. Bare LF and malformed bare CR are preserved,
+  // including a final CR at EOF. Other bytes (including UTF-8) pass unchanged.
+  // Reserve space for a CR retained from the previous call, so disk jobs are
+  // still <=1024 bytes. Credit counts WIRE bytes, not converted disk bytes.
+  bool had_pending_cr = session->ascii_cr;
+  size_t limit = FTP_CHUNK - (had_pending_cr ? 1u : 0u), disk_bytes = 0;
+  if (length > limit) {
+    length = limit;
+  }
+  if (session->binary) {
+    memcpy(session->chunk, data, length);
+    disk_bytes = length;
+  } else {
+    for (size_t i = 0; i < length; ++i) {
+      uint8_t byte = data[i];
+      if (session->ascii_cr) {
+        session->ascii_cr = false;
+        if (byte == '\n') {
+          session->chunk[disk_bytes++] = '\n';
+          continue;
+        }
+        session->chunk[disk_bytes++] = '\r';
+        if (byte == 0) {
+          continue;
+        }
+      }
+      if (byte == '\r') {
+        session->ascii_cr = true;
+      } else {
+        session->chunk[disk_bytes++] = byte;
+      }
+    }
+  }
+  if ((uint64_t)session->offset + session->upload_written + disk_bytes +
+          (session->ascii_cr ? 1u : 0u) >
+      FTP_UPLOAD_MAX_FILE) {
+    begin_transfer_cleanup(session, 552);
+    return 0;
+  }
+  session->chunk_length = disk_bytes;
+  session->chunk_receive_credit =
+      length + (had_pending_cr ? 1u : 0u) - (session->ascii_cr ? 1u : 0u);
+  session->upload_received += length;
+  session->result.received += length;
+  session->progress = session->last = session->now;
+  return length;
+}
+
+size_t ftp_upload_credit(FtpSession *session) {
+  size_t bytes = session->credit;
+  session->credit = 0;
+  return bytes;
+}
+
+void ftp_upload_eof(FtpSession *session) {
+  if (session->state == FTP_UPLOAD_RECEIVING ||
+      session->state == FTP_UPLOAD_CHECKPOINT) {
+    session->upload_eof = true;
+    session->progress = session->last = session->now;
+  }
+}
+
+void ftp_acked(FtpSession *session, size_t bytes) {
+  if (bytes > session->transfer_queued - session->transfer_acked) {
+    begin_transfer_cleanup(session, 426);
+    return;
+  }
+  session->transfer_acked += bytes;
+  session->result.acked += bytes;
+  session->progress = session->last = session->now;
+}
+
+void ftp_control_lost(FtpSession *session) {
+  session->dead = true;
+  session->reply_length = 0;
+  erase(session->line, sizeof(session->line));
+  begin_transfer_cleanup(session, 0);
+}
+
+void ftp_stop(FtpSession *session) {
+  session->result.running = false;
+  ftp_control_lost(session);
+}
+
+bool ftp_session_done(const FtpSession *session) {
+  return (session->dead || session->closing) && !session->reply_length &&
+         session->state == FTP_IDLE && !session->storage_pending;
+}
+
+static int facts_line(FtpSession *session,
+                      const FtpFsResult *storage_result,
+                      const char *name,
+                      char *out,
+                      size_t capacity) {
+  char type[16] = "", size[32] = "", modify[24] = "", stamp[15];
+  if (session->facts & 1) {
+    snprintf(type,
+             sizeof(type),
+             "type=%s;",
+             storage_result->directory ? "dir" : "file");
+  }
+  if ((session->facts & 2) && !storage_result->directory) {
+    snprintf(
+        size, sizeof(size), "size=%lu;", (unsigned long)storage_result->size);
+  }
+  if ((session->facts & 4) && storage_result->has_time &&
+      ftp_time_text(storage_result->modified, stamp)) {
+    snprintf(modify, sizeof(modify), "modify=%s;", stamp);
+  }
+  return snprintf(out, capacity, "%s%s%s %s\r\n", type, size, modify, name);
+}
+
+// LIST permissions describe configured application access, not POSIX ownership.
+// Directory x means traversal; FAT RDO applies to regular files, not
+// directories. A writer lock or a later storage error can still refuse a listed
+// operation.
+static bool listing_line(FtpSession *session,
+                         const FtpFsResult *storage_result,
+                         const char *name) {
+  int n;
+  if (session->listing_names) {
+    n = snprintf((char *)session->chunk, FTP_CHUNK, "%s\r\n", name);
+  } else if (session->machine_listing) {
+    n = facts_line(
+        session, storage_result, name, (char *)session->chunk, FTP_CHUNK);
+  } else {
+    char date[24] = "??? ?? ????", stamp[15], check[15];
+    // Validate UTC first, bounding arithmetic even for malformed adapter input.
+    if (storage_result->has_time &&
+        ftp_time_text(storage_result->modified, check) &&
+        ftp_time_text(
+            storage_result->modified +
+                (int64_t)session->config->timezone_offset_minutes * 60,
+            stamp)) {
+      static const char *months[] = {"Jan",
+                                     "Feb",
+                                     "Mar",
+                                     "Apr",
+                                     "May",
+                                     "Jun",
+                                     "Jul",
+                                     "Aug",
+                                     "Sep",
+                                     "Oct",
+                                     "Nov",
+                                     "Dec"};
+      unsigned month =
+          (unsigned)(stamp[4] - '0') * 10 + (unsigned)(stamp[5] - '0');
+      unsigned day =
+          (unsigned)(stamp[6] - '0') * 10 + (unsigned)(stamp[7] - '0');
+      // Six-month convention: 183 days, with one hour of clock-skew tolerance.
+      // If RTC is unavailable, retain the explicit year rather than inventing
+      // now.
+      bool recent =
+          storage_result->has_clock &&
+          ftp_time_text(storage_result->observed_at, check) &&
+          storage_result->modified >=
+              storage_result->observed_at - 183LL * 86400 &&
+          storage_result->modified <= storage_result->observed_at + 3600;
+      if (recent) {
+        snprintf(date,
+                 sizeof(date),
+                 "%s %2u %.2s:%.2s",
+                 months[month - 1],
+                 day,
+                 stamp + 8,
+                 stamp + 10);
+      } else {
+        snprintf(
+            date, sizeof(date), "%s %2u  %.4s", months[month - 1], day, stamp);
+      }
+    }
+    bool writable = session->config->writes && session->config->unlocked &&
+                    (storage_result->directory || !storage_result->read_only);
+    const char *mode = storage_result->directory
+                           ? (writable ? "drwxrwxrwx" : "dr-xr-xr-x")
+                           : (writable ? "-rw-rw-rw-" : "-r--r--r--");
+    n = snprintf((char *)session->chunk,
+                 FTP_CHUNK,
+                 "%s 1 ftp ftp %13lu %s %s\r\n",
+                 mode,
+                 (unsigned long)storage_result->size,
+                 date,
+                 name);
+  }
+  if (n < 0 || (size_t)n >= FTP_CHUNK) {
+    return false;
+  }
+  session->chunk_length = (size_t)n;
+  return true;
+}
+
+static void complete(FtpSession *session, FtpFsResult *storage_result) {
+  FtpOp op = session->job;
+  session->storage_pending = false;
+  session->job = FTP_FS_NONE;
+  uint32_t ms = session->now - session->job_at;
+  if (ms > session->result.max_fs_ms) {
+    session->result.max_fs_ms = ms;
+  }
+  if (op == FTP_SOURCE_OPEN && !storage_result->error) {
+    session->source = true;
+  }
+  if (op == FTP_SOURCE_CLOSE) {
+    session->source = false;
+  }
+  if ((op == FTP_OPEN || op == FTP_DIRECT_OPEN) && !storage_result->error) {
+    session->file = true;
+  }
+  if (op == FTP_UPLOAD_CREATE && !storage_result->error) {
+    session->file = true;
+    session->temp_owned = true;
+  }
+  if (op == FTP_UPLOAD_WRITE) {
+    ++session->result.write_jobs;
+    session->result.write_ms += ms;
+    if (storage_result->bytes > session->pending_write_length) {
+      storage_result->error = 1;
+      storage_result->bytes = 0;
+    }
+    if (session->prefix_write) {
+      session->result.prefix_copied += storage_result->bytes;
+    } else {
+      session->upload_written += storage_result->bytes;
+      session->result.written += storage_result->bytes;
+    }
+    if (!storage_result->error &&
+        storage_result->bytes != session->pending_write_length) {
+      storage_result->error = 1;
+    }
+    if (!storage_result->error) {
+      if (!session->prefix_write) {
+        session->credit += session->chunk_receive_credit;
+      }
+      session->chunk_receive_credit = 0;
+      session->chunk_length = 0;
+      session->progress = session->last = session->now;
+    }
+  }
+  if ((op == FTP_UPLOAD_SYNC || (op == FTP_CLOSE && session->uploading &&
+                                 session->config->direct_uploads)) &&
+      !storage_result->error) {
+    session->result.synced += session->upload_written - session->upload_synced;
+    session->upload_synced = session->upload_written;
+    session->sync_at = session->now;
+  }
+  if (op == FTP_UPLOAD_DROP) {
+    session->temp_owned = false;
+    if (storage_result->error) {
+      ++session->result.retained_temps;
+    }
+  }
+  if (op == FTP_UPLOAD_PUBLISH) {
+    // Rename may have changed metadata before an I/O/sync error. Never unlink
+    // either name after an ambiguous commit, which could destroy shared data.
+    session->temp_owned = false;
+    if (storage_result->error) {
+      ++session->result.retained_temps;
+    } else {
+      ++session->result.uploads;
+    }
+  }
+  if (session->state == FTP_UPLOAD_CHECK && !session->offset &&
+      storage_result->error == FTP_UPLOAD_MISSING) {
+    session->state = FTP_UPLOAD_CREATING;
+    return;
+  }
+  if (session->state == FTP_UPLOAD_CREATING &&
+      storage_result->error == FTP_UPLOAD_EXISTS &&
+      session->temp_attempts < 16) {
+    session->temporary[0] = 0;
+    return;
+  }
+  if (op == FTP_DIROPEN && !storage_result->error) {
+    session->dir = true;
+  }
+  if (op == FTP_CLOSE) {
+    session->file = false;
+  }
+  if (op == FTP_DIRCLOSE) {
+    session->dir = false;
+  }
+  if (storage_result->error) {
+    if (!session->failure_result) {
+      session->failure_op = op;
+      session->failure_result = storage_result->error;
+    }
+    ++session->result.fs_errors;
+    if (storage_result->error != FTP_UPLOAD_MISSING &&
+        storage_result->error != FTP_UPLOAD_EXISTS &&
+        storage_result->error != FTP_FS_DENIED &&
+        storage_result->error != FTP_FS_BUSY &&
+        storage_result->error != FTP_UPLOAD_RANGE) {
+      ++session->result.io_errors;
+      enqueue_event(session, FTP_EVENT_STORAGE_ERROR, storage_result->error);
+    }
+    if (session->state == FTP_CLEANUP) {
+      if (session->completion != 0) {
+        session->completion = 451;
+      }
+      return;
+    }
+    begin_transfer_cleanup(
+        session,
+        storage_result->error == FTP_UPLOAD_RANGE ? 554
+        : storage_result->error == FTP_FS_BUSY    ? 450
+        : storage_result->error == FTP_FS_DENIED ||
+                storage_result->error == FTP_UPLOAD_MISSING ||
+                storage_result->error == FTP_UPLOAD_EXISTS
+            ? 550
+            : 451);
+    return;
+  }
+  if (session->state == FTP_CLEANUP) {
+    return;
+  }
+  switch (session->state) {
+    case FTP_UPLOAD_CHECK:
+      if (storage_result->directory) {
+        begin_transfer_cleanup(session, 550);
+      } else if (session->offset > storage_result->size) {
+        begin_transfer_cleanup(session, 554);
+      } else {
+        session->state =
+            session->offset ? FTP_PREFIX_OPEN : FTP_UPLOAD_CREATING;
+      }
+      break; /* Existing files are replaced only after successful staging. */
+    case FTP_RENAME_FROM:
+      if (!session->rename_pending) {
+        queue_reply(session, "503 Rename selection cancelled\r\n");
+        session->state = FTP_IDLE;
+        break;
+      }
+      session->rename_pending = false;
+      strcpy(session->rename_from, session->path);
+      session->rename_ready = true;
+      session->state = FTP_IDLE;
+      queue_reply(session, "350 Source accepted; send RNTO\r\n");
+      break;
+    case FTP_MFMT: {
+      int64_t utc;
+      char stamp[15];
+      if (!ftp_fat_utc(session->fat_time,
+                       session->config->timezone_offset_minutes,
+                       &utc) ||
+          !ftp_time_text(utc, stamp)) {
+        begin_transfer_cleanup(session, 451);
+        break;
+      }
+      queue_reply(session, "213 Modify=%s; %s\r\n", stamp, session->path);
+      enqueue_event(session, FTP_EVENT_MANAGED, FTP_SET_TIME);
+      session->state = FTP_IDLE;
+      break;
+    }
+    case FTP_MANAGE:
+      enqueue_event(session, FTP_EVENT_MANAGED, (int)session->management);
+      if (session->management == FTP_MKDIR) {
+        queue_reply(session, "257 \"%s\" created\r\n", session->path);
+      } else {
+        queue_reply(session, "250 File operation complete\r\n");
+      }
+      session->state = FTP_IDLE;
+      break;
+    case FTP_PREFIX_OPEN:
+      session->state = FTP_UPLOAD_CREATING;
+      break;
+    case FTP_UPLOAD_CREATING:
+      if (session->source) {
+        session->prefix_remaining = session->offset;
+        session->state = FTP_PREFIX_READ;
+      } else {
+        enqueue_event(session, FTP_EVENT_UPLOAD_START, 0);
+        queue_reply(session,
+                    "150 Opening %s upload connection\r\n",
+                    session->binary ? "binary" : "ASCII");
+        session->state = FTP_UPLOAD_RECEIVING;
+      }
+      break;
+    case FTP_PREFIX_READ:
+      if (!storage_result->bytes || storage_result->bytes > FTP_CHUNK) {
+        begin_transfer_cleanup(session, 451);
+        break;
+      }
+      session->chunk_length = storage_result->bytes > session->prefix_remaining
+                                  ? session->prefix_remaining
+                                  : storage_result->bytes;
+      memcpy(session->chunk, storage_result->data, session->chunk_length);
+      session->prefix_remaining -= (uint32_t)session->chunk_length;
+      session->result.file_read += storage_result->bytes;
+      session->state = FTP_PREFIX_WRITE;
+      break;
+    case FTP_PREFIX_WRITE:
+      session->state =
+          session->prefix_remaining ? FTP_PREFIX_READ : FTP_PREFIX_CLOSE;
+      break;
+    case FTP_PREFIX_CLOSE:
+      enqueue_event(session, FTP_EVENT_UPLOAD_START, 0);
+      queue_reply(session, "150 Opening binary upload connection\r\n");
+      session->state = FTP_UPLOAD_RECEIVING;
+      break;
+    case FTP_DIRECT_CREATING:
+      enqueue_event(session, FTP_EVENT_UPLOAD_START, 0);
+      queue_reply(session,
+                  "150 Opening %s upload connection\r\n",
+                  session->binary ? "binary" : "ASCII");
+      session->state = FTP_UPLOAD_RECEIVING;
+      break;
+    case FTP_UPLOAD_TRUNCATING:
+      session->state = FTP_UPLOAD_SYNCING;
+      break;
+    case FTP_UPLOAD_CHECKPOINT:
+      session->state = FTP_UPLOAD_RECEIVING;
+      break;
+    case FTP_UPLOAD_RECEIVING:
+      break;
+    case FTP_UPLOAD_SYNCING:
+      session->state = FTP_UPLOAD_CLOSING;
+      break;
+    case FTP_UPLOAD_CLOSING:
+      if (session->config->direct_uploads) {
+        ++session->result.uploads;
+        session->state = FTP_UPLOAD_FINISHED;
+      } else {
+        session->state = FTP_UPLOAD_PUBLISHING;
+      }
+      break;
+    case FTP_UPLOAD_PUBLISHING:
+      session->state = FTP_UPLOAD_FINISHED;
+      break;
+    case FTP_CWD_STAT:
+      if (storage_result->directory) {
+        strcpy(session->cwd, session->path);
+        queue_reply(session, "250 Directory changed\r\n");
+      } else {
+        queue_reply(session, "550 Not a directory\r\n");
+      }
+      session->state = FTP_IDLE;
+      break;
+    case FTP_SIZE_STAT:
+      if (storage_result->directory) {
+        queue_reply(session, "550 Not a file\r\n");
+      } else {
+        queue_reply(
+            session, "213 %lu\r\n", (unsigned long)storage_result->size);
+      }
+      session->state = FTP_IDLE;
+      break;
+    case FTP_MDTM_STAT: {
+      char stamp[15];
+      if (storage_result->directory || !storage_result->has_time ||
+          !ftp_time_text(storage_result->modified, stamp)) {
+        queue_reply(session, "550 Modification time unavailable\r\n");
+      } else {
+        queue_reply(session, "213 %s\r\n", stamp);
+      }
+      session->state = FTP_IDLE;
+      break;
+    }
+    case FTP_MLST_STAT: {
+      // Format into the session's larger control buffer, not its 1 KiB data
+      // chunk.
+      queue_reply(session, "250-Listing\r\n ");
+      int n = facts_line(session,
+                         storage_result,
+                         session->path,
+                         session->reply + session->reply_length,
+                         sizeof(session->reply) - session->reply_length);
+      if (n < 0 ||
+          (size_t)n >= sizeof(session->reply) - session->reply_length) {
+        session->reply_length = 0;
+        queue_reply(session, "451 Metadata too large\r\n");
+      } else {
+        session->reply_length += (size_t)n;
+        queue_reply(session, "250 End\r\n");
+      }
+      session->state = FTP_IDLE;
+      break;
+    }
+    case FTP_RETR_STAT:
+      if (storage_result->directory) {
+        begin_transfer_cleanup(session, 550);
+      } else if (session->offset > storage_result->size) {
+        begin_transfer_cleanup(session, 554);
+      } else {
+        session->remaining = storage_result->size - session->offset;
+        session->state = FTP_RETR_OPEN;
+      }
+      break;
+    case FTP_RETR_OPEN:
+      if (session->offset) {
+        session->state = FTP_RETR_SEEK;
+        break;
+      }
+      // fall through
+    case FTP_RETR_SEEK:
+      enqueue_event(session, FTP_EVENT_DOWNLOAD_START, 0);
+      queue_reply(session,
+                  "150 Opening %s data connection\r\n",
+                  session->binary ? "binary" : "ASCII");
+      session->state = FTP_FILE_READ;
+      break;
+    case FTP_LIST_STAT:
+      if (storage_result->directory) {
+        session->state = FTP_LIST_OPEN;
+        break;
+      }
+      if (session->machine_listing) {
+        begin_transfer_cleanup(session, 550);
+        break;
+      } /* MLSD is directory-only. */
+      if (!listing_line(
+              session, storage_result, strrchr(session->path, '/') + 1)) {
+        begin_transfer_cleanup(session, 451);
+        break;
+      }
+      session->listing_single = true;
+      queue_reply(session, "150 Opening listing data connection\r\n");
+      session->state = FTP_LIST_READ;
+      break;
+    case FTP_LIST_OPEN:
+      queue_reply(session, "150 Opening listing data connection\r\n");
+      session->state = FTP_LIST_READ;
+      break;
+    case FTP_FILE_READ:
+      if (storage_result->bytes > FTP_CHUNK ||
+          storage_result->bytes > session->remaining ||
+          (!storage_result->bytes && session->remaining)) {
+        begin_transfer_cleanup(session, 451);
+        break;
+      }
+      session->chunk_length = 0;
+      if (session->binary) {
+        memcpy(session->chunk, storage_result->data, storage_result->bytes);
+        session->chunk_length = storage_result->bytes;
+      } else {
+        for (size_t i = 0; i < storage_result->bytes; ++i) {
+          uint8_t c = storage_result->data[i];
+          if (c == '\n' || c == '\r') {
+            session->chunk[session->chunk_length++] = '\r';
+            session->chunk[session->chunk_length++] = c == '\n' ? '\n' : 0;
+          } else {
+            session->chunk[session->chunk_length++] = c;
+          }
+        }
+      }
+      session->remaining -= storage_result->bytes;
+      session->result.file_read += storage_result->bytes;
+      break;
+    case FTP_LIST_READ:
+      if (storage_result->end) {
+        session->state = FTP_FINISH;
+        break;
+      }
+      if (!memchr(storage_result->name, 0, sizeof(storage_result->name)) ||
+          !ftp_name(storage_result->name)) {
+        ++session->result.skipped_entries;
+        break;
+      }
+      if (!listing_line(session, storage_result, storage_result->name)) {
+        begin_transfer_cleanup(session, 451);
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+void ftp_tick(FtpSession *session, uint32_t now) {
+  session->now = now;
+  if (session->storage_pending) {
+    if (session->io.poll(session->io.fs_ctx, &poll_result)) {
+      complete(session, &poll_result);
+    }
+  }
+  if (!session->result.session && !session->storage_pending) {
+    if (!session->result.running) {
+      session->result.stopped = true;
+    }
+    return;
+  }
+  if (session->reply_length &&
+      session->io.control(
+          session->io.ctx, session->reply, session->reply_length)) {
+    erase(session->reply, sizeof(session->reply));
+    session->reply_length = 0;
+  }
+  if (session->result.session && !session->dead && !session->closing &&
+      now - session->last >= 300000u && !session->result.transferring) {
+    queue_reply(session, "421 Idle timeout\r\n");
+    session->quit_pending = false;
+    session->closing = true;
+    begin_transfer_cleanup(session, 0);
+  }
+  if (session->passive_port && session->state == FTP_IDLE &&
+      now - session->passive_at >= 15000u) {
+    close_transfer_sockets(session);
+  }
+  if (session->result.transferring && session->state != FTP_CLEANUP &&
+      ((!session->connected && now - session->passive_at >= 15000u) ||
+       now - session->progress >= 60000u)) {
+    ++session->result.aborts;
+    begin_transfer_cleanup(session, session->connected ? 426 : 425);
+  }
+  if (session->storage_pending) {
+    return;
+  }
+  if (session->state == FTP_CLEANUP) {
+    if (session->source) {
+      start_storage_job(session, FTP_SOURCE_CLOSE);
+      return;
+    }
+    if (session->file) {
+      start_storage_job(session, FTP_CLOSE);
+      return;
+    }
+    if (session->dir) {
+      start_storage_job(session, FTP_DIRCLOSE);
+      return;
+    }
+    if (session->temp_owned) {
+      start_storage_job(session, FTP_UPLOAD_DROP);
+      return;
+    }
+    if (session->reply_length) {
+      return;
+    }
+    if (session->completion == 226) {
+      queue_reply(session, "426 Transfer aborted\r\n226 Abort complete\r\n");
+    } else if (session->completion && session->failure_result) {
+      queue_reply(session,
+                  "%d Filesystem failure (operation %u, result %d)\r\n",
+                  session->completion,
+                  (unsigned)session->failure_op,
+                  session->failure_result);
+    } else if (session->completion) {
+      queue_reply(session, "%d Operation failed\r\n", session->completion);
+    }
+    session->failure_op = FTP_FS_NONE;
+    session->failure_result = 0;
+    if (session->result.transferring) {
+      enqueue_event(session, FTP_EVENT_TRANSFER_FAILED, session->completion);
+    }
+    session->transfer_kind = FTP_TRANSFER_NONE;
+    session->state = FTP_IDLE;
+    session->result.transferring = false;
+    session->completion = 0;
+    session->uploading = false;
+    session->upload_eof = false;
+    session->credit = 0;
+    session->chunk_receive_credit = 0;
+    session->ascii_cr = false;
+  }
+  if (session->quit_pending && session->state == FTP_IDLE &&
+      !session->reply_length && !session->dead) {
+    session->quit_pending = false;
+    close_transfer_sockets(session);
+    session->closing = true;
+    queue_reply(session, "221 Goodbye\r\n");
+  }
+  if (ftp_session_done(session)) {
+    if (session->result.session) {
+      enqueue_event(session, FTP_EVENT_DISCONNECTED, 0);
+    }
+    session->result.session = false;
+    session->result.authenticated = false;
+    if (!session->result.running) {
+      session->result.stopped = true;
+    }
+    return;
+  }
+  if (session->reply_length || session->dead || session->closing) {
+    return;
+  }
+  switch (session->state) {
+    case FTP_DIRECT_CREATING:
+      start_storage_job(session, FTP_DIRECT_OPEN);
+      break;
+    case FTP_UPLOAD_TRUNCATING:
+      start_storage_job(session, FTP_UPLOAD_TRUNCATE);
+      break;
+    case FTP_UPLOAD_CHECKPOINT:
+      start_storage_job(session, FTP_UPLOAD_SYNC);
+      break;
+    case FTP_UPLOAD_CHECK:
+      start_storage_job(session, FTP_STAT);
+      break;
+    case FTP_PREFIX_OPEN:
+      start_storage_job(session, FTP_SOURCE_OPEN);
+      break;
+    case FTP_PREFIX_READ:
+      start_storage_job(session, FTP_SOURCE_READ);
+      break;
+    case FTP_PREFIX_WRITE:
+      start_storage_job(session, FTP_UPLOAD_WRITE);
+      break;
+    case FTP_PREFIX_CLOSE:
+      start_storage_job(session, FTP_SOURCE_CLOSE);
+      break;
+    case FTP_RETR_SEEK:
+      start_storage_job(session, FTP_SEEK);
+      break;
+    case FTP_UPLOAD_CREATING:
+      if (!session->temporary[0]) {
+        size_t dir = (size_t)(strrchr(session->path, '/') - session->path) + 1;
+        if (dir + 12 >= sizeof(session->temporary) ||
+            temp_sequence >= 0x0fffffff) {
+          begin_transfer_cleanup(session, 452);
+          break;
+        }
+        memcpy(session->temporary, session->path, dir);
+        snprintf(session->temporary + dir,
+                 sizeof(session->temporary) - dir,
+                 "F%07lX.TMP",
+                 (unsigned long)++temp_sequence);
+        ++session->temp_attempts;
+      }
+      start_storage_job(session, FTP_UPLOAD_CREATE);
+      break;
+    case FTP_UPLOAD_RECEIVING:
+      if (session->config->direct_uploads &&
+          session->upload_written > session->upload_synced &&
+          now - session->sync_at >= 5000u) {
+        session->state = FTP_UPLOAD_CHECKPOINT;
+        start_storage_job(session, FTP_UPLOAD_SYNC);
+      } else if (session->chunk_length) {
+        start_storage_job(session, FTP_UPLOAD_WRITE);
+      } else if (session->upload_eof && session->ascii_cr) {
+        session->chunk[0] = '\r';
+        session->chunk_length = session->chunk_receive_credit = 1;
+        session->ascii_cr = false;
+        start_storage_job(session, FTP_UPLOAD_WRITE);
+      } else if (session->upload_eof) {
+        session->state = session->config->direct_uploads ? FTP_UPLOAD_TRUNCATING
+                                                         : FTP_UPLOAD_SYNCING;
+        start_storage_job(session,
+                          session->config->direct_uploads ? FTP_UPLOAD_TRUNCATE
+                                                          : FTP_UPLOAD_SYNC);
+      }
+      break;
+    case FTP_UPLOAD_SYNCING:
+      start_storage_job(session, FTP_UPLOAD_SYNC);
+      break;
+    case FTP_UPLOAD_CLOSING:
+      start_storage_job(session, FTP_CLOSE);
+      break;
+    case FTP_UPLOAD_PUBLISHING:
+      start_storage_job(session, FTP_UPLOAD_PUBLISH);
+      break;
+    case FTP_UPLOAD_FINISHED:
+      if (!session->io.close_data(session->io.ctx, false)) {
+        break;
+      }
+      session->connected = false;
+      session->io.unlisten(session->io.ctx);
+      session->passive_port = 0;
+      enqueue_event(session, FTP_EVENT_TRANSFER_DONE, 226);
+      session->transfer_kind = FTP_TRANSFER_NONE;
+      session->state = FTP_IDLE;
+      session->result.transferring = false;
+      session->uploading = false;
+      ++session->result.transfers;
+      queue_reply(session, "226 Transfer complete\r\n");
+      break;
+    case FTP_MFMT:
+      start_storage_job(session, FTP_SET_TIME);
+      break;
+    case FTP_MANAGE:
+      start_storage_job(session, session->management);
+      break;
+    case FTP_MDTM_STAT:
+    case FTP_MLST_STAT:
+    case FTP_RENAME_FROM:
+    case FTP_CWD_STAT:
+    case FTP_SIZE_STAT:
+    case FTP_RETR_STAT:
+    case FTP_LIST_STAT:
+      start_storage_job(session, FTP_STAT);
+      break;
+    case FTP_RETR_OPEN:
+      start_storage_job(session, FTP_OPEN);
+      break;
+    case FTP_LIST_OPEN:
+      start_storage_job(session, FTP_DIROPEN);
+      break;
+    case FTP_FILE_READ:
+    case FTP_LIST_READ:
+      if (!session->connected) {
+        break;
+      }
+      if (session->chunk_length) {
+        size_t n = session->chunk_length > FTP_CHUNK ? FTP_CHUNK
+                                                     : session->chunk_length;
+        if (!session->io.data(session->io.ctx, session->chunk, n)) {
+          break;
+        }
+        session->transfer_queued += n;
+        session->result.queued += n;
+        session->chunk_length -= n;
+        if (session->chunk_length) {
+          memmove(session->chunk, session->chunk + n, session->chunk_length);
+          break;
+        }
+        // data() copied the complete chunk; start the next bounded asynchronous
+        // read now rather than spending another radio-poll interval idle.
+      }
+      if (session->state == FTP_LIST_READ && session->listing_single) {
+        session->state = FTP_FINISH;
+        break;
+      }
+      if (session->state == FTP_FILE_READ && !session->remaining) {
+        session->state = FTP_FINISH;
+        break;
+      }
+      start_storage_job(
+          session, session->state == FTP_FILE_READ ? FTP_READ : FTP_DIRNEXT);
+      break;
+    case FTP_FINISH:
+      if (session->file) {
+        start_storage_job(session, FTP_CLOSE);
+        break;
+      }
+      if (session->dir) {
+        start_storage_job(session, FTP_DIRCLOSE);
+        break;
+      }
+      if (session->transfer_acked == session->transfer_queued &&
+          session->io.close_data(session->io.ctx, false)) {
+        session->connected = false;
+        session->io.unlisten(session->io.ctx);
+        session->passive_port = 0;
+        enqueue_event(session, FTP_EVENT_TRANSFER_DONE, 226);
+        session->transfer_kind = FTP_TRANSFER_NONE;
+        ++session->result.transfers;
+        session->result.transferring = false;
+        session->state = FTP_IDLE;
+        queue_reply(session, "226 Transfer complete\r\n");
+      }
+      break;
+    default:
+      break;
+  }
 }

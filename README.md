@@ -67,6 +67,10 @@ commands, path rules, upload completion and cancellation.
 the existing `openagbfirm:latest` container. No build downloads private firmware.
 See [build and test instructions](docs/TESTING.md).
 
+Project-owned C/C++ uses the [maintenance style guide](docs/CODING_STYLE.md).
+Run `make format` to apply it and `make check-format` to check for drift with
+clang-format 23.1.3. These commands leave Python and upstream code untouched.
+
 Full-SD export, file management, Transmit interoperability, logging, a 30-minute
 mixed-transfer soak and AP-loss recovery passed on the documented console.
 Release `63abf930fc76` also passed its focused hardware smoke check. This remains

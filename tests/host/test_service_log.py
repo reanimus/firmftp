@@ -14,7 +14,7 @@ class ServiceLog(unittest.TestCase):
         for path, prefix in [('source/sdio/sdio.c', 'sdio'), ('source/radio/radio.c', 'radio'), ('source/security/wifi_session.c', 'wifi')]:
             source = (ROOT / path).read_text()
             for suffix in ('error', 'stage'):
-                names += re.search(r'const char \*' + prefix + '_' + suffix + r'_name\([^)]*\)\n\{.*?^\}', source, re.S | re.M).group() + '\n'
+                names += re.search(r'const char \*' + prefix + '_' + suffix + r'_name\([^)]*\)\s*\{.*?^\}', source, re.S | re.M).group() + '\n'
         main = (ROOT / 'source/arm11/main.c').read_text()
         stages = main[main.index('static void stage_level('):main.index('static const char *model_name(')]
         callbacks = main[main.index('static void radio_stage('):main.index('static RadioError wifi_control(')]

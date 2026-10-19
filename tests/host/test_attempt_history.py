@@ -1,6 +1,7 @@
 """Exercise the actual bounded attempt-history helpers used by native main."""
 from pathlib import Path
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class AttemptHistory(unittest.TestCase):
     def test_many_retries_keep_recent_records(self):
         source = (ROOT / 'source/arm11/main.c').read_text()
-        record = next(line for line in source.splitlines() if line.startswith('typedef struct') and line.endswith(' Attempt;'))
+        record = re.search(r'typedef struct\s*\{[^}]*\}\s*Attempt;', source).group(0)
         start = source.index('static Attempt *next_attempt(void)')
         helpers = source[start:source.index('static bool record_attempt(void)', start)]
         program = r'''

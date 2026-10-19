@@ -1,0 +1,16 @@
+# Upstream, materialized dependencies, artifacts and historical source exports.
+/upstream/**
+/libraries/**
+/build/**
+/dist/**
+/local/**
+/reference/**
+/reviews/**
+# These are upstream wrappers or exact upstream helper extractions.
+/source/wpa_upstream/**
+/source/wpa_port/ff_wpa_os_helpers.c
+# Synthetic byte-vector fixtures have their own generator/provenance.
+/tests/host/auth_vectors.h
+/tests/host/group_vectors.h
+/tests/host/key_vectors.h
+/tests/host/ip_fixtures.h

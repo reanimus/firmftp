@@ -1,5 +1,25 @@
 # Current status
 
+## C/C++ readability cleanup
+
+Project-owned C/C++ now uses the OpenTitan-inspired [maintenance style](CODING_STYLE.md):
+consistent formatting and braces, expanded owner/buffer/length names, named public
+parameters, and comments on lifetimes, completion, byte-ring logging and recovery.
+`make format` / `make check-format` use clang-format 23.1.3; CI pins the same version
+and wheel hash. Python is outside this style policy. Its changes are limited to
+formatter/build tooling and tests that extract the reformatted C declarations.
+Upstream dependencies, generated vectors, compiler standards and wire/INI formats
+are unchanged.
+
+`bbf89eba6cb5` debug/release both build and validate. All 28 C sanitizer runs and
+179 Python tests pass; all 101 selected files pass the formatting check. A literal
+audit preserves string/numeric contents and order. Both release ARM9/ARM11 binary
+images are byte-identical to hardware-tested `5c794d7df4c4` after substituting only
+the embedded source ID. [Validation record](../tests/hardware/READABILITY-001-build.json).
+The new bundle is `dist/firmftp-release-bbf89eba6cb5.zip`; it has not been deployed
+or physically tested. `5c794d7df4c4` remains the hardware-tested release. The
+current handoff describes a focused smoke check if deployment is requested.
+
 ## Subsystem naming cleanup
 
 Milestone-prefixed source files, APIs, types, build identity macros and diagnostic
