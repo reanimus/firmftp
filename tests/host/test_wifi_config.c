@@ -1,21 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-#include "m2_radio.h"
-#include "m0_config.h"
+#include "radio.h"
+#include "legacy_config.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
 static const char base[]="schema=m3-preflight-v1\nexport_root=sd:/ftp/\nfirmware_profile=ar6014-nwm-11264\n";
-static bool zero(const M2Config *c)
+static bool zero(const WifiConfig *c)
 {
-    M2Config empty={0}; return !memcmp(c,&empty,sizeof(empty));
+    WifiConfig empty={0}; return !memcmp(c,&empty,sizeof(empty));
 }
 static void check(const char *suffix,const void *want,size_t n)
 {
     char input[513]; int size=snprintf(input,sizeof(input),"%s%s",base,suffix);
     assert(size>0 && (size_t)size<sizeof(input));
-    M2Config c; memset(&c,0xff,sizeof(c));
-    unsigned e=m3_parse_config(input,(size_t)size,&c);
+    WifiConfig c; memset(&c,0xff,sizeof(c));
+    unsigned e=wifi_parse_config(input,(size_t)size,&c);
     if(want) assert(!e && c.ssid_length==n && !memcmp(c.ssid,want,n));
     else assert(e && zero(&c));
 }
@@ -24,7 +24,7 @@ int main(int argc,char **argv)
     if(argc==2 && !strcmp(argv[1],"--parse-public-fixture")) {
         /* Host-only parser adapter for synthetic fixtures; never linked on ARM. */
         char b[513]; size_t n=fread(b,1,sizeof(b),stdin); assert(!ferror(stdin));
-        M2Config c; unsigned e=m3_parse_config(b,n,&c);
+        WifiConfig c; unsigned e=wifi_parse_config(b,n,&c);
         if(e) { assert(zero(&c)); putchar(1); }
         else { putchar(0); putchar(c.allow_log_write); putchar(c.plaintext_credentials); putchar(c.ssid_length); assert(fwrite(c.ssid,1,c.ssid_length,stdout)==c.ssid_length); }
         return 0;
@@ -52,7 +52,7 @@ int main(int argc,char **argv)
     for(unsigned t=0;t<10000;++t) {
         char b[160]; size_t n=sizeof(base)-1; memcpy(b,base,n); memcpy(b+n,"ssid=",5); n+=5;
         for(unsigned i=0;i<t%66;++i) { rng=rng*1664525u+1013904223u; b[n++]=(char)(rng>>24); }
-        M2Config c; unsigned e=m3_parse_config(b,n,&c);
+        WifiConfig c; unsigned e=wifi_parse_config(b,n,&c);
         if(e) assert(zero(&c)); else assert(c.ssid_length>0 && c.ssid_length<=32);
     }
     puts("PASS literal UTF-8/hex SSID bounds, duplicate rejection and 10000 structured fuzz cases");

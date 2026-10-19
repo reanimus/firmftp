@@ -23,8 +23,8 @@ import sys
 import time
 import warnings
 from prepare_sd import safe_path
-from m4_fixtures import BLOCK
-from m4_client import CheckFailed
+from ftp_fixtures import BLOCK
+from ftp_read_client import CheckFailed
 
 SENTINEL=BLOCK[:513]
 def prepare(root,host,export_root="sd:/ftp/"):

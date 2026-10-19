@@ -1,4 +1,4 @@
-Calico reference algorithms used in source/sdio/m1_sdio.c
+Calico reference algorithms used in source/sdio/sdio.c
 Copyright fincs, devkitPro
 Pinned commit: 81b75e314d57ed1784545e28554e567f26f572f1
 Modified for firmftp 2026-10-06; see docs/M1-SDIO.md.

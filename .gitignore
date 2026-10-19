@@ -36,9 +36,8 @@ nonce-*.used
 /arm11/*.bin
 /arm11/*.elf
 
-# Private M4 credentials/test client reports stay local. Public blank template is allowlisted.
+# Legacy private credentials/test client reports stay local.
 **/m4.ini
-!config/m4.ini
 
 # One active private configuration; public blank template only.
 **/firmftp.ini

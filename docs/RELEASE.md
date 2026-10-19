@@ -7,13 +7,16 @@ compiler versions and file hashes are supplied in each bundle's `manifest.json`
 and `SHA256SUMS`; `TEST_REQUEST.md` identifies that bundle's hardware handoff.
 
 
-Current candidate: **`firmftp-release-63abf930fc76`**, 389120 bytes, FIRM SHA-256
-`1b5c24d22ce4abb17e5e55a4b7462ffd65c8d434a96d5bcc077d8ecab80e9bf1`.
-Matching debug build: `firmftp-debug-63abf930fc76`, 406528 bytes, SHA-256
-`c785c5985284adbc858b5d52387189eb9d948be6c6ed51b6534b669c2edce45d`.
-Both are BUILD_VERIFIED. Release passed its focused hardware smoke check; the
-matching new debug binary remains HARDWARE_PENDING. Host checks passed 28 C sanitizer
-runs and 169 Python tests. [Build evidence](../tests/hardware/RELEASE-CHECK-001-build.json).
+Current candidate: **`firmftp-release-5c794d7df4c4`**, 389120 bytes, FIRM SHA-256
+`6bee7450d784c0e09d2a1c706fecebd5f52f10aebdba70e7d35cfb82b6c8dba2`.
+Matching debug build: `firmftp-debug-5c794d7df4c4`, 406528 bytes, SHA-256
+`fbc4f90e2cfb15e6231a769cef65ea4b45eca51843f3861bbefc13cc58ecf7f4`.
+Both are BUILD_VERIFIED. Release passed the focused
+[NAMING-001 hardware check](../tests/hardware/NAMING-001-result.json); the matching
+debug binary remains HARDWARE_PENDING. Host checks passed 28 C sanitizer runs and
+177 Python tests. [Build evidence](../tests/hardware/NAMING-001-build.json).
+The source now uses subsystem names and pinned dependency submodules; legacy
+formats and archived evidence remain compatible.
 
 ## Supported behavior
 
@@ -37,15 +40,16 @@ runs and 169 Python tests. [Build evidence](../tests/hardware/RELEASE-CHECK-001-
 | --- | --- |
 | Tested setup | One 3DS XL, Luma3DS 13.4, two TP-Link Omada EAP660 APs, mixed WPA2/3 SSID negotiated as WPA2-CCMP |
 | Known-good debug identity | `firmftp-debug-b7166b1b6a07`; 406528 bytes; SHA-256 `229e829e9cd62babb576d4d4777e26239300dc361e0ee839c029ca690a3cd883` |
-| Release-mode smoke check | [RELEASE-CHECK-001](../tests/hardware/RELEASE-CHECK-001-result.json): three binary/ASCII jobs, ordinary-client browsing, SD sentinel readback and orderly shutdown on `firmftp-release-63abf930fc76` |
+| Refactored release check | [NAMING-001](../tests/hardware/NAMING-001-result.json): three concurrent binary/ASCII jobs, group rekey, SD sentinel readback and service shutdown on `5c794d7df4c4`; ordinary-client browsing not separately confirmed |
+| Earlier release-mode smoke check | [RELEASE-CHECK-001](../tests/hardware/RELEASE-CHECK-001-result.json): three binary/ASCII jobs, ordinary-client browsing, SD sentinel readback and orderly shutdown on `firmftp-release-63abf930fc76` |
 | 30-minute mixed transfers | [RELIABILITY-001](../tests/hardware/RELIABILITY-001-result.json): 1813.146 seconds, 246 checked jobs, six GTK updates during soak; combined procedure subsequently failed at passive stale-socket check |
 | Recovery and integrity | [RELIABILITY-002](../tests/hardware/RELIABILITY-002-result.json): corrected client passed fresh login, old-session invalidation, write relock and binary/ASCII transfers; readiness restored after 69.535 seconds |
 | Ordinary client | [TRANSMIT-ASCII-003](../tests/hardware/TRANSMIT-ASCII-003-result.json): Transmit 5.11.7 binary/ASCII integrity and five parallel transfers on its named artifact |
 | Independent log levels | [LOG-LEVELS-001](../tests/hardware/LOG-LEVELS-001-result.json): native DEBUG file records and exit details with INFO display configuration |
 | Earlier focused features | [Testing index](TESTING.md): file management, root confinement, timestamps/UTF-8, resume, cancellation and log rotation, each tied to its tested artifact |
 
-Native source, libraries and platform patches are unchanged from b7166b1b6a07.
-Rebuilt artifacts have new identities because host tooling and README are part of
+The naming refactor preserves native runtime logic, with subsystem names and
+updated diagnostic labels. Earlier rebuilt artifacts had new identities because host tooling and README are part of
 the source digest. Release mode uses LTO/NDEBUG and debug mode includes additional
 runtime checks; compilation alone does not establish a release-mode hardware pass.
 The release artifact passed its short smoke check. The original ten explicitly recorded

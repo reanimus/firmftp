@@ -13,15 +13,15 @@ static unsigned slot_of(const char *p)
 static size_t written;static unsigned log_writes,ftp_jobs,draws;static PrintConsole bottom,*selected=&bottom;
 static char allocated_history[LOG_SCROLLBACK_MIN];
 void *fcramAlloc(size_t n){assert(n==sizeof(allocated_history));return allocated_history;}
-uint32_t m0_ticks(void) {return clock_ms;}
-uint32_t m0_ticks_per_ms(void) {return 1;}
-void m0_fault(const char *s) {fprintf(stderr,"FAULT %s\n",s);abort();}
+uint32_t platform_ticks(void) {return clock_ms;}
+uint32_t platform_ticks_per_ms(void) {return 1;}
+void platform_fault(const char *s) {fprintf(stderr,"FAULT %s\n",s);abort();}
 PrintConsole *consoleSelect(PrintConsole *c) {PrintConsole *old=selected;selected=c;return old;}
 PrintConsole *consoleInit(GfxLcd lcd,PrintConsole *c) {assert(lcd==GFX_LCD_TOP);selected=c;return c;}
 u32 ee_printf(const char *fmt,...) {(void)fmt;assert(selected==&top);++draws;return 0;}
 void GFX_flushBuffers(void) {}
 void cleanDCacheRange(const void *p,size_t n) {(void)p;(void)n;}
-void m3_secret_clear(void *p,size_t n) {memset(p,0,n);}
+void wifi_secret_clear(void *p,size_t n) {memset(p,0,n);}
 Result fStat(const char *p,FILINFO *out)
 {assert(!pending);assert(!strcmp(p,"sdmc:/ftp"));memset(out,0,sizeof(*out));out->fattrib=AM_DIR;strcpy(out->fname,"ftp");return 0;}
 bool PXI_beginCmd(u32 cmd,const u32 *args,u32 words)

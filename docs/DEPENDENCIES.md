@@ -33,7 +33,7 @@ Original provenance remains recorded alongside that verification.
 ## Clean upstream trees and local patches
 
 Submodules stay at upstream commits. Local platform/security changes remain in
-`patches/libn3ds-m0.patch` and `patches/wpa_supplicant-native-includes.patch` in the
+`patches/libn3ds-platform.patch` and `patches/wpa_supplicant-native-includes.patch` in the
 main repository. `libraries/dependencies.json` records their hashes and expected
 patched-file hashes; `libraries/*.upstream.json` records original selected files.
 

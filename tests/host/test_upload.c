@@ -248,5 +248,5 @@ int main(void)
   if(!lost) assert(strstr(s.wire,"225 Commit")&&strstr(s.wire,"226 Transfer complete"));
  }
  char path[FTP_PATH];assert(!ftp_path("/","/F0000001.TMP",path)&&!ftp_path("/","/f0a0b001.tmp/x",path));
- puts("M5 uploads: authorization, exclusive temps, integrity, storage credit, write/sync/close/commit failures, ambiguous commit retention, collisions, cancellation and size limit passed");
+ puts("FTP uploads: authorization, exclusive temps, integrity, storage credit, write/sync/close/commit failures, ambiguous commit retention, collisions, cancellation and size limit passed");
 }

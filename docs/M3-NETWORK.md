@@ -146,7 +146,7 @@ has been observed on hardware. The synthetic ARP28/SNAP8/padding10 fixture remai
 host regression coverage. Nonzero padding and other surplus remain errors.
 
 M3-005 checks common header/length/extent/padding before protocol dispatch.
-Other LLC triples or SNAP OUIs produce M3_FRAME_SNAP, a counted discard in the
+Other LLC triples or SNAP OUIs produce NET_FRAME_SNAP, a counted discard in the
 preflight, never an IP/auth input. Unknown EtherTypes were already ignored;
 this applies the same ownership policy before EtherType decoding. The bounded
 discard is not validation/implementation of the unknown protocol. Truncated
@@ -164,7 +164,7 @@ protocol handler, crypto downgrade or new radio command is added.
 Local auth workspace is fixed; EAPOL <=512 bytes. HMAC-SHA1/PRF uses the reviewed
 primitive as required by WPA2. PTK48 is KCK16/KEK16/TK16, ordered MACs/nonces.
 M1 checks state/destination/AP/descriptor, nonzero ANonce, zero MIC, key-info008a,
-key length16 and bounded IE data. At most four M1s; retries keep ANonce and never
+key length16 and bounded IE data. At most four Sdios; retries keep ANonce and never
 lower replay. M2 uses key-info010a, key length0, replay/SNonce and canonical RSN IE
 matching APP_IE. PMK is erased after PTK derivation.
 
@@ -184,7 +184,7 @@ M4 is 99 EAPOL bytes, key-info030a, key length/nonce/key data zero, copied repla
 and HMAC-SHA1-128. It is submitted before keys, following the reviewed hostap
 ordering. A duplicate M3 may retain or increase replay but must otherwise match
 the prior authenticated frame; only replay/MIC changes are allowed. It resends
-M4, never unwraps/reinstalls keys or resets packet counters. Maximum four M3s.
+M4, never unwraps/reinstalls keys or resets packet counters. Maximum four Wifis.
 New ANonce, M1 after readiness, changed pairwise key data or unsupported rekey stops
 this finite experiment. It is not a complete long-running supplicant yet.
 
@@ -413,7 +413,7 @@ two authenticated renewals during its complete physical ten-minute stream.
 ## M3-008 incorrect-key failure probe
 
 This dedicated native artifact uses the configured known AP and existing auth
-input. After validation/durable nonce reservation, m3_bad_pmk_init copies PMK32
+input. After validation/durable nonce reservation, wifi_bad_pmk_init copies PMK32
 to a fixed local buffer and flips bit0 of byte0. If that would be all-zero, it
 uses byte0=2; the result is always nonzero and different from the original.
 It initializes the normal auth engine with that key, then zeroes the temporary.
@@ -471,12 +471,12 @@ predicted declared0/available1 form; M3-008's own bytes remain unavailable. A sy
 issued parser and passes after correction. Host tests cover all 256 possible
 tail declarations, exact/one-extra lengths, adjacent truncation/excess, compact
 forms and stale-field reset with ASan allocations. Actual preflight tests cover
-four wrong-key M2s then a full disconnect, malformed events that must not count
+four wrong-key Radios then a full disconnect, malformed events that must not count
 as expected rejection, and full disconnect after DHCP with IP/resource cleanup.
 No classifier, security, radio timing, AP configuration or credential change.
 
 **M3-009 / HARDWARE_PASS:** one reported cold retry with the same bad-key probe,
-no client. Final stage M3 BAD KEY CHECK PASSED; four M1/M2 exchanges then valid
+no client. Final stage BAD KEY CHECK PASSED; four M1/M2 exchanges then valid
 DISCONNECTED in 3,338.103 ms. Full payload11, declared0/available1 confirms the
 placeholder form; reason4/status2 are retained without treating them as an
 independent password diagnosis. Channel11, nonce slot8. No M3 MIC, M4/keys/SYNC

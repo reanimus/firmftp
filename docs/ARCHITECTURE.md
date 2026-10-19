@@ -170,3 +170,26 @@ only its existing 1 KiB output chunk, with ACK-gated completion and normal passi
 connection/cancellation cleanup. MLSD remains directory-only. LIST permissions
 are application hints, not an authorization mechanism; every mutation still
 checks the configured/local unlock and filesystem locks.
+
+## Implementation naming
+
+Current code is named by responsibility: `platform_*` for native clocks, waits
+and panic handling; `sdio_*` for host-controller transport; `radio_*` for firmware,
+HTC/WMI and scanning; `wifi_*` for credentials, authentication and the connection
+session; `net_*` for IP/frame integration; and `tcp_diag_*` / `test_stream_*` for
+the finite memory diagnostic. FTP keeps its existing `ftp_*` interfaces.
+Build identity macros are `FIRMFTP_BUILD_ID` and `FIRMFTP_SOURCE_SHORT`. Local
+libn3ds changes are reproduced by `patches/libn3ds-platform.patch`.
+
+Operator tools are `memory_client.py`, `ftp_read_client.py`, `ftp_fixtures.py`
+and the existing read/write `ftp_client.py`. `tests/host/ftp_posix.c` builds the
+host adapter `build/host/ftp-posix`. Legacy example configurations live under
+`config/legacy/`, named for their purpose. New bundle manifests identify
+`product=firmftp`; deployment still understands archived milestone manifests.
+
+Historical test IDs, configuration schemas and filenames used for migration,
+fixture manifests, memory/auth protocol magic bytes, and WPA handshake message
+numbering remain intact for compatibility or provenance. These are not current
+implementation-layer names. Archived requests/results retain their original tool
+paths and belong with their original bundles. New download fixture manifests use
+`firmftp-read-fixtures-v1`; the read client also accepts the old schema.

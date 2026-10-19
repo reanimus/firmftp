@@ -1,13 +1,37 @@
 """Artifact-specific release-candidate handoff; prior hardware evidence stays scoped."""
 from build import FIRM_NAME
-from m4_request import request as prior_request
+
+DEPENDENCY_INVENTORY = """ open_agb_firm
+401c3dff900f658d3edf77ababcfaf5dca54a0a8; libn3ds
+ccbb6a94d60bea2e6a1901263251636b192bad3f; FatFs
+1cb54bc00235c93b33c76b0de4267bc10015562d; TinyCrypt SHA-256
+cf24c907a61c01bc2c4e1ee0ae24457c27a840a2; MbedTLS 3.6.5 SHA-1/AES-128/CTR_DRBG at official commit
+e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df, Apache-2.0 choice;
+lwIP 2.2.1 commit77dcd25a72509eb83f72b033d219b1d40cd8eb95, BSD-3-Clause,
+NO_SYS=1 raw API, IPv4/UDP/DHCP/ARP/ACD/ICMP/TCP. Calico/Linux are protocol references. Linked hostap/wpa_supplicant
+9c6ac75f731cf64f7b91af95325caa1a49f9676e is BSD-3-Clause. Imported-file hashes, notices,
+compiler/linker/packager identities and native CPU/ABI/map checks accompany the bundle.
+
+Runtime profile **ar6014-nwm-11264**: SDIO0271:0201, chip0d000001,
+BMI2300006f/type2, WMI230000eb/fields2/3/PHY2. Existing user-provided runtime files
+under `sd:/3ds/firmftp/firmware/ar6014-nwm-11264/` remain required:
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| database.bin | 488 | 58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03 |
+| main_type4.bin | 42475 | 99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b |
+| stub_code.bin | 790 | c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea |
+| stub_data.bin | 56 | 3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d |
+
+
+Default Linux 6x10 font from the pinned libn3ds snapshot, unchanged; provenance
+hashes are in libraries/libn3ds.upstream.json. No separate font dependency.
+
+"""
 
 
 def request(m):
-    # Reuse the pinned dependency/profile inventory, not the historical procedure.
-    prior = prior_request(m)
-    dependencies = prior.split('**Dependencies / expected firmware profile and hashes:**', 1)[1].split('**Changed since last known-good build:**', 1)[0]
-    dependencies = dependencies.replace('MbedTLS 3.6.5 SHA-1/AES-128/CTR_DRBG from\nAndroid3DS 3227b806deb5bd1a3ba1a03fb4fc94a5bab23162, Apache-2.0 choice;', 'MbedTLS 3.6.5 SHA-1/AES-128/CTR_DRBG at official commit\ne185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df, Apache-2.0 choice; selected files\nidentical to the original Android3DS import;')
+    dependencies = DEPENDENCY_INVENTORY
     return f'''# RELEASE-CHECK-001 — HARDWARE_PENDING
 
 **Test ID / milestone:** RELEASE-CHECK-001; release-candidate smoke check.
@@ -30,13 +54,11 @@ results must be recorded separately even with a shared source identity.
 
 **Dependencies / expected firmware profile and hashes:**{dependencies}
 
-**Changed since last known-good build:** Release documentation and evidence
-consolidation, current handoff, corrected host recovery client, explicit release
-packaging target and directly accessible sanitized evidence in bundles. Native
-source, selected library contents, patches and CPU/linker settings are unchanged from
-b7166b1b6a07. Dependencies now use pinned submodules and verified generated
-subsets; see docs/DEPENDENCIES.md. New build identity reflects the host tooling/README changes; release
-mode has different compiler flags from the hardware-tested debug binary.
+**Changed since last known-good build:** Rename milestone-based implementation
+files, APIs, types, variables and host tools by subsystem/purpose. Update local
+libn3ds patch references and build metadata. Protocol bytes, existing INI formats,
+legacy migration and archived test evidence remain compatible. Host tests and
+native builds verify the refactor; this artifact has not yet run on hardware.
 
 **Console and launch method needed:** Existing 3DS XL / Luma3DS 13.4; full power
 off, launch directly through Luma without HOME Menu. This request is one launch.

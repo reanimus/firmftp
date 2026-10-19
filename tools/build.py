@@ -10,7 +10,6 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-MILESTONE = "m6"
 FIRM_NAME = "firmftp.firm"
 sys.path.insert(0, str(ROOT / "tools"))
 from verify_firm import verify
@@ -34,13 +33,13 @@ def source_files():
     if any(p.is_symlink() for p in paths):
         raise RuntimeError("Build inputs must be regular workspace files")
     for p in paths:
-        if p.name in ("m4.ini","firmftp.ini") and p!=ROOT/"config"/p.name: raise RuntimeError("Private console inputs cannot enter source bundle")
+        if p.name in ("m4.ini","ftp.ini","firmftp.ini") and p not in (ROOT/"config/legacy/ftp.ini",ROOT/"config/firmftp.ini"): raise RuntimeError("Private console inputs cannot enter source bundle")
         if p.suffix.lower() in ('.app','.cxi','.cia','.code') or p.name in ('main_type4.bin','stub_code.bin','stub_data.bin','database.bin','m3-auth.bin','m3-psk.txt') or p.name.startswith(('m3-auth-','m3-psk-')) or (p.name.startswith('nonce-') and p.suffix=='.used'):
             raise RuntimeError('Private console inputs are forbidden in build/source inputs')
-    public_config((ROOT/'config/m2.ini').read_text())
-    public_config((ROOT/'config/m3.ini').read_text(), 'm3-preflight-v1')
+    public_config((ROOT/'config/legacy/scan.ini').read_text())
+    public_config((ROOT/'config/legacy/wifi.ini').read_text(), 'm3-preflight-v1')
     from setup_ftp import DEFAULTS
-    if (ROOT/'config/m4.ini').read_text()!=DEFAULTS: raise RuntimeError('M4 public config must contain blank credentials and fixed public defaults')
+    if (ROOT/'config/legacy/ftp.ini').read_text()!=DEFAULTS: raise RuntimeError('Legacy FTP public config must contain blank credentials and fixed public defaults')
     from firmftp_config import DEFAULTS as UNIFIED_DEFAULTS
     if (ROOT/"config/firmftp.ini").read_text()!=UNIFIED_DEFAULTS: raise RuntimeError("Unified public config must contain blank credentials and safe defaults")
     return sorted(set(paths))
@@ -102,7 +101,7 @@ def build(mode):
     build_id = "firmftp-" + mode + "-" + digest[:12]
     generated = ROOT/"build/generated"
     generated.mkdir(parents=True, exist_ok=True)
-    (generated/"build_id.h").write_text('#define M0_BUILD_ID "'+build_id+'"\n#define M0_SOURCE_SHORT "'+digest[:12]+'"\n')
+    (generated/"build_id.h").write_text('#define FIRMFTP_BUILD_ID "'+build_id+'"\n#define FIRMFTP_SOURCE_SHORT "'+digest[:12]+'"\n')
     from profile_header import generate
     generate(ROOT/'config/firmware-profiles.json',generated/'firmware_profile.h')
     for cpu in ("arm9", "arm11"):
@@ -125,7 +124,7 @@ def build(mode):
     revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True)
     dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, text=True, capture_output=True)
     artifact_names=[FIRM_NAME]+[cpu+"."+suffix for cpu in ("arm9","arm11") for suffix in ("elf","bin","map","lst")]
-    manifest = {"build_id": build_id, "milestone": MILESTONE, "runtime_config": "firmftp-v1", "configurable_export_root": True, "startup_fixture": False, "mode": mode, "source_revision": revision.stdout.strip() if revision.returncode==0 else "UNBORN",
+    manifest = {"build_id": build_id, "product": "firmftp", "runtime_config": "firmftp-v1", "configurable_export_root": True, "startup_fixture": False, "mode": mode, "source_revision": revision.stdout.strip() if revision.returncode==0 else "UNBORN",
                 "dirty": bool(dirty.stdout) or revision.returncode!=0, "build_input_sha256": digest,
                 "input_hashes": index, "tools": versions, "validation": checked,
                 "artifacts": {name: sha(out/name) for name in artifact_names}}

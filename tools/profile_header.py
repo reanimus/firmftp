@@ -15,7 +15,7 @@ def generate(source,output):
             'helper_execute':'helper_execute','helper_parameter':'helper_parameter','main_load':'main_load',
             'dataset_load':'dataset_load'}
     lines=['/* Generated from config/firmware-profiles.json; no private blobs. */',
-           'static const M2Profile firmware_profile = {', '    .id="'+p['id']+'",',
+           'static const RadioProfile firmware_profile = {', '    .id="'+p['id']+'",',
            '    .bmi_type='+str(p['bmi_type'])+',']
     for name,key in fields.items(): lines.append('    .'+name+'=0x'+format(int(p[key],16),'x')+'u,')
     lines.append('    .blobs={')

@@ -25,7 +25,7 @@ class ReliabilityClient(unittest.TestCase):
         self.addCleanup(self.stop)
 
     def start(self, mode):
-        self.server = subprocess.Popen([str(ROOT / 'build/host/m4-posix'), str(self.root), '4', mode],
+        self.server = subprocess.Popen([str(ROOT / 'build/host/ftp-posix'), str(self.root), '4', mode],
                                        stdout=subprocess.PIPE, stderr=self.errors, text=True)
         self.port = int(self.server.stdout.readline())
 

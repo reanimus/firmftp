@@ -162,7 +162,8 @@ does not imply another native recovery mode. See [release acceptance](RELEASE.md
 | --- | --- |
 | Console/loader | 3DS XL, Luma3DS 13.4; other models/loaders unverified |
 | AP/security | Two TP-Link Omada EAP660, mixed WPA2/3 SSID, WPA2-CCMP 2.4 GHz on console |
-| Release candidate | [RELEASE-CHECK-001](../tests/hardware/RELEASE-CHECK-001-result.json): release 63abf930fc76 passed startup, browsing, concurrent binary/ASCII jobs, SD readback and shutdown |
+| Refactored release | [NAMING-001](../tests/hardware/NAMING-001-result.json): release 5c794d7df4c4 passed startup, concurrent binary/ASCII integrity, group rekey, SD readback and service shutdown; not a new soak or AP-loss test |
+| Earlier release candidate | [RELEASE-CHECK-001](../tests/hardware/RELEASE-CHECK-001-result.json): release 63abf930fc76 passed startup, browsing, concurrent binary/ASCII jobs, SD readback and shutdown |
 | Native base/SD/SDIO | M0/M1 passes in archived results |
 | Bootstrap/scanning | M2-005/006 complete the documented scan/repeatability evidence |
 | WPA2/IP | M3-007 checked 601-second stream with GTK renewal; M3-009 wrong-key; M3-011 passphrase; M3-014 device entropy |

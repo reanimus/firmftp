@@ -157,62 +157,62 @@ filtered. Application names appear once below even if called at multiple sites.
 | S29 | `FAIL FW SD LOAD` | ERROR | [source](../source/arm11/main.c) |
 | S30 | `SERVICE STOPPED` | DEBUG | [source](../source/arm11/main.c) |
 | S31 | `RADIO SAFE STOP` | ERROR | [source](../source/arm11/main.c) |
-| S32 | `M3 AP ABSENT CHECK PASSED` | INFO | [source](../source/arm11/main.c) |
-| S33 | `M3 AP ABSENT CHECK FAILED` | ERROR | [source](../source/arm11/main.c) |
-| S34 | `M2 SAFE STOP` | ERROR | [source](../source/arm11/main.c) |
-| S35 | `M3 BAD KEY CHECK PASSED` | INFO | [source](../source/arm11/main.c) |
-| S36 | `M3 BAD KEY CHECK FAILED` | ERROR | [source](../source/arm11/main.c) |
-| S37 | `M3 SAFE STOP` | ERROR | [source](../source/arm11/main.c) |
-| S38 | `M3 TCP CHECK PASSED` | DEBUG | [source](../source/arm11/main.c) |
-| S39 | `RADIO HOST` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S40 | `RADIO RESET` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S41 | `SDIO CMD0` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S42 | `SDIO OCR` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S43 | `SDIO RCA` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S44 | `SDIO SELECT` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S45 | `SDIO CCCR` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S46 | `SDIO CIS` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S47 | `SDIO FBR` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S48 | `SDIO FUNCTION` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S49 | `RADIO CHIP ID` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S50 | `RADIO ID OK` | DEBUG | Can repeat after identification, clock setup and width setup. [names](../source/sdio/m1_sdio.c) |
-| S51 | `SDIO DATA CLOCK` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S52 | `SDIO 4-BIT` | DEBUG |  [names](../source/sdio/m1_sdio.c) |
-| S53 | `FW VALIDATE` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S54 | `COLD STATE` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S55 | `BMI TARGET INFO` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S56 | `RADIO CLOCKS` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S57 | `HELPER LOAD` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S58 | `HELPER EXECUTE` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S59 | `MAIN FW LOAD` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S60 | `DATASET LOAD` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S61 | `BMI HANDOFF` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S62 | `BOARD READY` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S63 | `HTC READY WAIT` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S64 | `HTC CONNECT` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S65 | `HTC SETUP` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S66 | `WMI READY WAIT` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S67 | `CHANNEL QUERY` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S68 | `PASSIVE SCAN` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S69 | `SCAN COMPLETE` | DEBUG |  [names](../source/radio/m2_radio.c) |
-| S70 | `WPA2 AP SELECT` | DEBUG |  [names](../source/security/m3_preflight.c) |
-| S71 | `ASSOC CONFIG` | DEBUG |  [names](../source/security/m3_preflight.c) |
-| S72 | `ASSOC WAIT` | DEBUG |  [names](../source/security/m3_preflight.c) |
-| S73 | `EAPOL WAIT` | DEBUG |  [names](../source/security/m3_preflight.c) |
-| S74 | `EAPOL OBSERVED` | DEBUG |  [names](../source/security/m3_preflight.c) |
-| S75 | `DISCONNECT` | DEBUG | Successful finite diagnostic completion; not normal FTP teardown. [names](../source/security/m3_preflight.c) |
-| S76 | `EAPOL M2 TX` | DEBUG |  [names](../source/security/m3_preflight.c) |
-| S77 | `EAPOL M3 WAIT` | DEBUG |  [names](../source/security/m3_preflight.c) |
-| S78 | `WPA2 MIC VERIFIED` | DEBUG |  [names](../source/security/m3_preflight.c) |
-| S79 | `EAPOL M4 TX` | DEBUG | Defined legacy name; no current emitter. [names](../source/security/m3_preflight.c) |
-| S80 | `KEY INSTALL` | DEBUG | Defined legacy name; no current emitter. [names](../source/security/m3_preflight.c) |
-| S81 | `DHCP WAIT` | DEBUG |  [names](../source/security/m3_preflight.c) |
-| S82 | `DHCP BOUND` | DEBUG |  [names](../source/security/m3_preflight.c) |
-| S83 | `TCP CLIENT WAIT` | DEBUG | Memory diagnostic only. [names](../source/security/m3_preflight.c) |
-| S84 | `TCP STREAM RUN` | DEBUG | Memory diagnostic only. [names](../source/security/m3_preflight.c) |
-| S85 | `TCP STREAM DONE` | DEBUG | Memory diagnostic only. [names](../source/security/m3_preflight.c) |
-| S86 | `GROUP KEY UPDATE` | DEBUG | Routine rekey/auth action servicing, DEBUG only. [names](../source/security/m3_preflight.c) |
-| S87 | `FTP SERVING` | DEBUG | DEBUG on each callback; separate INFO ready message only for a new serving attempt. [names](../source/security/m3_preflight.c) |
+| S32 | `AP ABSENT CHECK PASSED` | INFO | [source](../source/arm11/main.c) |
+| S33 | `AP ABSENT CHECK FAILED` | ERROR | [source](../source/arm11/main.c) |
+| S34 | `RADIO SAFE STOP` | ERROR | [source](../source/arm11/main.c) |
+| S35 | `BAD KEY CHECK PASSED` | INFO | [source](../source/arm11/main.c) |
+| S36 | `BAD KEY CHECK FAILED` | ERROR | [source](../source/arm11/main.c) |
+| S37 | `NETWORK SAFE STOP` | ERROR | [source](../source/arm11/main.c) |
+| S38 | `TCP CHECK PASSED` | DEBUG | [source](../source/arm11/main.c) |
+| S39 | `RADIO HOST` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S40 | `RADIO RESET` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S41 | `SDIO CMD0` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S42 | `SDIO OCR` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S43 | `SDIO RCA` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S44 | `SDIO SELECT` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S45 | `SDIO CCCR` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S46 | `SDIO CIS` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S47 | `SDIO FBR` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S48 | `SDIO FUNCTION` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S49 | `RADIO CHIP ID` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S50 | `RADIO ID OK` | DEBUG | Can repeat after identification, clock setup and width setup. [names](../source/sdio/sdio.c) |
+| S51 | `SDIO DATA CLOCK` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S52 | `SDIO 4-BIT` | DEBUG |  [names](../source/sdio/sdio.c) |
+| S53 | `FW VALIDATE` | DEBUG |  [names](../source/radio/radio.c) |
+| S54 | `COLD STATE` | DEBUG |  [names](../source/radio/radio.c) |
+| S55 | `BMI TARGET INFO` | DEBUG |  [names](../source/radio/radio.c) |
+| S56 | `RADIO CLOCKS` | DEBUG |  [names](../source/radio/radio.c) |
+| S57 | `HELPER LOAD` | DEBUG |  [names](../source/radio/radio.c) |
+| S58 | `HELPER EXECUTE` | DEBUG |  [names](../source/radio/radio.c) |
+| S59 | `MAIN FW LOAD` | DEBUG |  [names](../source/radio/radio.c) |
+| S60 | `DATASET LOAD` | DEBUG |  [names](../source/radio/radio.c) |
+| S61 | `BMI HANDOFF` | DEBUG |  [names](../source/radio/radio.c) |
+| S62 | `BOARD READY` | DEBUG |  [names](../source/radio/radio.c) |
+| S63 | `HTC READY WAIT` | DEBUG |  [names](../source/radio/radio.c) |
+| S64 | `HTC CONNECT` | DEBUG |  [names](../source/radio/radio.c) |
+| S65 | `HTC SETUP` | DEBUG |  [names](../source/radio/radio.c) |
+| S66 | `WMI READY WAIT` | DEBUG |  [names](../source/radio/radio.c) |
+| S67 | `CHANNEL QUERY` | DEBUG |  [names](../source/radio/radio.c) |
+| S68 | `PASSIVE SCAN` | DEBUG |  [names](../source/radio/radio.c) |
+| S69 | `SCAN COMPLETE` | DEBUG |  [names](../source/radio/radio.c) |
+| S70 | `WPA2 AP SELECT` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S71 | `ASSOC CONFIG` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S72 | `ASSOC WAIT` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S73 | `EAPOL WAIT` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S74 | `EAPOL OBSERVED` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S75 | `DISCONNECT` | DEBUG | Successful finite diagnostic completion; not normal FTP teardown. [names](../source/security/wifi_session.c) |
+| S76 | `EAPOL M2 TX` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S77 | `EAPOL M3 WAIT` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S78 | `WPA2 MIC VERIFIED` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S79 | `EAPOL M4 TX` | DEBUG | Defined legacy name; no current emitter. [names](../source/security/wifi_session.c) |
+| S80 | `KEY INSTALL` | DEBUG | Defined legacy name; no current emitter. [names](../source/security/wifi_session.c) |
+| S81 | `DHCP WAIT` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S82 | `DHCP BOUND` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S83 | `TCP CLIENT WAIT` | DEBUG | Memory diagnostic only. [names](../source/security/wifi_session.c) |
+| S84 | `TCP STREAM RUN` | DEBUG | Memory diagnostic only. [names](../source/security/wifi_session.c) |
+| S85 | `TCP STREAM DONE` | DEBUG | Memory diagnostic only. [names](../source/security/wifi_session.c) |
+| S86 | `GROUP KEY UPDATE` | DEBUG | Routine rekey/auth action servicing, DEBUG only. [names](../source/security/wifi_session.c) |
+| S87 | `FTP SERVING` | DEBUG | DEBUG on each callback; separate INFO ready message only for a new serving attempt. [names](../source/security/wifi_session.c) |
 
 Defensive enum fallbacks `UNKNOWN_STAGE` / `UNKNOWN` are also DEBUG. `BOOT` and
 `DISPLAY INIT` initialize the last-stage variable but do not emit stage records.
@@ -252,8 +252,8 @@ these snapshot formats. BEGIN/END markers and INFO totals appear above.
 | D20 | DEBUG | `cis_headers=%u last_address=%06lx id=%02x length=%02x id_valid=%u length_valid=%u` | [source](../source/arm11/main.c) |
 | D21 | DEBUG | `cis_empty_tuples=%u first_empty_address=%06lx first_empty_id=%02x` | [source](../source/arm11/main.c) |
 | D22 | DEBUG | `function=%u interface=%02x extended=%02x cis=%06lx block_size=%u` | [source](../source/arm11/main.c) |
-| D23 | DEBUG | `m2_attempted=%u firmware_io=%lu failed_blob=%u ssid_configured=%u` | [source](../source/arm11/main.c) |
-| D24 | DEBUG | `m2_error=%u %s stage=%u %s elapsed_ticks=%lu ticks_per_ms=%lu` | [source](../source/arm11/main.c) |
+| D23 | DEBUG | `bootstrap_attempted=%u firmware_io=%lu failed_blob=%u ssid_configured=%u` | [source](../source/arm11/main.c) |
+| D24 | DEBUG | `bootstrap_error=%u %s stage=%u %s elapsed_ticks=%lu ticks_per_ms=%lu` | [source](../source/arm11/main.c) |
 | D25 | DEBUG | `verified_blobs=%u expanded_bytes=%lu uploaded_payload_bytes=%lu` | [source](../source/arm11/main.c) |
 | D26 | DEBUG | `bmi_version=%08lx type=%lu commands=%lu last_cmd=%lu helper_result=%08lx` | [source](../source/arm11/main.c) |
 | D27 | DEBUG | `board_before=%lu board_after=%lu board_pointer=%08lx` | [source](../source/arm11/main.c) |
@@ -274,12 +274,12 @@ these snapshot formats. BEGIN/END markers and INFO totals appear above.
 | D42 | DEBUG | `ap_index=%u mhz=%u rssi=%d privacy_rsn_bits=%u target_match=%u` | [source](../source/arm11/main.c) |
 | D43 | DEBUG | `bad_pmk_test=%u ram_key_substituted=%u expected_auth_rejection=%u` | [source](../source/arm11/main.c) |
 | D44 | DEBUG | `absent_ap_test=%u ram_ssid_substituted=%u known_ap_matches=%lu expected_ap_absence=%u auth_input_skipped=%u` | [source](../source/arm11/main.c) |
-| D45 | DEBUG | `m3_attempted=%u error=%u %s stage=%u %s elapsed_ticks=%lu` | [source](../source/arm11/main.c) |
-| D46 | DEBUG | `m3_profile=nwm-host-auth1-cipher4-match8-passive` | [source](../source/arm11/main.c) |
+| D45 | DEBUG | `connection_attempted=%u error=%u %s stage=%u %s elapsed_ticks=%lu` | [source](../source/arm11/main.c) |
+| D46 | DEBUG | `wifi_profile=nwm-host-auth1-cipher4-match8-passive` | [source](../source/arm11/main.c) |
 | D47 | DEBUG | `mac_seen=%u profile_known=%u selected=%u mhz=%u rssi=%d rsn_caps=%04x compatible=%u` | [source](../source/arm11/main.c) |
 | D48 | DEBUG | `bss_matches=%lu eligible_events=%lu malformed_rsn=%lu unsupported_security=%lu` | [source](../source/arm11/main.c) |
 | D49 | DEBUG | `associated=%u eapol_m1=%u disconnect_submitted=%u control_frames=%lu data_frames=%lu ignored_data=%lu eapol_frames=%lu` | [source](../source/arm11/main.c) |
-| D50 | DEBUG | `m3_last_command=%04x bytes=%u last_event=%04x bytes=%u transport_error=%u` | [source](../source/arm11/main.c) |
+| D50 | DEBUG | `wifi_last_command=%04x bytes=%u last_event=%04x bytes=%u transport_error=%u` | [source](../source/arm11/main.c) |
 | D51 | DEBUG | `command_error_valid=%u id=%04x code=%u disconnect_valid=%u reason=%u status=%u bytes=%u` | [source](../source/arm11/main.c) |
 | D52 | DEBUG | `disconnect_full=%u declared_assoc_bytes=%u available_tail_bytes=%u` | [source](../source/arm11/main.c) |
 | D53 | DEBUG | `assoc_bytes=%u beacon_ie_bytes=%u request_bytes=%u response_bytes=%u` | [source](../source/arm11/main.c) |
@@ -329,7 +329,7 @@ These have **no severity**, bypass `log_level`, and do not go to the event file.
 | libn3ds panic/assert/exception | CPU/type, build/stage, assertion/message, registers/stack, ARM9 cleanup and power controls. Separate sensitive dump, no event level or file record. |
 
 Sources: [main](../source/arm11/main.c), [viewer](../source/arm11/log_native.c),
-[platform fault](../source/m0_platform.c), [exception patch](../patches/libn3ds-m0.patch).
+[platform fault](../source/platform.c), [exception patch](../patches/libn3ds-platform.patch).
 Upstream wpa_supplicant stdout debug is disabled; lwIP platform diagnostics are
 no-ops. Those upstream strings are not extra log producers in this build.
 

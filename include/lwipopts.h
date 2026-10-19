@@ -20,8 +20,8 @@
 #define MEMP_NUM_TCP_PCB 72
 #define MEMP_NUM_TCP_PCB_LISTEN 33
 #define MEMP_NUM_TCP_SEG 512
-#define LWIP_HOOK_FILENAME "m3_lwip_hooks.h"
-#define LWIP_HOOK_TCP_ISN m3_tcp_isn
+#define LWIP_HOOK_FILENAME "net_lwip_hooks.h"
+#define LWIP_HOOK_TCP_ISN net_tcp_isn
 #define LWIP_RAW 0
 #define LWIP_DHCP 1
 #define LWIP_DHCP_DOES_ACD_CHECK 1

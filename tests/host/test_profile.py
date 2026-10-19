@@ -13,7 +13,7 @@ class ProfileTests(unittest.TestCase):
         for name,want in index['files'].items():
             self.assertEqual(hashlib.sha256((ROOT/'libraries/tinycrypt'/name).read_bytes()).hexdigest(),want)
     def test_public_configuration_cannot_package_private_settings(self):
-        for file,schema in (('m2.ini','m2-v1'),('m3.ini','m3-preflight-v1')):
+        for file,schema in (('legacy/scan.ini','m2-v1'),('legacy/wifi.ini','m3-preflight-v1')):
             cfg=(ROOT/'config'/file).read_text(); public_config(cfg,schema)
             setting='ssid=' if '\nssid=' in cfg else 'scan_ssid_hex='
             for wrong in (cfg.replace(setting,setting+'415021'),

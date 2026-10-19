@@ -1,0 +1,231 @@
+{
+  "test_id": "NAMING-001",
+  "classification": "HARDWARE_PASS",
+  "scope": "Focused renamed release startup, three concurrent binary/ASCII integrity and cancellation jobs, WPA group rekey, SD sentinel readback and service shutdown. No new soak or AP-loss test.",
+  "collected_date": "2026-10-18",
+  "build_id": "firmftp-release-5c794d7df4c4",
+  "artifact_sha256": "6bee7450d784c0e09d2a1c706fecebd5f52f10aebdba70e7d35cfb82b6c8dba2",
+  "artifact_bytes": 389120,
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "ap": "Two Omada EAP660 APs; console uses WPA2-CCMP / 2.4 GHz",
+  "client_report": {
+    "test_id": "RELIABILITY-002",
+    "result": "PASS",
+    "checks": {
+      "create disposable directory": "PASS",
+      "concurrent mixed soak": "PASS",
+      "final sentinel integrity": "PASS"
+    },
+    "directory": "firmftp-reliability-00e579232419",
+    "requested_seconds": 0,
+    "workers": 3,
+    "upload_mode": "direct",
+    "rounds": 1,
+    "completed_jobs": 3,
+    "binary_jobs": 2,
+    "ascii_jobs": 1,
+    "recent_jobs": [
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-00e579232419/firmftp-interop-0dac0d893fcf",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 24.989
+      },
+      {
+        "kind": "ascii",
+        "test_id": "FTP-ASCII-001",
+        "result": "PASS",
+        "checks": {
+          "ASCII upload and binary readback": "PASS",
+          "ASCII download wire encoding": "PASS",
+          "standard client text operations": "PASS",
+          "empty and unterminated text": "PASS",
+          "SIZE and restart representation rules": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-00e579232419/firmftp-ascii-09769f44a5a4",
+        "fixture": {
+          "upload_wire_bytes": 37055,
+          "local_bytes": 31052,
+          "download_wire_bytes": 37059,
+          "local_sha256": "192f72aedca925de0ace98d2f87bf48c8b49d46139c3ceeebaedcb02cf760260",
+          "download_wire_sha256": "bbef4c52dc0e7aada0999d1bcb1f70904d70081b859c1543c7b1e254501503cc"
+        },
+        "elapsed_seconds": 4.731
+      },
+      {
+        "kind": "binary",
+        "test_id": "FTP-INTEROP-001",
+        "result": "PASS",
+        "checks": {
+          "syntax and aliases": "PASS",
+          "literal LIST argument": "PASS",
+          "fixture upload": "PASS",
+          "Telnet abort on same control connection": "PASS",
+          "QUIT during upload": "PASS",
+          "cleanup": "PASS"
+        },
+        "directory": "/firmftp-reliability-00e579232419/firmftp-interop-e5f42c3e505c",
+        "files": [
+          {
+            "bytes": 2097169,
+            "sha256": "1bdd4da67e282fa4e024f6648f3da4be17c08081976c9b33651d211d78e2a597"
+          },
+          {
+            "bytes": 65537,
+            "sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617"
+          }
+        ],
+        "elapsed_seconds": 24.97
+      }
+    ],
+    "retained_files": [
+      "sentinel.bin"
+    ],
+    "elapsed_seconds": 25.654,
+    "expected_build_id": "firmftp-release-5c794d7df4c4",
+    "soak_seconds": 24.997,
+    "thirty_minute_soak": false,
+    "recovery": "NOT_RUN",
+    "sentinel_sha256": "ba9fa32258312eade67d57ca3ba84a42deb4726882f4be005f0c4d03c6888f7a"
+  },
+  "client_report_id_note": "Reusable runner retains RELIABILITY-002. Matching expected build, console build and naming-001 report path bind this run to NAMING-001.",
+  "checks": {
+    "payload_identity": "PASS",
+    "native_startup": "PASS",
+    "three_concurrent_binary_ASCII_jobs": "PASS",
+    "SD_sentinel_readback": "PASS",
+    "scripted_child_cleanup": "PASS",
+    "group_rekey": "PASS",
+    "service_shutdown": "PASS"
+  },
+  "native": {
+    "ready_seconds": 13.483,
+    "unlock_seconds": 38.772,
+    "service_stopped_seconds": 85.578,
+    "shutdown_seconds": 85.585,
+    "ftp": {
+      "ftp_sessions": 7,
+      "logins": 7,
+      "login_failures": 0,
+      "commands": 182,
+      "malformed": 0,
+      "transfers": 31,
+      "aborts": 2,
+      "fs_errors": 0,
+      "stopped": 1
+    },
+    "storage": {
+      "ftp_writes_configured": 1,
+      "unlocked": 1,
+      "uploads": 10,
+      "received": 4363537,
+      "written": 4357531,
+      "synced": 4357531,
+      "retained_temps": 0
+    },
+    "attempt": {
+      "attempt": 0,
+      "radio": 4,
+      "boot": 0,
+      "session": 5,
+      "served": 1,
+      "clean": 1,
+      "uploads": 10,
+      "written": 4357531,
+      "acked": 4575585,
+      "io_errors": 0,
+      "retained_temps": 0
+    },
+    "recovery": {
+      "attempts": 1,
+      "recent": 1,
+      "rescans": 0,
+      "restarts": 0,
+      "input_error": 0
+    },
+    "group_key": {
+      "group_updates": 1,
+      "last_ticks": 886,
+      "max_ticks": 886
+    },
+    "record_counts": {
+      "I": 118,
+      "D": 258,
+      "W": 1
+    }
+  },
+  "resources": {
+    "ip": {
+      "arp_received": 17,
+      "icmp_received": 0,
+      "udp_received": 161,
+      "mem_used": 0,
+      "mem_high": 17792,
+      "pbuf_used": 0,
+      "pbuf_high": 2,
+      "udp_used": 0,
+      "timeouts_used": 5
+    },
+    "tcp": {
+      "tcp_rx_segments": 7723,
+      "pcbs_used": 0,
+      "pcbs_high": 28,
+      "listeners": 0,
+      "segments_used": 0,
+      "segments_high": 16
+    },
+    "authentication": {
+      "auth_heap_used": 0,
+      "auth_heap_high": 6384,
+      "queued_keys": 3,
+      "queued_tx": 3,
+      "m2_submitted": 1
+    },
+    "attempt": {
+      "attempt_resources": 0,
+      "mem_high": 17792,
+      "pbuf_high": 2,
+      "tcp_high": 28,
+      "segments_high": 16,
+      "auth_high": 6384,
+      "rx_ring_high": 3072,
+      "fs_max_ms": 78
+    }
+  },
+  "SD_sentinel": {
+    "bytes": 1033,
+    "sha256": "ba9fa32258312eade67d57ca3ba84a42deb4726882f4be005f0c4d03c6888f7a",
+    "result": "PASS",
+    "only_expected_parent_file_remains": true
+  },
+  "config_preserved": true,
+  "boot_firm_preserved": true,
+  "expected_nonfatal_events": "Only WARN is the configured full-SD export. No ERROR records; no filesystem or I/O errors.",
+  "operator_response": "Done.",
+  "operator_evidence_limits": "Log confirms native startup, transfers and service cleanup followed by shutdown request; SD was remounted. Exact cold-launch procedure, physical poweroff, normal boot and Transmit browsing were not separately described. No inferred cold-launch repetition count or independent ordinary-client pass for this artifact.",
+  "console_log": "NAMING-001-console.log",
+  "sanitization": "IPv4/MAC addresses, credential substrings and absolute browsing paths redacted. Unmodified raw log/report stay under ignored local/.",
+  "repeat_requested": false,
+  "immutable_bundle_note": "Original release bundle remains unchanged. Post-build evidence is recorded separately."
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate M0 FIRM hashes, section bounds, CPU entries, ELF ABI and RAM budget."""
+"""Validate FIRM hashes, section bounds, CPU entries, ELF ABI and RAM budget."""
 import hashlib
 import struct
 from pathlib import Path
@@ -20,7 +20,7 @@ def verify_work_arena(elf):
         label=strings[name:].split(b'\0',1)[0]
         if label in (b'.m4_work',b'.ftp_work'):
             if found or typ!=8 or flags!=3 or address!=0x20000000 or not 0<size<=0x200000 or align<32 or size%32:
-                raise ValueError('Invalid M4 NOLOAD arena')
+                raise ValueError('Invalid FTP NOLOAD arena')
             found=True
         elif flags&2 and address>=0x20000000:
             raise ValueError('Unaccounted FCRAM allocation')
@@ -73,5 +73,5 @@ def verify(path, elf_dir=None):
             if not entry_found: raise ValueError("CPU entry not in executable ELF segment")
             if cpu=="arm11":
                 arena=verify_work_arena(elf)
-                if (Path(path).name=="firmftp.firm" or Path(path).name.startswith(("firmftp-m4","firmftp-m5"))) and not arena: raise ValueError("Missing M4 arena")
+                if (Path(path).name=="firmftp.firm" or Path(path).name.startswith(("firmftp-m4","firmftp-m5"))) and not arena: raise ValueError("Missing FTP arena")
     return {"sections":sections,"arm9_entry":hex(entry9),"arm11_entry":hex(entry11),"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data)}

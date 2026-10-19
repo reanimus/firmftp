@@ -181,8 +181,8 @@ class SdCopyTests(unittest.TestCase):
         with self.assertRaises(ValueError): prepare(self.bundle,self.sd,reuse_config=True)
         self.assertFalse((self.sd/'luma/payloads/firmftp-m0-debug-test.firm').exists())
 
-    def m3_bundle(self):
-        files={'firmftp-m3.firm':b'm3-test','sd/3ds/firmftp/m3.ini':(ROOT/'config/m3.ini').read_bytes(),
+    def wifi_bundle(self):
+        files={'firmftp-m3.firm':b'm3-test','sd/3ds/firmftp/m3.ini':(ROOT/'config/legacy/wifi.ini').read_bytes(),
                'sd/3ds/firmftp/m0-test.bin':b'fixture'}
         for n,b in files.items(): (self.bundle/n).write_bytes(b)
         m={'milestone':'m3','build_id':'m3-debug-test','bundle_files':{n:hashlib.sha256(b).hexdigest() for n,b in files.items()}}
@@ -194,7 +194,7 @@ class SdCopyTests(unittest.TestCase):
     def test_m3_migration_keeps_original_private_and_prunes_known_m2(self):
         from contextlib import redirect_stdout
         import io
-        prior=self.m3_bundle(); original=prior.read_bytes()
+        prior=self.wifi_bundle(); original=prior.read_bytes()
         old=self.retired('e','rollback',milestone='m2'); self.history([old])
         output=io.StringIO()
         with redirect_stdout(output):
@@ -207,7 +207,7 @@ class SdCopyTests(unittest.TestCase):
         self.assertEqual((self.sd/'boot.firm').read_bytes(),b'normal boot')
 
     def test_m3_migration_rejects_bad_or_extra_config_before_payload_copy(self):
-        prior=self.m3_bundle(); original=prior.read_bytes()
+        prior=self.wifi_bundle(); original=prior.read_bytes()
         cases=[b'',b'x'*513,original+b'schema=m2-v1\n',original+b'password=private\n',
                original.replace(b'536563726574',b''),original.replace(b'536563726574',b'01a'),
                original.replace(b'm2-v1',b'm3-preflight-v1'),original.replace(b'sd:/ftp/',b'sd:/'),
@@ -220,7 +220,7 @@ class SdCopyTests(unittest.TestCase):
             self.assertFalse((self.sd/'luma/payloads/firmftp-m3-debug-test.firm').exists())
 
     def test_m3_migration_refuses_existing_different_file_or_symlink(self):
-        prior=self.m3_bundle(); existing=prior.parent/'m3.ini'; existing.write_bytes(b'user config')
+        prior=self.wifi_bundle(); existing=prior.parent/'m3.ini'; existing.write_bytes(b'user config')
         with self.assertRaises(ValueError): prepare(self.bundle,self.sd,from_m2_config=True)
         self.assertEqual(existing.read_bytes(),b'user config')
         existing.unlink(); data=prior.read_bytes(); prior.unlink()
@@ -229,19 +229,19 @@ class SdCopyTests(unittest.TestCase):
         self.assertEqual(outside.read_bytes(),data); self.assertFalse(existing.exists())
 
     def test_m3_migration_no_silent_override(self):
-        self.m3_bundle()
+        self.wifi_bundle()
         for args in ({'reuse_config':True},{'enable_logs':True},{'ssid':b'AP'}):
             with self.assertRaises(ValueError): prepare(self.bundle,self.sd,from_m2_config=True,**args)
         self.assertFalse((self.sd/'luma/payloads/firmftp-m3-debug-test.firm').exists())
 
     def test_m3_migration_default_logging_remains_off(self):
-        prior=self.m3_bundle(); prior.write_bytes(prior.read_bytes().replace(b'allow_log_write=1\r\n',b''))
+        prior=self.wifi_bundle(); prior.write_bytes(prior.read_bytes().replace(b'allow_log_write=1\r\n',b''))
         prepare(self.bundle,self.sd,from_m2_config=True)
         self.assertIn(b'allow_log_write=0\n',(prior.parent/'m3.ini').read_bytes())
 
     def test_m3_new_selection_and_old_milestone_migration_rejection(self):
         with self.assertRaises(ValueError): prepare(self.bundle,self.sd,from_m2_config=True)
-        self.m3_bundle(); prepare(self.bundle,self.sd,ssid=b'new AP',enable_logs=True)
+        self.wifi_bundle(); prepare(self.bundle,self.sd,ssid=b'new AP',enable_logs=True)
         private=(self.sd/'3ds/firmftp/m3.ini').read_bytes()
         self.assertIn(b'ssid=new AP',private)
         self.assertIn(b'allow_log_write=1',private)
@@ -250,7 +250,7 @@ class SdCopyTests(unittest.TestCase):
         from contextlib import redirect_stdout
         from wifi_config import parse
         import io
-        self.m3_bundle()
+        self.wifi_bundle()
         target=self.sd/'3ds/firmftp/m3.ini'
         for ssid in (' Café #= 🎮 '.encode(), b'\xff\x00'):
             output=io.StringIO()
@@ -263,7 +263,7 @@ class SdCopyTests(unittest.TestCase):
 
     def test_migrate_utf8_to_old_bundle_keeps_hex_compatibility(self):
         from wifi_config import parse
-        prior=self.m3_bundle()
+        prior=self.wifi_bundle()
         prior.write_bytes(prior.read_bytes().replace(b'scan_ssid_hex=536563726574', 'ssid=Café'.encode()))
         cfg=self.bundle/'sd/3ds/firmftp/m3.ini'
         cfg.write_bytes(cfg.read_bytes().replace(b'\nssid=\n',b'\nscan_ssid_hex=\n'))
@@ -276,7 +276,7 @@ class SdCopyTests(unittest.TestCase):
         self.assertEqual(parse(data,'m3-preflight-v1')[1],'Café'.encode())
 
     def test_m4_reuses_wifi_and_never_installs_blank_ftp_credentials(self):
-        self.m3_bundle();prepare(self.bundle,self.sd,ssid=b'private AP',enable_logs=True)
+        self.wifi_bundle();prepare(self.bundle,self.sd,ssid=b'private AP',enable_logs=True)
         wifi=self.sd/'3ds/firmftp/m3.ini';before=wifi.read_bytes()
         mp=self.bundle/'manifest.json';m=json.loads(mp.read_text())
         m['milestone']='m4';m['build_id']='m4-debug-test'
@@ -291,7 +291,7 @@ class SdCopyTests(unittest.TestCase):
         self.assertTrue((self.sd/'luma/payloads/firmftp-m4-debug-test.firm').exists())
 
     def test_m5_reuses_wifi_and_preserves_private_upload_configuration(self):
-        self.m3_bundle();prepare(self.bundle,self.sd,ssid=b'private AP',enable_logs=True)
+        self.wifi_bundle();prepare(self.bundle,self.sd,ssid=b'private AP',enable_logs=True)
         wifi=self.sd/'3ds/firmftp/m3.ini';before=wifi.read_bytes()
         private=wifi.parent/'m4.ini';private.write_bytes(b'private sentinel\nallow_writes=1\n')
         mp=self.bundle/'manifest.json';m=json.loads(mp.read_text())

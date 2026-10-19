@@ -154,6 +154,11 @@ class UnifiedConfig(unittest.TestCase):
         (bundle/'manifest.json').write_text(json.dumps(m));prepare(bundle,self.root,reuse_config=True)
         self.assertEqual(dest.read_bytes(),before)
         self.assertFalse((self.private/"m0-test.bin").exists())
+        # Current bundles identify the product; archived m6 bundles above still work.
+        del m['milestone'];m['product']='firmftp'
+        (bundle/'manifest.json').write_text(json.dumps(m));prepare(bundle,self.root,reuse_config=True)
+        self.assertEqual(dest.read_bytes(),before)
+        self.assertEqual((self.root/'luma/payloads/firmftp-debug-test.firm').read_bytes(),b'payload')
         custom=before.replace(b'sd:/ftp/',b'sd:/Shared files/Nested/')
         dest.write_bytes(custom)
         with self.assertRaises(ValueError):prepare(bundle,self.root,reuse_config=True)

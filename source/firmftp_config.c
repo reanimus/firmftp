@@ -83,7 +83,7 @@ bool firmftp_config(const uint8_t *data,size_t n,FirmftpConfig *out)
 #undef IS
  }
  int fat_offset=c.ftp.timezone_offset_minutes;
- if(!schema||!key||m3_parse_config(wifi,strlen(wifi),&c.wifi)||!ftp_config((const uint8_t *)ftp,strlen(ftp),&c.ftp)) goto done;
+ if(!schema||!key||wifi_parse_config(wifi,strlen(wifi),&c.wifi)||!ftp_config((const uint8_t *)ftp,strlen(ftp),&c.ftp)) goto done;
  c.ftp.timezone_offset_minutes=fat_offset;
  if(!display_level_seen)c.log_display_level=c.log_level;
  if(!file_level_seen)c.log_file_level=c.log_level;

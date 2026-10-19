@@ -47,7 +47,7 @@ is inferred from its matching stage/counters, not from a missing packet capture.
 00100200: endpoint 0, trailer flag set, 16 bytes after the header, of which eight
 are trailer. The decoded eight-byte READY has ID 1, 10 credits, credit size 1544,
 and maximum endpoints 22. Framing, trailer and the other READY checks pass. Only
-the incorrect requirement `maximum <= M2_ENDPOINTS` rejects the message.
+the incorrect requirement `maximum <= RADIO_ENDPOINTS` rejects the message.
 
 The maximum is firmware capacity, not the size of the host's required table.
 The pinned Linux `HTCWaitTarget` consumes READY separately from
@@ -84,7 +84,7 @@ establish the actual count, values or failed rule; no alternate byte order,
 host channel fallback or wider regulatory set is justified by this evidence.
 
 M2-004 preserves the decoder's acceptance rules and all radio operations. A fixed
-`M2ChannelDiagnostic` distinguishes STATE, HEADER, COUNT, LENGTH, FREQUENCY and
+`RadioChannelDiagnostic` distinguishes STATE, HEADER, COUNT, LENGTH, FREQUENCY and
 DUPLICATE. It retains actual/expected body sizes, the two format-header bytes,
 and only the offending frequency/index when present. Flags distinguish observed
 fields from absent fields. It resets on each channel reply, ignores unrelated
@@ -263,7 +263,7 @@ stream; a rejection is investigated, never bypassed. Firmware remains private.
 
 ## Transport, ownership, and deadlines
 
-`M1Link` is borrowed only inside a continuation before M1's unconditional cleanup.
+`SdioLink` is borrowed only inside a continuation before M1's unconditional cleanup.
 One ARM11 application owner operates it. Each synchronous transfer retains its
 buffer through completion. Function 1 CMD53 supports 1–512 bytes, incrementing
 address, no automatic CMD12, no DMA or interrupt handler. Radio IRQs stay masked;

@@ -1,0 +1,19 @@
+{
+  "test_id": "NAMING-001",
+  "status": "BUILD_VERIFIED",
+  "hardware_status": "HARDWARE_PENDING",
+  "deployed_at": "2026-10-16T06:24:15.854488+00:00",
+  "build_id": "firmftp-release-5c794d7df4c4",
+  "payload": "luma/payloads/firmftp-release-5c794d7df4c4.firm",
+  "bytes": 389120,
+  "sha256": "6bee7450d784c0e09d2a1c706fecebd5f52f10aebdba70e7d35cfb82b6c8dba2",
+  "command": "python3 tools/prepare_sd.py --bundle dist/firmftp-release-5c794d7df4c4 --sd-root /Volumes/Depth --reuse-config --keep-old",
+  "config_preserved": true,
+  "boot_firm_preserved": true,
+  "baseline_files_preserved": 26,
+  "baseline_scope": "Configuration, boot.firm, existing payloads, runtime firmware and project logs; AppleDouble metadata excluded.",
+  "rollback_payload_preserved": "firmftp-release-63abf930fc76.firm",
+  "runtime_firmware_verified": true,
+  "removed_files": [],
+  "test_request": "NAMING-001-request.md"
+}

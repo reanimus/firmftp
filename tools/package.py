@@ -36,30 +36,43 @@ def documentation_files():
         raise ValueError('Documentation/evidence must be regular workspace files')
     return paths
 
+def source_patch(paths):
+    """Include removed build inputs, so a rename does not leave stale source files."""
+    inputs={str(p.relative_to(ROOT)):p for p in paths}
+    deleted=subprocess.run(['git','diff','--name-only','--diff-filter=D','-z','HEAD','--',
+                            'source','include','tools','config','libraries','patches',
+                            'tests/host','licenses','.github','Makefile','dependencies.json',
+                            'LICENSE.txt','AGENTS.md','.gitignore','.gitmodules','README.md',
+                            'arm9/Makefile','arm9/arm9.ld','arm9/arm9.specs',
+                            'arm11/Makefile','arm11/arm11.ld','arm11/arm11.specs'],
+                           cwd=ROOT,capture_output=True)
+    if deleted.returncode==0:
+        inputs.update((name,None) for name in deleted.stdout.decode().split('\0') if name)
+    patch=[]
+    for name,p in sorted(inputs.items()):
+        old=subprocess.run(['git','show','HEAD:'+name],cwd=ROOT,capture_output=True)
+        before=old.stdout.decode('utf-8',errors='strict').splitlines(keepends=True) if old.returncode==0 else []
+        after=p.read_text().splitlines(keepends=True) if p else []
+        for line in difflib.unified_diff(before,after,fromfile='a/'+name if before else '/dev/null',tofile='b/'+name if p else '/dev/null'):
+            patch.append(line if line.endswith('\n') else line+'\n\\ No newline at end of file\n')
+    return ''.join(patch).encode()
+
 def package(mode):
     out,m=checked_manifest(mode)
     files={name:(out/name).read_bytes() for name in m['artifacts']}
-    patch=[]
-    for p in source_files():
-        name=str(p.relative_to(ROOT))
-        old=subprocess.run(['git','show','HEAD:'+name],cwd=ROOT,capture_output=True)
-        before=old.stdout.decode('utf-8',errors='strict').splitlines(keepends=True) if old.returncode==0 else []
-        after=p.read_text().splitlines(keepends=True)
-        for line in difflib.unified_diff(before,after,fromfile='a/'+name if before else '/dev/null',tofile='b/'+name):
-            patch.append(line if line.endswith('\n') else line+'\n\\ No newline at end of file\n')
-    files['source.patch']=''.join(patch).encode()
+    files['source.patch']=source_patch(source_files())
     m['source_patch_sha256']=hashlib.sha256(files['source.patch']).hexdigest()
     files['TEST_REQUEST.md']=request(m).encode()
     files['sd/3ds/firmftp/firmftp.ini']=(ROOT/'config/firmftp.ini').read_bytes()
     # Keep setup-guide links valid as well as providing the installable SD layout.
     for name in ('firmftp.ini', 'firmware-profiles.json'):
         files['config/'+name]=(ROOT/'config'/name).read_bytes()
-    for helper in ('setup_ftp.py','m4_client.py','m4_fixtures.py','ftp_client.py','file_management_client.py','compatibility_client.py','compatibility_extras_client.py','upload_resume_client.py','ftp_interop_client.py','ftp_listing_client.py','ftp_ascii_client.py','reliability_client.py','ftp_capture.py','export_root.py','firmftp_config.py'):
+    for helper in ('setup_ftp.py','ftp_read_client.py','ftp_fixtures.py','ftp_client.py','file_management_client.py','compatibility_client.py','compatibility_extras_client.py','upload_resume_client.py','ftp_interop_client.py','ftp_listing_client.py','ftp_ascii_client.py','reliability_client.py','ftp_capture.py','export_root.py','firmftp_config.py'):
         files[helper]=(ROOT/'tools'/helper).read_bytes()
     files['prepare_sd.py']=(ROOT/'tools/prepare_sd.py').read_bytes()
     files['setup_auth.py']=(ROOT/'tools/setup_auth.py').read_bytes()
     files['wifi_config.py']=(ROOT/'tools/wifi_config.py').read_bytes()
-    files['m3_client.py']=(ROOT/'tools/m3_client.py').read_bytes()
+    files['memory_client.py']=(ROOT/'tools/memory_client.py').read_bytes()
     files['payload-history.json']=(ROOT/'config/payload-history.json').read_bytes()
     files['firmware.py']=(ROOT/'tools/firmware.py').read_bytes()
     files['firmware-profiles.json']=(ROOT/'config/firmware-profiles.json').read_bytes()

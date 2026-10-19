@@ -17,7 +17,7 @@ class CompatibilityTests(unittest.TestCase):
         (cls.root/cls.name).write_bytes(cls.data)
         os.utime(cls.root/cls.name,(1709251198,1709251198)) # leap-day UTC
         cls.err=(cls.root/'stderr').open('w+')
-        cls.server=subprocess.Popen([str(ROOT/'build/host/m4-posix'),str(cls.root),'4','unlocked'],stdout=subprocess.PIPE,stderr=cls.err,text=True)
+        cls.server=subprocess.Popen([str(ROOT/'build/host/ftp-posix'),str(cls.root),'4','unlocked'],stdout=subprocess.PIPE,stderr=cls.err,text=True)
         cls.port=int(cls.server.stdout.readline())
     @classmethod
     def tearDownClass(cls):

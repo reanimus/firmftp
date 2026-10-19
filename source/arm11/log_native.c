@@ -7,8 +7,8 @@
 #include "arm11/fmt.h"
 #include "arm11/drivers/hid.h"
 #include "drivers/gfx.h"
-#include "m0_platform.h"
-#include "m0_config.h"
+#include "platform.h"
+#include "legacy_config.h"
 #include "ftp_memory.h"
 #include "log_native.h"
 #include "build_id.h"
@@ -36,13 +36,13 @@ static FTP_WORK alignas(32) uint32_t handle[8];
 static FTP_WORK alignas(32) uint32_t count[8];
 static uint32_t ms(void)
 {
- uint32_t now=m0_ticks();elapsed+=(uint32_t)(now-previous);previous=now;
- uint64_t stamp=elapsed/m0_ticks_per_ms();event_log_time(&runtime_log,stamp);return (uint32_t)stamp;
+ uint32_t now=platform_ticks();elapsed+=(uint32_t)(now-previous);previous=now;
+ uint64_t stamp=elapsed/platform_ticks_per_ms();event_log_time(&runtime_log,stamp);return (uint32_t)stamp;
 }
 static bool begin(void *ctx,LogOp op,unsigned slot,const char *data,size_t n)
 {
  (void)ctx;u32 args[5]={0},cmd=0,words=0;
- if(slot>=LOG_FILE_MAX_COUNT)m0_fault("LOG_SLOT");
+ if(slot>=LOG_FILE_MAX_COUNT)platform_fault("LOG_SLOT");
  switch(op) {
  case LOG_OPEN:
   log_path(path,sizeof(path),slot);
@@ -56,7 +56,7 @@ static bool begin(void *ctx,LogOp op,unsigned slot,const char *data,size_t n)
  case LOG_REMOVE:
   log_path(path,sizeof(path),slot);cmd=IPC_CMD9_FUNLINK;args[0]=(u32)path;args[1]=sizeof(path);words=2;break;
  case LOG_RENAME:
-  if(slot+1>=LOG_FILE_MAX_COUNT)m0_fault("LOG_SLOT");
+  if(slot+1>=LOG_FILE_MAX_COUNT)platform_fault("LOG_SLOT");
   log_path(path,sizeof(path),slot);log_path(rename_path,sizeof(rename_path),slot+1);
   cmd=IPC_CMD9_FRENAME;args[0]=(u32)path;args[1]=sizeof(path);args[2]=(u32)rename_path;args[3]=sizeof(rename_path);words=4;break;
  }
@@ -72,13 +72,13 @@ static bool poll(void *ctx,int *error,size_t *bytes)
   if(result==RES_FR_NO_FILE){probe_step=0;*error=0;*bytes=0;return true;}
   if(result){probe_step=0;*error=(int)result;*bytes=0;return true;}
   u32 args[]={(u32)batch,sizeof(LOG_FILE_MAGIC)-1,(u32)count,32,handle[0]};
-  if(!PXI_beginCmd(IPC_CMD9_FREAD,args,5))m0_fault("LOG_PROBE_OWNER");
+  if(!PXI_beginCmd(IPC_CMD9_FREAD,args,5))platform_fault("LOG_PROBE_OWNER");
   probe_step=3;return false;
  }
  if(probe_step==3) {
   probe_error=result?(int)result:count[0]!=sizeof(LOG_FILE_MAGIC)-1||memcmp(batch,LOG_FILE_MAGIC,sizeof(LOG_FILE_MAGIC)-1)?-4:0;
   probe_present=!probe_error;u32 h=handle[0];
-  if(!PXI_beginCmd(IPC_CMD9_FCLOSE,&h,1))m0_fault("LOG_PROBE_OWNER");
+  if(!PXI_beginCmd(IPC_CMD9_FCLOSE,&h,1))platform_fault("LOG_PROBE_OWNER");
   probe_step=5;return false;
  }
  if(probe_step==5) {
@@ -86,10 +86,10 @@ static bool poll(void *ctx,int *error,size_t *bytes)
  }
  *error=(int)result;*bytes=count[0];return true;
 }
-static void timeout(void *ctx) {(void)ctx;m0_fault("LOG_IPC_TIMEOUT");}
+static void timeout(void *ctx) {(void)ctx;platform_fault("LOG_IPC_TIMEOUT");}
 void log_native_init(bool (*pump)(void))
 {
- pump_ui=pump;previous=m0_ticks();event_log_init(&runtime_log,0,boot_history,sizeof(boot_history));
+ pump_ui=pump;previous=platform_ticks();event_log_init(&runtime_log,0,boot_history,sizeof(boot_history));
  PrintConsole *saved=consoleSelect(NULL);
  consoleInit(GFX_LCD_TOP,&top);consoleSelect(saved);
  last_sequence=UINT64_MAX;
@@ -109,14 +109,14 @@ static bool drain(void *ctx)
 void log_native_configure(LogLevel display_level,LogLevel file_level,bool enabled,size_t bytes,size_t file_bytes,unsigned keep_files)
 {
  if(configured)return;
- char *history=fcramAlloc(bytes);if(!history)m0_fault("LOG_SCROLLBACK_ALLOC");
+ char *history=fcramAlloc(bytes);if(!history)platform_fault("LOG_SCROLLBACK_ALLOC");
  event_log_levels(&runtime_log,display_level,file_level);
  /* Replay boot entries using the file threshold before screen filtering can
   * discard them. Configuration is now known; the boot ring is bounded. */
  const LogIo io={NULL,begin,poll,timeout,RES_FR_EXIST,drain};log_file_init(&file,&runtime_log,&io,enabled,ms());
- if(!event_log_resize(&runtime_log,history,bytes))m0_fault("LOG_SCROLLBACK_SIZE");
+ if(!event_log_resize(&runtime_log,history,bytes))platform_fault("LOG_SCROLLBACK_SIZE");
  configured=true;last_sequence=UINT64_MAX;last_rows=runtime_log.rows_added;
- if(!log_file_rotate_config(&file,file_bytes,keep_files,M0_BUILD_ID))m0_fault("LOG_ROTATION_CONFIG");
+ if(!log_file_rotate_config(&file,file_bytes,keep_files,FIRMFTP_BUILD_ID))platform_fault("LOG_ROTATION_CONFIG");
  event_log(&runtime_log,LOG_DEBUG,"logging","Display %s; file %s (%s); scrollback %lu bytes",event_log_level_name(display_level),event_log_level_name(file_level),enabled?"enabled":"disabled",(unsigned long)bytes);
 }
 void log_native_poll(void)

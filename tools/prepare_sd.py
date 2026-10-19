@@ -63,7 +63,7 @@ def retired_payloads(bundle, manifest, root, current):
         actions.append(entry)
     return actions
 
-def m3_from_m2(root, *, plaintext=False):
+def legacy_wifi_from_scan(root, *, plaintext=False):
     """Copy a bounded, valid local selection; never echo its bytes or a parse value."""
     path=safe_path(root,'3ds/firmftp/m2.ini')
     if not path.is_file() or not 0<path.stat().st_size<=512:
@@ -85,27 +85,27 @@ def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False
     if not safe_path(root,"luma/payloads").is_dir():
         raise ValueError("Select the mounted SD root with existing luma/payloads/; do not select a payload folder")
     manifest=json.loads((bundle/"manifest.json").read_text())
-    milestone=manifest.get("milestone","m0")
+    legacy_milestone=manifest.get("milestone","m0")
     build_id=manifest["build_id"]
-    stable=milestone=="m6" and manifest.get("runtime_config")=="firmftp-v1"
-    prefix="firmftp" if stable else milestone
-    if milestone not in ("m0","m1","m2","m3","m4","m5","m6") or not re.fullmatch(prefix+r"-(debug|release)-[a-z0-9]{1,32}",build_id):
-        raise ValueError("Invalid bundle milestone or build ID")
-    if ssid is not None and (milestone not in ('m2','m3','m4','m5') or not isinstance(ssid,bytes) or not 1<=len(ssid)<=32):
+    stable=manifest.get("runtime_config")=="firmftp-v1" and (manifest.get("product")=="firmftp" or legacy_milestone=="m6")
+    prefix="firmftp" if stable else legacy_milestone
+    if (not stable and legacy_milestone not in ("m0","m1","m2","m3","m4","m5","m6")) or not re.fullmatch(prefix+r"-(debug|release)-[a-z0-9]{1,32}",build_id):
+        raise ValueError("Invalid bundle product or build ID")
+    if ssid is not None and (legacy_milestone not in ('m2','m3','m4','m5') or not isinstance(ssid,bytes) or not 1<=len(ssid)<=32):
         raise ValueError('M2/M3 requires an SSID of 1..32 encoded bytes')
     if reuse_config and (enable_logs or ssid is not None):
         raise ValueError('--reuse-config cannot change log or SSID settings')
-    if from_m2_config and (milestone not in ('m3','m4','m5') or reuse_config or enable_logs or ssid is not None):
+    if from_m2_config and (legacy_milestone not in ('m3','m4','m5') or reuse_config or enable_logs or ssid is not None):
         raise ValueError('--from-m2-config is for M3 only and cannot be combined with config overrides')
     payload=(build_id if stable else 'firmftp-'+build_id)+'.firm'
     retire=[] if keep_old else retired_payloads(bundle,manifest,root,payload)
     unified=manifest.get('runtime_config')=='firmftp-v1'
     if unified and (from_m2_config or enable_logs or ssid is not None):
         raise ValueError('Edit firmftp.ini locally; legacy config overrides do not apply')
-    config_milestone="firmftp" if unified else ("m3" if milestone in ("m4","m5") else milestone)
-    config="sd/3ds/firmftp/"+config_milestone+".ini"
-    copies={config:"3ds/firmftp/"+config_milestone+".ini",
-            ("firmftp.firm" if stable else "firmftp-"+milestone+".firm"):"luma/payloads/"+payload}
+    config_name="firmftp" if unified else ("m3" if legacy_milestone in ("m4","m5") else legacy_milestone)
+    config="sd/3ds/firmftp/"+config_name+".ini"
+    copies={config:"3ds/firmftp/"+config_name+".ini",
+            ("firmftp.firm" if stable else "firmftp-"+legacy_milestone+".firm"):"luma/payloads/"+payload}
     # Archived payloads still require their original startup fixture. Current
     # payloads explicitly declare that dependency removed in the manifest.
     needs_fixture=manifest.get("startup_fixture",True)
@@ -119,7 +119,7 @@ def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False
         if digest(data)!=manifest["bundle_files"][source]: raise ValueError("Bundle hash mismatch: "+source)
         target=safe_path(root,dest)
         if source==config and from_m2_config:
-            data=m3_from_m2(root,plaintext=b'\nssid=\n' in data)
+            data=legacy_wifi_from_scan(root,plaintext=b'\nssid=\n' in data)
         if source==config and reuse_config:
             if not target.is_file() or not 0<target.stat().st_size<=(1536 if unified else 512):
                 raise ValueError('--reuse-config requires existing bounded configuration; migrate to firmftp.ini for this build')

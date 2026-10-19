@@ -37,35 +37,35 @@ void service_log_ftp(EventLog *log,const FtpEvent *e)
  case FTP_EVENT_STORAGE_ERROR:event_log(log,LOG_ERROR,"storage","Client %llu filesystem operation failed (result %d)",id,e->code);break;
  }
 }
-void service_log_attempt(EventLog *log,M1Error radio,M2Error boot,M3Error session,M2Error transport,bool clean,bool served,bool diagnostic)
+void service_log_attempt(EventLog *log,SdioError radio,RadioError boot,WifiSessionError session,RadioError transport,bool clean,bool served,bool diagnostic)
 {
- if(clean&&radio==M1_CANCELLED) {event_log(log,LOG_INFO,"network",served?"Service stopped":"Connection attempt cancelled");return;}
- if(!clean||radio!=M1_OK) {
-  event_log(log,LOG_ERROR,"network","Service stopped: radio %s; resource cleanup %s",m1_error_name(radio),clean?"complete":"failed");return;
+ if(clean&&radio==SDIO_CANCELLED) {event_log(log,LOG_INFO,"network",served?"Service stopped":"Connection attempt cancelled");return;}
+ if(!clean||radio!=SDIO_OK) {
+  event_log(log,LOG_ERROR,"network","Service stopped: radio %s; resource cleanup %s",sdio_error_name(radio),clean?"complete":"failed");return;
  }
- if(diagnostic) {event_log(log,LOG_DEBUG,"network","Diagnostic attempt ended: scan %s; network %s",m2_error_name(boot),m3_error_name(session));return;}
- if(session==M3_CANCELLED||boot==M2_CANCELLED) {
+ if(diagnostic) {event_log(log,LOG_DEBUG,"network","Diagnostic attempt ended: scan %s; network %s",radio_error_name(boot),wifi_error_name(session));return;}
+ if(session==WIFI_CANCELLED||boot==RADIO_CANCELLED) {
   event_log(log,LOG_INFO,"network",served?"Service stopped":"Connection attempt cancelled");return;
  }
- if(boot==M2_OK&&session==M3_OK) {event_log(log,LOG_INFO,"network","Service stopped");return;}
+ if(boot==RADIO_OK&&session==WIFI_OK) {event_log(log,LOG_INFO,"network","Service stopped");return;}
  Recovery policy={0};RecoveryStep next=recovery_next(&policy,boot,session,transport,true);
  if(next.action==RECOVERY_STOP) {
-  event_log(log,LOG_ERROR,"network","Connection stopped: scan %s; network %s",m2_error_name(boot),m3_error_name(session));return;
+  event_log(log,LOG_ERROR,"network","Connection stopped: scan %s; network %s",radio_error_name(boot),wifi_error_name(session));return;
  }
  if(next.action==RECOVERY_RESTART) {
   event_log(log,LOG_WARN,"network","Radio communication stalled; restarting radio and retrying connection");return;
  }
  if(served) {event_log(log,LOG_WARN,"network","Network connection lost; seeking reconnection");return;}
- if(boot==M2_NO_NETWORKS||boot==M2_AP_NOT_FOUND||session==M3_NO_WPA2_AES_AP) {
+ if(boot==RADIO_NO_NETWORKS||boot==RADIO_AP_NOT_FOUND||session==WIFI_NO_WPA2_AES_AP) {
   event_log(log,LOG_INFO,"network","Configured network unavailable; will scan again");return;
  }
- if(session==M3_AUTH_FAILED||session==M3_AUTH_TIMEOUT||session==M3_EAPOL_TIMEOUT) {
+ if(session==WIFI_AUTH_FAILED||session==WIFI_AUTH_TIMEOUT||session==WIFI_EAPOL_TIMEOUT) {
   event_log(log,LOG_WARN,"network","Wi-Fi authentication failed; check network credentials/settings; retrying");return;
  }
- if(session==M3_DHCP_TIMEOUT) {
+ if(session==WIFI_DHCP_TIMEOUT) {
   event_log(log,LOG_WARN,"network","No address received from DHCP; retrying connection");return;
  }
- event_log(log,LOG_INFO,"network","Connection attempt failed (%s); retrying",m3_error_name(session));
+ event_log(log,LOG_INFO,"network","Connection attempt failed (%s); retrying",wifi_error_name(session));
 }
 
 #endif /* ARM11 application logging only. */

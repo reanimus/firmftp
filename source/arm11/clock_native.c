@@ -7,7 +7,7 @@
 #include "ftp_memory.h"
 #include "ftp_time.h"
 #include "clock_native.h"
-#include "m0_platform.h"
+#include "platform.h"
 /* One atomic word, exclusive cache line. ARM11 writes/cleans; ARM9 only reads
  * after invalidating. Never share the line with ARM9-owned data. */
 static FTP_WORK alignas(32) uint32_t fat_clock[8];
@@ -28,5 +28,5 @@ void clock_native_poll(uint32_t now)
 void clock_native_configure(int fat_offset)
 {
  offset=fat_offset;enabled=true;polled=false;clock_native_poll(0);
- const u32 args[]={(u32)fat_clock};if(PXI_sendCmd(IPC_CMD9_FCLOCK,args,1))m0_fault("FS_CLOCK_SETUP");
+ const u32 args[]={(u32)fat_clock};if(PXI_sendCmd(IPC_CMD9_FCLOCK,args,1))platform_fault("FS_CLOCK_SETUP");
 }

@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 import package
@@ -26,9 +27,9 @@ class PackageTests(unittest.TestCase):
         (self.root/"build/host/verified.json").write_text('{"build_input_sha256":"old"}')
         with self.assertRaises(ValueError): package.checked_manifest("debug")
     def test_tampered_artifact(self):
-        self.m["artifacts"]={"firmftp-m0.firm":"not-the-hash"}
+        self.m["artifacts"]={"firmftp.firm":"not-the-hash"}
         (self.out/"verified.json").write_text(json.dumps(self.m))
-        (self.out/"firmftp-m0.firm").write_bytes(b"tampered")
+        (self.out/"firmftp.firm").write_bytes(b"tampered")
         with self.assertRaises(ValueError): package.checked_manifest("debug")
 
     def test_guides_and_public_evidence_are_packaged_directly(self):
@@ -47,5 +48,25 @@ class PackageTests(unittest.TestCase):
         (docs/'RELEASE.md').symlink_to(outside)
         with self.assertRaisesRegex(ValueError,'regular workspace files'):
             package.documentation_files()
+
+    def test_source_patch_replays_renames_and_deletions(self):
+        def git(*args, **kwargs):
+            return subprocess.run(['git', *args],cwd=self.root,check=True,capture_output=True,**kwargs)
+        git('init','-q')
+        source=self.root/'source';source.mkdir()
+        old=source/'old_name.c';old.write_text('int original;\n')
+        removed=source/'obsolete.c';removed.write_text('int obsolete;')
+        docs=self.root/'docs';docs.mkdir();historical=docs/'history.md';historical.write_text('historical')
+        git('add','source','docs')
+        git('-c','user.name=Host Test','-c','user.email=host-test@example.invalid','commit','-qm','fixture')
+        new=source/'descriptive_name.c';old.rename(new);removed.unlink();historical.unlink()
+        delta=package.source_patch([new])
+        self.assertNotIn(b'history.md',delta)
+        self.assertIn(b'+++ /dev/null',delta)
+        new.unlink();old.write_text('int original;\n');removed.write_text('int obsolete;')
+        git('apply','--check','-',input=delta)
+        git('apply','-',input=delta)
+        self.assertEqual(new.read_text(),'int original;\n')
+        self.assertFalse(old.exists());self.assertFalse(removed.exists())
 
 if __name__=="__main__": unittest.main()

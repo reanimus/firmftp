@@ -23,8 +23,8 @@ readiness. It does not use the upstream command-line daemon, control sockets,
 Linux driver, or Linux event loop. This is an embedded port of upstream's security
 state machines, not a replacement state machine that merely calls its crypto.
 
-The old local `m3_keys.c`/`m3_group.c` algorithms are removed; `m3_crypto.c`,
-`m3_unwrap.c`, and `m3_psk.c` are compatibility/input/cancellation adapters around
+The old local `wifi_keys.c`/`wifi_group.c` algorithms are removed; `wifi_crypto.c`,
+`wifi_unwrap.c`, and `wifi_psk.c` are compatibility/input/cancellation adapters around
 upstream operations. Independent public vectors remain in tests. Obsolete tests
 for the old private API were replaced by `test_wpa.c` and updated full-preflight
 integration tests. Exact old source remains in the immutable M4-001 source bundle.
@@ -32,7 +32,7 @@ integration tests. Exact old source remains in the immutable M4-001 source bundl
 ## Native execution and ownership
 
 One ARM11 application event loop; no security work in IRQs. Upstream allocations
-use a separate fixed 128 KiB FCRAM arena in `.m4_work`, cleared by native M4 startup.
+use a separate fixed 128 KiB FCRAM arena in `.ftp_work`, cleared by native FTP startup.
 Allocation failure returns an error, free wipes blocks, and blocks coalesce.
 Heap usage/high-water marks appear in sanitized logs; the host exchange returns
 all allocations to zero after teardown. This is independent of lwIP's pool and
@@ -45,7 +45,7 @@ transport waits remain authoritative; retries cannot extend that deadline.
 An invalid MIC can be silently discarded by upstream and result in AUTH_TIMEOUT;
 a timeout in an ordinary run is not proof of a wrong password.
 
-`m3_auth_receive` borrows at most512 bytes and copies pending RX into four slots.
+`wifi_auth_receive` borrows at most512 bytes and copies pending RX into four slots.
 Upstream `ether_send` and `set_key` callbacks accept work into eight copied slots.
 These callbacks report queue acceptance, not hardware completion. The application
 executes actions in order, with existing HTC credit deadlines and control/data

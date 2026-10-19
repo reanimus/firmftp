@@ -9,7 +9,7 @@
     "url": "https://github.com/profi200/libn3ds",
     "commit": "ccbb6a94d60bea2e6a1901263251636b192bad3f",
     "license": "GPL-3.0-or-later; per-file notices retained",
-    "use": "Pinned submodule; selected build copy generated offline with patches/libn3ds-m0.patch. FatFs remains its pinned nested submodule."
+    "use": "Pinned submodule; selected build copy generated offline with patches/libn3ds-platform.patch. FatFs remains its pinned nested submodule."
   },
   "fatfs": {
     "url": "https://github.com/WonderfulToolchain/wf-fatfs",

@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "snapshot_log.h"
+uint32_t snapshot_log_complete(const SnapshotLogIo *io, const void *data, uint32_t size)
+{
+    uint32_t written=0;
+    uint32_t res=size>SNAPSHOT_LOG_MAX ? SNAPSHOT_LOG_SHORT_WRITE : io->write(io->ctx,data,size,&written);
+    if(!res && written!=size) res=SNAPSHOT_LOG_SHORT_WRITE;
+    if(!res) res=io->sync(io->ctx);
+    uint32_t closed=io->close(io->ctx);
+    return res ? res : closed;
+}

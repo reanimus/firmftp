@@ -9,8 +9,8 @@
 #include "clock_native.h"
 #include "ftp_memory.h"
 #include "log_native.h"
-#include "m0_platform.h"
-#include "m3_auth.h"
+#include "platform.h"
+#include "wifi_auth.h"
 #include <string.h>
 #include <stdio.h>
 #include <strings.h>
@@ -41,7 +41,7 @@ static bool begin(void *ctx,FtpOp op,const char *path)
  /* Defense at the filesystem boundary: only canonical virtual paths resolve
   * within the validated configured root. FAT has no symbolic links; trailing-dot/space/drive aliases
   * are rejected by the same resolver used for every operation. */
- if(!ftp_path("/",path,canonical)||strcmp(path,canonical)) m0_fault("FTP_PATH_INVARIANT");
+ if(!ftp_path("/",path,canonical)||strcmp(path,canonical)) platform_fault("FTP_PATH_INVARIANT");
  snprintf(s->path,sizeof(s->path),"sdmc:%.*s%s",(int)strlen(config.root)-4,config.root+3,!strcmp(path,"/")&&strlen(config.root)>4?"":path);
  u32 cmd=0,args[6]={0},n=0;
  switch(op) {
@@ -55,7 +55,7 @@ static bool begin(void *ctx,FtpOp op,const char *path)
  case FTP_UPLOAD_SYNC:cmd=IPC_CMD9_FSYNC;args[0]=s->file;n=1;break;
  case FTP_CLOSE:case FTP_SOURCE_CLOSE:cmd=IPC_CMD9_FCLOSE;args[0]=op==FTP_SOURCE_CLOSE?s->source:s->file;n=1;break;
  case FTP_DIRCLOSE:cmd=IPC_CMD9_FCLOSE_DIR;args[0]=s->dir;n=1;break;
- default:m0_fault("FTP_FS_OP");
+ default:platform_fault("FTP_FS_OP");
  }
  s->op=op;s->count=0;
  if(!PXI_beginCmd(cmd,args,n)) return false;
@@ -74,7 +74,7 @@ static bool upload(void *ctx,FtpOp op,const char *path,const char *temp,const ui
  if(!config.writes||!config.unlocked||!ftp_path("/",path,canonical)||strcmp(path,canonical)||
     bytes>FTP_CHUNK||(!(config.direct_uploads&&op==FTP_UPLOAD_WRITE)&&
     (!leaf||!final_leaf||leaf-temp!=final_leaf-path||memcmp(temp,path,(size_t)(leaf-temp)+1)||
-    !ftp_upload_temp_name(leaf+1)||strlen(temp)>=FTP_PATH))) m0_fault("FTP_UPLOAD_INVARIANT");
+    !ftp_upload_temp_name(leaf+1)||strlen(temp)>=FTP_PATH))) platform_fault("FTP_UPLOAD_INVARIANT");
  snprintf(s->path,sizeof(s->path),"sdmc:%.*s%s",(int)strlen(config.root)-4,config.root+3,path);
  snprintf(s->temporary,sizeof(s->temporary),"sdmc:%.*s%s",(int)strlen(config.root)-4,config.root+3,temp);
  u32 cmd=0,args[6]={0},n=0;
@@ -91,7 +91,7 @@ static bool upload(void *ctx,FtpOp op,const char *path,const char *temp,const ui
   args[2]=(u32)s->path;args[3]=sizeof(s->path);args[4]=(u32)s->backup;args[5]=sizeof(s->backup);n=6;break;
  case FTP_UPLOAD_DROP:
   cmd=IPC_CMD9_FUNLINK;args[0]=(u32)s->temporary;args[1]=sizeof(s->temporary);n=2;break;
- default:m0_fault("FTP_UPLOAD_OP");
+ default:platform_fault("FTP_UPLOAD_OP");
  }
  s->op=op;s->count=0;
  if(!PXI_beginCmd(cmd,args,n)) return false;
@@ -102,14 +102,14 @@ static bool manage(void *ctx,FtpOp op,const char *from,const char *to)
  Storage *s=ctx;if(owner)return false;
  
  if(!config.writes||!config.unlocked||!ftp_path("/",from,canonical)||strcmp(from,canonical)||!strcmp(from,"/")||
-    !ftp_path("/",to,canonical)||strcmp(to,canonical)||!strcmp(to,"/")) m0_fault("FTP_MANAGE_INVARIANT");
+    !ftp_path("/",to,canonical)||strcmp(to,canonical)||!strcmp(to,"/")) platform_fault("FTP_MANAGE_INVARIANT");
  snprintf(s->path,sizeof(s->path),"sdmc:%.*s%s",(int)strlen(config.root)-4,config.root+3,from);
  snprintf(s->temporary,sizeof(s->temporary),"sdmc:%.*s%s",(int)strlen(config.root)-4,config.root+3,to);
  u32 args[4]={(u32)s->path,sizeof(s->path),0,0},cmd,n;
  if(op==FTP_MKDIR){cmd=IPC_CMD9_FMKDIR;n=2;}
  else if(op==FTP_DELETE||op==FTP_RMDIR){cmd=IPC_CMD9_FREMOVE;args[2]=op==FTP_RMDIR;n=3;}
  else if(op==FTP_RENAME){cmd=IPC_CMD9_FRENAME;args[2]=(u32)s->temporary;args[3]=sizeof(s->temporary);n=4;}
- else {m0_fault("FTP_MANAGE_OP");return false;}
+ else {platform_fault("FTP_MANAGE_OP");return false;}
  s->op=op;
  if(!PXI_beginCmd(cmd,args,n))return false;
  owner=s;return true;
@@ -117,7 +117,7 @@ static bool manage(void *ctx,FtpOp op,const char *from,const char *to)
 static bool open_upload(void *ctx,const char *path,uint32_t offset)
 {
  Storage *s=ctx;if(owner)return false;
- if(!config.writes||!config.unlocked||!config.direct_uploads||!ftp_path("/",path,canonical)||strcmp(path,canonical)||!strcmp(path,"/"))m0_fault("FTP_DIRECT_INVARIANT");
+ if(!config.writes||!config.unlocked||!config.direct_uploads||!ftp_path("/",path,canonical)||strcmp(path,canonical)||!strcmp(path,"/"))platform_fault("FTP_DIRECT_INVARIANT");
  snprintf(s->path,sizeof(s->path),"sdmc:%.*s%s",(int)strlen(config.root)-4,config.root+3,path);
  u32 args[]={(u32)s->path,sizeof(s->path),(u32)&s->handle,32,offset};
  if(!PXI_beginCmd(IPC_CMD9_FUPLOAD_OPEN,args,5))return false;
@@ -127,7 +127,7 @@ static bool set_time(void *ctx,const char *path,uint32_t timestamp)
 {
  Storage *s=ctx;if(owner)return false;
  
- if(!config.writes||!config.unlocked||!timestamp||!ftp_path("/",path,canonical)||strcmp(path,canonical)||!strcmp(path,"/"))m0_fault("FTP_TIME_INVARIANT");
+ if(!config.writes||!config.unlocked||!timestamp||!ftp_path("/",path,canonical)||strcmp(path,canonical)||!strcmp(path,"/"))platform_fault("FTP_TIME_INVARIANT");
  snprintf(s->path,sizeof(s->path),"sdmc:%.*s%s",(int)strlen(config.root)-4,config.root+3,path);
  u32 args[]={(u32)s->path,sizeof(s->path),timestamp};
  if(!PXI_beginCmd(IPC_CMD9_FUTIME,args,3))return false;
@@ -235,8 +235,8 @@ const FtpIo *ftp_native_storage(unsigned i) {return i<FTP_MAX_SESSIONS?&ios[i]:N
 
 void ftp_native_clear_credentials(void)
 {
- m3_secret_clear(config.user,sizeof(config.user));
- m3_secret_clear(config.password,sizeof(config.password));
+ wifi_secret_clear(config.user,sizeof(config.user));
+ wifi_secret_clear(config.password,sizeof(config.password));
 }
 
 bool ftp_upload_native_unlock(void) {return ftp_upload_unlock(&config);}

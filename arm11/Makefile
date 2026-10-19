@@ -22,7 +22,7 @@ BUILD		:=	build
 SOURCES		+=	../source ../source/arm11 ../source/sdio ../source/radio ../source/security ../source/network ../source/ftp ../source/wpa_upstream ../source/wpa_port ../libraries/tinycrypt/lib/source ../libraries/mbedtls-sha1/library ../libraries/lwip/src/core ../libraries/lwip/src/core/ipv4 ../libraries/lwip/src/netif
 DATA		:=
 INCLUDES	+=	../include ../libraries ../build/generated ../libraries/tinycrypt/lib/include ../libraries/mbedtls-sha1/include ../libraries/lwip/src/include ../libraries/wpa_supplicant/src ../libraries/wpa_supplicant/src/utils
-DEFINES		:=	-D__ARM11__ -D__3DS__ -DMBEDTLS_CONFIG_FILE=\"m3_crypto_config.h\"
+DEFINES		:=	-D__ARM11__ -D__3DS__ -DMBEDTLS_CONFIG_FILE=\"wifi_crypto_config.h\"
 ASSETS		:=
 
 ifneq ($(strip $(NO_DEBUG)),)

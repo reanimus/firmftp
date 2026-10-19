@@ -17,7 +17,7 @@ class DirectUploadTests(unittest.TestCase):
         self.server=None;self.start_server();self.addCleanup(self.errors.close)
         self.addCleanup(self.stop_server)
     def start_server(self):
-        self.server=subprocess.Popen([str(ROOT/'build/host/m4-posix'),str(self.root),'4','direct'],stdout=subprocess.PIPE,stderr=self.errors,text=True)
+        self.server=subprocess.Popen([str(ROOT/'build/host/ftp-posix'),str(self.root),'4','direct'],stdout=subprocess.PIPE,stderr=self.errors,text=True)
         self.port=int(self.server.stdout.readline())
     def stop_server(self):
         if self.server is None:return

@@ -34,8 +34,8 @@ Result fCloseDir(DHandle h) {assert(h==1);++dir_closes;return 0;}
 bool PXI_beginCmd(u32 cmd,const u32 *args,u32 n)
 {assert(n<=6);last_cmd=cmd;last_n=n;memcpy(last_args,args,n*sizeof(*args));assert(n&&!ipc_pending);ipc_pending=true;return true;}
 bool PXI_pollCmd(u32 *result) {assert(ipc_pending);ipc_pending=false;*result=next_result;next_result=0;return true;}
-void m0_fault(const char *s) {(void)s;abort();}
-void m3_secret_clear(void *p,size_t n) {memset(p,0,n);}
+void platform_fault(const char *s) {(void)s;abort();}
+void wifi_secret_clear(void *p,size_t n) {memset(p,0,n);}
 static bool canceled(void) {return true;}
 int main(void)
 {

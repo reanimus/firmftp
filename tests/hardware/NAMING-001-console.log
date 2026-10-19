@@ -1,0 +1,379 @@
+# firmftp log v1
+# build=firmftp-release-5c794d7df4c4
+[000000.000][I] boot: firmftp firmftp-release-5c794d7df4c4; console 3DS XL
+[000000.023][D] logging: Display INFO; file DEBUG (enabled); scrollback 1048576 bytes
+[000000.023][I] FTP: Export directory: sd:/
+[000000.023][W] FTP: Export [REDACTED] may expose configuration, logs or boot files
+[000000.023][D] state: FTP CONFIG / ROOT (result 0)
+[000000.024][D] state: AUTH / DEVICE ENTROPY (result 0)
+[000000.409][I] network: Starting Wi-Fi
+[000000.409][D] state: FW SD LOAD (result 0)
+[000000.409][D] state: RADIO HOST (result 0)
+[000000.409][D] state: RADIO RESET (result 0)
+[000000.573][D] state: SDIO CMD0 (result 0)
+[000000.574][D] state: SDIO OCR (result 0)
+[000000.585][D] state: SDIO RCA (result 0)
+[000000.586][D] state: SDIO SELECT (result 0)
+[000000.587][D] state: SDIO CCCR (result 0)
+[000000.592][D] state: SDIO CIS (result 0)
+[000000.604][D] state: SDIO FBR (result 0)
+[000000.608][D] state: SDIO FUNCTION (result 0)
+[000000.620][D] state: RADIO CHIP ID (result 0)
+[000000.623][D] state: RADIO ID OK (result 0)
+[000000.623][D] state: FW VALIDATE (result 0)
+[000000.623][D] state: COLD STATE (result 0)
+[000000.642][D] state: BMI TARGET INFO (result 0)
+[000000.648][D] state: RADIO CLOCKS (result 0)
+[000000.663][D] state: HELPER LOAD (result 0)
+[000000.700][D] state: HELPER EXECUTE (result 0)
+[000000.737][D] state: MAIN FW LOAD (result 0)
+[000002.406][D] state: DATASET LOAD (result 0)
+[000002.431][D] state: BMI HANDOFF (result 0)
+[000002.432][D] state: BOARD READY (result 0)
+[000002.441][D] state: HTC READY WAIT (result 0)
+[000002.458][D] state: HTC CONNECT (result 0)
+[000002.508][D] state: HTC SETUP (result 0)
+[000002.513][D] state: WMI READY WAIT (result 0)
+[000002.528][D] state: CHANNEL QUERY (result 0)
+[000002.558][D] state: PASSIVE SCAN (result 0)
+[000002.558][I] network: Scanning for configured network
+[000005.189][D] state: SCAN COMPLETE (result 0)
+[000005.189][D] state: SDIO DATA CLOCK (result 0)
+[000005.190][D] state: RADIO ID OK (result 0)
+[000005.190][D] state: SDIO 4-BIT (result 0)
+[000005.191][D] state: RADIO ID OK (result 0)
+[000005.191][D] state: WPA2 AP SELECT (result 0)
+[000005.191][I] network: Connecting to configured network
+[000005.191][D] state: ASSOC CONFIG (result 0)
+[000005.198][D] state: ASSOC WAIT (result 0)
+[000005.326][D] state: EAPOL WAIT (result 0)
+[000005.329][D] state: EAPOL OBSERVED (result 0)
+[000005.329][D] state: EAPOL M2 TX (result 0)
+[000005.330][D] state: EAPOL M3 WAIT (result 0)
+[000005.371][D] state: WPA2 MIC VERIFIED (result 0)
+[000005.371][D] state: DHCP WAIT (result 0)
+[000013.483][D] state: DHCP BOUND (result 0)
+[000013.483][I] network: Connected; FTP service ready at [IPv4]:2121
+[000013.483][D] state: FTP SERVING (result 0)
+[000027.429][D] state: GROUP KEY UPDATE (result 0)
+[000027.430][D] state: FTP SERVING (result 0)
+[000038.772][I] FTP: Local write unlock accepted (direct uploads)
+[000040.432][I] FTP: Client 1 connected from [IPv4]; awaiting login
+[000040.455][I] FTP: Client 1 login successful
+[000040.476][I] FTP: Client 1 created directory: [path redacted]
+[000040.514][D] FTP: Client 1 passive listening (port 50010; result 0; state 0)
+[000040.556][D] FTP: Client 1 data connected (port 50010; result 0; state 0)
+[000040.560][I] FTP: Client 1 receiving file: [path redacted]
+[000040.580][I] FTP: Client 1 Upload complete: [path redacted]
+[000040.601][D] FTP: Client 1 passive listening (port 50010; result 0; state 0)
+[000040.642][D] FTP: Client 1 data connected (port 50010; result 0; state 0)
+[000040.648][I] FTP: Client 1 sending file: [path redacted]
+[000040.658][I] FTP: Client 1 Download complete: [path redacted]
+[000040.670][I] FTP: Client 1 disconnected
+[000040.766][I] FTP: Client 2 connected from [IPv4]; awaiting login
+[000040.767][I] FTP: Client 3 connected from [IPv4]; awaiting login
+[000040.768][I] FTP: Client 4 connected from [IPv4]; awaiting login
+[000040.782][I] FTP: Client 2 login successful
+[000040.783][I] FTP: Client 3 login successful
+[000040.785][I] FTP: Client 4 login successful
+[000040.799][I] FTP: Client 3 created directory: [path redacted]
+[000040.849][D] FTP: Client 3 passive listening (port 50011; result 0; state 0)
+[000040.868][I] FTP: Client 2 created directory: [path redacted]
+[000040.869][D] FTP: Client 3 data connected (port 50011; result 0; state 0)
+[000040.872][I] FTP: Client 3 receiving file: [path redacted]
+[000040.882][I] FTP: Client 4 created directory: [path redacted]
+[000040.906][I] FTP: Client 2 created directory: [path redacted]
+[000040.955][I] FTP: Client 4 created directory: [path redacted]
+[000040.990][I] FTP: Client 2 created directory: [path redacted]
+[000041.015][D] FTP: Client 2 passive listening (port 50012; result 0; state 0)
+[000041.028][I] FTP: Client 4 created directory: [path redacted]
+[000041.049][D] FTP: Client 2 data connected (port 50012; result 0; state 0)
+[000041.063][D] FTP: Client 2 Listing complete: [path redacted]
+[000041.065][D] FTP: Client 4 passive listening (port 50013; result 0; state 0)
+[000041.107][D] FTP: Client 4 data connected (port 50013; result 0; state 0)
+[000041.109][D] FTP: Client 2 passive listening (port 50014; result 0; state 0)
+[000041.115][D] FTP: Client 4 Listing complete: [path redacted]
+[000041.131][I] FTP: Client 3 Upload complete: [path redacted]
+[000041.151][D] FTP: Client 2 data connected (port 50014; result 0; state 28)
+[000041.154][I] FTP: Client 2 receiving file: [path redacted]
+[000041.157][D] FTP: Client 4 passive listening (port 50011; result 0; state 0)
+[000041.159][D] FTP: Client 3 passive listening (port 50015; result 0; state 0)
+[000041.181][D] FTP: Client 4 data connected (port 50011; result 0; state 0)
+[000041.186][D] FTP: Client 3 data connected (port 50015; result 0; state 0)
+[000041.196][I] FTP: Client 4 receiving file: [path redacted]
+[000041.202][I] FTP: Client 3 sending file: [path redacted]
+[000041.396][I] FTP: Client 3 Download complete: [path redacted]
+[000041.441][D] FTP: Client 3 passive listening (port 50016; result 0; state 0)
+[000041.477][D] FTP: Client 3 data connected (port 50016; result 0; state 0)
+[000041.493][I] FTP: Client 3 sending file: [path redacted]
+[000042.070][I] FTP: Client 3 Download complete: [path redacted]
+[000042.107][D] FTP: Client 3 passive listening (port 50017; result 0; state 0)
+[000042.131][D] FTP: Client 3 data connected (port 50017; result 0; state 0)
+[000042.136][I] FTP: Client 3 receiving file: [path redacted]
+[000042.188][I] FTP: Client 3 Upload complete: [path redacted]
+[000042.218][D] FTP: Client 3 passive listening (port 50017; result 0; state 0)
+[000042.243][D] FTP: Client 3 data connected (port 50017; result 0; state 0)
+[000042.320][I] FTP: Client 3 sending file: [path redacted]
+[000042.333][I] FTP: Client 3 Download complete: [path redacted]
+[000042.368][D] FTP: Client 3 passive listening (port 50018; result 0; state 0)
+[000042.401][D] FTP: Client 3 data connected (port 50018; result 0; state 0)
+[000042.411][I] FTP: Client 3 sending file: [path redacted]
+[000042.423][I] FTP: Client 3 Download complete: [path redacted]
+[000042.502][D] FTP: Client 3 passive listening (port 50019; result 0; state 0)
+[000042.533][D] FTP: Client 3 data connected (port 50019; result 0; state 0)
+[000042.537][I] FTP: Client 3 receiving file: [path redacted]
+[000042.580][I] FTP: Client 3 Upload complete: [path redacted]
+[000042.625][D] FTP: Client 3 passive listening (port 50019; result 0; state 0)
+[000042.727][D] FTP: Client 3 data connected (port 50019; result 0; state 3)
+[000042.731][I] FTP: Client 3 sending file: [path redacted]
+[000042.749][I] FTP: Client 3 Download complete: [path redacted]
+[000042.854][D] FTP: Client 3 passive listening (port 50020; result 0; state 0)
+[000042.949][D] FTP: Client 3 data connected (port 50020; result 0; state 0)
+[000042.965][I] FTP: Client 3 sending file: [path redacted]
+[000043.130][I] FTP: Client 3 Download complete: [path redacted]
+[000043.174][D] FTP: Client 3 passive listening (port 50021; result 0; state 0)
+[000043.244][D] FTP: Client 3 data connected (port 50021; result 0; state 28)
+[000043.248][I] FTP: Client 3 receiving file: [path redacted]
+[000043.268][I] FTP: Client 3 Upload complete: [path redacted]
+[000043.379][D] FTP: Client 3 passive listening (port 50021; result 0; state 0)
+[000043.423][D] FTP: Client 3 data connected (port 50021; result 0; state 0)
+[000043.431][I] FTP: Client 3 sending file: [path redacted]
+[000043.434][I] FTP: Client 3 Download complete: [path redacted]
+[000043.476][D] FTP: Client 3 passive listening (port 50022; result 0; state 0)
+[000043.530][D] FTP: Client 3 data connected (port 50022; result 0; state 0)
+[000043.568][I] FTP: Client 3 sending file: [path redacted]
+[000043.577][I] FTP: Client 3 Download complete: [path redacted]
+[000043.659][D] FTP: Client 3 passive listening (port 50023; result 0; state 0)
+[000043.706][D] FTP: Client 3 data connected (port 50023; result 0; state 28)
+[000043.711][I] FTP: Client 3 receiving file: [path redacted]
+[000043.740][I] FTP: Client 3 Upload complete: [path redacted]
+[000043.761][D] FTP: Client 3 passive listening (port 50023; result 0; state 0)
+[000043.779][D] FTP: Client 3 data connected (port 50023; result 0; state 0)
+[000043.792][I] FTP: Client 3 sending file: [path redacted]
+[000043.809][I] FTP: Client 3 Download complete: [path redacted]
+[000043.919][D] FTP: Client 3 passive listening (port 50024; result 0; state 0)
+[000043.955][D] FTP: Client 3 data connected (port 50024; result 0; state 0)
+[000043.961][I] FTP: Client 3 sending file: [path redacted]
+[000043.980][I] FTP: Client 3 Download complete: [path redacted]
+[000044.088][D] FTP: Client 3 passive listening (port 50025; result 0; state 0)
+[000044.133][D] FTP: Client 3 data connected (port 50025; result 0; state 0)
+[000044.143][I] FTP: Client 3 sending file: [path redacted]
+[000044.415][I] FTP: Client 3 Download complete: [path redacted]
+[000044.488][D] FTP: Client 3 passive listening (port 50026; result 0; state 0)
+[000044.537][D] FTP: Client 3 data connected (port 50026; result 0; state 0)
+[000044.563][I] FTP: Client 3 sending file: [path redacted]
+[000044.752][I] FTP: Client 3 Download complete: [path redacted]
+[000044.836][D] FTP: Client 3 passive listening (port 50027; result 0; state 0)
+[000044.932][D] FTP: Client 3 data connected (port 50027; result 0; state 0)
+[000044.942][I] FTP: Client 3 sending file: [path redacted]
+[000045.208][I] FTP: Client 3 Download complete: [path redacted]
+[000045.249][I] FTP: Client 3 deleted file: [path redacted]
+[000045.267][I] FTP: Client 3 deleted file: [path redacted]
+[000045.298][I] FTP: Client 3 deleted file: [path redacted]
+[000045.325][I] FTP: Client 3 deleted file: [path redacted]
+[000045.352][I] FTP: Client 3 deleted file: [path redacted]
+[000045.403][I] FTP: Client 3 removed directory: [path redacted]
+[000045.475][I] FTP: Client 3 disconnected
+[000055.071][I] FTP: Client 2 Upload complete: [path redacted]
+[000055.124][D] FTP: Client 2 passive listening (port 50014; result 0; state 0)
+[000055.159][D] FTP: Client 2 data connected (port 50014; result 0; state 0)
+[000055.164][I] FTP: Client 2 sending file: [path redacted]
+[000055.198][I] FTP: Client 4 Upload complete: [path redacted]
+[000055.236][D] FTP: Client 4 passive listening (port 50011; result 0; state 0)
+[000055.302][D] FTP: Client 4 data connected (port 50011; result 0; state 0)
+[000055.316][I] FTP: Client 4 sending file: [path redacted]
+[000055.432][D] FTP: Client 2 data locally aborted (port 50014; result 0; state 7)
+[000055.444][I] FTP: Client 2 Download cancelled: [path redacted]
+[000055.545][D] FTP: Client 4 data locally aborted (port 50011; result 0; state 7)
+[000055.547][I] FTP: Client 4 Download cancelled: [path redacted]
+[000055.608][D] FTP: Client 2 passive listening (port 50011; result 0; state 0)
+[000055.612][D] FTP: Client 4 passive listening (port 50014; result 0; state 0)
+[000055.626][D] FTP: Client 2 data connected (port 50011; result 0; state 0)
+[000055.628][D] FTP: Client 4 data connected (port 50014; result 0; state 3)
+[000055.632][I] FTP: Client 2 sending file: [path redacted]
+[000055.672][I] FTP: Client 4 sending file: [path redacted]
+[000064.506][I] FTP: Client 2 Download complete: [path redacted]
+[000064.512][I] FTP: Client 4 Download complete: [path redacted]
+[000064.519][D] FTP: Client 2 passive listening (port 50028; result 0; state 0)
+[000064.521][D] FTP: Client 4 passive listening (port 50029; result 0; state 0)
+[000064.537][D] FTP: Client 2 data connected (port 50028; result 0; state 0)
+[000064.542][D] FTP: Client 4 data connected (port 50029; result 0; state 0)
+[000064.542][I] FTP: Client 2 receiving file: [path redacted]
+[000064.546][I] FTP: Client 4 receiving file: [path redacted]
+[000065.033][I] FTP: Client 2 Upload complete: [path redacted]
+[000065.039][I] FTP: Client 2 disconnected
+[000065.048][I] FTP: Client 4 Upload complete: [path redacted]
+[000065.051][I] FTP: Client 4 disconnected
+[000065.059][I] FTP: Client 5 connected from [IPv4]; awaiting login
+[000065.090][I] FTP: Client 6 connected from [IPv4]; awaiting login
+[000065.091][I] FTP: Client 5 login successful
+[000065.107][I] FTP: Client 6 login successful
+[000065.120][D] FTP: Client 5 passive listening (port 50028; result 0; state 0)
+[000065.133][D] FTP: Client 6 passive listening (port 50029; result 0; state 0)
+[000065.134][D] FTP: Client 5 data connected (port 50028; result 0; state 0)
+[000065.141][I] FTP: Client 5 sending file: [path redacted]
+[000065.154][D] FTP: Client 6 data connected (port 50029; result 0; state 0)
+[000065.164][I] FTP: Client 6 sending file: [path redacted]
+[000065.510][I] FTP: Client 5 Download complete: [path redacted]
+[000065.568][I] FTP: Client 5 deleted file: [path redacted]
+[000065.568][I] FTP: Client 6 Download complete: [path redacted]
+[000065.585][I] FTP: Client 5 deleted file: [path redacted]
+[000065.597][I] FTP: Client 6 deleted file: [path redacted]
+[000065.615][I] FTP: Client 5 removed directory: [path redacted]
+[000065.623][I] FTP: Client 6 deleted file: [path redacted]
+[000065.638][I] FTP: Client 5 removed directory: [path redacted]
+[000065.649][I] FTP: Client 6 removed directory: [path redacted]
+[000065.668][I] FTP: Client 6 removed directory: [path redacted]
+[000065.681][I] FTP: Client 5 removed directory: [path redacted]
+[000065.702][I] FTP: Client 5 disconnected
+[000065.711][I] FTP: Client 6 removed directory: [path redacted]
+[000065.719][I] FTP: Client 6 disconnected
+[000065.731][I] FTP: Client 7 connected from [IPv4]; awaiting login
+[000065.754][I] FTP: Client 7 login successful
+[000065.772][D] FTP: Client 7 passive listening (port 50030; result 0; state 0)
+[000065.800][D] FTP: Client 7 data connected (port 50030; result 0; state 0)
+[000065.807][I] FTP: Client 7 sending file: [path redacted]
+[000065.904][I] FTP: Client 7 Download complete: [path redacted]
+[000065.917][I] FTP: Client 7 disconnected
+[000085.573][I] service: Stopping service
+[000085.578][D] recovery: Attempt 0 ended: radio CANCELLED, scan OK, session CANCELLED; served yes, cleanup clean
+[000085.578][I] network: Service stopped
+[000085.582][D] state: SD ROOT STATUS (result 0)
+[000085.582][D] state: SERVICE STOPPED (result 4)
+[000085.585][I] FTP: exit totals: uploads 10, transfers 31; written 4357531 B, synced 4357531 B, download ACKed 4575585 B
+[000085.585][D] diagnostics: BEGIN detailed diagnostics: exit
+[000085.585][D] details: Diagnostic counters at this checkpoint
+[000085.585][D] details: build=firmftp-release-5c794d7df4c4
+[000085.585][D] details: model=3DS XL
+[000085.585][D] details: network=WPA2_FTP
+[000085.585][D] details: authentication=SEE_COUNTERS
+[000085.585][D] details: ip=SEE_COUNTERS
+[000085.585][D] details: ftp_writes=SEE_COUNTERS
+[000085.585][D] details: firmware_profile=ar6014-nwm-11264
+[000085.585][D] details: config_read_ok=1 export_root_ok_after=1
+[000085.585][D] details: input_edges=2
+[000085.585][D] details: radio_error=4 CANCELLED stage=11 RADIO ID OK elapsed_ticks=44623974 quiesced=1
+[000085.585][D] details: controller_revision=0009 ports=0100 ocr=90ffff00 rca=0001
+[000085.585][D] details: cccr=11 sd_revision=00 caps=17 functions=1 io_enable=02 io_ready=02 irq_enable=00 bus=00
+[000085.585][D] details: vendor=0271 device=0201 identity_valid=1 common_cis=001000 f0_max_block=2048
+[000085.585][D] details: chip_id=0d000001 chip_id_valid=1
+[000085.585][D] details: commands=776820 cmd52_read_bytes=52 cmd52_write_bytes=4 pio_read_bytes=18441396 pio_write_bytes=5963896 data_commands_ok=776757
+[000085.585][D] details: last_command=5c35 arg=14080010 response=00001000 status=41800721 error_status=00002000
+[000085.585][D] details: sdio_cis_speed=32 cis_max_hz=25000000 data_clock_hz=4189247 data_clock_reg=0104 data_clock_verified=1 bus_width=4
+[000085.585][D] details: sdio_width_attempted=1 width_verified=1 bus_before=00 bus_after=02 caps_before=17 caps_after=17 host_option=40e9
+[000085.585][D] details: cis_headers=8 last_address=001028 id=ff length=00 id_valid=1 length_valid=0
+[000085.585][D] details: cis_empty_tuples=1 first_empty_address=001026 first_empty_id=14
+[000085.585][D] details: function=1 interface=00 extended=00 cis=001100 block_size=0
+[000085.585][D] details: bootstrap_attempted=1 firmware_io=0 failed_blob=255 ssid_configured=1
+[000085.585][D] details: bootstrap_error=0 OK stage=16 SCAN COMPLETE elapsed_ticks=2392890 ticks_per_ms=524
+[000085.585][D] details: verified_blobs=4 expanded_bytes=55143 uploaded_payload_bytes=43865
+[000085.585][D] details: bmi_version=2300006f type=2 commands=198 last_cmd=1 helper_result=00000000
+[000085.585][D] details: board_before=0 board_after=1 board_pointer=00520e00
+[000085.585][D] details: htc_ready=1 wmi_ready=1 wmi_version=230000eb version12=2 version14=3 phy=2
+[000085.585][D] details: credit_total=10 available=10 size=1544 returned=10360 control_ep=1 max_eps=22
+[000085.585][D] details: rx_packets=16509 tx_packets=10366 unknown_events=4 last_event=100a length=4
+[000085.585][D] details: host_status=00 cpu_status=00 error_status=00 count_status=00 lookahead_valid=00
+[000085.585][D] details: scan_done=1 status=0 channels=13 ap_count=32 target_count=2 bss_events=66 overflow=0
+[000085.585][D] details: htc_check=1 LOOKAHEAD lookahead=00000000 header_valid=0 header=00000000 control0=00 control1=00
+[000085.585][D] details: htc_payload_bytes=0 control_valid=0 control_id=0000 ready_valid=0 ready_credits=0 ready_credit_size=0 ready_endpoints=0
+[000085.585][D] details: htc_service_valid=0 service_id=0000 status=0 endpoint=0 maximum=0
+[000085.585][D] details: channel_check=0 NONE header_valid=1 byte0=00 count=13 payload_bytes=30 expected_bytes=28
+[000085.585][D] details: channel_entry_valid=0 index=255 frequency=0
+[000085.585][D] details: wmi_command_error_valid=0 command=0000 code=0
+[000085.585][D] details: firmware=database.bin bytes=488 sha256=58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03
+[000085.585][D] details: firmware=main_type4.bin bytes=42475 sha256=99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b
+[000085.585][D] details: firmware=stub_code.bin bytes=790 sha256=c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea
+[000085.585][D] details: firmware=stub_data.bin bytes=56 sha256=3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d
+[000085.585][D] details: endpoint=1 service=0100 maximum=1538 debt=0
+[000085.585][D] details: endpoint=2 service=0101 maximum=1536 debt=0
+[000085.585][D] details: endpoint=3 service=0102 maximum=1536 debt=0
+[000085.585][D] details: endpoint=4 service=0103 maximum=1536 debt=0
+[000085.585][D] details: endpoint=5 service=0104 maximum=1536 debt=0
+[000085.585][D] details: channel_index=0 mhz=2412
+[000085.585][D] details: channel_index=1 mhz=2417
+[000085.585][D] details: channel_index=2 mhz=2422
+[000085.585][D] details: channel_index=3 mhz=2427
+[000085.585][D] details: channel_index=4 mhz=2432
+[000085.585][D] details: channel_index=5 mhz=2437
+[000085.585][D] details: channel_index=6 mhz=2442
+[000085.585][D] details: channel_index=7 mhz=2447
+[000085.585][D] details: channel_index=8 mhz=2452
+[000085.585][D] details: channel_index=9 mhz=2457
+[000085.585][D] details: channel_index=10 mhz=2462
+[000085.585][D] details: channel_index=11 mhz=2467
+[000085.585][D] details: channel_index=12 mhz=2472
+[000085.585][D] details: ap_index=0 mhz=2412 rssi=-89 privacy_rsn_bits=0 target_match=0
+[000085.585][D] details: ap_index=1 mhz=2412 rssi=-81 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=2 mhz=2437 rssi=-65 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=3 mhz=2437 rssi=-60 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=4 mhz=2437 rssi=-60 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=5 mhz=2442 rssi=-69 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=6 mhz=2437 rssi=-76 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=7 mhz=2437 rssi=-77 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=8 mhz=2437 rssi=-79 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=9 mhz=2437 rssi=-82 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=10 mhz=2437 rssi=-76 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=11 mhz=2437 rssi=-85 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=12 mhz=2437 rssi=-76 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=13 mhz=2437 rssi=-75 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=14 mhz=2437 rssi=-91 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=15 mhz=2437 rssi=-82 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=16 mhz=2437 rssi=-75 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=17 mhz=2447 rssi=-75 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=18 mhz=2452 rssi=-85 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=19 mhz=2462 rssi=-25 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=20 mhz=2462 rssi=-28 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=21 mhz=2457 rssi=-90 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=22 mhz=2457 rssi=-87 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=23 mhz=2462 rssi=-27 privacy_rsn_bits=3 target_match=1
+[000085.585][D] details: ap_index=24 mhz=2462 rssi=-60 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=25 mhz=2462 rssi=-61 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=26 mhz=2462 rssi=-67 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=27 mhz=2462 rssi=-60 privacy_rsn_bits=3 target_match=1
+[000085.585][D] details: ap_index=28 mhz=2462 rssi=-89 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=29 mhz=2462 rssi=-80 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=30 mhz=2462 rssi=-78 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: ap_index=31 mhz=2462 rssi=-84 privacy_rsn_bits=3 target_match=0
+[000085.585][D] details: bad_pmk_test=0 ram_key_substituted=0 expected_auth_rejection=0
+[000085.585][D] details: absent_ap_test=0 ram_ssid_substituted=0 known_ap_matches=8 expected_ap_absence=0 auth_input_skipped=0
+[000085.585][D] details: connection_attempted=1 error=5 CANCELLED stage=17 FTP SERVING elapsed_ticks=42120204
+[000085.585][D] details: wifi_profile=nwm-host-auth1-cipher4-match8-passive
+[000085.585][D] details: mac_seen=1 profile_known=1 selected=1 mhz=2462 rssi=-23 rsn_caps=008c compatible=1
+[000085.585][D] details: bss_matches=8 eligible_events=8 malformed_rsn=0 unsupported_security=0
+[000085.585][D] details: associated=1 eapol_m1=1 disconnect_submitted=0 control_frames=893 data_frames=8150 ignored_data=221 eapol_frames=3
+[000085.585][D] details: wifi_last_command=0004 bytes=1 last_event=1025 bytes=1 transport_error=6
+[000085.585][D] details: command_error_valid=0 id=0000 code=0 disconnect_valid=0 reason=0 status=0 bytes=0
+[000085.585][D] details: disconnect_full=0 declared_assoc_bytes=0 available_tail_bytes=0
+[000085.585][D] details: assoc_bytes=171 beacon_ie_bytes=152 request_bytes=0 response_bytes=0
+[000085.585][D] details: data_ep=2 info=00 bytes=52 ethertype=0806 eapol_version=2 descriptor=2 key_info=1382 key_length=0 key_data_bytes=32
+[000085.585][D] details: data_check=0 OK length_present=1 declared=36 available=36 llc_snap=1 snap_valid=1 snap_type=0806 padding=0
+[000085.585][D] details: padded_frames=0 padding_bytes=0 padded_arp_frames=0 padded_ip_frames=0
+[000085.585][D] details: unsupported_llc=43 unsupported_oui=0 ignored_check=6 ignored_declared=46 ignored_available=46 ignored_llc_snap=0 ignored_padding=0
+[000085.585][D] details: rx_polls=66536 rx_poll_ticks=36284872 rx_poll_max_ticks=10682 rx_poll_timeouts=50110
+[000085.585][D] details: device_nonce=1 entropy_error=0 OK entropy_words=64 entropy_ticks=584 plaintext_config=1
+[000085.585][D] details: credential_error=0 OK filesystem_error=0 nonce_reserved=0 nonce_slot=255 passphrase_derived=1
+[000085.585][D] details: supplicant=hostap-9c6ac75f731c state=9 error=0 OK completed=1 ignored_eapol=0
+[000085.585][D] details: auth_heap_used=0 auth_heap_high=6384 queued_keys=3 queued_tx=3 m2_submitted=1
+[000085.585][D] details: eapol_tx_frames=3 eapol_tx_body_bytes=391 group_key_submitted=1 group_reply_submitted=1
+[000085.585][D] details: group_updates=1 last_ticks=886 max_ticks=886
+[000085.585][D] details: keys_ready=1 key_mask=3 m4_submitted=1 keys_submitted=3 sync_submitted=6
+[000085.585][D] details: ip_started=1 dhcp_lease=1 dhcp_state=0 dhcp_before_stop=10 dhcp_states_seen=0543 ip_stopped=1 address_cleared=1
+[000085.585][D] details: ip_rx_frames=7926 rx_bytes=4839003 rx_dropped=0 tx_queued=10328 tx_submitted=10328 tx_bytes=5150067 tx_discarded=0 tx_full=10 tx_depth=0 tx_high=4
+[000085.585][D] details: arp_received=17 icmp_received=0 udp_received=161 mem_used=0 mem_high=17792 pbuf_used=0 pbuf_high=2 udp_used=0 timeouts_used=5
+[000085.585][D] details: ftp_sessions=7 logins=7 login_failures=0 commands=182 malformed=0 transfers=31 aborts=2 fs_errors=0 stopped=1
+[000085.585][D] details: ftp_read=4567798 queued=4584801 acked=4575585 max_fs_ms=78 skipped_entries=0
+[000085.585][D] details: ftp_resume_prefix_copied=0
+[000085.585][D] details: ftp_writes_configured=1 unlocked=1 uploads=10 received=4363537 written=4357531 synced=4357531 retained_temps=0
+[000085.585][D] details: attempts=1 recent=1 rescans=0 restarts=0 input_error=0
+[000085.585][D] details: attempt_resource_highwater_scope=boot; ring/fs=attempt recovery_data_discarded=0
+[000085.585][D] details: attempt_timing=0 kind=0 started_ms=406 ended_ms=85574 ready_ms=13479 wait_ms=0 elapsed_ms=85168
+[000085.585][D] details: attempt=0 radio=4 boot=0 session=5 served=1 clean=1 uploads=10 written=4357531 acked=4575585 io_errors=0 retained_temps=0
+[000085.585][D] details: attempt_resources=0 mem_high=17792 pbuf_high=2 tcp_high=28 segments_high=16 auth_high=6384 rx_ring_high=3072 fs_max_ms=78
+[000085.585][D] details: ftp_rx_buffer_high=3072 rx_refused=0 rx_retries=0 write_jobs=4281 write_ms=7193
+[000085.585][D] details: tcp_started=0 accepted=0 error=0 OK peer_fin=0 closing=0 done=0 stopped=0 secret_cleared=1 elapsed_ms=0
+[000085.585][D] details: stream_error=0 OK blocks=0 bytes=0 elapsed_ms=0 minimum_ms=0 done=0
+[000085.585][D] details: tcp_received=0 consumed=0 queued=0 acked=0 refused=0 busy=0 pending=0 pending_high=0
+[000085.585][D] details: tcp_rx_segments=7723 pcbs_used=0 pcbs_high=28 listeners=0 segments_used=0 segments_high=16
+[000085.585][D] details: stream_sha256=0000000000000000000000000000000000000000000000000000000000000000
+[000085.585][D] diagnostics: END detailed diagnostics: exit
+[000085.585][I] shutdown: Shutting down

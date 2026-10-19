@@ -76,7 +76,7 @@ pinned TMIO_C2_MAP=0 mapping is enforced by a compile-time assertion. GIC IRQs
 independently running M0 private timer. No radio ISR, DMA, shared DMA buffer, host
 adapter or new allocation is linked into the runtime.
 
-M1Io callbacks, context and M1Result are borrowed until m1_probe returns. Buffers
+SdioIo callbacks, context and SdioResult are borrowed until sdio_probe returns. Buffers
 are static or bounded stack data and never outlive their transaction. Register
 writes use a native data-synchronization barrier. The existing ARM9 filesystem and
 its IPC/cache handling are unchanged. Local UI/time/input is serviced in every

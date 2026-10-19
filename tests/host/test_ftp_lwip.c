@@ -1,7 +1,7 @@
 /* Actual raw lwIP binding, synthetic Ethernet/TCP peers and delayed storage. */
 #include "ftp.h"
-#include "m3_tcp.h"
-#include "m3_ip.h"
+#include "tcp_diag.h"
+#include "net_ip.h"
 #include "ip_fixtures.h"
 #include "lwip/prot/tcp.h"
 #include "lwip/priv/tcp_priv.h"
@@ -25,13 +25,13 @@ static void send_packet(Peer *c,unsigned flags,const void *data,size_t n)
  memcpy(ip+12,ipt_server,4);if(c->foreign) ip[15]=9;memcpy(ip+16,ipt_lease,4);ipt_be16(ip+10,ipt_sum(ip,20));
  ipt_be16(tcp,c->remote);ipt_be16(tcp+2,c->local);put32(tcp+4,c->seq);put32(tcp+8,c->ack);tcp[12]=0x50;tcp[13]=(uint8_t)flags;ipt_be16(tcp+14,8192);
  if(flags&TCP_URG)ipt_be16(tcp+18,(unsigned)n); /* Pointer just past urgent payload. */
- if(n) memcpy(tcp+20,data,n);ipt_be16(tcp+16,sum(ip,n+20));m3_ip_input(b,n+54);c->seq+=(uint32_t)n+!!(flags&TCP_SYN)+!!(flags&TCP_FIN);
+ if(n) memcpy(tcp+20,data,n);ipt_be16(tcp+16,sum(ip,n+20));net_ip_input(b,n+54);c->seq+=(uint32_t)n+!!(flags&TCP_SYN)+!!(flags&TCP_FIN);
 }
 static void drain(void)
 {
  size_t n;const uint8_t *p;unsigned rounds=0;
- while((p=m3_ip_tx_peek(&n))) {
-  assert(++rounds<1000);uint8_t b[1506];memcpy(b,p,n);m3_ip_tx_submitted();p=b;
+ while((p=net_ip_tx_peek(&n))) {
+  assert(++rounds<1000);uint8_t b[1506];memcpy(b,p,n);net_ip_tx_submitted();p=b;
   if(n<54||p[23]!=6) continue;
   const uint8_t *t=p+34;unsigned port=(unsigned)t[2]*256+t[3];Peer *c=NULL;
   for(unsigned i=0;i<8;++i) if(peers[i].remote==port) c=&peers[i];assert(c);
@@ -43,7 +43,7 @@ static void drain(void)
   if(!c->hold&&(bytes||(flags&(TCP_SYN|TCP_FIN)))) send_packet(c,TCP_ACK,NULL,0);
  }
 }
-static void tick(unsigned n) {while(n--) {now+=5;m3_ip_tick(now);ftp_server_tick(now);drain();events();}}
+static void tick(unsigned n) {while(n--) {now+=5;net_ip_tick(now);ftp_server_tick(now);drain();events();}}
 typedef struct {FtpOp op;unsigned delay,opens,closes;bool upload;size_t bytes,pending;uint8_t contents[16384],copy[FTP_CHUNK];} Disk;
 static Disk disks[2];
 static bool begin(void *ctx,FtpOp op,const char *path) {Disk *d=ctx;assert(!d->op&&path[0]=='/');d->op=op;d->delay=3;if(op==FTP_STAT) d->upload=!strcmp(path,"/upload");return true;}
@@ -64,18 +64,18 @@ static unsigned epsv(unsigned i)
 {peers[i].n=0;command(i,"EPSV\r\n");const char *p=strstr((char *)peers[i].data,"(|||");assert(p);unsigned port=0;assert(sscanf(p,"(|||%u|)",&port)==1);return port;}
 int main(void)
 {
- uint8_t pmk[32]={1},nonce[32]={2};assert(m3_tcp_seed(pmk,nonce)&&m3_ip_start(mac,1234,now));
- size_t n;const uint8_t *p=m3_ip_tx_peek(&n);assert(p&&ipt_dhcp_type(p,n)==1);uint8_t xid[4],b[600];memcpy(xid,p+46,4);m3_ip_tx_submitted();
- m3_ip_input(b,ipt_reply(b,mac,xid,2));drain();m3_ip_input(b,ipt_reply(b,mac,xid,5));
- for(unsigned i=0;i<750&&!m3_ip_result()->ready;++i) {now+=20;m3_ip_tick(now);drain();}
- assert(m3_ip_result()->ready);m3_ip_input(b,ipt_arp(b,mac,false));drain();
+ uint8_t pmk[32]={1},nonce[32]={2};assert(net_tcp_seed(pmk,nonce)&&net_ip_start(mac,1234,now));
+ size_t n;const uint8_t *p=net_ip_tx_peek(&n);assert(p&&ipt_dhcp_type(p,n)==1);uint8_t xid[4],b[600];memcpy(xid,p+46,4);net_ip_tx_submitted();
+ net_ip_input(b,ipt_reply(b,mac,xid,2));drain();net_ip_input(b,ipt_reply(b,mac,xid,5));
+ for(unsigned i=0;i<750&&!net_ip_result()->ready;++i) {now+=20;net_ip_tick(now);drain();}
+ assert(net_ip_result()->ready);net_ip_input(b,ipt_arp(b,mac,false));drain();
  FtpConfig cfg={.user="user",.password="password",.port=2121,.first=51000,.last=51100,.sessions=2};
  FtpIo io[2]={{.fs_ctx=&disks[0],.begin=begin,.poll=poll,.upload=upload},{.fs_ctx=&disks[1],.begin=begin,.poll=poll,.upload=upload}};
  assert(ftp_server_start(now,&cfg,io));connect_peer(0,2121);connect_peer(1,2121);connect_peer(2,2121);
  assert(strstr((char *)peers[0].data,"220")&&strstr((char *)peers[1].data,"220")&&strstr((char *)peers[2].data,"421"));
  command(0,"USER user\r\nPASS password\r\nTYPE I\r\n");command(1,"USER user\r\nPASS password\r\nTYPE I\r\n");
  unsigned a=epsv(0),c=epsv(1);assert(a!=c);
- uint8_t arp[60];size_t an=ipt_arp(arp,mac,false);arp[31]=9;m3_ip_input(arp,an);drain();
+ uint8_t arp[60];size_t an=ipt_arp(arp,mac,false);arp[31]=9;net_ip_input(arp,an);drain();
  connect_peer(5,(uint16_t)a);assert(peers[5].reset); /* Foreign peer must not consume the listener. */
  connect_peer(3,(uint16_t)a);connect_peer(4,(uint16_t)c);
  peers[3].hold=true;peers[0].n=peers[1].n=0;
@@ -118,7 +118,7 @@ int main(void)
   * session. Exercise the reported handoff beyond the old lifetime thresholds. */
  up=epsv(0);connect_peer(3,(uint16_t)up);command(0,"STOR /upload\r\n");
  for(unsigned i=0;i<21;++i) {
-  now+=10000;m3_ip_tick(now);ftp_server_tick(now);drain();events();
+  now+=10000;net_ip_tick(now);ftp_server_tick(now);drain();events();
   send_packet(&peers[3],TCP_ACK|TCP_PSH,payload,700);tick(20);
  }
  send_packet(&peers[3],TCP_ACK|TCP_FIN,NULL,0);tick(60);
@@ -169,19 +169,19 @@ int main(void)
  send_packet(&peers[0],TCP_RST|TCP_ACK,NULL,0);tick(10);command(1,"NOOP\r\n");assert(!peers[1].reset);
  ftp_server_stop();for(unsigned i=0;i<40&&!ftp_server_drained();++i) tick(1);assert(ftp_server_drained());
  assert(disks[0].opens==disks[0].closes&&disks[1].opens==disks[1].closes);
- m3_ip_stop();const M3IpResult *r=m3_ip_result();assert(!r->mem_used&&!r->pbuf_used&&!r->tcp_used&&!r->tcp_listen_used&&!r->tcp_seg_used);
+ net_ip_stop();const NetIpResult *r=net_ip_result();assert(!r->mem_used&&!r->pbuf_used&&!r->tcp_used&&!r->tcp_listen_used&&!r->tcp_seg_used);
  /* IP restart requires a fresh lease before a new FTP listener. */
  assert(!ftp_server_start(now,&cfg,io));
- assert(m3_ip_start(mac,4321,now));p=m3_ip_tx_peek(&n);assert(p&&ipt_dhcp_type(p,n)==1);
- memcpy(xid,p+46,4);m3_ip_tx_submitted();m3_ip_input(b,ipt_reply(b,mac,xid,2));drain();
- m3_ip_input(b,ipt_reply(b,mac,xid,5));
- for(unsigned i=0;i<750&&!m3_ip_result()->ready;++i) {now+=20;m3_ip_tick(now);drain();}
- assert(m3_ip_result()->ready);m3_ip_input(b,ipt_arp(b,mac,false));drain();
+ assert(net_ip_start(mac,4321,now));p=net_ip_tx_peek(&n);assert(p&&ipt_dhcp_type(p,n)==1);
+ memcpy(xid,p+46,4);net_ip_tx_submitted();net_ip_input(b,ipt_reply(b,mac,xid,2));drain();
+ net_ip_input(b,ipt_reply(b,mac,xid,5));
+ for(unsigned i=0;i<750&&!net_ip_result()->ready;++i) {now+=20;net_ip_tick(now);drain();}
+ assert(net_ip_result()->ready);net_ip_input(b,ipt_arp(b,mac,false));drain();
  cfg.unlocked=false;assert(ftp_server_start(now,&cfg,io));
  peers[3].reset=false;send_packet(&peers[3],TCP_ACK,payload,17);drain();assert(peers[3].reset);
  connect_peer(0,2121);command(0,"USER user\r\nPASS password\r\nTYPE I\r\nEPSV\r\nSTOR /upload\r\n");
  assert(strstr((char *)peers[0].data,"550"));
  ftp_server_stop();for(unsigned i=0;i<40&&!ftp_server_drained();++i) tick(1);assert(ftp_server_drained());
- m3_ip_stop();r=m3_ip_result();assert(!r->mem_used&&!r->pbuf_used&&!r->tcp_used&&!r->tcp_listen_used&&!r->tcp_seg_used);
+ net_ip_stop();r=net_ip_result();assert(!r->mem_used&&!r->pbuf_used&&!r->tcp_used&&!r->tcp_listen_used&&!r->tcp_seg_used);
  puts("FTP actual lwIP: concurrent SYN/control/data, session limit421, separate passive ports, real ACK-gated226, RST isolation and cleanup passed");
 }

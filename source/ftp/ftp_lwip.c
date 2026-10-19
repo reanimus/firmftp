@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ftp.h"
 #include "ftp_memory.h"
-#include "m3_ip.h"
+#include "net_ip.h"
 #include "lwip/tcp.h"
 #include "lwip/priv/tcp_priv.h"
 #include "lwip/sys.h"
@@ -128,11 +128,11 @@ static err_t control_accept(void *ctx,struct tcp_pcb *p,err_t err)
 }
 bool ftp_server_start(uint32_t now,const FtpConfig *c,const FtpIo *storage)
 {
- (void)now;if(active||!c||!storage||!c->sessions||c->sessions>FTP_MAX_SESSIONS||!m3_ip_result()->ready) return false;
+ (void)now;if(active||!c||!storage||!c->sessions||c->sessions>FTP_MAX_SESSIONS||!net_ip_result()->ready) return false;
  config=c;memset(clients,0,sizeof(clients));memset(&total,0,sizeof(total));turn=0;stopping=false;
  for(unsigned i=0;i<c->sessions;++i) {
   FtpIo io=storage[i];io.ctx=&clients[i];io.control=control_out;io.data=data_out;io.listen=passive;io.unlisten=unlisten;io.close_data=close_data;
-  ftp_init(&clients[i].ftp,c,&io);memcpy(clients[i].ftp.address,m3_ip_result()->lease,4);
+  ftp_init(&clients[i].ftp,c,&io);memcpy(clients[i].ftp.address,net_ip_result()->lease,4);
  }
  struct tcp_pcb *p=tcp_new_ip_type(IPADDR_TYPE_V4);if(!p) return false;
  if(tcp_bind(p,IP_ANY_TYPE,c->port)) {tcp_abort(p);return false;}

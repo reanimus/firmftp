@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 import setup_ftp
-import m4_client
+import ftp_read_client
 from build import ROOT
 class FtpSetupTests(unittest.TestCase):
     def setUp(self):
@@ -42,16 +42,16 @@ class FtpSetupTests(unittest.TestCase):
             self.assertEqual(result,b'\0' if valid else b'\1')
     def test_public_template_and_private_input_exclusion(self):
         import build
-        self.assertEqual((ROOT/'config/m4.ini').read_text(),setup_ftp.DEFAULTS)
+        self.assertEqual((ROOT/'config/legacy/ftp.ini').read_text(),setup_ftp.DEFAULTS)
         setup_ftp.parse(setup_ftp.DEFAULTS.encode(),public=True)
         with self.assertRaises(ValueError):setup_ftp.parse(setup_ftp.DEFAULTS.replace('password=','password=secret').encode(),public=True)
         (self.root/'source').mkdir();(self.root/'source/m4.ini').write_text('private sentinel')
         with patch.object(build,'ROOT',self.root),self.assertRaisesRegex(RuntimeError,'Private console inputs'):build.source_files()
     def test_client_failure_is_sanitized_and_manifest_is_bounded(self):
-        with patch.object(m4_client.ftplib.FTP,'connect',side_effect=OSError('private address/password')):
-            result=m4_client.check('192.0.2.1',2121,'private','private',{'directory':'m4-fixtures-0123456789ab','files':[]})
+        with patch.object(ftp_read_client.ftplib.FTP,'connect',side_effect=OSError('private address/password')):
+            result=ftp_read_client.check('192.0.2.1',2121,'private','private',{'directory':'m4-fixtures-0123456789ab','files':[]})
         self.assertEqual(result['result'],'FAIL');self.assertNotIn('private',json.dumps(result))
         p=self.root/'manifest.json'
         for bad in ([],{}, {'schema':'firmftp-m4-fixtures-v1','directory':'../escape','files':[]}):
             p.write_text(json.dumps(bad))
-            with self.assertRaises(ValueError):m4_client.read_manifest(p)
+            with self.assertRaises(ValueError):ftp_read_client.read_manifest(p)

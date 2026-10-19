@@ -1,11 +1,37 @@
 # Current status
 
+## Subsystem naming cleanup
+
+Milestone-prefixed source files, APIs, types, build identity macros and diagnostic
+tools now use subsystem/purpose names. The local libn3ds patch and its verified
+recipe are updated together; pinned upstream commits are unchanged. Obsolete
+handoff generators were removed and their dependency inventory consolidated in
+`tools/hardware_request.py`. Legacy formats and historical evidence stay readable.
+See [implementation naming](ARCHITECTURE.md#implementation-naming).
+
+`5c794d7df4c4` debug/release both build and validate. All 28 C sanitizer runs and
+177 Python tests pass, including current/legacy deployment formats and replay of
+renamed/deleted source files. The libn3ds subset reconstructs from pinned sources;
+replaying the actual dirty-source patch reproduces all 894 build inputs and removes
+all 59 obsolete paths. [Validation record](../tests/hardware/NAMING-001-build.json).
+The release artifact is `dist/firmftp-release-5c794d7df4c4.zip`. The focused
+[NAMING-001 hardware check](../tests/hardware/NAMING-001-result.json) passed:
+three concurrent binary/ASCII jobs in 25.654 seconds, verified SD sentinel,
+one completed group rekey, zero filesystem/I/O errors and clean service shutdown.
+FTP readiness took 13.483 seconds on one attempt. Written and synced totals both
+match at 4,357,531 bytes; only WARN is the configured full-SD export.
+`5c794d7df4c4` is now the latest hardware-tested release for this scope;
+`63abf930fc76` remains available for rollback. The matching debug binary has not
+been run. Exact cold-launch procedure, normal boot and independent Transmit
+browsing were not separately confirmed in this response; no repetition count,
+new soak or AP-loss result is inferred. No repeat is requested.
+
 ## Dependency submodules
 
 The repository now pins seven top-level submodules plus libn3ds's existing
 nested FatFs revision. Generated library subsets are ignored; original-file
 inventories, the preparation recipe and local patches stay in the main repository.
-All 677 selected library files reproduce baseline `31e3b51` byte-for-byte.
+At migration, all 677 selected library files reproduced baseline `31e3b51` byte-for-byte.
 Official Mbed TLS 3.6.5 matches the original 22 imported files exactly.
 [Dependency workflow](DEPENDENCIES.md).
 
