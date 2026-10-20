@@ -593,6 +593,22 @@ static void persistent_scan_tests(void) {
   f.network_count = 1;
   assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_OK);
   assert(f.uploads == uploads && r.service_active && !r.service_ms);
+  // Saved-profile selection is outside the transport: empty SSID scans still
+  // report events. The application resolves AP_UNCONFIGURED after observing
+  // its own profile set, then continues the same live transport.
+  WifiConfig wildcard = {0};
+  unsigned observed[3] = {0};
+  assert(radio_rescan(&r, &wildcard, observe, observed) ==
+         RADIO_AP_UNCONFIGURED);
+  assert(observed[1] && observed[2]);
+  r.result.error = RADIO_AP_NOT_FOUND;
+  f.network_count = 0;
+  assert(radio_rescan(&r, &wildcard, observe, observed) == RADIO_NO_NETWORKS);
+  f.network_count = 1;
+  assert(radio_rescan(&r, &wildcard, observe, observed) ==
+         RADIO_AP_UNCONFIGURED);
+  r.result.error = RADIO_OK;
+  assert(f.uploads == uploads && r.service_active);
   f.cancel = true;
   assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_CANCELLED);
 }

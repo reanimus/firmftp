@@ -16,6 +16,12 @@ RecoveryStep recovery_next(Recovery *recovery,
   if (!recovery || !clean) {
     return stop;
   }
+  if (boot == RADIO_OK && session == WIFI_TKIP_MIC_FAILURE) {
+    ++recovery->retries;
+    // Conservatively stop for 60 seconds after even one MIC error. The hold
+    // belongs to outer recovery so resetting association/auth cannot bypass it.
+    return (RecoveryStep){RECOVERY_RESCAN, 60000};
+  }
   bool retry_scan = boot == RADIO_NO_NETWORKS || boot == RADIO_AP_NOT_FOUND;
   if (boot == RADIO_OK) {
     retry_scan = session == WIFI_DISCONNECTED || session == NET_IP_LOST ||

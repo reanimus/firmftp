@@ -140,6 +140,20 @@ int main(int argc, char **argv) {
            "%slog_scrollback_bytes=1650\nlog_scrollback_bytes=1650\n",
            base);
   assert(!firmftp_config((void *)opts, strlen(opts), &c));
+  const char *system =
+      "schema=firmftp-v1\nexport_root=sd:/ftp/\n"
+      "mode=ftp\nusername=user\npassword=test\nport=2121\n"
+      "passive_first=50010\npassive_last=50073\nmax_sessions=4\n"
+      "ssid=\nwifi_pmk=invalid\nip_mode=static\nip_address=invalid\n";
+  assert(firmftp_config((const uint8_t *)system, strlen(system), &c));
+  assert(!c.wifi.ssid_length && !c.ip.manual && !c.raw_pmk &&
+         !c.passphrase_size);
+  for (size_t i = 0; i < sizeof(c.ip); ++i) {
+    assert(!((uint8_t *)&c.ip)[i]);
+  }
+  for (size_t i = 0; i < sizeof(c.pmk); ++i) {
+    assert(!c.pmk[i]);
+  }
   uint32_t rng = 42;
   uint8_t data[FF_CONFIG_MAX + 1];
   for (unsigned i = 0; i < 20000; ++i) {

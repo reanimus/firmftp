@@ -1,0 +1,14 @@
+{
+  "test_id": "WEP-NATIVE-ORDER-001",
+  "evidence": "BUILD_VERIFIED",
+  "hardware_status": "HARDWARE_PENDING",
+  "build_id": "firmftp-debug-3847ddff45e7",
+  "payload": "firmftp-debug-3847ddff45e7.firm",
+  "bytes": 499200,
+  "sha256": "2e96fd671faa47f3953c5eebc86635911be3fa3700a553bea7d1e052c8d85e1d",
+  "bundle_sha256": "cd47ce94b6c2c1208d2fe1a8e2fc011018bba50e105515af5a59f19b75c9a928",
+  "configuration_preserved": true,
+  "other_snapshotted_files_unchanged": 9,
+  "removed_payload": "firmftp-debug-4d03acfe18e3.firm",
+  "rollback": "Previous verified host ZIP retained; SD cleanup followed exact archive comparison."
+}

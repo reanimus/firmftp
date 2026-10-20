@@ -1,0 +1,33 @@
+{
+  "test_id": "WEP-KEY-SLOTS-001",
+  "evidence": "HARDWARE_FAIL",
+  "build_id": "4d03acfe18e3",
+  "operator_observation": "Failed again.",
+  "scope": "All four WEP slots were submitted and association succeeded, but no encrypted IP/FTP traffic reached the host.",
+  "ready_seconds": 12.404,
+  "associated": true,
+  "keys_submitted": 4,
+  "sync_submitted": 8,
+  "queued_keys": 4,
+  "command_error_valid": false,
+  "disconnect_valid": false,
+  "data_frames": 0,
+  "ip_rx_frames": 0,
+  "ip_tx_submitted_frames": 5,
+  "ip_tx_bytes": 210,
+  "arp_received": 0,
+  "ftp_sessions": 0,
+  "ftp_transfers": 0,
+  "stopped_seconds": 102.083,
+  "exit_diagnostics_seconds": 102.09,
+  "auth_heap_high_bytes": 224,
+  "auth_heap_used_at_exit": 0,
+  "next_check": "Determine whether an independent client can exchange LAN traffic on the same WEP AP with the same raw key before selecting another firmware experiment.",
+  "limits": [
+    "Command submission and lack of a WMI error do not prove successful encryption/decryption",
+    "Open-system association does not verify the WEP key",
+    "No over-the-air capture or AP-side counters",
+    "Exact cold-launch and normal-boot checks not separately confirmed",
+    "Private raw logs and credentials excluded"
+  ]
+}

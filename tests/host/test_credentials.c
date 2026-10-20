@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "wifi_credentials.h"
 #include "wifi_auth.h"
+#include "firmftp_config.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -213,8 +214,8 @@ static void device_credentials(void) {
          WIFI_CREDENTIAL_ENTROPY);
   assert(zero(&out, sizeof(out)) && !r.device_nonce);
   e = (Fake){0};
-  assert(
-      !wifi_inline_credentials(&c, NULL, 0, p + 60, &io, &entropy, &out, &r));
+  assert(!wifi_inline_credentials(
+      &c, NULL, 0, p + 60, NULL, &io, &entropy, &out, &r));
   assert(!memcmp(out.pmk, p + 60, 32) && r.device_nonce &&
          !r.passphrase_derived && !r.reserved);
   e = (Fake){0};
@@ -222,12 +223,14 @@ static void device_credentials(void) {
                                  (const uint8_t *)"password",
                                  8,
                                  p + 60,
+                                 NULL,
                                  &io,
                                  &entropy,
                                  &out,
                                  &r) == WIFI_CREDENTIAL_ARGUMENT);
   assert(zero(&out, sizeof(out)) && !e.calls);
-  assert(wifi_inline_credentials(&c, NULL, 0, NULL, &io, &entropy, &out, &r) ==
+  assert(wifi_inline_credentials(
+             &c, NULL, 0, NULL, NULL, &io, &entropy, &out, &r) ==
          WIFI_CREDENTIAL_ARGUMENT);
   assert(zero(&out, sizeof(out)));
   c.ssid[0] = 'X';
@@ -236,6 +239,121 @@ static void device_credentials(void) {
              p, sizeof(p), &c, NULL, 0, &io, &entropy, &out, &r) ==
              WIFI_CREDENTIAL_FORMAT &&
          !e.calls);
+}
+
+// Exercise the production parser -> retained material -> config erasure ->
+// delayed auth handoff. Both startup and reload use this sequence. Changing the
+// synthetic key between attempts also detects accidental reuse of the old key.
+static void wep_credential_lifetime(void) {
+  static const unsigned sizes[] = {5, 13, 16};
+  WifiAuthMaterial material;
+  WifiAuth auth = {0};
+  for (unsigned length = 0; length < 3; ++length) {
+    for (unsigned slot = 0; slot < 4; ++slot) {
+      for (unsigned attempt = 0; attempt < 2; ++attempt) {
+        uint8_t expected[16] = {0};
+        char hex[33] = {0}, ini[512];
+        for (unsigned byte = 0; byte < sizes[length]; ++byte) {
+          expected[byte] = (uint8_t)(byte + 1 + attempt * 32);
+          snprintf(hex + 2 * byte, 3, "%02x", expected[byte]);
+        }
+        snprintf(
+            ini,
+            sizeof(ini),
+            "schema=firmftp-v1\nssid=public-test\n"
+            "wifi_security=wep\nwifi_wep_key_hex=%s\nwifi_wep_key_index=%u\n"
+            "mode=ftp\nexport_root=sd:/ftp/\nallow_log_write=1\n"
+            "username=test\npassword=public-test-password\n"
+            "port=2121\npassive_first=50010\npassive_last=50073\n"
+            "max_sessions=4\nallow_writes=0\n",
+            hex,
+            slot);
+        FirmftpConfig settings;
+        assert(firmftp_config((const uint8_t *)ini, strlen(ini), &settings));
+        WifiConfig config = settings.wifi;
+        Fake clock = {0}, device = {0};
+        WifiNonceIo io = {&clock, reserve, ticks, cancel, 1};
+        WifiEntropyIo entropy = {&device, device_word, ticks, cancel, 1};
+        WifiCredentialResult result;
+        assert(!wifi_inline_credentials(&config,
+                                        NULL,
+                                        0,
+                                        NULL,
+                                        settings.wep_key,
+                                        &io,
+                                        &entropy,
+                                        &material,
+                                        &result));
+        firmftp_config_clear_key(&settings);
+        assert(zero(settings.wep_key, sizeof(settings.wep_key)));
+        assert(zero(settings.pmk, sizeof(settings.pmk)));
+        assert(zero(settings.passphrase, sizeof(settings.passphrase)));
+        assert(!memcmp(material.wep_key, expected, sizeof(expected)));
+        assert(zero(material.pmk, sizeof(material.pmk)) && result.device_nonce);
+        assert(wifi_auth_from_credentials(&auth, &config, &material));
+        wifi_secret_clear(&material, sizeof(material));
+        const WifiAuthAction *action = wifi_auth_action(&auth);
+        assert(action && action->kind == WIFI_ACTION_KEY &&
+               action->bytes == 51);
+        assert(action->data[0] == slot && action->data[3] == sizes[length]);
+        assert(!memcmp(action->data + 12, expected, sizes[length]));
+        wifi_auth_action_done(&auth);
+        assert(!wifi_auth_action(&auth) && wifi_auth_ready(&auth));
+        assert(zero(auth.actions, sizeof(auth.actions)));
+        wifi_auth_clear(&auth);
+        assert(zero(&material, sizeof(material)));
+
+        // No retained key survives an entropy failure or a cancelled retry.
+        for (unsigned failure = 0; failure < 2; ++failure) {
+          device = (Fake){.fail = !failure, .cancel = failure};
+          memset(&material, 0xa5, sizeof(material));
+          assert(wifi_inline_credentials(&config,
+                                         NULL,
+                                         0,
+                                         NULL,
+                                         expected,
+                                         &io,
+                                         &entropy,
+                                         &material,
+                                         &result) == WIFI_CREDENTIAL_ENTROPY);
+          assert(zero(&material, sizeof(material)));
+        }
+        // Missing, mixed-mode or invalid-size keys fail before entropy reads.
+        device = (Fake){0};
+        assert(wifi_inline_credentials(&config,
+                                       NULL,
+                                       0,
+                                       NULL,
+                                       NULL,
+                                       &io,
+                                       &entropy,
+                                       &material,
+                                       &result) == WIFI_CREDENTIAL_ARGUMENT);
+        assert(wifi_inline_credentials(&config,
+                                       NULL,
+                                       0,
+                                       (uint8_t[32]){0},
+                                       expected,
+                                       &io,
+                                       &entropy,
+                                       &material,
+                                       &result) == WIFI_CREDENTIAL_ARGUMENT);
+        config.wep_key_size = 12;
+        assert(wifi_inline_credentials(&config,
+                                       NULL,
+                                       0,
+                                       NULL,
+                                       expected,
+                                       &io,
+                                       &entropy,
+                                       &material,
+                                       &result) == WIFI_CREDENTIAL_ARGUMENT);
+        assert(!device.calls && zero(&material, sizeof(material)));
+        assert(!wifi_auth_from_credentials(&auth, &config, &material));
+        assert(zero(auth.actions, sizeof(auth.actions)) && !auth.action_count);
+      }
+    }
+  }
 }
 
 int main(int argc, char **argv) {
@@ -273,6 +391,7 @@ int main(int argc, char **argv) {
   assert(argc == 1);
   plaintext();
   device_credentials();
+  wep_credential_lifetime();
   uint8_t p[WIFI_AUTH_FILE_SIZE];
   fixture(p);
   WifiConfig c = {.ssid_length = 3};

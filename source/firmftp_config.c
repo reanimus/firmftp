@@ -12,6 +12,7 @@ static void wipe(void *buffer, size_t bytes) {
 void firmftp_config_clear_key(FirmftpConfig *config) {
   wipe(config->passphrase, sizeof(config->passphrase));
   wipe(config->pmk, sizeof(config->pmk));
+  wipe(config->wep_key, sizeof(config->wep_key));
   config->passphrase_size = 0;
 }
 
@@ -61,7 +62,16 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       "schema=m3-preflight-v1\nwifi_auth=passphrase\nexport_root=sd:/ftp/\n";
   char ftp_text[512] = "schema=m4-v1\n";
   bool schema_seen = false;
+  bool profile_seen = false;
   bool key_seen = false;
+  bool key_valid = true;
+  bool wep_key_seen = false;
+  bool security_seen = false, security_valid = true;
+  bool wep_index_seen = false, wep_auth_seen = false;
+  WifiSecurity security = WIFI_SECURITY_WPA2_AES;
+  uint8_t wep_size = 0, wep_index = 0;
+  bool wep_shared = false, wep_options_valid = true;
+  bool ip_valid = true;
   bool valid = false;
   bool level_seen = false;
   bool display_level_seen = false;
@@ -110,32 +120,79 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
         goto done;
       }
       schema_seen = true;
-    } else if (IS("wifi_passphrase")) {
-      if (key_seen || value_length < 8 || value_length > 63) {
+    } else if (IS("wifi_security")) {
+      if (security_seen) {
         goto done;
       }
-      for (size_t i = 0; i < value_length; ++i) {
-        if (value_bytes[i] > 126) {
-          goto done;
+      security_seen = true;
+      static const char *const names[] = {
+          "wpa2-aes", "wpa-tkip", "wpa-aes", "wpa2-tkip", "wep"};
+      security_valid = false;
+      for (unsigned i = 0; i < WIFI_SECURITY_COUNT; ++i) {
+        if (value_length == strlen(names[i]) &&
+            !memcmp(value_bytes, names[i], value_length)) {
+          security = (WifiSecurity)i;
+          security_valid = true;
         }
       }
-      memcpy(parsed.passphrase, value_bytes, value_length);
-      parsed.passphrase_size = value_length;
-      key_seen = true;
-    } else if (IS("wifi_pmk")) {
-      if (key_seen || value_length != 64) {
+    } else if (IS("wifi_wep_key_index")) {
+      if (wep_index_seen) {
         goto done;
       }
-      for (unsigned i = 0; i < 32; ++i) {
-        int high_nibble = hex(value_bytes[i * 2]),
-            low_nibble = hex(value_bytes[i * 2 + 1]);
-        if (high_nibble < 0 || low_nibble < 0) {
-          goto done;
-        }
-        parsed.pmk[i] = (uint8_t)(high_nibble * 16 + low_nibble);
+      wep_index_seen = true;
+      wep_options_valid &=
+          value_length == 1 && value_bytes[0] >= '0' && value_bytes[0] <= '3';
+      if (wep_options_valid) {
+        wep_index = value_bytes[0] - '0';
       }
-      parsed.raw_pmk = true;
+    } else if (IS("wifi_wep_auth")) {
+      if (wep_auth_seen) {
+        goto done;
+      }
+      wep_auth_seen = true;
+      wep_shared = value_length == 6 && !memcmp(value_bytes, "shared", 6);
+      wep_options_valid &=
+          wep_shared || (value_length == 4 && !memcmp(value_bytes, "open", 4));
+    } else if (IS("wifi_passphrase") || IS("wifi_pmk") ||
+               IS("wifi_wep_key_hex")) {
+      if (key_seen) {
+        goto done;
+      }
       key_seen = true;
+      if (IS("wifi_wep_key_hex")) {
+        wep_key_seen = true;
+        key_valid =
+            value_length == 10 || value_length == 26 || value_length == 32;
+        if (key_valid) {
+          wep_size = (uint8_t)(value_length / 2);
+        }
+        for (unsigned i = 0; key_valid && i < wep_size; ++i) {
+          int high = hex(value_bytes[i * 2]), low = hex(value_bytes[i * 2 + 1]);
+          key_valid = high >= 0 && low >= 0;
+          if (key_valid) {
+            parsed.wep_key[i] = (uint8_t)(high * 16 + low);
+          }
+        }
+      } else if (IS("wifi_passphrase")) {
+        key_valid = value_length >= 8 && value_length <= 63;
+        for (size_t i = 0; i < value_length; ++i) {
+          key_valid &= value_bytes[i] <= 126;
+        }
+        if (key_valid) {
+          memcpy(parsed.passphrase, value_bytes, value_length);
+          parsed.passphrase_size = value_length;
+        }
+      } else {
+        parsed.raw_pmk = true;
+        key_valid = value_length == 64;
+        for (unsigned i = 0; key_valid && i < 32; ++i) {
+          int high = hex(value_bytes[i * 2]), low = hex(value_bytes[i * 2 + 1]);
+          key_valid = high >= 0 && low >= 0;
+          if (key_valid) {
+            parsed.pmk[i] = (uint8_t)(high * 16 + low);
+          }
+        }
+      }
     } else if (IS("ip_mode")) {
       if (ip_mode_seen) {
         goto done;
@@ -146,17 +203,17 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       } else if (value_length == 6 && !memcmp(value_bytes, "static", 6)) {
         parsed.ip.manual = true;
       } else {
-        goto done;
+        ip_valid = false;
       }
     } else if (IS("ip_address") || IS("ip_netmask") || IS("ip_gateway")) {
       unsigned field = IS("ip_address") ? 1u : IS("ip_netmask") ? 2u : 4u;
       uint8_t *address = field == 1   ? parsed.ip.address
                          : field == 2 ? parsed.ip.netmask
                                       : parsed.ip.gateway;
-      if ((ip_fields_seen & field) ||
-          !net_ip_parse_address(value_bytes, value_length, address)) {
+      if (ip_fields_seen & field) {
         goto done;
       }
+      ip_valid &= net_ip_parse_address(value_bytes, value_length, address);
       ip_fields_seen |= field;
     } else if (IS("nand_keys_path")) {
       if (nand_keys_seen ||
@@ -265,6 +322,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       file_seen = true;
       parsed.log_file = value_bytes[0] == '1';
     } else if (IS("ssid") || IS("scan_ssid_hex") || IS("firmware_profile")) {
+      profile_seen |= IS("firmware_profile");
       if (!append(wifi_text, sizeof(wifi_text), line, line_length)) {
         goto done;
       }
@@ -279,13 +337,40 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
     }
 #undef IS
   }
+  static const char default_profile[] = "firmware_profile=ar6014-nwm-11264";
+  if (!profile_seen && !append(wifi_text,
+                               sizeof(wifi_text),
+                               default_profile,
+                               sizeof(default_profile) - 1)) {
+    goto done;
+  }
   int fat_offset = parsed.ftp.timezone_offset_minutes;
-  if (!schema_seen || !key_seen ||
-      (parsed.ip.manual ? (ip_fields_seen & 3u) != 3u : ip_fields_seen != 0) ||
-      !net_ip_config_valid(&parsed.ip) ||
-      wifi_parse_config(wifi_text, strlen(wifi_text), &parsed.wifi) ||
+  if (!schema_seen ||
+      wifi_parse_optional_config(wifi_text, strlen(wifi_text), &parsed.wifi) ||
       !ftp_config((const uint8_t *)ftp_text, strlen(ftp_text), &parsed.ftp)) {
     goto done;
+  }
+  if (parsed.wifi.ssid_length) {
+    if (!security_valid || !wep_options_valid ||
+        (security == WIFI_SECURITY_WEP
+             ? !wep_key_seen
+             : (wep_key_seen || wep_index_seen || wep_auth_seen)) ||
+        !key_seen || !key_valid || !ip_valid ||
+        (parsed.ip.manual ? (ip_fields_seen & 3u) != 3u
+                          : ip_fields_seen != 0) ||
+        !net_ip_config_valid(&parsed.ip)) {
+      goto done;
+    }
+    parsed.wifi.security = security;
+    parsed.wifi.wep_key_size = wep_size;
+    parsed.wifi.wep_key_index = wep_index;
+    parsed.wifi.wep_shared_auth = wep_shared;
+  } else {
+    // Credentials and addressing belong to their SSID. Never mix leftover
+    // INI fields with a system-saved network, regardless of setting order.
+    firmftp_config_clear_key(&parsed);
+    parsed.raw_pmk = false;
+    memset(&parsed.ip, 0, sizeof(parsed.ip));
   }
   parsed.ftp.timezone_offset_minutes = fat_offset;
   if (!display_level_seen) {

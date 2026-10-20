@@ -35,12 +35,16 @@ hashes are in libraries/libn3ds.upstream.json. No separate font dependency.
 
 
 def request(m):
-    return f'''# STATIC-IP-001 — HARDWARE_PENDING
+    return f'''# WEP-KEY-LIFETIME-001 — HARDWARE_PENDING
 
-**Test ID / milestone:** STATIC-IP-001; manual IPv4 configuration.
+**Test ID / milestone:** WEP-KEY-LIFETIME-001; retained WEP credentials through startup cleanup.
 
-**Question or hypothesis:** Does the console serve FTP at the configured address,
-without DHCP, after Wi-Fi authentication and address-conflict checking?
+**Question or hypothesis:** Does preserving the configured WEP key until the
+radio key command is built restore traffic? Source inspection found that startup
+and reconnect erased the INI key before the later auth initialization read it.
+The preceding build therefore queued zero bytes as the WEP key. Its 14 valid
+target reports included 360 decryption errors and no host data frames. This
+candidate fixes that definite handoff bug; hardware connectivity remains pending.
 
 **Source revision / dirty-tree patch digest:** {m['source_revision']}; dirty={m['dirty']}.
 source.patch SHA-256 `{m['source_patch_sha256']}`.
@@ -53,66 +57,59 @@ Build-input SHA-256 `{m['build_input_sha256']}`.
 
 **Dependencies / expected firmware profile and hashes:** {DEPENDENCY_INVENTORY}
 
-**Changed since known-good debug `3fdc0c769805`:** Manual IPv4 configuration,
-strict native/host validation, lwIP static address-conflict detection, distinct
-static status/warnings and recovery. DHCP remains the default. Omitting the
-static gateway means 0.0.0.0, so only the local subnet is reachable. Host tests
-cover both modes, routing, conflicts, FTP transfers and cleanup. Hardware pending.
+**Changed since debug `1b88f487d6e0`:** Copy WEP key bytes into retained private
+credential material before erasing the INI secrets. Both explicit and saved
+networks use that material; auth copies the key into its pending action before
+material is erased. No on-wire ordering, slot, SYNC, stream or IP changes.
+Host coverage follows parsing, preparation, config erasure and delayed key
+submission on initial/reloaded synthetic credentials, plus error/cancel cleanup.
 
-**Console and launch method needed:** Existing retail 3DS XL / Luma3DS 13.4.
-One full power-off launch directly through Luma without visiting HOME Menu.
+**Console and launch method needed:** Existing 3DS XL / Luma3DS 13.4.
+Full power-off, then direct Luma chainload without visiting HOME Menu.
 
-**AP/security/channel settings needed:** Existing Omada EAP660 / WPA2-CCMP 2.4 GHz.
-An unused LAN address reserved for this console or outside the DHCP allocation
-pool, with the correct subnet mask. Use a client on the same subnet when no
-static gateway is configured. No AP changes, long outage or soak required.
+**AP/security/channel settings needed:** Existing FreshTomato WEP-128 test AP,
+2.4 GHz, same LAN. Keep AP Key 1 / firmftp slot 0 and the current raw key,
+open-system authentication and static IP settings.
 
 **Exact SD files and destinations:**
-- FIRM to `sd:/luma/payloads/{m['build_id']}.firm` using the verified helper.
-- Private INI at `sd:/3ds/firmftp/firmftp.ini`; preserve credentials and other settings.
-- Keep the restored firmware and AES database in their normal locations.
-- Back up the INI privately before editing. Set `ip_mode=static`, `ip_address`
-  and `ip_netmask` to appropriate LAN values. Leave `ip_gateway` absent to test
-  its zero default; set it to the LAN router if routed access is needed.
-  Do not duplicate keys or use the documentation's example address blindly.
+- `sd:/luma/payloads/{m['build_id']}.firm`.
+- Existing `sd:/3ds/firmftp/firmftp.ini`, firmware and AES key files unchanged.
+- File logging must include DEBUG diagnostics (`log_file_level=debug`, or the
+  legacy `log_level=debug` without a more specific override). No secret examples.
 
-**Preconditions and permitted writes:** Backed-up/spare SD; trusted LAN. Deployment
-writes the distinct project payload and edits only the explicitly selected INI.
-The runtime may write configured logs. Read-only FTP browsing/download is enough;
-no local write unlock, key movement, NAND writes or boot configuration changes.
+**Preconditions and permitted writes:** Backed-up SD, trusted test LAN.
+Deployment writes the named payload; configured logging may rotate logs. No
+upload or local write unlock is required. No NAND or persistent radio writes.
 
 **Numbered launch and client-test steps:**
-1. After selecting the private static settings, deploy with:
-   `python3 tools/prepare_sd.py --bundle dist/{m['build_id']} --sd-root /Volumes/Depth --reuse-config --keep-old`
-   Eject normally and cold-launch the named payload. Check its displayed ID.
-2. Expect `Checking configured static IPv4 address`, followed within about ten
-   seconds after Wi-Fi authentication by FTP ready at the configured address.
-   No DHCP server response is required. Connect Transmit to that address and the
-   existing FTP port, list a directory and download a non-secret file. Compare
-   its contents or SHA-256 with the original. Note whether gateway was omitted.
-3. Press START for orderly sync/unmount/power-off, confirm normal boot, and
-   remount the SD for log collection. Report startup/FTP/shutdown observations.
-4. To return to DHCP, remove the three static address fields and set
-   `ip_mode=dhcp` (or remove it). An optional second launch checks the unchanged
-   DHCP path; no long soak is needed.
+1. Deploy with `python3 tools/prepare_sd.py --bundle dist/{m['build_id']} --sd-root /Volumes/Depth --reuse-config`.
+   Eject normally, cold-launch and verify the displayed build ID.
+2. Wait for FTP ready and attempt one Transmit connection to the displayed
+   address with the existing port/credentials. Allow about 20 seconds at FTP
+   ready, even if the client fails quickly, to collect several samples.
+3. If it connects, browse/download a non-secret file. A download of `/luma/payloads/{m['build_id']}.firm` can be
+   checked with `shasum -a 256` against the FIRM hash above.
+4. Press START for safe shutdown, then remount the SD for log inspection. No
+   extra diagnostic button press is required. If START fails to respond, report
+   that separately. Confirm normal boot still works when convenient.
 
-**Expected on-screen stage sequence and pass condition:** Firmware loading,
-scanning/connecting/WPA2, STATIC IP CHECK, STATIC IP READY, FTP SERVING. Stage
-names are DEBUG; the static check and ready address are INFO. The configured
-address is used and browsing/download succeeds. No unexpected error or hang.
+**Expected on-screen stage sequence and pass condition:** Association,
+KEY INSTALL, STATIC IP CHECK/READY, FTP SERVING. Successful client login/listing
+and a hash-verified download establish a scoped traffic pass. Association or
+FTP-ready alone does not. Expected diagnostics: one key command, zero SYNCs;
+compare target error counters with host RX and actual client results.
 
-**Timeout/failure checkpoints and what to photograph or save:** Static checking
-has a 25-second attempt deadline. A conflicting address produces a WARN and
-normal reconnection retries; no silent DHCP fallback. Do not deliberately collide
-with another LAN host for this test. Invalid INI settings stop at configuration
-validation. Record build, last stage/error and log; sanitize private addresses.
-START remains available. Never remove mounted media or cut power during writes.
+**Timeout/failure checkpoints and what to photograph or save:** Build ID,
+last stage/result, client outcome and `events.log` after START. No need to wait
+longer than roughly one minute total or supply credentials/captures/firmware.
+Look for `target_stats` and `target_tx_packets` in DEBUG exit diagnostics.
+Zero reports means unavailable telemetry, not zero radio errors.
 
-**Safe exit, recovery, and rollback steps:** START; remount normally. Restore the
-private INI backup before selecting the old payload, which rejects the new keys.
-Keep existing payloads and boot.firm intact. This bundle has not been deployed.
+**Safe exit, recovery, and rollback steps:** START drains/syncs/unmounts. Eject
+normally; never remove mounted media or cut power during writes. Previous bundles
+remain on the host for verified redeployment. Restore a known-good WPA network
+locally with `tools/configure_wifi.py` if needed.
 
-**Requested result fields:** Displayed build, cold-launch procedure, whether the
-gateway was omitted, whether the shown IP matched (no need to share it), startup
-time, FTP listing/download comparison, log path, START shutdown and normal boot.
+**Requested result fields:** Build ID, client outcome, safe shutdown and normal
+boot. The agent will extract sanitized target counters from the remounted SD.
 '''

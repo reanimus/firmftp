@@ -28,12 +28,19 @@ log_file_max_bytes=1048576
 log_keep_files=8
 timezone_offset_minutes=0
 ip_mode=dhcp
+# IPv4 fields below apply only to an explicit SSID.
 # For manual IPv4, use ip_mode=static and set address and netmask:
 #ip_address=192.168.1.50
 #ip_netmask=255.255.255.0
 # Gateway is optional; omitted or 0.0.0.0 means local subnet only.
 #ip_gateway=192.168.1.1
+# Empty/omitted SSID uses saved NAND networks and their paired IP settings.
+# Explicit SSID bypasses saved networks; its security/key settings apply together.
 ssid=
+# wpa2-aes (default), wpa-tkip, wpa-aes, wpa2-tkip, or wep.
+wifi_security=wpa2-aes
+# For WEP replace wifi_passphrase with wifi_wep_key_hex (10/26/32 hex digits).
+# WEP-only: wifi_wep_key_index=0..3; wifi_wep_auth=open or shared.
 wifi_passphrase=
 mode=ftp
 username=
@@ -57,14 +64,8 @@ def parse(data):
         k,sep,v=line.partition(b'=')
         if not sep or k in values:raise ValueError('Invalid or duplicate unified setting')
         values[k]=v
-    allowed={b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
+    allowed={b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
     if values.get(b'schema')!=b'firmftp-v1' or set(values)-allowed:raise ValueError('Unsupported unified configuration')
-    keys=set(values)&{b'wifi_passphrase',b'wifi_pmk'}
-    if len(keys)!=1:raise ValueError('Specify exactly one Wi-Fi credential')
-    if b'wifi_passphrase' in keys:
-        v=values[b'wifi_passphrase']
-        if not 8<=len(v)<=63 or any(b<32 or b>126 for b in v):raise ValueError('Invalid Wi-Fi passphrase')
-    elif not re.fullmatch(b'[0-9a-fA-F]{64}',values[b'wifi_pmk']):raise ValueError('Invalid Wi-Fi PMK')
     for key in (b'log_level',b'log_display_level',b'log_file_level'):
         if values.get(key,b'info') not in (b'error',b'warn',b'info',b'debug'):raise ValueError('Invalid log level')
     if b'log_file' in values and b'allow_log_write' in values:raise ValueError('Duplicate file logging setting')
@@ -82,32 +83,59 @@ def parse(data):
         or any(c<32 or c>126 or c in b':\\*?"<>|' for c in path[4:])
         or any(not part or part in (b'.',b'..') or part.endswith((b'.',b' ')) for part in path[4:].split(b'/'))):
         raise ValueError('Invalid NAND key database path')
-    mode=values.get(b'ip_mode',b'dhcp')
-    fields={b'ip_address',b'ip_netmask',b'ip_gateway'}
-    present=set(values)&fields
-    if (mode not in (b'dhcp',b'static') or
-        (not {b'ip_address',b'ip_netmask'}<=present if mode==b'static' else bool(present))):
-        raise ValueError('Static IP requires address and netmask; DHCP takes no static settings')
-    if mode==b'static':
-        def address(key):
-            text=values.get(key,b'0.0.0.0')
-            if not re.fullmatch(rb'(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}',text):
-                raise ValueError('Invalid dotted-decimal IPv4 address')
-            octets=[int(part) for part in text.split(b'.')]
-            if any(part>255 for part in octets):raise ValueError('Invalid IPv4 octet')
-            return int.from_bytes(bytes(octets),'big')
-        ip,mask,gateway=(address(key) for key in (b'ip_address',b'ip_netmask',b'ip_gateway'))
-        host_mask=mask^0xffffffff
-        def usable_host(value):
-            return 0<value>>24<224 and value>>24!=127 and value&host_mask not in (0,host_mask)
-        if (not mask or host_mask<3 or host_mask&(host_mask+1) or not usable_host(ip)
-            or (gateway and (not usable_host(gateway) or gateway==ip or gateway&mask!=ip&mask))):
-            raise ValueError('Invalid static IPv4 subnet or gateway')
     wk={b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex'}
     fk={b'export_root',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'upload_mode'}
     wifi=b'schema=m3-preflight-v1\nwifi_auth=passphrase\nexport_root=sd:/ftp/\n'+b''.join(k+b'='+v+b'\n' for k,v in values.items() if k in wk)
     ftp=b'schema=m4-v1\n'+b''.join(k+b'='+v+b'\n' for k,v in values.items() if k in fk)
-    wifi_parse(wifi,'m3-preflight-v1');ftp_parse(ftp,configurable_root=True)
+    if b'firmware_profile' not in values:wifi+=b'firmware_profile=ar6014-nwm-11264\n'
+    _,ssid=wifi_parse(wifi,'m3-preflight-v1',require_ssid=False)
+    ftp_parse(ftp,configurable_root=True)
+    if len(set(values)&{b'wifi_passphrase',b'wifi_pmk',b'wifi_wep_key_hex'})>1:raise ValueError('Duplicate Wi-Fi credential')
+    if ssid:
+        keys=set(values)&{b'wifi_passphrase',b'wifi_pmk',b'wifi_wep_key_hex'}
+        if len(keys)!=1:raise ValueError('Specify exactly one Wi-Fi credential')
+        security=values.get(b'wifi_security',b'wpa2-aes')
+        if security not in (b'wpa2-aes',b'wpa-tkip',b'wpa-aes',b'wpa2-tkip',b'wep'):
+            raise ValueError('Invalid Wi-Fi security mode')
+        if security==b'wep':
+            key=values.get(b'wifi_wep_key_hex',b'')
+            if len(key) not in (10,26,32) or not re.fullmatch(b'[0-9a-fA-F]+',key):
+                raise ValueError('Invalid WEP key')
+            if values.get(b'wifi_wep_key_index',b'0') not in (b'0',b'1',b'2',b'3'):
+                raise ValueError('Invalid WEP key index')
+            if values.get(b'wifi_wep_auth',b'open') not in (b'open',b'shared'):
+                raise ValueError('Invalid WEP authentication')
+        elif any(k in values for k in (b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth')):
+            raise ValueError('WEP settings require WEP security')
+        elif b'wifi_passphrase' in keys:
+            v=values[b'wifi_passphrase']
+            if not 8<=len(v)<=63 or any(b<32 or b>126 for b in v):raise ValueError('Invalid Wi-Fi passphrase')
+        elif not re.fullmatch(b'[0-9a-fA-F]{64}',values[b'wifi_pmk']):raise ValueError('Invalid Wi-Fi PMK')
+        mode=values.get(b'ip_mode',b'dhcp')
+        fields={b'ip_address',b'ip_netmask',b'ip_gateway'}
+        present=set(values)&fields
+        if (mode not in (b'dhcp',b'static') or
+            (not {b'ip_address',b'ip_netmask'}<=present if mode==b'static' else bool(present))):
+            raise ValueError('Static IP requires address and netmask; DHCP takes no static settings')
+        if mode==b'static':
+            def address(key):
+                text=values.get(key,b'0.0.0.0')
+                if not re.fullmatch(rb'(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}',text):
+                    raise ValueError('Invalid dotted-decimal IPv4 address')
+                octets=[int(part) for part in text.split(b'.')]
+                if any(part>255 for part in octets):raise ValueError('Invalid IPv4 octet')
+                return int.from_bytes(bytes(octets),'big')
+            ip,mask,gateway=(address(key) for key in (b'ip_address',b'ip_netmask',b'ip_gateway'))
+            host_mask=mask^0xffffffff
+            def usable_host(value):
+                return 0<value>>24<224 and value>>24!=127 and value&host_mask not in (0,host_mask)
+            if (not mask or host_mask<3 or host_mask&(host_mask+1) or not usable_host(ip)
+                or (gateway and (not usable_host(gateway) or gateway==ip or gateway&mask!=ip&mask))):
+                raise ValueError('Invalid static IPv4 subnet or gateway')
+    else:
+        # Return effective settings: orphan credentials/IP never reach callers.
+        for key in (b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'wifi_passphrase',b'wifi_pmk'):
+            values.pop(key,None)
     return values
 
 def bounded_read(path,maximum):

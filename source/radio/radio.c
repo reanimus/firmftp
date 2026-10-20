@@ -780,10 +780,9 @@ RadioError radio_rescan(RadioTransport *transport,
                         const WifiConfig *config,
                         void (*observe)(void *, const uint8_t *, size_t),
                         void *ctx) {
-  if (!transport || !transport->link || !config || !config->ssid_length ||
-      config->ssid_length > 32 || !transport->service_active ||
-      !transport->result.wmi_ready || !transport->result.channels_ready ||
-      !transport->result.channel_count ||
+  if (!transport || !transport->link || !config || config->ssid_length > 32 ||
+      !transport->service_active || !transport->result.wmi_ready ||
+      !transport->result.channels_ready || !transport->result.channel_count ||
       transport->result.channel_count > RADIO_CHANNELS ||
       (transport->result.error != RADIO_OK &&
        transport->result.error != RADIO_NO_NETWORKS &&

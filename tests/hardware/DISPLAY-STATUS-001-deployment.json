@@ -1,0 +1,13 @@
+{
+  "test_id": "DISPLAY-STATUS-001",
+  "evidence": "HARDWARE_PENDING",
+  "deployed_utc": "2026-10-20T00:33:49.517266+00:00",
+  "build_id": "firmftp-debug-b9ef070e38ee",
+  "bytes": 495104,
+  "sha256": "708bfa1c5f36200c9ce74f5c9316230c8e76954c057182e3ed7c6d802114a12c",
+  "bundle_verified": true,
+  "payload_readback_verified": true,
+  "original_files_unchanged": 10,
+  "configuration": "Preserved byte-for-byte",
+  "rollback_payload": "firmftp-debug-4dc2e5b0d5e7.firm"
+}

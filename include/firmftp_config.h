@@ -14,6 +14,7 @@ typedef struct {
   FtpConfig ftp;
   uint8_t passphrase[64];
   uint8_t pmk[32];
+  uint8_t wep_key[16];
   size_t passphrase_size;
   bool raw_pmk;
   LogLevel log_level;
@@ -28,10 +29,13 @@ typedef struct {
 /**
  * Parse a bounded INI buffer without retaining it; return true only if valid.
  * Unknown or duplicate settings fail closed. On failure `out` remains zeroed;
+ * Empty/omitted SSID selects system networks and discards all INI key/IP
+ * values. An explicit SSID requires a valid key and valid paired IP settings;
  * temporary key material is wiped on every exit. The caller owns input and
  * output secrets and must clear them when no longer needed.
  */
 bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out);
 
-/** Wipe passphrase and PMK fields after transferring them to the auth owner. */
+/** Wipe passphrase, PMK and WEP key fields after transferring them to the auth
+ * owner. */
 void firmftp_config_clear_key(FirmftpConfig *config);

@@ -36,11 +36,19 @@ subprocess.run([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=addre
                 "tests/host/test_nwm.c","-o",str(out/'test-nwm')],check=True)
 subprocess.run([str(out/'test-nwm')],check=True)
 
+subprocess.run([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined",
+                "-fno-sanitize-recover=all","-Iinclude","-Ilibraries/tinycrypt/lib/include",
+                "source/system_save.c","source/nwm.c","libraries/tinycrypt/lib/source/sha256.c",
+                "libraries/tinycrypt/lib/source/utils.c","tests/host/test_system_save.c",
+                "-o",str(out/'test-system-save')],check=True)
+subprocess.run([str(out/'test-system-save')],check=True)
+
 native_flags=[cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-int-cast",
               "-fsanitize=address,undefined","-fno-sanitize-recover=all","-Iinclude","-Ibuild/generated",
               "-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
               "-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/tinycrypt/lib/include"]
 for name,cpu,sources in (
+    ('saved-networks-native','__ARM11__',['tests/host/test_saved_networks_native.c','source/nwm_keys.c']),
     ('nand-disk','__ARM9__',['tests/host/test_nand_disk.c']),
     ('nwm-loader','__ARM11__',['tests/host/test_nwm_loader.c','source/nwm.c','source/nwm_keys.c',
         'source/radio/radio_profile.c','source/radio/firmware_extract.c',
@@ -73,7 +81,7 @@ common=[cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undef
         "-Ilibraries/tinycrypt/lib/include","-Ilibraries/lwip/src/include","-Ilibraries/wpa_supplicant/src","-Ilibraries/wpa_supplicant/src/utils", "-Wno-unused-parameter",'-DMBEDTLS_CONFIG_FILE="wifi_crypto_config.h"']
 for layer, sources in (
     ('ftp_time',['source/ftp/ftp_time.c']),
-    ('preflight',["source/radio/wifi_config.c","source/radio/radio_wire.c","source/security/wifi_wire.c","source/security/wifi_session.c","source/security/wifi_negative.c",*network]),
+    ('preflight',['source/security/saved_networks.c',"source/radio/wifi_config.c","source/radio/radio_wire.c","source/security/wifi_wire.c","source/security/wifi_session.c","source/security/wifi_negative.c",*network]),
     ('wpa',[]),
     ('recovery',['source/network/recovery.c']),
     ('ip',network),
@@ -82,7 +90,7 @@ for layer, sources in (
     ('ftp_lwip',network),
     ('entropy',["source/security/wifi_entropy.c","source/radio/radio_profile.c",
                 "-DMBEDTLS_SELF_TEST"]),
-    ('credentials',["source/security/wifi_entropy.c","source/security/wifi_credentials.c","source/security/wifi_psk.c","source/radio/radio_profile.c"]),
+    ('credentials',["source/firmftp_config.c","source/network/net_config.c","source/nwm_keys.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","source/security/wifi_entropy.c","source/security/wifi_credentials.c","source/security/wifi_psk.c","source/radio/radio_profile.c"]),
 ):
     subprocess.run([*common,*security,*sources,'tests/host/test_'+layer+'.c','-o',str(out/('test-'+layer))],check=True)
     subprocess.run([str(out/('test-'+layer))],check=True)

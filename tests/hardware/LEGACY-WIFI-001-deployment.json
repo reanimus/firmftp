@@ -1,0 +1,27 @@
+{
+  "test_id": "LEGACY-WIFI-001",
+  "evidence": "BUILD_VERIFIED",
+  "hardware_status": "HARDWARE_PENDING",
+  "build_id": "firmftp-debug-4e4bd03d3db6",
+  "payload": "firmftp-debug-4e4bd03d3db6.firm",
+  "bytes": 499200,
+  "sha256": "c7df42ede187ff8d5abacf4e0ad2cf319a43c16a26a5c2abf76293bfb9faef12",
+  "bundle_sha256": "0c3ba11469f579485786e1eb65aff8e88c2ec17685fb070510aa92c4bf37d001",
+  "configuration_preserved": true,
+  "other_snapshotted_files_unchanged": 9,
+  "removed_payloads": [
+    {
+      "filename": "firmftp-debug-4dc2e5b0d5e7.firm",
+      "bytes": 495104,
+      "sha256": "b7b2b5734bad19da41afbc61d82a215b08bf2d21ea85ba711bdbba9367295424",
+      "archive": "dist/firmftp-debug-4dc2e5b0d5e7.zip"
+    },
+    {
+      "filename": "firmftp-debug-b9ef070e38ee.firm",
+      "bytes": 495104,
+      "sha256": "708bfa1c5f36200c9ce74f5c9316230c8e76954c057182e3ed7c6d802114a12c",
+      "archive": "dist/firmftp-debug-b9ef070e38ee.zip"
+    }
+  ],
+  "rollback": "Verified older bundles retained on host; redeploy from dist if needed."
+}

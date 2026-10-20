@@ -1,0 +1,10 @@
+{
+  "test_id": "DISPLAY-STATUS-001",
+  "evidence": "HARDWARE_PASS",
+  "build_id": "b9ef070e38ee",
+  "scope": "Operator reports corrected bottom-screen status works correctly.",
+  "operator_observation": "Looks like it works correctly.",
+  "limits": [
+    "No additional cold-launch, transfer-integrity or normal-boot claim."
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "test_id": "WEP-NATIVE-ORDER-001",
+  "evidence": "HARDWARE_FAIL",
+  "build_id": "3847ddff45e7",
+  "operator_observation": "Still fails.",
+  "scope": "Open-system keys were submitted after association, but no data/ARP frames or FTP sessions reached the host.",
+  "ready_seconds": 12.64,
+  "associated": true,
+  "keys_submitted": 4,
+  "sync_submitted": 8,
+  "queued_keys": 4,
+  "command_error_valid": false,
+  "disconnect_valid": false,
+  "data_frames": 0,
+  "ip_rx_frames": 0,
+  "ip_tx_submitted_frames": 5,
+  "ip_tx_bytes": 210,
+  "arp_received": 0,
+  "ftp_sessions": 0,
+  "ftp_transfers": 0,
+  "stopped_seconds": 32.384,
+  "exit_diagnostics_seconds": 32.392,
+  "auth_heap_high_bytes": 224,
+  "auth_heap_used_at_exit": 0,
+  "next_check": "Collect native target TX/RX/error statistics to distinguish missing target progress, key-cache misses and decryption errors; preserve the connection sequence.",
+  "limits": [
+    "Command submission and lack of a WMI error do not prove successful encryption/decryption",
+    "Open-system association does not verify the WEP key",
+    "No over-the-air capture or AP-side counters",
+    "Exact cold-launch and normal-boot checks not separately confirmed",
+    "Private raw logs and credentials excluded"
+  ]
+}

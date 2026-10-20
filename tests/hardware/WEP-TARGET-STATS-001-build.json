@@ -1,0 +1,74 @@
+{
+  "test_id": "WEP-TARGET-STATS-001",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "hardware_status": "HARDWARE_PENDING",
+  "coverage": "Native GET_STATISTICS request/report layout checked against the user NWM module; host tests cover all truncated/oversized report lengths, unaligned decode, field offsets, duplicate/unknown-profile rejection, saturation, interval accumulation, sampling cadence, timeout, command rejection, malformed response, exhausted credits and transport send failure without changing the connection outcome. Existing WPA and WEP ordering tests retained.",
+  "native_source": "docs/WEP-NATIVE-ORDER.md",
+  "host_tests": {
+    "c_sanitizer_runs": 34,
+    "python_tests": 198,
+    "sanitizers": [
+      "address",
+      "undefined"
+    ]
+  },
+  "format_owned_files": 121,
+  "builds": {
+    "debug": {
+      "build_id": "firmftp-debug-1aec9fa26de7",
+      "build_input_sha256": "1aec9fa26de7ba8b51c4dc0b51de4de57c3cd80abb09038213e6682745f0024f",
+      "source_revision": "f1d9343acde125acb696b45551749d7294a9ecb4",
+      "dirty": true,
+      "validation": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 110592,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 388096,
+            "method": 1,
+            "offset": 111104
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "49244c930b44d9ad65c57a286b9b0aa7d8ab5a46d77dbde9faa830de359da762",
+        "bytes": 499200
+      }
+    },
+    "release": {
+      "build_id": "firmftp-release-1aec9fa26de7",
+      "build_input_sha256": "1aec9fa26de7ba8b51c4dc0b51de4de57c3cd80abb09038213e6682745f0024f",
+      "source_revision": "f1d9343acde125acb696b45551749d7294a9ecb4",
+      "dirty": true,
+      "validation": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 109056,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 375296,
+            "method": 1,
+            "offset": 109568
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "93ef710d65f0a03b314421c297576e3c1e1af4d86ddaae60fdd533b2fbfacb22",
+        "bytes": 484864
+      }
+    }
+  }
+}

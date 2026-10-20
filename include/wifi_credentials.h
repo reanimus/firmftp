@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include "radio.h"
+#include "wifi_auth.h"
 #include "wifi_entropy.h"
 #define WIFI_NONCE_COUNT 32u
 #define WIFI_AUTH_FILE_SIZE 1148u
@@ -10,6 +11,8 @@
 typedef struct {
   uint8_t pmk[32];
   uint8_t nonce[32];
+  // Retained until the auth owner copies it; independent of the wiped INI.
+  uint8_t wep_key[16];
 } WifiAuthMaterial;
 
 typedef enum {
@@ -92,6 +95,7 @@ WifiCredentialError wifi_load_credentials_native(
     const uint8_t *psk,
     size_t pn,
     const uint8_t *pmk,
+    const uint8_t *wep_key,
     WifiAuthMaterial *out,
     WifiCredentialResult *credential_result,
     bool (*cancel)(void));
@@ -111,14 +115,25 @@ WifiCredentialError wifi_device_credentials(
     WifiAuthMaterial *out,
     WifiCredentialResult *credential_result);
 
-// Inline private configuration: exactly one borrowed passphrase or 32-byte PMK.
+// Inline private configuration: WEP takes only a key of config.wep_key_size
+// bytes; WPA takes exactly one passphrase or 32-byte PMK. Inputs and output
+// must not overlap. The output owns a copy, so inputs may be erased on return.
 // Same on-device entropy, erasure, cancellation and derivation requirements.
 WifiCredentialError wifi_inline_credentials(
     const WifiConfig *wifi_config,
     const uint8_t *psk,
     size_t pn,
     const uint8_t *pmk,
+    const uint8_t *wep_key,
     const WifiNonceIo *io,
     const WifiEntropyIo *entropy_io,
     WifiAuthMaterial *out,
     WifiCredentialResult *credential_result);
+
+/** Initialize the auth owner from retained credentials in application context.
+ * Copies WEP bytes into its pending key action; never borrows configuration
+ * keys. The caller owns material and must erase it after other consumers
+ * (TCP/IP seeding) finish. On failure, the auth owner is cleared. */
+bool wifi_auth_from_credentials(WifiAuth *auth,
+                                const WifiConfig *config,
+                                const WifiAuthMaterial *material);

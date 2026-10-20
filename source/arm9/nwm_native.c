@@ -9,6 +9,7 @@
 #include "fatfs/source/ff.h"
 #include "platform.h"
 #include "nwm.h"
+#include "system_save.h"
 #include "nwm_native.h"
 #include <stdio.h>
 #include <string.h>
@@ -278,7 +279,7 @@ static bool metadata_name(const char *name) {
   }
   return true;
 }
-static NwmError open_nwm(const char *key_path) {
+static NwmError mount_nand(const char *key_path) {
   if (ready || mounted || file_open) {
     return NWM_ARGUMENT;
   }
@@ -318,6 +319,67 @@ static NwmError open_nwm(const char *key_path) {
     return disk_error ? disk_error : NWM_FILESYSTEM;
   }
 
+  content.keys_loaded = keys_loaded;
+  return NWM_OK;
+}
+
+// Exactly one 32-hex ID0 directory is accepted. Multiple installations are
+// ambiguous; do not pick a private network configuration by directory order.
+static bool config_open;
+static NwmError open_config(void) {
+  config_open = true;
+  DIR directory;
+  if (f_opendir(&directory, "1:/data")) {
+    return NWM_NOT_FOUND;
+  }
+  unsigned entries = 0, matches = 0;
+  char path[96] = {0};
+  FRESULT result = FR_OK;
+  for (; entries < 64; ++entries) {
+    result = f_readdir(&directory, &directory_entry);
+    if (result || !directory_entry.fname[0]) {
+      break;
+    }
+    if (!(directory_entry.fattrib & AM_DIR) ||
+        strlen(directory_entry.fname) != 32) {
+      continue;
+    }
+    bool hex_name = true;
+    for (unsigned i = 0; i < 32; ++i) {
+      unsigned c = (unsigned char)directory_entry.fname[i];
+      hex_name &=
+          (c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'f');
+    }
+    if (hex_name) {
+      ++matches;
+      snprintf(path,
+               sizeof(path),
+               "1:/data/%.32s/sysdata/00010017/00000000",
+               directory_entry.fname);
+    }
+  }
+  FRESULT closed = f_closedir(&directory);
+  if (result || closed) {
+    return NWM_FILESYSTEM;
+  }
+  if (entries == 64 || matches > 1) {
+    return NWM_AMBIGUOUS;
+  }
+  if (!matches || f_open(&nwm_file, path, FA_READ)) {
+    return NWM_NOT_FOUND;
+  }
+  file_open = true;
+  content.size = f_size(&nwm_file);
+  if (content.size < 0x200 || content.size > SYSTEM_SAVE_MAX) {
+    return NWM_ARGUMENT;
+  }
+  return NWM_OK;
+}
+
+static NwmError open_nwm(void) {
+  config_open = false;
+  uint32_t keys_loaded = content.keys_loaded;
+  NwmError error;
   static const char directory[] = "1:/title/00040130/00002d02/content";
   DIR dir;
   if (f_opendir(&dir, directory)) {
@@ -412,14 +474,17 @@ uint32_t nwm_native_command(const void *input,
       output_size > NWM_IO_MAX) {
     return NWM_ARGUMENT;
   }
-  if (operation == NWM_OPEN) {
+  if (operation == NWM_OPEN || operation == NWM_OPEN_CONFIG) {
     if (output_size != sizeof(NwmContent) || !input_size ||
         input_size > NWM_KEYS_PATH_MAX || !shared_buffer(input, input_size) ||
         ((const char *)input)[input_size - 1] ||
         !nwm_key_path_valid(input, input_size - 1)) {
       return NWM_ARGUMENT;
     }
-    error = open_nwm(input);
+    error = mount_nand(input);
+    if (!error) {
+      error = operation == NWM_OPEN_CONFIG ? open_config() : open_nwm();
+    }
     if (!error) {
       memcpy(output, &content, sizeof(content));
     } else {
@@ -443,7 +508,7 @@ uint32_t nwm_native_command(const void *input,
     }
     return NWM_OK;
   }
-  if (operation != NWM_CRYPT || input_size != 512 ||
+  if (config_open || operation != NWM_CRYPT || input_size != 512 ||
       !shared_buffer(input, input_size) || memcmp(input, ncch_header, 512) ||
       output_size % 16 || offset % 16 || (section != 1 && section != 2)) {
     return NWM_ARGUMENT;

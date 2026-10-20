@@ -191,6 +191,7 @@ WifiCredentialError wifi_device_credentials(
                                  derive ? psk : NULL,
                                  derive ? pn : 0,
                                  derive ? NULL : p + 60,
+                                 NULL,
                                  io,
                                  entropy_io,
                                  out,
@@ -202,6 +203,7 @@ WifiCredentialError wifi_inline_credentials(
     const uint8_t *psk,
     size_t pn,
     const uint8_t *pmk,
+    const uint8_t *wep_key,
     const WifiNonceIo *io,
     const WifiEntropyIo *entropy_io,
     WifiAuthMaterial *out,
@@ -215,13 +217,24 @@ WifiCredentialError wifi_inline_credentials(
   memset(credential_result, 0, sizeof(*credential_result));
   credential_result->slot = UINT8_MAX;
   if (!out || !wifi_config || !wifi_config->ssid_length ||
-      wifi_config->ssid_length > 32 || !io || !entropy_io || (!!psk == !!pmk) ||
-      (!psk && pn)) {
+      wifi_config->ssid_length > 32 || !io || !entropy_io) {
+    return credential_result->error = WIFI_CREDENTIAL_ARGUMENT;
+  }
+  bool wep = wifi_config->security == WIFI_SECURITY_WEP;
+  if (wep) {
+    if (!wep_key || psk || pn || pmk || wifi_config->wep_key_index > 3 ||
+        (wifi_config->wep_key_size != 5 && wifi_config->wep_key_size != 13 &&
+         wifi_config->wep_key_size != 16)) {
+      return credential_result->error = WIFI_CREDENTIAL_ARGUMENT;
+    }
+  } else if (wep_key || (!!psk == !!pmk) || (!psk && pn)) {
     return credential_result->error = WIFI_CREDENTIAL_ARGUMENT;
   }
   bool derive = psk != NULL;
   size_t password_bytes = 0;
-  if (derive) {
+  if (wep) {
+    memcpy(out->wep_key, wep_key, wifi_config->wep_key_size);
+  } else if (derive) {
     if (!wifi_passphrase_length(psk, pn, &password_bytes)) {
       return credential_result->error = WIFI_CREDENTIAL_PASSPHRASE;
     }
@@ -250,4 +263,24 @@ WifiCredentialError wifi_inline_credentials(
 failed:
   wifi_secret_clear(out, sizeof(*out));
   return credential_result->error;
+}
+
+bool wifi_auth_from_credentials(WifiAuth *auth,
+                                const WifiConfig *config,
+                                const WifiAuthMaterial *material) {
+  if (!auth) {
+    return false;
+  }
+  if (!config || !material ||
+      !wifi_auth_init(auth, material->pmk, material->nonce) ||
+      !wifi_auth_security(auth, config->security) ||
+      (config->security == WIFI_SECURITY_WEP &&
+       !wifi_auth_wep_key(auth,
+                          material->wep_key,
+                          config->wep_key_size,
+                          config->wep_key_index))) {
+    wifi_auth_clear(auth);
+    return false;
+  }
+  return true;
 }

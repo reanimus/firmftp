@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "wifi_session.h"
+#include "saved_networks.h"
 #include "legacy_config.h"
 #include "auth_vectors.h"
 #include "key_vectors.h"
 #include "group_vectors.h"
+#include "legacy_vectors.h"
 #include "net_ip.h"
 #include "ip_fixtures.h"
 #include <assert.h>
@@ -254,6 +256,17 @@ typedef struct {
   bool credit_forever;
   bool bad_transport;
   bool auth_test;
+  bool wep;
+  bool stream_error;
+  unsigned wep_key_failure;
+  unsigned wep_key_attempts, wep_key_credits;
+  bool wep_key_credit_forever, wep_key_cancel;
+  unsigned wep_slots;
+  bool wep_shared;
+  bool wep_associated;
+  unsigned wep_size, wep_index;
+  unsigned stats_mode, stats_requests;
+  bool stats_reply;
   bool missing_m3;
   bool bad_mic;
   bool tx_error;
@@ -309,6 +322,7 @@ static uint32_t ticks(void *ctx) {
 static bool cancel(void *ctx) {
   Fake *f = ctx;
   return (f->cancel_after && f->polls >= f->cancel_after) ||
+         (f->wep_key_cancel && f->wep_key_attempts >= 2) ||
          (f->ftp_test && f->ftp_polls >= (f->ftp_long ? 10000u : 3u)) ||
          (f->group_test && f->group_mode == 5 && f->group_sent) ||
          (f->group_test && f->group_mode == 11 && f->group_replies);
@@ -346,7 +360,52 @@ static RadioError command(void *ctx, uint16_t id, const uint8_t *p, size_t n) {
     return RADIO_IO;
   }
   ++f->commands;
-  if (id == 1) {
+  if (id == 0x10) {
+    assert(f->wep && f->keys == 1 && f->ip_tx && !n && !p);
+    ++f->stats_requests;
+    if (f->stats_mode == 4) {
+      return RADIO_HTC_CREDITS;
+    }
+    if (f->stats_mode == 5) {
+      return RADIO_IO;
+    }
+    f->stats_reply = f->stats_mode != 1;
+  } else if (id == 1 && f->wep) {
+    if (f->wep_shared) {
+      assert(f->keys == 1 && f->wep_slots == (1u << f->wep_index) &&
+             !f->sync_commands && !f->sync_data);
+    } else {
+      assert(!f->keys && !f->wep_slots && !f->sync_commands && !f->sync_data);
+    }
+    assert(n == 52 && p[0] == 1 && p[1] == (f->wep_shared ? 2 : 1) &&
+           p[2] == 1);
+    assert(p[3] == 2 && p[5] == 2 && p[4] == f->wep_size &&
+           p[6] == f->wep_size);
+    ++f->connects;
+    f->phase = 1;
+  } else if (id == 0x16 && f->wep) {
+    assert(f->streams == 1 && !f->keys && !f->sync_data && !f->sync_commands);
+    assert(f->wep_shared ? (!f->connects && !f->wep_associated)
+                         : (f->connects == 1 && f->wep_associated));
+    assert(n == 51 && p[0] == f->wep_index && !f->wep_slots && p[1] == 2 &&
+           p[3] == f->wep_size);
+    assert(p[2] == 3 && p[44] == 3);
+    assert(!memcmp(p + 12, vector_pmk, f->wep_size));
+    ++f->wep_key_attempts;
+    if (f->wep_key_credit_forever || f->wep_key_credits) {
+      if (f->wep_key_credits) {
+        --f->wep_key_credits;
+      }
+      return RADIO_HTC_CREDITS;
+    }
+    if (f->wep_key_failure == f->keys + 1) {
+      return RADIO_IO;
+    }
+    f->wep_slots |= 1u << p[0];
+    ++f->keys;
+  } else if (id == 0x3f && f->wep) {
+    assert(n == 5 && p[0] == 3 && !p[1] && !p[2] && !p[3] && !p[4]);
+  } else if (id == 1) {
     assert(n == 52 && p[0] == 1 && p[1] == 1 && p[2] == 1 && p[3] == 4 &&
            p[5] == 4 && !p[4] && !p[6] && p[7] == 3 &&
            !memcmp(p + 8, "AP!", 3) && !memcmp(p + 42, ap, 6) && p[48] == 8 &&
@@ -357,7 +416,7 @@ static RadioError command(void *ctx, uint16_t id, const uint8_t *p, size_t n) {
     assert(!n);
     ++f->disconnects;
   } else if (id == 4) {
-    assert(f->full && f->m4 && n == 1 && p[0] == 1);
+    assert(f->full && f->m4 && !f->wep && n == 1 && p[0] == 1);
     ++f->sync_commands;
     order(f, 's');
   } else if (id == 0x16) {
@@ -392,6 +451,13 @@ static RadioError command(void *ctx, uint16_t id, const uint8_t *p, size_t n) {
     stream[9] = 0x13;
     stream[61] = 0xff;
     assert(f->auth_test && n == 64 && !memcmp(p, stream, 64));
+    assert(!f->streams);
+    if (f->wep) {
+      assert(!f->keys && !f->connects && !f->sync_data && !f->ip_tx);
+    }
+    if (f->stream_error) {
+      return RADIO_IO;
+    }
     ++f->streams;
   } else {
     assert(id == 0x12 || id == 0x3f || id == 0x0a || id == 8 || id == 0x11 ||
@@ -409,6 +475,21 @@ static RadioError receive(
   *p = f->packet;
   *ep = 1;
   *n = 0;
+  if (f->stats_reply) {
+    f->stats_reply = false;
+    memset(f->packet, 0, 218);
+    le16(f->packet, 0x100b);
+    f->packet[2 + 0x0c] = 5;
+    f->packet[2 + 0x94] = 7;
+    *n = f->stats_mode == 3 ? 214 : 218;
+    if (f->stats_mode == 2) {
+      le16(f->packet, 0x1005);
+      le16(f->packet + 2, 0x10);
+      f->packet[4] = 1;
+      *n = 5;
+    }
+    return RADIO_OK;
+  }
   if (f->ftp_test && ftp_server_result()->running) {
     assert(timeout == 1);
     ++f->ftp_polls;
@@ -419,7 +500,8 @@ static RadioError receive(
   }
   if (f->phase == 1 && f->stall != 1) {
     *n = association(f->packet);
-    f->phase = 2;
+    f->phase = f->wep ? 4 : 2;
+    f->wep_associated = f->wep && f->stall != 3;
     if (f->stall == 3) { /* Explicit target disconnect, distinguish timeout. */
       memset(f->packet, 0, 9);
       le16(f->packet, 0x1003);
@@ -617,7 +699,8 @@ static RadioError transmit(void *ctx, uint8_t ep, const uint8_t *p, size_t n) {
     return RADIO_OK;
   }
   if (f->full && n >= 24 && p[22] == 8) {
-    assert(f->keys >= 2 && f->sync_data >= 4 && f->m4);
+    assert(f->wep ? (f->keys == 1 && !f->sync_data && !f->m4)
+                  : (f->keys >= 2 && f->sync_data >= 4 && f->m4));
     uint8_t eth[NET_ETH_MAX];
     size_t bytes = sizeof(eth);
     assert(net_nwm_to_eth(p, n, eth, &bytes));
@@ -1577,7 +1660,384 @@ static void fuzz(void) {
   }
 }
 
+static void legacy_selection(void) {
+  const uint8_t *ies[] = {
+      wifi_rsn_ie, wpa_tkip_ie, wpa_aes_ie, rsn_tkip_ie, NULL};
+  const size_t lengths[] = {
+      22, sizeof(wpa_tkip_ie), sizeof(wpa_aes_ie), sizeof(rsn_tkip_ie), 0};
+  for (unsigned configured = 0; configured < WIFI_SECURITY_COUNT;
+       ++configured) {
+    for (unsigned advertised = 0; advertised < WIFI_SECURITY_COUNT;
+         ++advertised) {
+      WifiConfig cfg = config();
+      cfg.security = (WifiSecurity)configured;
+      WifiSession session;
+      wifi_prepare(&session, &cfg);
+      uint8_t packet[128];
+      (void)beacon(packet, rsn, sizeof(rsn));
+      size_t bytes = 35;
+      if (lengths[advertised]) {
+        memcpy(packet + bytes, ies[advertised], lengths[advertised]);
+        bytes += lengths[advertised];
+      }
+      wifi_observe_scan(&session, packet, bytes);
+      assert(session.result.selected == (configured == advertised));
+      if (configured == advertised && advertised != WIFI_SECURITY_WEP) {
+        for (size_t truncated = 35; truncated < bytes; ++truncated) {
+          wifi_prepare(&session, &cfg);
+          wifi_observe_scan(&session, packet, truncated);
+          assert(!session.result.selected);
+        }
+      }
+      wifi_prepare(&session, &cfg);
+      packet[28] = 0;
+      wifi_observe_scan(&session, packet, bytes);
+      assert(
+          !session.result.selected);  // Open is never a fallback for WEP/WPA.
+    }
+  }
+  // Event bounds and policy: a valid MIC error is actionable only on TKIP.
+  WifiConfig cfg = config();
+  cfg.security = WIFI_SECURITY_WPA_TKIP;
+  WifiSession session;
+  wifi_prepare(&session, &cfg);
+  session.result.associated = true;
+  uint8_t mic[] = {9, 16, 1, 1};
+  assert(wifi_decode_event(&session, mic, sizeof(mic)) == WIFI_OK &&
+         session.tkip_mic_failure);
+  for (size_t n = 0; n < sizeof(mic); ++n) {
+    assert(wifi_decode_event(&session, mic, n) == WIFI_EVENT_FORMAT);
+  }
+  cfg.security = WIFI_SECURITY_WPA2_AES;
+  assert(wifi_decode_event(&session, mic, sizeof(mic)) == WIFI_EVENT_FORMAT);
+}
+
+static void wep_integration(void) {
+  for (unsigned size = 5; size <= 16; ++size) {
+    if (size != 5 && size != 13 && size != 16) {
+      continue;
+    }
+    for (unsigned index = 0; index < 4; ++index) {
+      for (unsigned variant = 0; variant < 16; ++variant) {
+        WifiConfig cfg = config();
+        cfg.security = WIFI_SECURITY_WEP;
+        cfg.wep_key_size = (uint8_t)size;
+        cfg.wep_key_index = (uint8_t)index;
+        cfg.wep_shared_auth = variant < 8 && (variant & 1) != 0;
+        WifiSession session;
+        wifi_prepare(&session, &cfg);
+        ready(&session);
+        uint8_t packet[128];
+        (void)beacon(packet, rsn, sizeof(rsn));
+        wifi_observe_scan(&session, packet, 35);
+        assert(session.result.selected);
+        WifiAuth auth;
+        assert(wifi_auth_init(&auth, vector_pmk, vector_snonce));
+        assert(wifi_auth_security(&auth, WIFI_SECURITY_WEP));
+        assert(wifi_auth_wep_key(&auth, vector_pmk, size, index));
+        session.auth = &auth;
+        session.ip_enabled = true;
+        session.ip_seed = 42;
+        Fake fake = {.wep = true,
+                     .wep_shared = cfg.wep_shared_auth,
+                     .wep_size = size,
+                     .wep_index = index,
+                     .full = true,
+                     .auth_test = true,
+                     .stream_error = variant == 4,
+                     .wep_key_failure = variant == 2 ? 1 : 0,
+                     .wep_key_credit_forever = variant == 5 || variant == 7,
+                     .wep_key_credits = variant == 6 ? 3 : 0,
+                     .wep_key_cancel = variant == 7,
+                     .stall = variant == 8 || variant == 9 ? 1 : 0,
+                     .cancel_after = variant == 9 ? 2 : 0,
+                     .no_dhcp = variant == 3 || variant >= 10,
+                     .stats_mode = variant >= 10 ? variant - 10 : 0};
+        WifiLink live = link(&fake);
+        live.transmit = transmit;
+        live.tx_endpoint = 2;
+        WifiSessionError result = wifi_session_run(&session, &live, NULL);
+        assert(result == (variant >= 10                  ? WIFI_DHCP_TIMEOUT
+                          : variant == 8                 ? WIFI_ASSOC_TIMEOUT
+                          : variant == 9 || variant == 7 ? WIFI_CANCELLED
+                          : variant == 5                 ? WIFI_CREDIT_TIMEOUT
+                          : variant == 2 || variant == 4 ? WIFI_TRANSPORT
+                          : variant == 3                 ? WIFI_DHCP_TIMEOUT
+                                                         : WIFI_OK));
+        assert(!fake.data_tx && !session.result.eapol_m1);
+        assert(fake.streams == (variant == 4 ? 0 : 1));
+        if (variant == 4) {
+          assert(!fake.keys && !fake.connects && !fake.ip_tx);
+        } else if (variant == 8 || variant == 9) {
+          assert(fake.connects == 1 && !fake.wep_associated && !fake.keys &&
+                 !fake.sync_data && !fake.ip_tx);
+        } else if (fake.wep_key_failure || fake.wep_key_credit_forever) {
+          assert(fake.connects == (fake.wep_shared ? 0 : 1) && !fake.ip_tx &&
+                 !fake.keys);
+        } else {
+          assert(fake.connects && fake.keys == 1 && fake.ip_tx);
+          if (variant == 6) {
+            assert(fake.wep_key_attempts ==
+                   4);  // Three credit stalls, one install.
+          }
+          const WifiTargetStats *stats = &session.result.target_stats;
+          assert(stats->enabled);
+          if (fake.stats_mode == 1) {
+            assert(stats->requests == 1 && stats->timeouts == 1 &&
+                   !stats->reports && stats->disabled && !stats->pending);
+          } else if (fake.stats_mode == 2) {
+            assert(stats->requests == 1 && stats->command_errors == 1 &&
+                   stats->command_error == 1 && !stats->reports &&
+                   stats->disabled && !session.result.command_error_valid);
+          } else if (fake.stats_mode == 3) {
+            assert(stats->requests == 1 && stats->invalid_reports == 1 &&
+                   !stats->reports && stats->disabled);
+          } else if (fake.stats_mode >= 4) {
+            assert(!stats->requests && !stats->reports &&
+                   stats->send_failures == fake.stats_requests &&
+                   stats->send_failures >= 4 && stats->send_failures <= 6);
+          } else {
+            assert(stats->reports && stats->requests == stats->reports &&
+                   stats->tx_packets == 5 * stats->reports &&
+                   stats->rx_decrypt_errors == 7 * stats->reports);
+            if (fake.no_dhcp) {
+              assert(stats->reports >= 4 && stats->reports <= 6);
+            }
+          }
+        }
+        assert(!auth.result.initialized &&
+               cleared(auth.actions, sizeof(auth.actions)));
+      }
+    }
+  }
+}
+
+static void saved_put32(uint8_t *p, uint32_t value) {
+  for (unsigned i = 0; i < 4; ++i) {
+    p[i] = (uint8_t)(value >> (i * 8));
+  }
+}
+
+static void target_stats_parser(void) {
+  WifiConfig cfg = config();
+  WifiSession session;
+  // Offset by one byte to exercise unaligned wire input. Distinct values in
+  // every word expose accidental use of another SDK's statistics layout.
+  uint8_t storage[243] = {0};
+  uint8_t *packet = storage + 1;
+  le16(packet, 0x100b);
+  for (unsigned offset = 0; offset < 216; offset += 4) {
+    saved_put32(packet + 2 + offset, offset + 1);
+  }
+  for (size_t bytes = 2; bytes < 240; ++bytes) {
+    wifi_prepare(&session, &cfg);
+    ready(&session);
+    WifiTargetStats *stats = &session.result.target_stats;
+    stats->enabled = stats->pending = true;
+    stats->requests = 1;
+    session.clock_ms = 12345;
+    assert(wifi_decode_event(&session, packet, bytes) == WIFI_OK);
+    bool valid = bytes >= 215 && bytes <= 218;
+    assert(stats->reports == valid && stats->invalid_reports == !valid &&
+           !stats->pending && stats->disabled == !valid);
+    if (valid) {
+      assert(stats->tx_packets == 13 && stats->tx_failed == 85 &&
+             stats->tx_retries == 89 && stats->rx_packets == 101 &&
+             stats->rx_errors == 137 && stats->rx_crc_errors == 141 &&
+             stats->rx_key_misses == 145 && stats->rx_decrypt_errors == 149 &&
+             stats->last_report_ms == 12345);
+      assert(wifi_decode_event(&session, packet, bytes) == WIFI_OK);
+      assert(stats->reports == 1 && stats->tx_packets == 13);
+      stats->pending = true;
+      stats->tx_packets = UINT32_MAX - 1;
+      assert(wifi_decode_event(&session, packet, bytes) == WIFI_OK);
+      assert(stats->tx_packets == UINT32_MAX && stats->reports == 2 &&
+             stats->rx_decrypt_errors == 298);
+    }
+  }
+  wifi_prepare(&session, &cfg);
+  session.result.target_stats.pending = true;
+  assert(wifi_decode_event(&session, packet, 218) == WIFI_OK);
+  assert(session.result.target_stats.invalid_reports == 1);  // Unknown profile.
+  uint8_t error[] = {5, 16, 16, 0, 1};
+  assert(wifi_decode_event(&session, error, sizeof(error)) == WIFI_WMI_ERROR);
+  session.result.target_stats.enabled = true;
+  session.result.target_stats.requests = 1;
+  assert(wifi_decode_event(&session, error, sizeof(error)) == WIFI_OK);
+  error[2] = 0x16;
+  assert(wifi_decode_event(&session, error, sizeof(error)) == WIFI_WMI_ERROR);
+}
+static void saved_checksum(uint8_t *block) {
+  uint16_t crc = 0;
+  for (size_t i = 4; i < 0x414; ++i) {
+    crc ^= block[i];
+    for (unsigned bit = 0; bit < 8; ++bit) {
+      crc = (uint16_t)((crc >> 1) ^ (crc & 1 ? 0xa001 : 0));
+    }
+  }
+  le16(block + 2, crc);
+}
+static void saved_profile_parser(void) {
+  uint8_t *config = calloc(1, SYSTEM_CONFIG_SIZE);
+  assert(config);
+  le16(config, 3);
+  le16(config + 2, 0x455c);
+  for (unsigned i = 0; i < 3; ++i) {
+    uint8_t *entry = config + 4 + i * 12;
+    saved_put32(entry, 0x80000 + i);
+    saved_put32(entry + 4, 0x455c + i * 0xc00);
+    le16(entry + 8, 0xc00);
+    uint8_t *block = config + 0x455c + i * 0xc00;
+    block[4] = block[5] = 1;
+    memcpy(block + 8, "AP!", 3);
+    block[8 + 2] += (uint8_t)i;
+    block[4 + 0x24] = 3;
+    block[4 + 0x25] = 7;
+    memset(block + 4 + 0x68, i + 1, 32);
+    block[0x340] = 1;
+    saved_checksum(block);
+  }
+  SavedNetworks saved;
+  assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
+  assert(saved.count == 3 && !saved.skipped && saved.selected == 3);
+  assert(saved.networks[2].pmk[0] == 3 && saved.networks[2].slot == 3);
+  uint8_t *block = config + 0x455c;
+  block[0x340] = 0;
+  memcpy(block + 0x344, (uint8_t[]){192, 0, 2, 42}, 4);
+  memcpy(block + 0x348, (uint8_t[]){192, 0, 2, 1}, 4);
+  memcpy(block + 0x34c, (uint8_t[]){255, 255, 255, 0}, 4);
+  saved_checksum(block);
+  assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
+  assert(saved.networks[0].ip.manual && !saved.networks[1].ip.manual);
+  assert(saved.networks[0].ip.address[3] == 42);
+  memcpy(block + 0xac, block + 4, 0x88);
+  block[0xae] = 1;
+  block[0xac + 0x68] = 99;
+  saved_checksum(block);
+  assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
+  assert(saved.count == 4 && saved.networks[1].record == 1 &&
+         saved.networks[1].pmk[0] == 99);
+  assert(saved.networks[1].ip.manual && saved.networks[1].ip.address[3] == 42);
+  // All saved security types retain paired addressing and the exact key form.
+  for (unsigned type = 1; type <= 7; ++type) {
+    block[4 + 0x25] = (uint8_t)type;
+    memset(block + 4 + 0x68, 0, 32);
+    unsigned key_size = type == 1 ? 5 : type == 2 ? 13 : type == 3 ? 16 : 32;
+    for (unsigned i = 0; i < key_size; ++i) {
+      block[4 + 0x68 + i] = (uint8_t)(17 * i);
+    }
+    saved_checksum(block);
+    assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
+    assert(saved.count == 4 && saved.networks[0].ip.manual);
+    if (type <= 3) {
+      assert(saved.networks[0].wifi.security == WIFI_SECURITY_WEP);
+      assert(saved.networks[0].wifi.wep_key_size == key_size &&
+             !saved.networks[0].wifi.wep_key_index);
+      assert(!saved.networks[0].wifi.wep_shared_auth &&
+             cleared(saved.networks[0].pmk, 32));
+      assert(!memcmp(saved.networks[0].wep_key, block + 4 + 0x68, key_size));
+    } else {
+      const WifiSecurity modes[] = {WIFI_SECURITY_WPA_TKIP,
+                                    WIFI_SECURITY_WPA2_TKIP,
+                                    WIFI_SECURITY_WPA_AES,
+                                    WIFI_SECURITY_WPA2_AES};
+      assert(saved.networks[0].wifi.security == modes[type - 4]);
+      assert(!memcmp(saved.networks[0].pmk, block + 4 + 0x68, 32));
+    }
+  }
+  block[4 + 0x25] = 2;
+  block[4 + 0x68 + 31] = 1;
+  saved_checksum(block);
+  assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved) &&
+         saved.skipped == 1);
+  block[0x340] = 1;
+  block[4 + 0x25] = 0;  // Open networks remain unsupported.
+  block[0xac + 1] = 0;  // Disabled WPS alternative.
+  saved_checksum(block);
+  assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
+  assert(saved.count == 2 && saved.skipped == 1);
+  block[2] ^= 1;
+  assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
+  assert(saved.count == 2 && saved.skipped == 1);
+  saved_put32(config + 16, 0x80000);  // Duplicate slot descriptor.
+  assert(saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved) ==
+         SYSTEM_SAVE_FORMAT);
+  assert(cleared(&saved, sizeof(saved)));
+  saved_put32(config + 16, 0x80001);
+  saved_put32(config + 8, 0xfffffff0);  // Overflowing offset.
+  assert(saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved) ==
+         SYSTEM_SAVE_FORMAT);
+  free(config);
+}
+
+static void saved_network_selection(void) {
+  SavedNetworks saved = {.count = 3, .selected = 3};
+  for (unsigned i = 0; i < saved.count; ++i) {
+    saved.networks[i].wifi.ssid_length = 3;
+    memcpy(saved.networks[i].wifi.ssid, "AP!", 3);
+    saved.networks[i].wifi.ssid[2] += (uint8_t)i;
+    saved.networks[i].pmk[0] = (uint8_t)(i + 1);
+  }
+  WifiConfig wildcard = {0};
+  WifiSession connection;
+  wifi_prepare(&connection, &wildcard);
+  ready(&connection);
+  uint8_t packet[128];
+  size_t bytes = beacon(packet, rsn, sizeof(rsn));
+  packet[34] = '#';
+  saved_networks_observe(&saved, &connection, packet, bytes);
+  assert(saved.selected == 2 && connection.result.selected);
+  packet[34] = '!';  // Same RSSI, earlier slot, arriving later.
+  saved_networks_observe(&saved, &connection, packet, bytes);
+  assert(saved.selected == 0);
+  packet[34] = '"';
+  le16(packet + 6, (uint16_t)-20);
+  saved_networks_observe(&saved, &connection, packet, bytes);
+  assert(saved.selected == 1 && connection.result.selected_rssi == -20);
+  assert(saved.networks[saved.selected].pmk[0] == 2);
+  packet[34] = '!';
+  le16(packet + 6,
+       (uint16_t)-30);  // Weaker earlier slot cannot change the key.
+  saved_networks_observe(&saved, &connection, packet, bytes);
+  assert(saved.selected == 1 && connection.result.selected_rssi == -20);
+  packet[28] = 0;  // Stronger open AP cannot replace a WPA2 selection.
+  le16(packet + 6, (uint16_t)-10);
+  saved_networks_observe(&saved, &connection, packet, bytes);
+  assert(saved.selected == 1 && connection.result.selected_rssi == -20);
+  assert(connection.config == &wildcard && connection.result.mac_seen);
+  saved.selected = saved.count;
+  wifi_prepare(&connection, &wildcard);
+  saved_networks_observe(&saved, &connection, packet, bytes);
+  assert(!connection.result.selected && saved.selected == saved.count);
+  // Many interleaved valid advertisements, including lower-slot/weaker and
+  // equal-RSSI events: credentials must describe the actual chosen BSSID.
+  packet[28] = 16;
+  unsigned seed = 17, expected_slot = saved.count;
+  int expected_strength = -1000;
+  for (unsigned event = 0; event < 500; ++event) {
+    seed = seed * 1664525u + 1013904223u;
+    unsigned slot = seed % saved.count;
+    int strength = -90 + (int)((seed >> 8) % 60);
+    packet[34] = (uint8_t)('!' + slot);
+    packet[13] = (uint8_t)(10 + slot);
+    le16(packet + 6, (uint16_t)strength);
+    if (strength > expected_strength ||
+        (strength == expected_strength && slot < expected_slot)) {
+      expected_strength = strength;
+      expected_slot = slot;
+    }
+    saved_networks_observe(&saved, &connection, packet, bytes);
+    assert(saved.selected == expected_slot);
+    assert(connection.result.selected_rssi == expected_strength);
+    assert(connection.bssid[5] == 10 + expected_slot);
+    assert(saved.networks[saved.selected].pmk[0] == expected_slot + 1);
+  }
+}
+
 int main(void) {
+  legacy_selection();
+  saved_profile_parser();
+  saved_network_selection();
   rsn_tests();
   selection_tests();
   state_tests();
@@ -1592,6 +2052,8 @@ int main(void) {
   config_tests();
   ftp_poll_budget();
   ftp_stage_input();
+  wep_integration();
+  target_stats_parser();
   fuzz();
   puts(
       "Wi-Fi host: RSN/association/EAPOL bounds, fail-closed profile, "

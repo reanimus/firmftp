@@ -74,14 +74,14 @@ static FTP_WORK FILINFO override_info;
 
 // The caller pauses/drains logging before entry. While ARM9 owns a request,
 // pump only UI/clock work; cancellation drains that request before cleanup.
-static uint32_t nand_request(const void *input,
-                             uint32_t input_size,
-                             void *output,
-                             uint32_t output_size,
-                             unsigned operation,
-                             uint32_t offset,
-                             unsigned section,
-                             bool (*cancel)(void)) {
+uint32_t nwm_request_native(const void *input,
+                            uint32_t input_size,
+                            void *output,
+                            uint32_t output_size,
+                            unsigned operation,
+                            uint32_t offset,
+                            unsigned section,
+                            bool (*cancel)(void)) {
   const u32 arguments[] = {(u32)input,
                            input_size,
                            (u32)output,
@@ -112,14 +112,14 @@ static uint32_t decrypt_region(uint8_t *module,
       return NWM_CANCELLED;
     }
     uint32_t chunk = bytes - at > NWM_IO_MAX ? NWM_IO_MAX : bytes - at;
-    uint32_t error = nand_request(module,
-                                  512,
-                                  module + offset + at,
-                                  chunk,
-                                  NWM_CRYPT,
-                                  at,
-                                  section,
-                                  cancel);
+    uint32_t error = nwm_request_native(module,
+                                        512,
+                                        module + offset + at,
+                                        chunk,
+                                        NWM_CRYPT,
+                                        at,
+                                        section,
+                                        cancel);
     if (error) {
       return error;
     }
@@ -141,14 +141,14 @@ static uint32_t load_nand(RadioFirmware *out,
   }
   memcpy(key_path_buffer, key_path, path_size + 1);
   progress("FW NAND OPEN");
-  error = nand_request(key_path_buffer,
-                       (uint32_t)path_size + 1,
-                       &nand_content,
-                       sizeof(nand_content),
-                       NWM_OPEN,
-                       0,
-                       0,
-                       cancel);
+  error = nwm_request_native(key_path_buffer,
+                             (uint32_t)path_size + 1,
+                             &nand_content,
+                             sizeof(nand_content),
+                             NWM_OPEN,
+                             0,
+                             0,
+                             cancel);
   if (error) {
     goto cleanup;
   }
@@ -171,7 +171,8 @@ static uint32_t load_nand(RadioFirmware *out,
     }
     uint32_t bytes =
         module_size - at > NWM_IO_MAX ? NWM_IO_MAX : (uint32_t)module_size - at;
-    error = nand_request(NULL, 0, module + at, bytes, NWM_READ, at, 0, cancel);
+    error = nwm_request_native(
+        NULL, 0, module + at, bytes, NWM_READ, at, 0, cancel);
     if (error) {
       goto cleanup;
     }
@@ -248,7 +249,8 @@ cleanup:
   // CLOSE is unconditional, including cancelled OPEN/READ and all parse errors.
   // Its own completion must be collected before any buffer is freed.
   {
-    uint32_t closed = nand_request(NULL, 0, NULL, 0, NWM_CLOSE, 0, 0, NULL);
+    uint32_t closed =
+        nwm_request_native(NULL, 0, NULL, 0, NWM_CLOSE, 0, 0, NULL);
     if (!error) {
       error = closed;
     }

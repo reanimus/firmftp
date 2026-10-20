@@ -9,6 +9,7 @@
 #include "auth_vectors.h"
 #include "key_vectors.h"
 #include "group_vectors.h"
+#include "legacy_vectors.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -84,6 +85,13 @@ static void unwrap(void) {
   }
   assert(!wifi_aes_unwrap(kek, in, 409, out, sizeof(out)));
   assert(!wifi_aes_unwrap(kek, in, 24, out, 15));
+}
+
+static int unexpected_wep_random(void *ctx, uint8_t *out, size_t n) {
+  unsigned *calls = ctx;
+  ++*calls;
+  memset(out, 0xa7, n);
+  return -1;
 }
 
 static int fixed(void *ctx, uint8_t *out, size_t n) {
@@ -314,7 +322,183 @@ static void fuzz(void) {
   }
 }
 
+typedef struct {
+  WifiSecurity security;
+  const uint8_t *ie, *m1, *m2, *m3, *m4, *group, *group_reply, *rekey,
+      *rekey_reply, *gtk, *newgtk;
+  size_t ie_n, m1_n, m2_n, m3_n, m4_n, group_n, group_reply_n, rekey_n,
+      rekey_reply_n, key_n;
+} LegacyVector;
+#define LEGACY_VECTOR(name, mode, bytes) \
+  {mode,                                 \
+   name##_ie,                            \
+   name##_m1,                            \
+   name##_m2,                            \
+   name##_m3,                            \
+   name##_m4,                            \
+   name##_group,                         \
+   name##_group_reply,                   \
+   name##_rekey,                         \
+   name##_rekey_reply,                   \
+   name##_gtk,                           \
+   name##_newgtk,                        \
+   sizeof(name##_ie),                    \
+   sizeof(name##_m1),                    \
+   sizeof(name##_m2),                    \
+   sizeof(name##_m3),                    \
+   sizeof(name##_m4),                    \
+   sizeof(name##_group),                 \
+   sizeof(name##_group_reply),           \
+   sizeof(name##_rekey),                 \
+   sizeof(name##_rekey_reply),           \
+   bytes}
+
+static void legacy_init(WifiAuth *auth, const LegacyVector *v) {
+  assert(wifi_auth_init(auth, vector_pmk, vector_snonce));
+  assert(wifi_auth_security(auth, v->security));
+  assert(wifi_auth_random_source(auth, fixed, NULL));
+  assert(wifi_auth_set_ap(auth, v->ie, v->ie_n, NULL, 0));
+}
+static void expect_tx(WifiAuth *auth, const uint8_t *expected, size_t size) {
+  const WifiAuthAction *action = wifi_auth_action(auth);
+  assert(action && action->kind == WIFI_ACTION_TX && action->bytes == size);
+  assert(!memcmp(action->data, expected, size));
+  wifi_auth_action_done(auth);
+}
+static void expect_key(WifiAuth *auth,
+                       const LegacyVector *v,
+                       bool group,
+                       unsigned index,
+                       const uint8_t *key) {
+  const WifiAuthAction *action = wifi_auth_action(auth);
+  assert(action && action->kind == WIFI_ACTION_KEY && action->group == group);
+  assert(action->bytes == 51 && action->data[0] == index &&
+         action->data[1] == (v->key_n == 32 ? 3 : 4));
+  assert(action->data[2] == group && action->data[3] == v->key_n &&
+         action->data[44] == 3);
+  assert(!memcmp(action->data + 12, key, 16));
+  if (v->key_n == 32) {
+    // Vectors retain authenticator order: TK, AP Tx MIC, AP Rx MIC.
+    // Calico stores this order directly in WpaKey (main/tx/rx), then its
+    // driver sends main/rx/tx. In station terms the command is TK/Tx/Rx.
+    // Upstream wpa_supplicant already performs that conversion for us.
+    assert(
+        memcmp(key + 16, key + 24, 8));  // Detect reversal with distinct keys.
+    assert(!memcmp(action->data + 28, key + 24, 8));  // Station Tx = AP Rx.
+    assert(!memcmp(action->data + 36, key + 16, 8));  // Station Rx = AP Tx.
+  }
+  wifi_auth_action_done(auth);
+}
+static void legacy_complete(WifiAuth *auth, const LegacyVector *v) {
+  receive(auth, v->m1, v->m1_n);
+  expect_tx(auth, v->m2, v->m2_n);
+  receive(auth, v->m3, v->m3_n);
+  expect_tx(auth, v->m4, v->m4_n);
+  expect_key(auth, v, false, 0, legacy_ptk + 32);
+  if (wifi_security_wpa1(v->security)) {
+    assert(!wifi_auth_ready(auth));  // WPA1 GTK arrives in a separate exchange.
+    receive(auth, v->group, v->group_n);
+    expect_key(auth, v, true, 1, v->gtk);
+    expect_tx(auth, v->group_reply, v->group_reply_n);
+  } else {
+    expect_key(auth, v, true, 1, v->gtk);
+  }
+  assert(wifi_auth_ready(auth));
+  assert(auth->result.m2_submitted == 1 && auth->result.m4_submitted == 1);
+}
+static void legacy_modes(void) {
+  const LegacyVector cases[] = {
+      LEGACY_VECTOR(wpa_tkip, WIFI_SECURITY_WPA_TKIP, 32),
+      LEGACY_VECTOR(wpa_aes, WIFI_SECURITY_WPA_AES, 16),
+      LEGACY_VECTOR(rsn_tkip, WIFI_SECURITY_WPA2_TKIP, 32)};
+  for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    const LegacyVector *v = &cases[i];
+    WifiAuth auth;
+    legacy_init(&auth, v);
+    legacy_complete(&auth, v);
+    receive(&auth, v->m3, v->m3_n);
+    drain_tx(&auth);
+    assert(auth.queued_keys == 2);
+    receive(&auth, v->rekey, v->rekey_n);
+    expect_key(&auth, v, true, 2, v->newgtk);
+    expect_tx(&auth, v->rekey_reply, v->rekey_reply_n);
+    assert(wifi_auth_ready(&auth) && auth.queued_keys == 3);
+    receive(&auth, v->rekey, v->rekey_n);
+    drain_tx(&auth);
+    assert(auth.queued_keys == 3);
+    if (wifi_security_tkip(v->security)) {
+      wifi_auth_mic_failure(&auth, true);
+      const WifiAuthAction *report = wifi_auth_action(&auth);
+      assert(report && report->kind == WIFI_ACTION_TX && report->bytes >= 99);
+      assert((report->data[5] & 0x0c) == 0x0c);  // ERROR and REQUEST bits.
+      wifi_auth_action_done(&auth);
+    }
+    clear(&auth);
+    for (unsigned bad = 0; bad < 3; ++bad) {
+      legacy_init(&auth, v);
+      receive(&auth, v->m1, v->m1_n);
+      expect_tx(&auth, v->m2, v->m2_n);
+      uint8_t invalid[512];
+      memcpy(invalid, v->m3, v->m3_n);
+      if (bad == 0) {
+        invalid[81] ^= 1;
+      }
+      if (bad == 1) {
+        invalid[16] = 0;
+      }
+      receive(&auth, invalid, v->m3_n - (bad == 2));
+      assert(!auth.queued_keys && !wifi_auth_ready(&auth));
+      clear(&auth);
+    }
+  }
+  for (unsigned size = 5; size <= 16; ++size) {
+    for (unsigned index = 0; index <= 4; ++index) {
+      WifiAuth auth;
+      uint8_t key[16];
+      memset(key, 0xa5, sizeof(key));
+      assert(wifi_auth_init(&auth, vector_pmk, vector_snonce));
+      assert(wifi_auth_security(&auth, WIFI_SECURITY_WEP));
+      bool valid = (size == 5 || size == 13 || size == 16) && index < 4;
+      assert(wifi_auth_wep_key(&auth, key, size, index) == valid);
+      if (valid) {
+        assert(auth.action_count == 1 && auth.queued_keys == 1);
+        const WifiAuthAction *action = wifi_auth_action(&auth);
+        assert(action && action->kind == WIFI_ACTION_KEY &&
+               action->bytes == 51);
+        assert(action->data[0] == index && action->data[1] == 2 &&
+               action->data[2] == 3 && action->data[3] == size);
+        assert(!memcmp(action->data + 12, key, size));
+        assert(action->data[44] == 3 && zero(action->data + 4, 8));
+        assert(zero(action->data + 12 + size, 32 - size));
+        assert(zero(action->data + 45, 6));
+        assert(!wifi_auth_ready(&auth) && !auth.result.keys_ready);
+        assert(!wifi_auth_wep_key(
+            &auth, key, size, index));  // No duplicate enqueue.
+        wifi_auth_action_done(&auth);
+        assert(!wifi_auth_action(&auth) && wifi_auth_ready(&auth));
+        assert(auth.result.keys_ready && !auth.result.group_keys_submitted);
+        assert(zero(auth.actions, sizeof(auth.actions)));
+        assert(!wifi_auth_wep_key(&auth, key, size, index));
+      }
+      clear(&auth);
+    }
+  }
+  // Static WEP installation must not generate or install unrelated keys.
+  WifiAuth auth;
+  unsigned calls = 0;
+  assert(wifi_auth_init(&auth, vector_pmk, vector_snonce));
+  assert(wifi_auth_security(&auth, WIFI_SECURITY_WEP));
+  assert(wifi_auth_random_source(&auth, unexpected_wep_random, &calls));
+  assert(wifi_auth_wep_key(&auth, vector_pmk, 13, 0));
+  assert(!calls && !auth.rng && !auth.failed && !auth.result.error);
+  assert(auth.action_count == 1 && auth.queued_keys == 1);
+  wifi_auth_action_done(&auth);
+  assert(wifi_auth_ready(&auth));
+  clear(&auth);
+}
+
 int main(void) {
+  legacy_modes();
   crypto();
   unwrap();
   exchange();

@@ -12,5 +12,6 @@
 # Synthetic byte-vector fixtures have their own generator/provenance.
 /tests/host/auth_vectors.h
 /tests/host/group_vectors.h
+/tests/host/legacy_vectors.h
 /tests/host/key_vectors.h
 /tests/host/ip_fixtures.h

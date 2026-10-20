@@ -1,0 +1,11 @@
+{
+  "test_id": "SYSTEM-NETWORK-002",
+  "prepared_utc": "2026-10-20T00:22:04.197827+00:00",
+  "build_id": "firmftp-debug-4dc2e5b0d5e7",
+  "firm_sha256": "b7b2b5734bad19da41afbc61d82a215b08bf2d21ea85ba711bdbba9367295424",
+  "configuration": "Original private INI restored byte-for-byte; explicit SSID and static IPv4 settings active.",
+  "readback_verified": true,
+  "original_files_matching_snapshot": 20,
+  "old_payloads_removed": 0,
+  "hardware": "HARDWARE_PENDING; explicit-SSID bypass check next."
+}

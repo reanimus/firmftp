@@ -1,0 +1,73 @@
+{
+  "test_id": "WEP-DATA-STREAM-001",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "hardware_status": "HARDWARE_PENDING",
+  "regression": "Stream prerequisite assertion failed against the previous implementation. Corrected code passes WEP 5/13/16-byte keys, open/shared authentication, stream/key failure and DHCP timeout checks. WPA retains existing stream ordering.",
+  "host_tests": {
+    "c_sanitizer_runs": 34,
+    "python_tests": 198,
+    "sanitizers": [
+      "address",
+      "undefined"
+    ]
+  },
+  "format_owned_files": 121,
+  "builds": {
+    "debug": {
+      "build_id": "firmftp-debug-e49cf263fffc",
+      "build_input_sha256": "e49cf263fffc0699f124bfe53c745d9a9c6eba46e9dea7075a55af11be43a8c1",
+      "source_revision": "f1d9343acde125acb696b45551749d7294a9ecb4",
+      "dirty": true,
+      "validation": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 110592,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 388096,
+            "method": 1,
+            "offset": 111104
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "a1b9bea3325d0de28f2d445ea2038b9af6727322f644227c81e18bae2e63fafe",
+        "bytes": 499200
+      }
+    },
+    "release": {
+      "build_id": "firmftp-release-e49cf263fffc",
+      "build_input_sha256": "e49cf263fffc0699f124bfe53c745d9a9c6eba46e9dea7075a55af11be43a8c1",
+      "source_revision": "f1d9343acde125acb696b45551749d7294a9ecb4",
+      "dirty": true,
+      "validation": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 109056,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 375296,
+            "method": 1,
+            "offset": 109568
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "172a83023c20d2dedcdf366289133bb60d52566cf8d7956cc91ce7fe2ac9bcc4",
+        "bytes": 484864
+      }
+    }
+  }
+}

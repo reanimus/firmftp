@@ -1,5 +1,352 @@
 # Current status
 
+## Return to the regular WPA2 network — scoped HARDWARE_PASS
+
+Debug `e164b29ab060` loaded one saved network from NAND, selected slot 1 with
+DHCP, and joined the normal WPA2/AES network. The log confirms FTP readiness at
+11.894 s, one successful login and two listing transfers (3,479 bytes
+acknowledged), then clean teardown at 35.102 s. No ERROR messages or storage I/O
+errors occurred. Two dash-prefixed listing requests returned 550 before
+successful fallback. This is a connection/browsing regression pass, not an
+upload/download integrity test or release-mode pass.
+[Result](../tests/hardware/WPA2-RESTORE-001-result.json).
+
+The mounted INI now selects saved networks/DHCP rather than the earlier restored
+explicit-SSID/static-IP backup; those operator settings were left untouched.
+[Release status](RELEASE.md) describes current firmware/saved-network loading,
+legacy security, verified artifacts and remaining validation. The deployed
+payload remains `firmftp-debug-e164b29ab060`; no new deployment or public release
+accompanies the documentation refresh.
+
+## WEP credential lifetime correction — scoped HARDWARE_PASS
+
+Source inspection found a definite application bug: explicit INI WEP credentials
+were erased after preparation, but preparation retained only the PMK/nonce.
+Later authentication read the already-zeroed `settings.wep_key`. Startup and
+reconnect both followed this path. Saved-network selection repopulated that
+field later and did not have the same lifetime failure. Earlier portable
+key/session tests bypassed the native configuration handoff.
+
+`WEP-KEY-LIFETIME-001` copies WEP bytes into private `WifiAuthMaterial`, alongside
+the PMK/nonce, before erasing configuration secrets. Authentication consumes
+only retained material and copies the key into its bounded pending action;
+material is then erased. Explicit and saved networks share this path. The radio
+sequence, configured slot, stream, NO_SYNC, IP settings and telemetry are unchanged.
+Regression coverage follows INI parsing, preparation, config erasure and delayed
+auth initialization, including changed credentials on a second attempt and
+failure/cancellation cleanup. A test-only negative control that removes key
+retention fails at the new assertion.
+
+Debug/release `e164b29ab060` passed native FIRM/ELF/map/CPU/ABI validation.
+All 34 C sanitizer runs and 198 Python tests passed; formatting passed for 121
+owned files. [Build evidence](../tests/hardware/WEP-KEY-LIFETIME-001-build.json).
+Bundle: `dist/firmftp-debug-e164b29ab060.zip`. Deployed and readback-verified at
+`/Volumes/Depth/luma/payloads/firmftp-debug-e164b29ab060.firm`; private configuration
+and all nine retained snapshotted files are unchanged. The preceding payload was
+removed only after exact comparison with its retained rollback ZIP.
+[Deployment receipt](../tests/hardware/WEP-KEY-LIFETIME-001-deployment.json).
+
+The returned `e164b29ab060` log confirms one successful login, directory
+listings and a 561,636-byte completed download. It received 738 IP frames and
+six ARP frames; all 11 target reports were valid, with zero decryption errors.
+Service stopped at 57.560 s with clean teardown and exit diagnostics. Two initial
+dash-prefixed listing requests returned 550 before successful listing fallback;
+there were no storage I/O errors. The private INI is unchanged.
+[Scoped result](../tests/hardware/WEP-KEY-LIFETIME-001-result.json).
+
+This validates explicit INI WEP-128/open-system/slot 0/static IPv4 on the tested
+3DS XL and FreshTomato AP. No independent download hash was supplied. Other WEP
+lengths, slots, shared-key auth, saved-profile loading, DHCP/reconnect and other
+hardware remain unverified. No additional test is required to record this scoped
+pass; prior failed experiments remain preserved below.
+
+After this pass, the original pre-legacy-test WPA2 configuration was restored
+at the operator's request and readback-verified. IP, FTP and logging settings,
+`boot.firm` and all payloads remain unchanged; `e164b29ab060` remains deployed.
+[Restoration receipt](../tests/hardware/LEGACY-WIFI-CONFIG-RESTORE-001.json).
+
+## Native static WEP key installation — HARDWARE_FAIL
+
+`WEP-NATIVE-KEY-001`, debug `1b88f487d6e0`, queued the expected one key and zero
+SYNCs, but traffic still failed. The returned log contains 14 valid target
+reports, 360 decryption errors, zero host data/ARP frames and no FTP sessions.
+It stopped at 75.183 s with exit diagnostics. The credential lifetime bug above
+explains why aligning command ordering did not correct the actual key bytes.
+[Result](../tests/hardware/WEP-NATIVE-KEY-001-result.json).
+The prior bundle remains at `dist/firmftp-debug-1b88f487d6e0.zip` for rollback;
+its build and deployment records remain archived.
+
+## WEP target counters — scoped HARDWARE_PASS; traffic still HARDWARE_FAIL
+
+The returned `1aec9fa26de7` log contains 12 valid reports (213 bytes each),
+no report timeout/rejection, one failed submission followed by successful retry,
+and target totals of 7 TX packets, no TX failures/retries, 2,489 RX packets,
+1,708 RX errors, 1,171 CRC errors, zero key-cache misses and 445 decryption
+errors. The host still received zero data/ARP frames and accepted no FTP
+sessions. Service stopped at 65.363 s with exit diagnostics. The counters prove
+continued target command progress; they do not identify the exact key failure
+or attribute all radio activity to this AP.
+[Scoped evidence](../tests/hardware/WEP-TARGET-STATS-001-result.json).
+
+`WEP-TARGET-STATS-001` adds target-side TX/RX/error statistics to DEBUG
+snapshots and exit diagnostics. It preserves the failing build's connection
+sequence, keys, stream, SYNCs and IP configuration. Sampling updates fixed RAM
+at most once per five seconds during WEP IP/service polling, with no periodic
+log output. Missing/rejected/malformed replies disable optional sampling rather
+than failing the connection. WPA sampling is not enabled.
+[Native offsets and diagnostic interpretation](WEP-NATIVE-ORDER.md).
+
+Debug/release `1aec9fa26de7` passed native FIRM/ELF/map/CPU/ABI validation.
+The full host suite passed 34 C sanitizer runs and 198 Python tests; formatting
+passed for 121 owned files. Tests cover malformed/unaligned reports, alternate
+layouts, saturation, duplicate reports, unavailable telemetry and bounded
+sampling without altering networking outcomes.
+[Build evidence](../tests/hardware/WEP-TARGET-STATS-001-build.json).
+Bundle: `dist/firmftp-debug-1aec9fa26de7.zip`.
+Deployed/readback-verified, with the INI and all nine retained snapshotted
+files unchanged. The previous payload was removed only after exact archive
+comparison; its rollback ZIP is retained.
+[Deployment receipt](../tests/hardware/WEP-TARGET-STATS-001-deployment.json).
+The completed check validates the telemetry only. The next candidate removes
+the DSi-derived filler keys and uses native NWM's NO_SYNC static installer,
+retaining the counters to compare the next run.
+
+## Native WEP installation order — HARDWARE_FAIL
+
+The operator confirmed that the same WEP connection information works through
+3DS System Settings. This is an independent control for the AP/key/console,
+not a firmftp pass. [Control evidence](../tests/hardware/WEP-SYSTEM-CONTROL-001-result.json).
+
+Local inspection of the user's existing decrypted NWM module establishes that
+open-system WEP installs keys in the CONNECT-event path, whereas shared-key
+authentication installs before CONNECT. Calico uses shared-key auth; its ordering
+was incorrectly applied to both modes. firmftp now follows the native distinction,
+with IP gated on successful key/SYNC submission. The four-slot setup, stream,
+credentials and IP settings remain unchanged to isolate this correction.
+[Source observations](WEP-NATIVE-ORDER.md) include the binary fingerprint and
+addresses without redistributing code or credentials. The new host assertion
+fails on the old ordering, but retry `WEP-NATIVE-ORDER-001` failed on hardware.
+The current log reached FTP ready at 12.640 s with four keys/eight SYNCs,
+zero received data/ARP frames, five submitted IP frames (210 bytes) and no
+FTP sessions. Service stopped at 32.384 s with exit diagnostics; no WMI
+command error or disconnect was reported.
+[Failure evidence](../tests/hardware/WEP-NATIVE-ORDER-001-result.json).
+The next experiment reads native target counters without changing the WEP
+connection sequence; see [diagnostic plan](WEP-NATIVE-ORDER.md).
+
+Debug/release `3847ddff45e7` passed native FIRM/ELF/map/CPU/ABI validation.
+The full host suite passed 34 C sanitizer runs and 198 Python tests; formatting
+passed for 121 owned files. [Build evidence](../tests/hardware/WEP-NATIVE-ORDER-001-build.json).
+Retry bundle: `dist/firmftp-debug-3847ddff45e7.zip`.
+Deployed and readback-verified; private INI and all nine retained snapshotted
+files are unchanged. The previous firmftp payload was removed only after exact
+comparison with its retained rollback ZIP.
+[Deployment receipt](../tests/hardware/WEP-NATIVE-ORDER-001-deployment.json).
+
+## WEP key-slot initialization — HARDWARE_FAIL
+
+The retry also failed. `4d03acfe18e3` reached static-IP/FTP ready at 12.404 s
+with four keys/eight SYNC messages submitted, but zero received data/ARP frames
+and no FTP sessions. There was no reported WMI command error or disconnect.
+Exit diagnostics at 102.090 s showed clean service stop and no retained auth
+heap allocation. [Failure evidence](../tests/hardware/WEP-KEY-SLOTS-001-result.json).
+Neither stream setup nor four-slot initialization restored traffic. The
+subsequent System Settings control succeeded, leading to the native-order
+investigation above.
+
+The stream-setup retry did not fix WEP. The operator repeated it with a clean
+exit: `e49cf263fffc` associated and reached static-IP/FTP ready at 12.098 s, but
+received zero data/ARP frames and accepted no FTP sessions. Five outgoing
+IP frames (210 bytes) were submitted. The earlier attempt powered off without
+exit diagnostics. [Failure evidence](../tests/hardware/WEP-DATA-STREAM-001-result.json).
+
+Calico initializes all four WEP slots before CONNECT; GBATEK documents this
+requirement for DSi firmware. We previously initialized only the selected slot.
+This candidate retains the configured key and TX flag only in that slot,
+and initializes the other three receive slots with fresh secret filler from
+the existing device-seeded MbedTLS CTR_DRBG. It does not install public zero
+keys. All four submissions must succeed before connection/IP.
+Focused tests cover all selected slots/lengths, failure of each installation,
+RNG failure, readiness and cleanup. Applicability to 3DS NWM remains a hypothesis
+tested unsuccessfully in `WEP-KEY-SLOTS-001`; see [security](WPA-SUPPLICANT.md).
+
+Debug/release `4d03acfe18e3` passed native FIRM/ELF/map/CPU/ABI validation.
+The full host suite passed 34 C sanitizer runs and 198 Python tests; formatting
+passed for 121 owned files. [Build evidence](../tests/hardware/WEP-KEY-SLOTS-001-build.json).
+Retry bundle: `dist/firmftp-debug-4d03acfe18e3.zip`.
+Deployed and readback-verified with the private INI and all nine retained
+snapshotted files unchanged. The prior firmftp payload was removed only after
+exact comparison with its retained rollback ZIP.
+[Deployment receipt](../tests/hardware/WEP-KEY-SLOTS-001-deployment.json).
+
+## WEP data-stream correction — HARDWARE_FAIL
+
+[LEGACY-WIFI-WEP-001 failed](../tests/hardware/LEGACY-WIFI-WEP-001-result.json)
+on `5145d50dab1e`: WEP-128 associated and reached static-IP/FTP ready at 13.141 s,
+but received zero data frames and accepted no FTP connection. The raw key matched
+the expected test key; the operator confirmed AP Key 1 matches INI slot 0.
+The AP runs FreshTomato. Static address readiness alone is not traffic evidence.
+
+WEP skipped the best-effort radio stream setup because that command was inside
+the WPA-only handshake path. WEP now creates the stream before key SYNC/install
+and CONNECT, following pinned Calico ordering and retaining the proven native
+NWM 64-byte layout. WPA ordering is unchanged. The new ordering regression
+failed against the old code and passes with the fix, including stream-submission
+failure stopping before key installation, association and IP startup.
+The physical retry failed as recorded above.
+
+Debug/release `e49cf263fffc` passed native FIRM/ELF/map/CPU/ABI validation.
+The full host suite passed 34 C sanitizer runs and 198 Python tests; formatting
+passed for 121 owned files. [Build evidence](../tests/hardware/WEP-DATA-STREAM-001-build.json).
+The retry bundle is `dist/firmftp-debug-e49cf263fffc.zip`.
+It is deployed and readback-verified. WEP/static IP configuration and all nine
+retained snapshotted files are unchanged; only the previous firmftp SD payload
+was removed after exact comparison with its retained rollback ZIP.
+[Deployment receipt](../tests/hardware/WEP-DATA-STREAM-001-deployment.json).
+
+## TKIP key-order correction — scoped HARDWARE_PASS
+
+The first WPA1/TKIP run on `4e4bd03d3db6` failed twice within one boot: M4 and
+pairwise-key installation completed, then the radio reported MIC failures before
+any group-key exchange completed. The SD credentials matched the operator's
+supplied test settings. [Sanitized failure](../tests/hardware/LEGACY-WIFI-001-TKIP-result.json).
+
+The adapter had incorrectly swapped TKIP MIC halves after upstream already
+converted them to station order. Calico's fields hold raw authenticator-order
+PRF/GTK bytes, so its driver swap cannot be copied after the upstream callback.
+The corrected adapter passes upstream key bytes unchanged. Directional-key
+regression assertions failed on the prior code and pass after correction.
+Debug/release `5145d50dab1e` passed native FIRM/ELF/map/CPU/ABI validation;
+the full host suite passed 34 C sanitizer runs and 198 Python tests, with
+formatting checked for 121 owned files. [Build evidence](../tests/hardware/TKIP-KEY-ORDER-001-build.json).
+The retry bundle is `dist/firmftp-debug-5145d50dab1e.zip`. It is deployed with
+readback verification; the WPA1/TKIP INI and all nine retained snapshotted files
+are unchanged. The failed prior SD payload was removed after exact host-archive
+comparison, with its archive retained. [Deployment](../tests/hardware/TKIP-KEY-ORDER-001-deployment.json).
+[TKIP-KEY-ORDER-001 passed](../tests/hardware/TKIP-KEY-ORDER-001-result.json):
+WPA1/TKIP reached FTP service at 12.685 seconds with both keys installed, one
+successful login and seven transfers (5,300 ACKed bytes), then orderly shutdown.
+No MIC-failure warnings or ERROR-level messages appeared. The operator reports
+that it works fine. Independent file hashes, GTK renewal, exact cold-launch and
+normal-boot confirmation remain unreported; the legacy AP model is not recorded.
+[WPA1/AES also passed](../tests/hardware/LEGACY-WIFI-AES-001-result.json) on the
+same build: initial pairwise/group keys completed, static IPv4/FTP was ready at
+12.764 seconds, one login and six transfers ACKed 3,955 bytes, then orderly
+shutdown. No ERROR-level messages appeared. File integrity hashes, later rekey,
+exact cold-launch/normal-boot observations and legacy AP model remain unreported.
+The subsequent WEP-128 check failed as recorded above.
+The MIC-failure hold and all cryptographic checks remain enabled.
+
+
+## Earlier legacy-mode rollout — superseded by the WEP pass above
+
+Explicit INI modes now include WPA1/TKIP, WPA1/AES, WPA2/TKIP and WEP,
+with WPA2/AES unchanged as the default. Scanning enforces the selected protocol
+and cipher without downgrade. WPA negotiation and rekey remain in upstream
+wpa_supplicant; the adapter supplies TKIP key material to NWM (with the correction above). WEP installs
+its selected static key after association for open-system auth and before CONNECT
+for shared-key auth. TKIP MIC failures
+stop traffic and impose a cancellable 60-second reconnect hold.
+
+Saved profiles support documented security types 1 through 7. A controlled
+System Settings WEP-128 record confirmed ASCII hex at 0x28 and decoded key
+bytes at 0x68. The production parser accepted the latter with its leading zero
+intact. [WEP-FORMAT-001](../tests/hardware/WEP-FORMAT-001-result.json) is format
+validation only: saved WEP defaults to key slot 0/open-system authentication;
+other slots/authentication require explicit INI settings. The raw save, decoded
+configuration and SD inspection copy were deleted at the user's request.
+
+Candidate `4e4bd03d3db6` passed the full host suite (34 C sanitizer runs and
+190 Python tests), formatting for 121 owned C/C++ files, and debug/release native
+FIRM/ELF/map/CPU/ABI validation. Tests cover exact upstream WPA1/WPA2-TKIP
+handshake and rekey vectors, duplicate/replayed/bad-MIC messages, key ordering,
+mode-specific scan selection, WEP installation/authentication/IP gating, saved
+records and INI parity. Build evidence is recorded in
+[LEGACY-WIFI-001](../tests/hardware/LEGACY-WIFI-001-build.json).
+The debug test bundle is `dist/firmftp-debug-4e4bd03d3db6.zip`; its focused
+operator instructions are archived in [LEGACY-WIFI-001](../tests/hardware/LEGACY-WIFI-001-request.md). It was deployed
+and readback-verified with the private INI unchanged. The two previous SD payloads
+(`4dc2e5b0d5e7`, `b9ef070e38ee`) were removed only after exact comparison with
+retained host archives; all other snapshotted boot files are unchanged. See the
+[deployment receipt](../tests/hardware/LEGACY-WIFI-001-deployment.json).
+The [WPA2/AES baseline](../tests/hardware/LEGACY-WIFI-001-WPA2-result.json)
+reached static IPv4/FTP service at 12.697 seconds, logged one successful login
+and two transfers, then shut down orderly with no ERROR-level messages. No
+independent file hash or exact cold-launch/normal-boot confirmation was supplied.
+The operator has prepared WPA1/TKIP, WPA1/AES and WEP-128 AP networks on the
+same LAN. `tools/configure_wifi.py` now applies each explicit profile using private
+terminal prompts while preserving other INI settings. Eight focused helper tests
+passed, plus ten generated configurations accepted by the production C parser.
+The helper was included with corrected build `5145d50dab1e`.
+WPA1/TKIP and WPA1/AES initial connection and FTP traffic now pass as recorded
+above; WEP-128 subsequently passed WEP-KEY-LIFETIME-001. WPA2/TKIP, other WEP
+configurations and legacy rekey remain unverified; see [security](WPA-SUPPLICANT.md) and [configuration](CONFIGURATION.md).
+
+## Saved system networks — scoped HARDWARE_PASS, including explicit override
+
+An empty/omitted INI SSID now loads compatible saved networks from NAND. An
+explicit SSID bypasses that reader. Saved WPA2 PMKs and each slot's DHCP/static
+addressing stay paired; all INI Wi-Fi credential/IP values are ignored without
+an explicit SSID. Scanning chooses strongest RSSI, ties by saved-slot order, and
+reuses normal persistent recovery. Unsupported/invalid saved records are skipped;
+no usable records or unreadable saves stop visibly. No new security mode or
+persistent NAND write is introduced.
+
+The bounded read-only loader follows active DISA/DPFS/IVFC copies, validates the
+hash paths of consumed blocks, walks live SAVE allocation/directory metadata,
+and extracts only CFG Wi-Fi blocks. It does not validate the save CMAC. Sources,
+limits and flag-layout uncertainties: [SYSTEM-NETWORKS](SYSTEM-NETWORKS.md).
+
+Candidate `4dc2e5b0d5e7` passed 34 C sanitizer runs, 189 Python tests, formatting
+for 119 owned files, and debug/release FIRM/ELF/map/CPU/ABI validation. Synthetic
+fixtures cover save layouts, hashes, allocation chains, CFG records, ignored INI
+fields, native cleanup and 500 interleaved strongest-AP/key selection events.
+[Build evidence](../tests/hardware/SYSTEM-NETWORK-001-build.json) and the focused
+[SYSTEM-NETWORK-001 handoff](../TEST_REQUEST.md) accompany
+`dist/firmftp-debug-4dc2e5b0d5e7.zip`. Candidate debug `4dc2e5b0d5e7` is deployed
+with payload/config readback verification. The INI SSID is cleared for the saved
+network test; all other INI bytes, including IP fields and debug file logging,
+are preserved. The original INI is backed up privately off-card. All 19 other
+snapshotted files are unchanged; no old payloads were removed. See the
+[deployment receipt](../tests/hardware/SYSTEM-NETWORK-001-deployment.json).
+[SYSTEM-NETWORK-001 passed](../tests/hardware/SYSTEM-NETWORK-001-result.json):
+one saved profile loaded at 0.218 s, slot 1 selected DHCP at 5.137 s and FTP was
+ready at 13.092 s. Retained INI static settings were ignored (`dhcp_lease=1`,
+`static_ip=0`). One login, browsing and a completed file download were logged;
+five transfers ACKed 580,979 bytes including listings. No ERROR logs or IP conflict;
+the only WARN was the configured sensitive root. Two storage errors were LIST
+`/-a` and `/-al` probes before ordinary browsing/download. Service stopped and
+cleared its address; shutdown was requested at 55.781 s. The operator replied
+"Done." Exact cold launch/normal boot and an independent download hash were not
+separately confirmed; multiple saved APs and saved static settings remain untested.
+
+The original private INI has now been restored byte-for-byte for
+[SYSTEM-NETWORK-002](../TEST_REQUEST.md), using the same payload with explicit
+SSID/static IP settings. All 20 original snapshotted files match; the payload
+hash is unchanged. [Preparation receipt](../tests/hardware/SYSTEM-NETWORK-002-preparation.json).
+[SYSTEM-NETWORK-002 passed](../tests/hardware/SYSTEM-NETWORK-002-result.json):
+explicit INI settings reached STATIC IP READY and FTP SERVING at 11.911 s,
+with no saved-network loading/selection messages. One login and four listing
+transfers ACKed 4,082 bytes; local write unlock was accepted. There were no ERROR
+logs or IP conflict. The configured sensitive root generated one WARN; two
+storage errors were LIST option probes. Service stopped at 142.392 s and cleared
+its address. Exact cold-launch/normal-boot observations remain unconfirmed.
+
+The operator also reported stale bottom-screen `FTP: OFF / Writes: OFF / Root:
+pending config` text. That was an unconditional startup line on row 5, separate
+from live status beginning at row 10. The redundant startup line is removed;
+the live display remains unchanged. Debug/release `b9ef070e38ee` passed native
+FIRM/layout validation; formatting passed for 119 owned C/C++ files. Matching
+host tests passed and `dist/firmftp-debug-b9ef070e38ee.zip` is packaged. The debug
+payload is deployed with readback verification; all 10 snapshotted existing
+files, including the INI, boot.firm and previous payload, are unchanged. See
+[deployment receipt](../tests/hardware/DISPLAY-STATUS-001-deployment.json) and
+[display check](../tests/hardware/DISPLAY-STATUS-001-request.md). The operator
+reported that the display works correctly; this is a scoped visual HARDWARE_PASS,
+not an additional cold-boot or transfer-integrity claim.
+The five superseded SD payloads were removed after checking archived artifact
+hashes; the current `4dc2e5b0d5e7` payload, INI and other payloads were preserved.
+
 ## Manual IPv4 — focused HARDWARE_PASS
 
 The INI supports `ip_mode=static`, required `ip_address` / `ip_netmask`, and an
@@ -15,7 +362,7 @@ Build `56169cfa6dbd` passed 32 C sanitizer runs, 183 Python tests, formatting fo
 both modes, omitted gateway, routing, ACD conflicts, actual-lwIP FTP/PASV,
 transfer/storage cleanup and restart. [Build evidence](../tests/hardware/STATIC-IP-001-build.json).
 The debug bundle is `dist/firmftp-debug-56169cfa6dbd.zip`, with the focused
-[STATIC-IP-001 handoff](../TEST_REQUEST.md). Debug `56169cfa6dbd` is now deployed with readback verification. The existing
+[STATIC-IP-001 handoff](../tests/hardware/STATIC-IP-001-request.md). Debug `56169cfa6dbd` is now deployed with readback verification. The existing
 static-IP INI and all 18 snapshotted configuration/boot/payload/firmware/key files
 were preserved, with no removals. The later `firmftp.ini.defaults` reference was
 copied separately beside the INI; runtime source still matches the immutable
@@ -219,26 +566,23 @@ Earlier failures remain recorded; RELIABILITY-002 does not rewrite the failed
 combined result of RELIABILITY-001. The latter's completed soak remains valid.
 Only the documented 3DS XL / Luma3DS 13.4 / Omada EAP660 WPA2-CCMP setup is tested.
 
-## Remaining acceptance
+## Remaining validation
 
-- Explicit cold-launch/normal-boot record: original target ten launches, which
-  can accumulate through ordinary use. Generic “done” is not an exact count.
+The latest release-mode binary has not received a hardware smoke check. Legacy
+rekeying, WPA2/TKIP, alternate WEP configurations/reconnect, multiple saved-network
+selection and saved static IP remain unverified on hardware. Staged ASCII is
+host-tested but lacks a dedicated hardware run. Other console/AP combinations
+remain unverified. See [release status](RELEASE.md) for exact scopes and the
+implemented strongest-candidate selection limitation.
 
-A changed DHCP address is ordinary reconnection, not an additional release gate
-(operator decision, 2026-10-15). Old sessions are discarded; clients use the new
-current address. The test client's old-address probe can be inconclusive if that
-address is unreachable; this is a client-test limitation, not a distinct recovery
-mode to implement. Staged ASCII remains host-tested rather than hardware-tested;
-other console/AP combinations are unverified. See [release scope](RELEASE.md).
+The original ten explicit cold-launch/normal-boot observations are incomplete;
+ordinary use can add evidence. A changed DHCP address is normal recovery, not an
+additional acceptance gate. Existing mixed-soak and recovery passes remain valid
+for their named artifacts; no repeat soak or lengthy AP outage is requested here.
 
-Release `firmftp-release-63abf930fc76` was deployed on operator request with
-readback verification. All 25 snapshotted configuration/boot/payload/firmware/log
-files are unchanged; b7166b1b6a07 remains on SD for rollback. No files were removed.
-[Deployment receipt](../tests/hardware/RELEASE-CHECK-001-deploy.json).
-The release hardware smoke check passed; no repeat is requested and no public
-publication has occurred. Automatic NAND firmware extraction remains
-secondary; WPA/TKIP, WEP, WPA3, IPv6, active/encrypted FTP remain outside this release.
-
-[Completed handoff](../TEST_REQUEST.md) links the exact candidate procedure and result.
-[Detailed development history](history/STATUS-2026-10-15-pre-release.md) preserves
-prior changes/results; [older history](history/STATUS-2026-10-10.md) covers early work.
+NAND firmware loading, saved-network fallback and WPA1/WEP support are implemented.
+WPA3, IPv6, active/encrypted FTP, enterprise Wi-Fi and AP mode remain optional scope
+expansions. No public release has been published. Earlier release deployments and
+results are preserved in [the evidence index](TESTING.md), not current deployment
+instructions. The pre-release history remains in
+[STATUS-2026-10-15-pre-release.md](history/STATUS-2026-10-15-pre-release.md).

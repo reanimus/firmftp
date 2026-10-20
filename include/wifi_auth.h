@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
+#include "wifi_security.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -85,7 +86,7 @@ typedef struct {
   } secret;
   void *sm, *rng;
   int state;
-  int mode;
+  WifiSecurity security;
   bool completed;
   bool failed;
   bool seed_used;
@@ -139,6 +140,15 @@ bool wifi_aes_unwrap(const uint8_t kek[16],
 bool wifi_auth_init(WifiAuth *auth,
                     const uint8_t pmk[32],
                     const uint8_t entropy_seed[32]);
+// Select before receiving frames. WEP queues only the configured static key,
+// matching NWM's omission of empty slots. Readiness requires successful
+// submission; the session separately requires association.
+bool wifi_auth_security(WifiAuth *auth, WifiSecurity security);
+bool wifi_auth_wep_key(WifiAuth *auth,
+                       const uint8_t *key,
+                       size_t size,
+                       unsigned index);
+void wifi_auth_mic_failure(WifiAuth *auth, bool pairwise);
 bool wifi_auth_set_ap(
     WifiAuth *auth, const uint8_t *rsn, size_t n, const uint8_t *xe, size_t xn);
 WifiAuthError wifi_auth_receive(WifiAuth *auth,

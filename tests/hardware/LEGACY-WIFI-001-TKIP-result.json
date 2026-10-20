@@ -1,0 +1,28 @@
+{
+  "test_id": "LEGACY-WIFI-001-TKIP",
+  "evidence": "HARDWARE_FAIL",
+  "build_id": "4e4bd03d3db6",
+  "security": "WPA1/TKIP",
+  "attempts_in_one_boot": 2,
+  "credentials_match_operator_input": true,
+  "mic_warning_seconds": [
+    6.354,
+    70.522
+  ],
+  "last_error": "TKIP_MIC_FAILURE",
+  "last_result": 30,
+  "last_stage": "EAPOL M3 WAIT",
+  "pairwise_key_submitted": true,
+  "m4_submitted": 1,
+  "key_mask": 1,
+  "group_keys_submitted": 0,
+  "group_replies_submitted": 0,
+  "ftp_ready": false,
+  "local_shutdown_logged": true,
+  "finding": "Adapter reversed MIC key halves already converted by upstream; corrected layout awaits hardware confirmation.",
+  "limits": [
+    "No packet capture",
+    "Normal boot not separately confirmed",
+    "No credentials or raw logs retained in this record"
+  ]
+}

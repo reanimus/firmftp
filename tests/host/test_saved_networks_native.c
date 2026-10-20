@@ -1,0 +1,115 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include "../../source/arm11/saved_networks_native.c"
+
+static unsigned opens, reads, closes, parses;
+static bool fail_open, fail_read, fail_close, fail_parse, fail_allocate;
+static size_t live_size;
+static void *live_allocation;
+void wifi_secret_clear(void *buffer, size_t bytes) {
+  memset(buffer, 0, bytes);
+}
+void *fcramMemAlign(size_t size, size_t alignment) {
+  assert(alignment == 32 && !live_allocation);
+  if (fail_allocate) {
+    return NULL;
+  }
+  live_size = size;
+  live_allocation = aligned_alloc(32, size);
+  memset(live_allocation, 0xa5, size);
+  return live_allocation;
+}
+void fcramFree(void *pointer) {
+  assert(pointer == live_allocation);
+  for (size_t i = 0; i < live_size; ++i) {
+    assert(!((uint8_t *)pointer)[i]);
+  }
+  free(pointer);
+  live_allocation = NULL;
+}
+uint32_t nwm_request_native(const void *input,
+                            uint32_t input_size,
+                            void *output,
+                            uint32_t output_size,
+                            unsigned operation,
+                            uint32_t offset,
+                            unsigned section,
+                            bool (*cancel)(void)) {
+  assert(!section);
+  if (operation == NWM_OPEN_CONFIG) {
+    assert(input_size == strlen(NWM_KEYS_DEFAULT) + 1);
+    assert(!strcmp(input, NWM_KEYS_DEFAULT) &&
+           output_size == sizeof(NwmContent));
+    ++opens;
+    ((NwmContent *)output)->size = 0x10000;
+    return fail_open ? NWM_NOT_FOUND : 0;
+  }
+  if (operation == NWM_CLOSE) {
+    assert(!input && !output && !cancel);
+    ++closes;
+    return fail_close ? NWM_FILESYSTEM : 0;
+  }
+  assert(operation == NWM_READ && !input && !input_size && output);
+  assert(offset == reads * NWM_IO_MAX && output_size == NWM_IO_MAX);
+  ++reads;
+  memset(output, 0x6a, output_size);
+  return fail_read ? NWM_IO : cancel && cancel() ? NWM_CANCELLED : 0;
+}
+SystemSaveError system_save_config(const uint8_t *image,
+                                   size_t size,
+                                   uint8_t *workspace,
+                                   size_t workspace_size,
+                                   uint8_t output[SYSTEM_CONFIG_SIZE],
+                                   bool (*cancel)(void)) {
+  (void)cancel;
+  assert(size == 0x10000 && workspace_size == size &&
+         workspace == image + size);
+  for (size_t i = 0; i < size; ++i) {
+    assert(image[i] == 0x6a);
+  }
+  memset(workspace, 0x5a, size);
+  memset(output, 0x3a, SYSTEM_CONFIG_SIZE);
+  return 0;
+}
+SystemSaveError saved_networks_parse(const uint8_t *config,
+                                     size_t size,
+                                     SavedNetworks *out) {
+  ++parses;
+  assert(size == SYSTEM_CONFIG_SIZE && config[0] == 0x3a);
+  memset(out, 0x55, sizeof(*out));
+  return fail_parse ? SYSTEM_SAVE_PROFILES : 0;
+}
+static bool cancel_now(void) {
+  return true;
+}
+int main(void) {
+  for (unsigned scenario = 0; scenario < 7; ++scenario) {
+    opens = reads = closes = parses = 0;
+    fail_open = scenario == 1;
+    fail_read = scenario == 2;
+    fail_close = scenario == 3;
+    fail_parse = scenario == 4;
+    fail_allocate = scenario == 5;
+    SavedNetworks output;
+    uint32_t result = saved_networks_load_native(
+        NWM_KEYS_DEFAULT, &output, scenario == 6 ? cancel_now : NULL);
+    assert(opens == 1 && closes == 1 && !live_allocation);
+    assert((result != 0) == (scenario != 0));
+    if (result) {
+      for (size_t i = 0; i < sizeof(output); ++i) {
+        assert(!((uint8_t *)&output)[i]);
+      }
+    } else {
+      assert(parses == 1 && reads == 4);
+    }
+    for (size_t i = 0; i < sizeof(save_info); ++i) {
+      assert(!((uint8_t *)&save_info)[i]);
+    }
+  }
+  puts(
+      "Saved-network native reader: bounded IPC, close/error/cancel/allocation "
+      "cleanup and secret erasure passed");
+}

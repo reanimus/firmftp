@@ -1,0 +1,12 @@
+{
+  "operation": "Restore original configuration after legacy Wi-Fi testing",
+  "configuration_restored": true,
+  "source_verified_against": "Pre-legacy-deployment configuration digest (private)",
+  "readback_verified": true,
+  "validation": "Host and native configuration parsers passed",
+  "security": "WPA2/AES",
+  "ip_ftp_logging_settings_unchanged": true,
+  "boot_and_payload_files_unchanged": true,
+  "payload": "firmftp-debug-e164b29ab060.firm",
+  "limits": "Configuration restoration only; no new hardware test claimed. No credentials or configuration hashes included."
+}

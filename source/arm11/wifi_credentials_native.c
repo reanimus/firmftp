@@ -50,6 +50,7 @@ WifiCredentialError wifi_load_credentials_native(
     const uint8_t *psk,
     size_t pn,
     const uint8_t *pmk,
+    const uint8_t *wep_key,
     WifiAuthMaterial *out,
     WifiCredentialResult *credential_result,
     bool (*cancel)(void)) {
@@ -58,5 +59,5 @@ WifiCredentialError wifi_load_credentials_native(
   const WifiEntropyIo entropy_io = {
       &c, read_random, ticks, cancelled, platform_ticks_per_ms()};
   return wifi_inline_credentials(
-      config, psk, pn, pmk, &io, &entropy_io, out, credential_result);
+      config, psk, pn, pmk, wep_key, &io, &entropy_io, out, credential_result);
 }

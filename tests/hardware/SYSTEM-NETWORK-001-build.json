@@ -1,0 +1,48 @@
+{
+  "test_id": "SYSTEM-NETWORK-001",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "source_revision": "f1d9343acde125acb696b45551749d7294a9ecb4",
+  "dirty": true,
+  "build_input_sha256": "4dc2e5b0d5e7d24ae6b6a6bb7db37c19db6134214e3e9a01aa1d834ccdc1780d",
+  "source_patch_sha256": "802231696fa02e8bb4e6bb1bc25e7f3d81d0df16bc00be1e3b15c937416f19dc",
+  "change": "Read-only NAND saved-network fallback only without an explicit INI SSID; strongest compatible profile with its paired PMK/IP settings; orphan INI Wi-Fi/IP values ignored.",
+  "validation": {
+    "c_sanitizer_runs": 34,
+    "python_tests": 189,
+    "format": "PASS (119 owned files)",
+    "debug": "PASS; FIRM/ELF/map/CPU/ABI checks",
+    "release": "PASS; FIRM/ELF/map/CPU/ABI checks",
+    "native_warning": "Release LTO serial compilation warning only"
+  },
+  "coverage": [
+    "Synthetic DISA: both partition layouts, internal/external IVFC data, active table and mixed DPFS copies, bitmap order, compact offsets and mixed hash block sizes",
+    "SAVE: fragmented and extended allocation chains, live directory lookup, malformed/overflowing extents, bad links, corruption, truncation, cancellation, 128 descriptor mutations",
+    "CFG: CRC, disabled/unsupported records, WPS second record, duplicate/overflowing descriptors, cached PMKs and DHCP/static pairing",
+    "Selection: existing production RSN filter, strongest AP, reversed tie order, weaker earlier slot regression, 500 interleaved AP/key identity checks",
+    "Native reader: bounded IPC, close on failure/cancel, allocation failure, all temporary buffers wiped",
+    "INI: native/host parity; blank/missing SSID; discarded credentials and invalid/incomplete IP fields; explicit requirements retained",
+    "Wildcard rescans through existing transport, full existing FTP/lwIP/security/storage regressions"
+  ],
+  "artifacts": {
+    "debug": {
+      "build_id": "firmftp-debug-4dc2e5b0d5e7",
+      "bytes": 495104,
+      "sha256": "b7b2b5734bad19da41afbc61d82a215b08bf2d21ea85ba711bdbba9367295424"
+    },
+    "release": {
+      "build_id": "firmftp-release-4dc2e5b0d5e7",
+      "bytes": 480768,
+      "sha256": "fac7f78682d8c3f398f498bbfd87cac783a995a7d3b17ed13928a117432aad6e"
+    }
+  },
+  "hardware": "HARDWARE_PENDING. No deployment or private SD configuration changes.",
+  "limits": [
+    "WPA2-Personal/AES only; passive visible SSIDs; only strongest eligible candidate attempted per scan",
+    "NAND save record flags/layout not yet physically verified; no save CMAC authentication",
+    "Single ID0 installation; DISA/SAVE supported versions; 2 MiB archive bound; DNS/proxy/saved MTU ignored"
+  ]
+}

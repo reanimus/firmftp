@@ -81,11 +81,45 @@ static WifiSessionError service(WifiSession *connection) {
              : WIFI_OK;
 }
 
+static void sample_target_stats(WifiSession *connection) {
+  WifiTargetStats *stats = &connection->result.target_stats;
+  if (!stats->enabled || stats->disabled || connection->group_servicing ||
+      wifi_auth_action(connection->auth)) {
+    return;
+  }
+  uint32_t ms = milliseconds(connection);
+  if (stats->pending) {
+    if ((int32_t)(ms - connection->stats_deadline_ms) >= 0) {
+      ++stats->timeouts;
+      stats->pending = false;
+      stats->disabled = true;
+    }
+    return;
+  }
+  if ((int32_t)(ms - connection->stats_next_ms) < 0) {
+    return;
+  }
+  // Native NWM GET_STATISTICS is command 0x10 with no body. One nonblocking
+  // attempt every five seconds; no credit wait or recovery caused by telemetry.
+  // A missing/rejected report disables sampling for this connection attempt.
+  connection->stats_next_ms = ms + 5000;
+  RadioError error =
+      connection->link->command(connection->link->ctx, 0x10, NULL, 0);
+  if (error) {
+    ++stats->send_failures;
+    return;
+  }
+  ++stats->requests;
+  stats->pending = true;
+  connection->stats_deadline_ms = ms + 1000;
+}
+
 static WifiSessionError poll(WifiSession *connection) {
   WifiSessionError error = service(connection);
   if (error) {
     return error;
   }
+  sample_target_stats(connection);
   uint8_t endpoint;
   const uint8_t *packet;
   size_t packet_bytes;
@@ -196,7 +230,12 @@ static WifiSessionError drain_auth(WifiSession *connection) {
     TRY(service(connection));
     WifiSessionError e;
     if (action->kind == WIFI_ACTION_KEY) {
-      TRY(synchronize(connection));
+      // Native NWM's static WEP installer uses NO_SYNC. WPA key transitions
+      // retain their barriers around data/EAPOL already in flight.
+      bool synchronize_key = connection->config->security != WIFI_SECURITY_WEP;
+      if (synchronize_key) {
+        TRY(synchronize(connection));
+      }
       uint8_t key[51];
       memcpy(key, action->data, sizeof(key));
       e = command(connection, 0x16, key, sizeof(key));
@@ -204,7 +243,9 @@ static WifiSessionError drain_auth(WifiSession *connection) {
       if (e) {
         return e;
       }
-      TRY(synchronize(connection));
+      if (synchronize_key) {
+        TRY(synchronize(connection));
+      }
       ++connection->result.keys_submitted;
     } else {
       uint8_t frame[24 + WIFI_AUTH_PACKET_MAX] = {0};
@@ -235,12 +276,18 @@ static WifiSessionError drain_auth(WifiSession *connection) {
   return WIFI_OK;
 }
 
-static WifiSessionError authenticate_probe(WifiSession *connection) {
+static WifiSessionError create_data_stream(WifiSession *connection) {
+  // Native NWM's validated 64-byte best-effort stream layout; see
+  // docs/M3-NETWORK.md. WEP needs this too, despite having no EAPOL handshake.
   uint8_t stream[64] = {0};
   p32(stream + 8, 5000);
   stream[61] = 0xff;
+  return command(connection, 5, stream, sizeof(stream));
+}
+
+static WifiSessionError authenticate_probe(WifiSession *connection) {
   stage(connection, WIFI_AUTH_TX);
-  TRY(command(connection, 5, stream, sizeof(stream)));
+  TRY(create_data_stream(connection));
   uint32_t start = now(connection);
   stage(connection, WIFI_AUTH_WAIT);
   while (!wifi_auth_ready(connection->auth)) {
@@ -258,6 +305,12 @@ static WifiSessionError authenticate_probe(WifiSession *connection) {
 }
 
 static WifiSessionError service_auth(WifiSession *connection) {
+  if (connection->tkip_mic_failure) {
+    // Best effort MIC error report. Even a transport failure must preserve the
+    // countermeasure result, so reconnect cannot bypass the mandatory hold.
+    (void)drain_auth(connection);
+    return WIFI_TKIP_MIC_FAILURE;
+  }
   if (!wifi_auth_action(connection->auth)) {
     return connection->auth->result.error ? WIFI_AUTH_FAILED : WIFI_OK;
   }
@@ -322,6 +375,11 @@ static WifiSessionError ip_service(WifiSession *connection) {
                     &connection->ip_config)) {
     return NET_IP_INIT;
   }
+  // Scope the new target telemetry to the unresolved WEP path until its native
+  // report layout/behavior has hardware evidence. No periodic log output.
+  connection->result.target_stats.enabled =
+      connection->config->security == WIFI_SECURITY_WEP;
+  connection->stats_next_ms = milliseconds(connection);
   while (!net_ip_result()->ready) {
     if (net_ip_result()->address_conflict) {
       return NET_IP_CONFLICT;
@@ -416,11 +474,13 @@ static WifiSessionError run(WifiSession *connection) {
     return connection_result->malformed_rsn ? WIFI_BAD_RSN
                                             : WIFI_NO_WPA2_AES_AP;
   }
-  if (connection->auth && (!wifi_auth_set_ap(connection->auth,
-                                             connection->ap_rsn,
-                                             connection->ap_rsn_bytes,
-                                             connection->ap_rsnxe,
-                                             connection->ap_rsnxe_bytes))) {
+  bool wep = connection->config->security == WIFI_SECURITY_WEP;
+  if (!wep && connection->auth &&
+      (!wifi_auth_set_ap(connection->auth,
+                         connection->ap_rsn,
+                         connection->ap_rsn_bytes,
+                         connection->ap_rsnxe,
+                         connection->ap_rsnxe_bytes))) {
     return WIFI_ARGUMENT;
   }
   stage(connection, WIFI_CONFIGURE);
@@ -428,11 +488,22 @@ static WifiSessionError run(WifiSession *connection) {
   // Sources/layouts and uncertainty: docs/M3-NETWORK.md.
   const uint8_t performance = 2, zero = 0;
   TRY(command(connection, 0x12, &performance, 1));
-  // NWM APP-IE uses u16 type/u16 len/IE/one spare byte. RSN: CCMP+PSK,
-  // no PMF capability, no PMKID. This advertises WPA2, never open/TKIP.
-  uint8_t appie[27] = {3, 0, 22, 0};
-  memcpy(appie + 4, wifi_rsn_ie, 22);
-  TRY(command(connection, 0x3f, appie, sizeof(appie)));
+  // NWM APP-IE: u16 type, u16 length, IE, one spare byte. Explicitly clear
+  // the previous IE for WEP, including a saved-profile change during recovery.
+  uint8_t appie[29] = {3, 0};
+  size_t ie_size = wifi_security_ie(connection->config->security, appie + 4);
+  p16(appie + 2, (uint16_t)ie_size);
+  TRY(command(connection, 0x3f, appie, ie_size + 5));
+  if (wep) {
+    // Retain the established best-effort stream before CONNECT/IP traffic.
+    TRY(create_data_stream(connection));
+    // Native NWM installs keys before CONNECT only for shared-key auth, which
+    // needs them to encrypt its challenge. Open-system auth installs after
+    // association instead; see docs/WEP-NATIVE-ORDER.md.
+    if (connection->config->wep_shared_auth) {
+      TRY(drain_auth(connection));
+    }
+  }
   uint8_t ssid[35] = {0, 1, 0};
   ssid[2] = connection->config->ssid_length;
   memcpy(ssid + 3, connection->config->ssid, connection->config->ssid_length);
@@ -454,6 +525,16 @@ static WifiSessionError run(WifiSession *connection) {
   TRY(command(connection, 9, filter, sizeof(filter)));
   TRY(command(connection, 0x3d, &zero, 1));
   uint8_t connect[52] = {1, 1, 1, 4, 0, 4, 0, 0};
+  // Retain NWM host-auth=1: WPA negotiation runs in the host supplicant.
+  // Calico documents the same WEP/TKIP/AES cipher numbering and WEP lengths.
+  connect[3] = connect[5] = wep ? 2
+                            : wifi_security_tkip(connection->config->security)
+                                ? 3
+                                : 4;
+  if (wep) {
+    connect[1] = connection->config->wep_shared_auth ? 2 : 1;
+    connect[4] = connect[6] = connection->config->wep_key_size;
+  }
   connect[7] = connection->config->ssid_length;
   memcpy(
       connect + 8, connection->config->ssid, connection->config->ssid_length);
@@ -469,17 +550,25 @@ static WifiSessionError run(WifiSession *connection) {
     }
     TRY(poll(connection));
   }
-  stage(connection, WIFI_EAPOL_WAIT);
-  start = now(connection);
-  while (!connection_result->eapol_m1) {
-    if (expired(connection, start, 6000)) {
-      return WIFI_EAPOL_TIMEOUT;
-    }
-    TRY(poll(connection));
+  if (wep && !connection->config->wep_shared_auth) {
+    // Match NWM's open-system CONNECT-event path. Do not start IP until the
+    // configured static key has been submitted successfully.
+    stage(connection, WIFI_KEY_INSTALL);
+    TRY(drain_auth(connection));
   }
-  stage(connection, WIFI_EAPOL_OBSERVED);
-  if (connection->auth) {
-    TRY(authenticate_probe(connection));
+  if (!wep) {
+    stage(connection, WIFI_EAPOL_WAIT);
+    start = now(connection);
+    while (!connection_result->eapol_m1) {
+      if (expired(connection, start, 6000)) {
+        return WIFI_EAPOL_TIMEOUT;
+      }
+      TRY(poll(connection));
+    }
+    stage(connection, WIFI_EAPOL_OBSERVED);
+    if (connection->auth) {
+      TRY(authenticate_probe(connection));
+    }
   }
   if (connection->auth_rejection_probe) {
     return WIFI_UNEXPECTED_AUTH;
@@ -500,7 +589,16 @@ WifiSessionError wifi_session_run(WifiSession *connection,
   if (!connection) {
     return WIFI_ARGUMENT;
   }
-  if (!connection->config || !connection->config->ssid_length ||
+  if (!connection->config ||
+      (unsigned)connection->config->security >= WIFI_SECURITY_COUNT ||
+      (connection->auth &&
+       connection->auth->security != connection->config->security) ||
+      (connection->config->security == WIFI_SECURITY_WEP &&
+       (!connection->auth || connection->config->wep_key_index > 3 ||
+        (connection->config->wep_key_size != 5 &&
+         connection->config->wep_key_size != 13 &&
+         connection->config->wep_key_size != 16))) ||
+      !connection->config->ssid_length ||
       connection->config->ssid_length > 32 || !link || !link->ticks ||
       !link->cancel || !link->receive || !link->command ||
       !link->ticks_per_ms ||
@@ -528,6 +626,9 @@ WifiSessionError wifi_session_run(WifiSession *connection,
   connection->last_tick = connection->started = link->ticks(link->ctx);
   connection->clock_ms = connection->tick_remainder = 0;
   WifiSessionError e = run(connection);
+  if (connection->tkip_mic_failure && e != WIFI_CANCELLED) {
+    e = WIFI_TKIP_MIC_FAILURE;
+  }
   connection->result.elapsed_ticks = now(connection) - connection->started;
   connection->result.error = e;
   ftp_server_stop();
@@ -550,7 +651,7 @@ WifiSessionError wifi_session_run(WifiSession *connection,
 const char *wifi_error_name(WifiSessionError e) {
   static const char *const names[] = {"OK",
                                       "ARGUMENT",
-                                      "NO_WPA2_AES_AP",
+                                      "NO_COMPATIBLE_AP",
                                       "BAD_RSN",
                                       "MAC_MISSING",
                                       "CANCELLED",
@@ -577,15 +678,16 @@ const char *wifi_error_name(WifiSessionError e) {
                                       "GROUP_TIMEOUT",
                                       "UNEXPECTED_AUTH",
                                       "IP_CONFLICT",
-                                      "IP_TIMEOUT"};
+                                      "IP_TIMEOUT",
+                                      "TKIP_MIC_FAILURE"};
   return (unsigned)e < sizeof(names) / sizeof(*names) ? names[e] : "UNKNOWN";
 }
 
 const char *wifi_stage_name(WifiSessionStage s) {
   static const char *const names[] = {
-      "WPA2 AP SELECT",  "ASSOC CONFIG",     "ASSOC WAIT",
+      "AP SELECT",       "ASSOC CONFIG",     "ASSOC WAIT",
       "EAPOL WAIT",      "EAPOL OBSERVED",   "DISCONNECT",
-      "EAPOL M2 TX",     "EAPOL M3 WAIT",    "WPA2 MIC VERIFIED",
+      "EAPOL M2 TX",     "EAPOL M3 WAIT",    "WPA KEYS VERIFIED",
       "EAPOL M4 TX",     "KEY INSTALL",      "DHCP WAIT",
       "DHCP BOUND",      "TCP CLIENT WAIT",  "TCP STREAM RUN",
       "TCP STREAM DONE", "GROUP KEY UPDATE", "FTP SERVING",

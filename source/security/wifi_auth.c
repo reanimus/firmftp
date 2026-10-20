@@ -15,6 +15,33 @@
 static WifiAuth *owner;
 const uint8_t wifi_rsn_ie[22] = {48, 20,  1, 0, 0, 15, 172, 4,   1, 0, 0,
                                  15, 172, 4, 1, 0, 0,  15,  172, 2, 0, 0};
+size_t wifi_security_ie(WifiSecurity security, uint8_t out[24]) {
+  if (!out || (unsigned)security >= WIFI_SECURITY_WEP) {
+    return 0;
+  }
+  bool wpa1 = wifi_security_wpa1(security);
+  uint8_t cipher = wifi_security_tkip(security) ? 2 : 4;
+  if (wpa1) {
+    const uint8_t ie[24] = {221, 22, 0, 0x50, 0xf2, 1, 1, 0, 0, 0x50, 0xf2, 0,
+                            1,   0,  0, 0x50, 0xf2, 0, 1, 0, 0, 0x50, 0xf2, 2};
+    memcpy(out, ie, sizeof(ie));
+    out[11] = out[17] = cipher;
+    return sizeof(ie);
+  }
+  memcpy(out, wifi_rsn_ie, sizeof(wifi_rsn_ie));
+  out[7] = out[13] = cipher;
+  return sizeof(wifi_rsn_ie);
+}
+
+bool wifi_auth_security(WifiAuth *auth, WifiSecurity security) {
+  if (!auth || !auth->result.initialized || auth->sm || auth->action_count ||
+      (unsigned)security >= WIFI_SECURITY_COUNT) {
+    return false;
+  }
+  auth->security = security;
+  return true;
+}
+
 static void fail(WifiAuth *auth) {
   auth->failed = true;
   auth->result.error = WIFI_AUTH_STATE;
@@ -140,10 +167,11 @@ static int set_key(void *ctx,
   if (flags == KEY_FLAG_PAIRWISE_NEXT) {
     return -1;
   }
-  // Current verified NWM profile: CCMP. Legacy cipher mapping is a separate
-  // explicit profile validation, never inferred from generic Linux enum values.
-  if (link != -1 || alg != WPA_ALG_CCMP || kn != 16 || !key || sn > 8 ||
-      (!seq && sn) || idx < 0 || idx > 3 ||
+  // NWM/Calico cipher enums are sequential (TKIP=3, AES=4), unlike Linux.
+  bool tkip = wifi_security_tkip(auth->security);
+  if (link != -1 || alg != (tkip ? WPA_ALG_TKIP : WPA_ALG_CCMP) ||
+      kn != (tkip ? 32u : 16u) || !key || sn > 8 || (!seq && sn) || idx < 0 ||
+      idx > 3 ||
       (flags != KEY_FLAG_PAIRWISE_RX_TX && flags != KEY_FLAG_GROUP_RX)) {
     fail(auth);
     return -1;
@@ -160,12 +188,16 @@ static int set_key(void *ctx,
   action->group = group;
   action->bytes = 51;
   action->data[0] = (uint8_t)idx;
-  action->data[1] = 4;
+  action->data[1] = tkip ? 3 : 4;
   action->data[2] = group ? 1 : 0;
-  action->data[3] = 16;
+  action->data[3] = (uint8_t)kn;
   if (seq) {
     memcpy(action->data + 4, seq, sn);
   }
+  // TKIP driver bytes are TK, station Tx MIC, station Rx MIC. Upstream already
+  // swaps the authenticator's MIC order for both PTK and GTK. Calico's WpaKey
+  // holds the unswapped PRF/GTK bytes, so its driver needs a swap that we do
+  // not.
   memcpy(action->data + 12, key, kn);
   action->data[44] = 3;
   if (!group) {
@@ -173,6 +205,41 @@ static int set_key(void *ctx,
   }
   ++auth->queued_keys;
   return 0;
+}
+
+bool wifi_auth_wep_key(WifiAuth *auth,
+                       const uint8_t *key,
+                       size_t size,
+                       unsigned index) {
+  if (!auth || !auth->result.initialized ||
+      auth->security != WIFI_SECURITY_WEP || auth->sm || auth->action_count ||
+      auth->failed || auth->completed || (owner && owner != auth) || !key ||
+      index > 3 || (size != 5 && size != 13 && size != 16)) {
+    return false;
+  }
+  // Native NWM skips empty WEP slots. Configure only the user's selected key;
+  // the DSi-derived four-slot filler experiment did not restore 3DS traffic.
+  WifiAuthAction *action = allocate_action(auth, WIFI_ACTION_KEY);
+  if (!action) {
+    return false;
+  }
+  owner = auth;
+  action->group = true;
+  action->bytes = 51;
+  action->data[0] = (uint8_t)index;
+  action->data[1] = 2;  // NWM WEP cipher, not the Linux bitmask.
+  action->data[2] = 3;  // GROUP | TX.
+  action->data[3] = (uint8_t)size;
+  memcpy(action->data + 12, key, size);
+  action->data[44] = 3;  // Initialize transmit/receive sequence counters.
+  ++auth->queued_keys;
+  return true;
+}
+
+void wifi_auth_mic_failure(WifiAuth *auth, bool pairwise) {
+  if (auth && auth->sm && !auth->failed && wifi_security_tkip(auth->security)) {
+    wpa_sm_key_request(auth->sm, 1, pairwise);
+  }
 }
 
 static int seed(void *ctx, unsigned char *out, size_t n) {
@@ -190,13 +257,7 @@ static int generate(void *ctx, uint8_t *out, size_t n) {
   return mbedtls_ctr_drbg_random(ctx, out, n);
 }
 
-static bool start(WifiAuth *auth, const uint8_t mac[6], const uint8_t ap[6]) {
-  if ((owner && owner != auth) || !auth->secret.ap_rsn_bytes) {
-    return false;
-  }
-  owner = auth;
-  memcpy(auth->mac, mac, 6);
-  memcpy(auth->ap, ap, 6);
+static bool initialize_random(WifiAuth *auth) {
   if (!auth->random) {
     mbedtls_ctr_drbg_context *rng = os_zalloc(sizeof(*rng));
     if (!rng) {
@@ -217,6 +278,19 @@ static bool start(WifiAuth *auth, const uint8_t mac[6], const uint8_t ap[6]) {
     mbedtls_ctr_drbg_set_reseed_interval(rng, INT32_MAX - 1);
     auth->random = generate;
     auth->random_ctx = rng;
+  }
+  return true;
+}
+
+static bool start(WifiAuth *auth, const uint8_t mac[6], const uint8_t ap[6]) {
+  if ((owner && owner != auth) || !auth->secret.ap_rsn_bytes) {
+    return false;
+  }
+  owner = auth;
+  memcpy(auth->mac, mac, 6);
+  memcpy(auth->ap, ap, 6);
+  if (!initialize_random(auth)) {
+    return false;
   }
   ff_wpa_set_random(auth->random, auth->random_ctx);
   struct wpa_sm_ctx *c = os_zalloc(sizeof(*c));
@@ -245,22 +319,29 @@ static bool start(WifiAuth *auth, const uint8_t mac[6], const uint8_t ap[6]) {
   }
   struct rsn_supp_config conf = {0};
   conf.network_ctx = auth;
-  conf.allowed_pairwise_cipher = WPA_CIPHER_CCMP;
+  bool wpa1 = wifi_security_wpa1(auth->security);
+  int cipher =
+      wifi_security_tkip(auth->security) ? WPA_CIPHER_TKIP : WPA_CIPHER_CCMP;
+  conf.allowed_pairwise_cipher = cipher;
   conf.disable_pmksa_caching = true;
   conf.wpa_deny_ptk0_rekey = 1;
   wpa_sm_set_config(sm, &conf);
   wpa_sm_set_own_addr(sm, mac);
-  wpa_sm_set_param(sm, WPA_PARAM_PROTO, WPA_PROTO_RSN);
-  wpa_sm_set_param(sm, WPA_PARAM_PAIRWISE, WPA_CIPHER_CCMP);
-  wpa_sm_set_param(sm, WPA_PARAM_GROUP, WPA_CIPHER_CCMP);
+  wpa_sm_set_param(sm, WPA_PARAM_PROTO, wpa1 ? WPA_PROTO_WPA : WPA_PROTO_RSN);
+  wpa_sm_set_param(sm, WPA_PARAM_PAIRWISE, cipher);
+  wpa_sm_set_param(sm, WPA_PARAM_GROUP, cipher);
   wpa_sm_set_param(sm, WPA_PARAM_KEY_MGMT, WPA_KEY_MGMT_PSK);
-  wpa_sm_set_param(sm, WPA_PARAM_RSN_ENABLED, 1);
+  wpa_sm_set_param(sm, WPA_PARAM_RSN_ENABLED, !wpa1);
   wpa_sm_set_param(sm, WPA_PARAM_MFP, 0);
   wpa_sm_set_pmk(sm, auth->secret.pmk, 32, NULL, NULL, 0);
   wifi_secret_clear(auth->secret.pmk, 32);
-  if (wpa_sm_set_assoc_wpa_ie(sm, wifi_rsn_ie, sizeof(wifi_rsn_ie)) ||
-      wpa_sm_set_ap_rsn_ie(
-          sm, auth->secret.ap_rsn, auth->secret.ap_rsn_bytes) ||
+  uint8_t assoc_ie[24];
+  size_t assoc_size = wifi_security_ie(auth->security, assoc_ie);
+  if (!assoc_size || wpa_sm_set_assoc_wpa_ie(sm, assoc_ie, assoc_size) ||
+      (wpa1 ? wpa_sm_set_ap_wpa_ie(
+                  sm, auth->secret.ap_rsn, auth->secret.ap_rsn_bytes)
+            : wpa_sm_set_ap_rsn_ie(
+                  sm, auth->secret.ap_rsn, auth->secret.ap_rsn_bytes)) ||
       wpa_sm_set_ap_rsnxe(
           sm,
           auth->secret.ap_rsnxe_bytes ? auth->secret.ap_rsnxe : NULL,
@@ -339,6 +420,9 @@ WifiAuthError wifi_auth_receive(WifiAuth *auth,
   if (!auth || !p || !mac || !ap || !auth->result.initialized) {
     return WIFI_AUTH_ARGUMENT;
   }
+  if (auth->security == WIFI_SECURITY_WEP) {
+    return WIFI_AUTH_ARGUMENT;
+  }
   if (auth->failed) {
     return auth->result.error;
   }
@@ -377,15 +461,26 @@ void wifi_auth_action_done(WifiAuth *auth) {
   }
   WifiAuthAction *action = &auth->actions[auth->action_head];
   if (action->kind == WIFI_ACTION_KEY) {
-    if (auth->result.key_mask == 3) {
-      ++auth->result.group_keys_submitted;
+    if (auth->security == WIFI_SECURITY_WEP) {
+      if (auth->action_count == 1) {
+        auth->result.key_mask = 3;
+        auth->completed = true;
+        auth->result.keys_ready = true;
+      }
+    } else {
+      if (auth->result.key_mask == 3) {
+        ++auth->result.group_keys_submitted;
+      }
+      auth->result.key_mask |= action->group ? 2 : 1;
     }
-    auth->result.key_mask |= action->group ? 2 : 1;
   } else if (action->bytes >= 7) {
     uint16_t flags = WPA_GET_BE16(action->data + 5);
-    if (!(flags & WPA_KEY_INFO_KEY_TYPE)) {
+    if (flags & WPA_KEY_INFO_REQUEST) {
+      // A MIC failure report is neither a handshake response nor a rekey.
+    } else if (!(flags & WPA_KEY_INFO_KEY_TYPE)) {
       ++auth->result.group2_submitted;
-    } else if (flags & WPA_KEY_INFO_SECURE) {
+    } else if (action->bytes == 99 && !action->data[97] && !action->data[98]) {
+      // WPA1 M4 need not set SECURE; unlike M2 it has no association IE.
       ++auth->result.m4_submitted;
     } else {
       ++auth->result.m2_submitted;

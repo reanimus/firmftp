@@ -41,7 +41,8 @@ typedef enum {
   WIFI_GROUP_TIMEOUT,
   WIFI_UNEXPECTED_AUTH,
   NET_IP_CONFLICT,
-  NET_IP_TIMEOUT
+  NET_IP_TIMEOUT,
+  WIFI_TKIP_MIC_FAILURE
 } WifiSessionError;
 
 typedef enum {
@@ -72,11 +73,26 @@ typedef struct {
   bool valid;
   bool ccmp_group;
   bool ccmp_pairwise;
+  bool tkip_group;
+  bool tkip_pairwise;
   bool psk;
   bool mfpc;
   bool mfpr;
   uint16_t capabilities;
 } WifiRsn;
+
+typedef struct {
+  // NWM statistics are interval deltas. Accumulate with saturation per
+  // connection attempt; these are target counters, not host delivery proofs.
+  uint32_t tx_packets, tx_failed, tx_retries;
+  uint32_t rx_packets, rx_errors, rx_crc_errors, rx_key_misses,
+      rx_decrypt_errors;
+  uint32_t requests, reports, timeouts, send_failures, invalid_reports;
+  uint32_t command_errors, last_report_ms;
+  uint16_t last_report_bytes;
+  uint8_t command_error;
+  bool enabled, pending, disabled;
+} WifiTargetStats;
 
 typedef struct {
   WifiSessionError error;
@@ -148,6 +164,7 @@ typedef struct {
   uint32_t padded_arp_frames;
   uint32_t padded_ip_frames;
   bool bad_pmk_substituted;
+  WifiTargetStats target_stats;
 } WifiSessionResult;
 
 typedef struct {
@@ -191,7 +208,9 @@ typedef struct {
   const FtpIo *ftp_storage;
   uint32_t ip_seed;
   bool group_servicing;
+  bool tkip_mic_failure;
   uint32_t group_started;
+  uint32_t stats_next_ms, stats_deadline_ms;
   bool auth_rejection_probe; /* Real auth exchange with incorrect RAM key, never
                                 IP. */
 } WifiSession;

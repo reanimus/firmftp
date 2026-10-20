@@ -208,11 +208,13 @@ does not imply another native recovery mode. See [release acceptance](RELEASE.md
 | Native base/SD/SDIO | M0/M1 passes in archived results |
 | Bootstrap/scanning | M2-005/006 complete the documented scan/repeatability evidence |
 | WPA2/IP | M3-007 checked 601-second stream with GTK renewal; M3-009 wrong-key; M3-011 passphrase; M3-014 device entropy |
+| Return to WPA2 | [WPA2-RESTORE-001](../tests/hardware/WPA2-RESTORE-001-result.json): debug e164b29ab060 loaded one saved WPA2/AES profile from NAND, DHCP/login/listings and clean teardown passed; no file transfer integrity check in this run |
+| Legacy Wi-Fi | TKIP-KEY-ORDER-001 and LEGACY-WIFI-AES-001: WPA1/TKIP and WPA1/AES initial keys, static IPv4 and FTP traffic passed on `5145d50dab1e`; legacy AP model unrecorded. WEP-KEY-LIFETIME-001: explicit WEP-128/open-system/slot 0/static IPv4 passed login/listings/download and clean teardown on `e164b29ab060` (FreshTomato); no independent download hash supplied. WPA2/TKIP, other WEP configurations and legacy rekey pending. |
 | Downloads/performance | M4-005 four-bit SDIO pass, 454.4 KiB/s observed on that run |
 | Uploads | M5-002 integrity/interruption checks; M6-ROOT-001 later full round trips |
 | Recovery | M6-003/004 passes on their artifacts; RELIABILITY-002 passes on b7166b1b6a07, including stale-control invalidation, relock and renewed binary/ASCII integrity |
 | Mixed soak | RELIABILITY-001: 1813.146 seconds, 246 verified jobs; recovery checks completed separately in RELIABILITY-002 |
-| Persistent lifecycle | Host tests cover indefinite rescan/teardown; complete latest-build M6 acceptance still pending |
+| Persistent lifecycle | Host tests cover indefinite rescan/teardown; latest artifact checks are scoped smoke tests, not a repeat of the earlier soak/recovery evidence |
 | Full-SD root | [M6-ROOT-001](../tests/hardware/M6-ROOT-001-result.json): eight checks, five round trips, direct SD hashes, startup warning |
 | File management | [FILE-MGMT-001](../tests/hardware/FILE-MGMT-001-result.json): seven checks in 49.289 s; replacement, early ABOR, moves, typed removal, open-file/ancestor locks, cleanup; no ERROR records |
 | Rotating log | [LOG-ROTATE-001](../tests/hardware/LOG-ROTATE-001-result.json): three files within 4096-byte cap, ordered records/shutdown, six verified downloads, legacy files preserved; across-boot/failure cases host-tested |
@@ -460,3 +462,13 @@ retained on SD for evidence. No repeat or new deployment is requested.
 [console log](../tests/hardware/TRANSMIT-ASCII-003-console.log),
 [transcript excerpts](../tests/hardware/TRANSMIT-ASCII-003-transcript-excerpts.txt),
 [procedure](../tests/hardware/TRANSMIT-ASCII-003-request.md).
+
+## Saved system-network check
+
+SYSTEM-NETWORK-001 is HARDWARE_PENDING. The new host fixtures contain only synthetic
+DISA/SAVE/CFG data; no console save or credentials belong in test artifacts. The
+focused hardware check removes/empties the INI SSID, retains old INI IP fields to
+check they are ignored, and verifies saved-slot selection plus FTP browsing. A
+second short launch restores the private INI and checks explicit-SSID bypass.
+No AP outage, NAND write or lengthy soak is needed. See the current
+[artifact-specific request](../TEST_REQUEST.md) and [reader limits](SYSTEM-NETWORKS.md).

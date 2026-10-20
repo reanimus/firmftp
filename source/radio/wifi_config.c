@@ -178,6 +178,12 @@ unsigned wifi_parse_scan_config(const char *data,
   return parse(data, size, out, "m2-v1");
 }
 
+unsigned wifi_parse_optional_config(const char *data,
+                                    size_t size,
+                                    WifiConfig *out) {
+  return parse(data, size, out, "m3-preflight-v1");
+}
+
 unsigned wifi_parse_config(const char *data, size_t size, WifiConfig *out) {
   unsigned e = parse(data, size, out, "m3-preflight-v1");
   if (!e && !out->ssid_length) {

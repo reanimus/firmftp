@@ -27,6 +27,7 @@
 #include "ftp.h"
 #include "ftp_memory.h"
 #include "firmftp_config.h"
+#include "saved_networks.h"
 #include "clock_native.h"
 #include "recovery.h"
 #include "service_log.h"
@@ -259,8 +260,7 @@ static void radio_stage(SdioStage s) {
 static void network_stage(RadioStage s) {
   stage(radio_stage_name(s), 0);
   if (s == RADIO_PASSIVE_SCAN) {
-    event_log(
-        &runtime_log, LOG_INFO, "network", "Scanning for configured network");
+    event_log(&runtime_log, LOG_INFO, "network", "Scanning for Wi-Fi networks");
   }
 }
 
@@ -332,6 +332,77 @@ static uint32_t wifi_ticks(void *ctx) {
 static bool wifi_cancel(void *ctx) {
   (void)ctx;
   return pump();
+}
+
+// Saved credentials remain private, bounded and paired with their IP settings.
+// Reuse during rescans: Nintendo's configuration cannot change while this FIRM
+// owns the console. An explicit INI SSID clears the cached system profiles.
+static FTP_WORK SavedNetworks saved_networks;
+static bool saved_networks_loaded;
+static uint32_t saved_network_error;
+static bool prepare_network_credentials(void) {
+  saved_network_error = 0;
+  wifi_secret_clear(&material, sizeof(material));
+  if (!settings.wifi.ssid_length) {
+    if (!saved_networks_loaded) {
+      stage("SYSTEM NETWORKS", 0);
+      log_native_pause();
+      uint32_t error = saved_networks_load_native(
+          settings.nand_keys_path, &saved_networks, pump);
+      if (error) {
+        saved_network_error = error;
+        event_log(&runtime_log,
+                  LOG_ERROR,
+                  "network",
+                  "System network loading failed (result %lu); configure an "
+                  "explicit SSID to override",
+                  (unsigned long)error);
+        credential_result.error = WIFI_CREDENTIAL_IO;
+        credential_result.filesystem_error = error;
+        stage_error("FAIL SYSTEM NETWORKS", error);
+        return false;
+      }
+      saved_networks_loaded = true;
+      event_log(&runtime_log,
+                LOG_INFO,
+                "network",
+                "Loaded %u saved network(s) from NAND",
+                saved_networks.count);
+      if (saved_networks.skipped) {
+        event_log(&runtime_log,
+                  LOG_WARN,
+                  "network",
+                  "Skipped %u unsupported or invalid saved network record(s)",
+                  saved_networks.skipped);
+      }
+    }
+    saved_networks.selected = saved_networks.count;
+    return true;  // Selection and fresh entropy happen after scanning.
+  }
+  saved_networks_loaded = false;
+  wifi_secret_clear(&saved_networks, sizeof(saved_networks));
+  stage("AUTH / DEVICE ENTROPY", 0);
+  return !wifi_load_credentials_native(
+      &wifi_config,
+      (settings.raw_pmk || wifi_config.security == WIFI_SECURITY_WEP)
+          ? NULL
+          : settings.passphrase,
+      wifi_config.security == WIFI_SECURITY_WEP ? 0 : settings.passphrase_size,
+      settings.raw_pmk && wifi_config.security != WIFI_SECURITY_WEP
+          ? settings.pmk
+          : NULL,
+      wifi_config.security == WIFI_SECURITY_WEP ? settings.wep_key : NULL,
+      &material,
+      &credential_result,
+      pump);
+}
+
+static void observe_networks(void *ctx, const uint8_t *packet, size_t size) {
+  if (saved_networks_loaded && !absent_ap_probe) {
+    saved_networks_observe(&saved_networks, ctx, packet, size);
+  } else {
+    wifi_observe_scan(ctx, packet, size);
+  }
 }
 
 static bool reload_settings(void);
@@ -445,8 +516,13 @@ static void radio_continue(const SdioLink *link,
                          &firmware,
                          absent_ap_probe ? &absent_config : &wifi_config,
                          network_stage,
-                         wifi_observe_scan,
+                         observe_networks,
                          &connection);
+  // A wildcard transport scan has no single target SSID. The profile observer
+  // supplies the selection; retain transport errors for incomplete scans.
+  if (saved_networks_loaded && e == RADIO_AP_UNCONFIGURED) {
+    e = transport.result.error = RADIO_OK;
+  }
   uint8_t radio_mac[6];
   memcpy(radio_mac, connection.mac, 6);
   bool identity_known =
@@ -464,6 +540,39 @@ static void radio_continue(const SdioLink *link,
     }
   }
   for (;;) {
+    if (!e && saved_networks_loaded && !absent_ap_probe) {
+      log_native_pause();
+      transport.result.target_count = connection.result.bss_matches;
+      if (saved_networks.selected >= saved_networks.count) {
+        e = transport.result.error = RADIO_AP_NOT_FOUND;
+      } else {
+        const SavedNetwork *selected =
+            &saved_networks.networks[saved_networks.selected];
+        wifi_config = selected->wifi;
+        settings.ip = selected->ip;
+        event_log(&runtime_log,
+                  LOG_INFO,
+                  "network",
+                  "Connecting using saved network slot %u (%s)",
+                  selected->slot,
+                  selected->ip.manual ? "static IPv4" : "DHCP");
+        stage("AUTH / DEVICE ENTROPY", 0);
+        if (wifi_load_credentials_native(
+                &wifi_config,
+                NULL,
+                0,
+                wifi_config.security == WIFI_SECURITY_WEP ? NULL
+                                                          : selected->pmk,
+                wifi_config.security == WIFI_SECURITY_WEP ? selected->wep_key
+                                                          : NULL,
+                &material,
+                &credential_result,
+                pump)) {
+          recovery_error = credential_result.error;
+          break;
+        }
+      }
+    }
     if (!e && !absent_ap_probe) {
       connection_attempted = true;
       uint8_t data_endpoints = 0, tx_endpoint = 0;
@@ -494,9 +603,9 @@ static void radio_continue(const SdioLink *link,
             credential_result.device_nonce &&
             wifi_bad_pmk_init(&connection, material.pmk, material.nonce);
       } else {
-        initialized =
-            wifi_auth_init(&authentication, material.pmk, material.nonce) &&
-            net_tcp_seed(material.pmk, material.nonce);
+        initialized = wifi_auth_from_credentials(
+                          &authentication, &wifi_config, &material) &&
+                      net_tcp_seed(material.pmk, material.nonce);
         connection.ip_enabled = true;
         connection.ip_config = settings.ip;
         connection.tcp_probe = ftp_native_memory();
@@ -510,6 +619,11 @@ static void radio_continue(const SdioLink *link,
           (uint32_t)material.nonce[2] << 16 | (uint32_t)material.nonce[3] << 24;
       wifi_secret_clear(&material, sizeof(material));
       if (initialized) {
+        event_log(&runtime_log,
+                  LOG_INFO,
+                  "network",
+                  "Connecting with %s",
+                  wifi_security_name(wifi_config.security));
         log_native_resume();
         (void)wifi_session_run(&connection, &live, preflight_stage);
         log_native_pause();
@@ -555,12 +669,17 @@ static void radio_continue(const SdioLink *link,
     connection.result.profile_known = identity_known;
     stage("RADIO RESCAN", 0);
     log_native_resume();
-    e = radio_rescan(&transport, &wifi_config, wifi_observe_scan, &connection);
+    e = radio_rescan(&transport, &wifi_config, observe_networks, &connection);
+    if (saved_networks_loaded && e == RADIO_AP_UNCONFIGURED) {
+      e = transport.result.error = RADIO_OK;
+    }
   }
   wifi_secret_clear(radio_mac, sizeof(radio_mac));
   wifi_secret_clear(&material, sizeof(material));
   ftp_native_clear_credentials();
   wifi_secret_clear(&settings, sizeof(settings));
+  wifi_secret_clear(&saved_networks, sizeof(saved_networks));
+  saved_networks_loaded = false;
   wifi_secret_clear(transport.rx, sizeof(transport.rx));
   wifi_secret_clear(transport.tx, sizeof(transport.tx));
   wifi_secret_clear(connection.mac, sizeof(connection.mac));
@@ -620,15 +739,7 @@ static bool reload_settings(void) {
   if (root_changed) {
     log_export_root(settings.ftp.root);
   }
-  stage("AUTH / DEVICE ENTROPY", 0);
-  bool ready = !wifi_load_credentials_native(
-      &wifi_config,
-      settings.raw_pmk ? NULL : settings.passphrase,
-      settings.passphrase_size,
-      settings.raw_pmk ? settings.pmk : NULL,
-      &material,
-      &credential_result,
-      pump);
+  bool ready = prepare_network_credentials();
   firmftp_config_clear_key(&settings);
   wifi_secret_clear(&settings.ftp, sizeof(settings.ftp));
   return ready;
@@ -774,15 +885,7 @@ static void diagnostics(void) {
       return;
     }
   } else {
-    stage("AUTH / DEVICE ENTROPY", 0);
-    ready = !wifi_load_credentials_native(
-        &wifi_config,
-        settings.raw_pmk ? NULL : settings.passphrase,
-        settings.passphrase_size,
-        settings.raw_pmk ? settings.pmk : NULL,
-        &material,
-        &credential_result,
-        pump);
+    ready = prepare_network_credentials();
   }
   firmftp_config_clear_key(&settings);
   wifi_secret_clear(&settings.ftp, sizeof(settings.ftp));
@@ -866,6 +969,8 @@ static void diagnostics(void) {
     }
   }
   wifi_secret_clear(&material, sizeof(material));
+  wifi_secret_clear(&saved_networks, sizeof(saved_networks));
+  saved_networks_loaded = false;
   wifi_auth_clear(&authentication);
   show_radio();
   // Probe always quiesces its own controller before ARM9 storage is touched.
@@ -878,6 +983,8 @@ static void diagnostics(void) {
     stage_error("FAIL SD ROOT STATUS", res ? res : E_ROOT);
   } else if (recovery_error) {
     stage_error("FAIL RECONNECT INPUT", recovery_error);
+  } else if (saved_network_error) {
+    stage_error("FAIL SYSTEM NETWORKS", saved_network_error);
   } else if (credential_result.error) {
     ee_printf("\x1b[17;1HAuth input: %-23s\n",
               wifi_credential_error_name(credential_result.error));
@@ -1274,7 +1381,7 @@ static void log_diagnostics(const char *reason, bool force) {
   if (ok) {
     ok = append_log(
         "connection_attempted=%u error=%u %s stage=%u %s elapsed_ticks=%lu\n"
-        "wifi_profile=nwm-host-auth1-cipher4-match8-passive\n"
+        "wifi_profile=nwm-host-auth1-configured-cipher-match8-passive\n"
         "mac_seen=%u profile_known=%u selected=%u mhz=%u rssi=%d rsn_caps=%04x "
         "compatible=%u\n"
         "bss_matches=%lu eligible_events=%lu malformed_rsn=%lu "
@@ -1341,6 +1448,36 @@ static void log_diagnostics(const char *reason, bool force) {
         connection_result->key_info,
         connection_result->key_length,
         connection_result->key_data_bytes);
+  }
+  if (ok) {
+    const WifiTargetStats *stats = &connection_result->target_stats;
+    ok = append_log(
+        "target_stats enabled=%u pending=%u disabled=%u requests=%lu "
+        "reports=%lu timeouts=%lu send_failures=%lu invalid_reports=%lu "
+        "command_errors=%lu code=%u bytes=%u last_report_ms=%lu\n"
+        "target_tx_packets=%lu failed=%lu retries=%lu "
+        "target_rx_packets=%lu errors=%lu crc_errors=%lu key_misses=%lu "
+        "decrypt_errors=%lu\n",
+        stats->enabled,
+        stats->pending,
+        stats->disabled,
+        (unsigned long)stats->requests,
+        (unsigned long)stats->reports,
+        (unsigned long)stats->timeouts,
+        (unsigned long)stats->send_failures,
+        (unsigned long)stats->invalid_reports,
+        (unsigned long)stats->command_errors,
+        stats->command_error,
+        stats->last_report_bytes,
+        (unsigned long)stats->last_report_ms,
+        (unsigned long)stats->tx_packets,
+        (unsigned long)stats->tx_failed,
+        (unsigned long)stats->tx_retries,
+        (unsigned long)stats->rx_packets,
+        (unsigned long)stats->rx_errors,
+        (unsigned long)stats->rx_crc_errors,
+        (unsigned long)stats->rx_key_misses,
+        (unsigned long)stats->rx_decrypt_errors);
   }
   if (ok) {
     ok = append_log(
@@ -1688,7 +1825,7 @@ int main(void) {
   previous_keys = REG_HID_PAD;
   ee_printf(
       "firmftp - %s\n%s\nModel: %s (MCU %u)\n"
-      "%s\nFTP: OFF  Writes: OFF  Root: pending config\n",
+      "%s\n",
       absent_ap_probe ? "absent AP test"
                       : (bad_pmk_probe ? "bad key test" : "FTP"),
       FIRMFTP_BUILD_ID,
@@ -1696,7 +1833,7 @@ int main(void) {
       (unsigned)MCU_getSystemModel(),
       absent_ap_probe ? "Passive scan / IP disabled"
                       : (bad_pmk_probe ? "WPA2 rejection test / IP disabled"
-                                       : "WPA2 / IPv4 / TCP  IP: --"));
+                                       : "Wi-Fi / IPv4 / TCP  IP: --"));
   ee_printf(
       "\x1b[21;1HL+R: diagnostics (5s cooldown)\nSTART: power off  B: stop "
       "service\n");
@@ -1704,6 +1841,8 @@ int main(void) {
   diagnostics();
   wifi_secret_clear(io_buffer, sizeof(io_buffer));
   wifi_secret_clear(&settings, sizeof(settings));
+  wifi_secret_clear(&saved_networks, sizeof(saved_networks));
+  saved_networks_loaded = false;
   ftp_native_clear_credentials();
   log_native_flush(false);
   log_native_resume();

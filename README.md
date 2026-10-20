@@ -29,13 +29,17 @@ make deps
 Cloning with `--recurse-submodules` also initializes them. Builds prepare and
 validate the selected library copies offline; see [dependencies](docs/DEPENDENCIES.md).
 
-1. Wi-Fi firmware loads from the installed NWM title on NAND (first hardware
-   check pending). Existing SD blob sets take precedence. The optional
+1. Wi-Fi firmware loads from the installed NWM title on NAND. Existing SD blob sets take precedence. The optional
    `nand_keys_path` defaults to `sd:/gm9/out/aeskeydb.bin`; see
    [firmware loading and overrides](docs/FIRMWARE.md). Firmware and keys are not
    included in builds.
 2. Fill in [config/firmftp.ini](config/firmftp.ini) locally and place it at
    `sd:/3ds/firmftp/firmftp.ini`. See [configuration](docs/CONFIGURATION.md).
+   Omit or leave `ssid` empty to use saved system networks and their paired IP
+   settings (single-profile and explicit override checks passed). An explicit SSID and Wi-Fi key
+   bypass saved-network loading. See [saved networks](docs/SYSTEM-NETWORKS.md).
+   WPA1/TKIP, WPA1/AES and explicit WEP-128/open-system/slot 0/static IPv4 have
+   scoped connection/FTP hardware passes; see [security evidence](docs/WPA-SUPPLICANT.md).
    Existing legacy settings can be migrated with
    `python3 tools/firmftp_config.py --sd-root /Volumes/Depth`.
 3. Build/package, then deploy the resulting bundle:

@@ -1,0 +1,74 @@
+{
+  "test_id": "WEP-NATIVE-ORDER-001",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "hardware_status": "HARDWARE_PENDING",
+  "regression": "Open-system key ordering assertion fails against the prior implementation and passes after correction. Tests check post-association open-system and pre-CONNECT shared-key installation, association timeout/cancellation, and key failure before IP.",
+  "native_source": "docs/WEP-NATIVE-ORDER.md",
+  "host_tests": {
+    "c_sanitizer_runs": 34,
+    "python_tests": 198,
+    "sanitizers": [
+      "address",
+      "undefined"
+    ]
+  },
+  "format_owned_files": 121,
+  "builds": {
+    "debug": {
+      "build_id": "firmftp-debug-3847ddff45e7",
+      "build_input_sha256": "3847ddff45e73822558aad49109eb97c80048b9424c2bb92f218172075861091",
+      "source_revision": "f1d9343acde125acb696b45551749d7294a9ecb4",
+      "dirty": true,
+      "validation": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 110592,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 388096,
+            "method": 1,
+            "offset": 111104
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "2e96fd671faa47f3953c5eebc86635911be3fa3700a553bea7d1e052c8d85e1d",
+        "bytes": 499200
+      }
+    },
+    "release": {
+      "build_id": "firmftp-release-3847ddff45e7",
+      "build_input_sha256": "3847ddff45e73822558aad49109eb97c80048b9424c2bb92f218172075861091",
+      "source_revision": "f1d9343acde125acb696b45551749d7294a9ecb4",
+      "dirty": true,
+      "validation": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 109056,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 375296,
+            "method": 1,
+            "offset": 109568
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "b6f2e916cf195fc67164c8432bcec65c762a916dfc5476c4f185a73f1c7c4a0d",
+        "bytes": 484864
+      }
+    }
+  }
+}

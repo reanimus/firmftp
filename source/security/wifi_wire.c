@@ -15,8 +15,10 @@ static uint32_t le32(const uint8_t *p) {
   return le16(p) | (uint32_t)le16(p + 2) << 16;
 }
 
-static bool suite(const uint8_t *p, uint8_t type) {
-  return !memcmp(p, (const uint8_t[]){0, 0x0f, 0xac}, 3) && p[3] == type;
+static bool suite(const uint8_t *p, uint8_t type, bool wpa1) {
+  const uint8_t *oui = wpa1 ? (const uint8_t[]){0, 0x50, 0xf2}
+                            : (const uint8_t[]){0, 0x0f, 0xac};
+  return !memcmp(p, oui, 3) && p[3] == type;
 }
 
 static bool frequency(uint16_t f) {
@@ -31,12 +33,11 @@ static bool nonzero(const uint8_t *p, size_t n) {
   return v != 0;
 }
 
-// RSN IE body only. Bounded count arithmetic and complete optional fields.
-// Select CCMP-128 + PSK, never TKIP, SAE-only, or required PMF. An AP
-// advertising optional PMF/SAE alongside PSK is eligible for the explicitly
-// selected WPA2 path; this is not a security negotiation or authentication
-// result.
-bool wifi_rsn_parse(const uint8_t *p, size_t n, WifiRsn *out) {
+// Parse bounded WPA/RSN suite lists. Selection applies explicit policy below.
+static bool security_ie_parse(const uint8_t *p,
+                              size_t n,
+                              bool wpa1,
+                              WifiRsn *out) {
   if (!out) {
     return false;
   }
@@ -45,7 +46,8 @@ bool wifi_rsn_parse(const uint8_t *p, size_t n, WifiRsn *out) {
   if (!p || n < 18 || n > 255 || le16(p) != 1) {
     return false;
   }
-  r.ccmp_group = suite(p + 2, 4);
+  r.ccmp_group = suite(p + 2, 4, wpa1);
+  r.tkip_group = suite(p + 2, 2, wpa1);
   size_t at = 6;
   unsigned count = le16(p + at);
   at += 2;
@@ -53,7 +55,8 @@ bool wifi_rsn_parse(const uint8_t *p, size_t n, WifiRsn *out) {
     return false;
   }
   for (unsigned i = 0; i < count; ++i, at += 4) {
-    r.ccmp_pairwise |= suite(p + at, 4);
+    r.ccmp_pairwise |= suite(p + at, 4, wpa1);
+    r.tkip_pairwise |= suite(p + at, 2, wpa1);
   }
   if (n - at < 2) {
     return false;
@@ -64,7 +67,7 @@ bool wifi_rsn_parse(const uint8_t *p, size_t n, WifiRsn *out) {
     return false;
   }
   for (unsigned i = 0; i < count; ++i, at += 4) {
-    r.psk |= suite(p + at, 2);
+    r.psk |= suite(p + at, 2, wpa1);
   }
   if (at < n) {
     if (n - at < 2) {
@@ -72,14 +75,14 @@ bool wifi_rsn_parse(const uint8_t *p, size_t n, WifiRsn *out) {
     }
     r.capabilities = le16(p + at);
     at += 2;
-    r.mfpr = (r.capabilities & 0x40) != 0;
-    r.mfpc = (r.capabilities & 0x80) != 0;
+    r.mfpr = !wpa1 && (r.capabilities & 0x40) != 0;
+    r.mfpc = !wpa1 && (r.capabilities & 0x80) != 0;
     if (r.mfpr && !r.mfpc) {
       return false;
     }
   }
   if (at < n) {
-    if (n - at < 2) {
+    if (wpa1 || n - at < 2) {
       return false;
     }
     count = le16(p + at);
@@ -102,6 +105,10 @@ bool wifi_rsn_parse(const uint8_t *p, size_t n, WifiRsn *out) {
   r.valid = true;
   *out = r;
   return true;
+}
+
+bool wifi_rsn_parse(const uint8_t *p, size_t n, WifiRsn *out) {
+  return security_ie_parse(p, n, false, out);
 }
 
 void wifi_prepare(WifiSession *connection, const WifiConfig *config) {
@@ -133,8 +140,8 @@ void wifi_observe_scan(void *ctx, const uint8_t *p, size_t n) {
       connection->config->ssid_length > 32) {
     return;
   }
-  const uint8_t *ssid = NULL, *rsn = NULL, *rsnxe = NULL;
-  size_t ssid_n = 0, rsn_n = 0, rsnxe_n = 0;
+  const uint8_t *ssid = NULL, *rsn = NULL, *rsnxe = NULL, *wpa = NULL;
+  size_t ssid_n = 0, rsn_n = 0, rsnxe_n = 0, wpa_n = 0;
   for (size_t at = 28; at < n;) {
     if (n - at < 2) {
       return;
@@ -157,6 +164,14 @@ void wifi_observe_scan(void *ctx, const uint8_t *p, size_t n) {
       rsn = p + at;
       rsn_n = len;
     }
+    if (id == 221 && len >= 4 &&
+        !memcmp(p + at, (const uint8_t[]){0, 0x50, 0xf2, 1}, 4)) {
+      if (wpa) {
+        return;
+      }
+      wpa = p + at;
+      wpa_n = len;
+    }
     if (id == 244) {
       if (rsnxe || len < 1 || len > 16 || (p[at] & 15) + 1u != len) {
         return;
@@ -171,17 +186,29 @@ void wifi_observe_scan(void *ctx, const uint8_t *p, size_t n) {
     return;
   }
   ++connection->result.bss_matches;
-  WifiRsn parsed;
-  if (!rsn || !(le16(p + 26) & 16)) {
+  WifiSecurity security = connection->config->security;
+  bool wep = security == WIFI_SECURITY_WEP;
+  bool wpa1 = wifi_security_wpa1(security);
+  const uint8_t *selected_ie = wpa1 ? wpa : rsn;
+  size_t selected_size = wpa1 ? wpa_n : rsn_n;
+  WifiRsn parsed = {0};
+  if ((unsigned)security >= WIFI_SECURITY_COUNT || !(le16(p + 26) & 16) ||
+      (wep ? (rsn || wpa) : !selected_ie)) {
     ++connection->result.unsupported_security;
     return;
   }
-  if (!wifi_rsn_parse(rsn, rsn_n, &parsed)) {
+  if (!wep && !security_ie_parse(selected_ie + (wpa1 ? 4 : 0),
+                                 selected_size - (wpa1 ? 4 : 0),
+                                 wpa1,
+                                 &parsed)) {
     ++connection->result.malformed_rsn;
     return;
   }
-  if (!parsed.ccmp_group || !parsed.ccmp_pairwise || !parsed.psk ||
-      parsed.mfpr || !frequency(le16(p)) || (p[6] & 1) || !nonzero(p + 6, 6)) {
+  bool cipher_matches = wifi_security_tkip(security)
+                            ? parsed.tkip_group && parsed.tkip_pairwise
+                            : parsed.ccmp_group && parsed.ccmp_pairwise;
+  if ((!wep && (!cipher_matches || !parsed.psk || parsed.mfpr)) ||
+      !frequency(le16(p)) || (p[6] & 1) || !nonzero(p + 6, 6)) {
     ++connection->result.unsupported_security;
     return;
   }
@@ -194,18 +221,56 @@ void wifi_observe_scan(void *ctx, const uint8_t *p, size_t n) {
     connection->result.selected_frequency = le16(p);
     connection->result.selected_rssi = rssi;
     connection->result.rsn_capabilities = parsed.capabilities;
-    connection->ap_rsn[0] = 48;
-    connection->ap_rsn[1] = (uint8_t)rsn_n;
-    memcpy(connection->ap_rsn + 2, rsn, rsn_n);
-    connection->ap_rsn_bytes = (uint16_t)(rsn_n + 2);
+    connection->ap_rsn_bytes = 0;
+    if (!wep) {
+      connection->ap_rsn[0] = wpa1 ? 221 : 48;
+      connection->ap_rsn[1] = (uint8_t)selected_size;
+      memcpy(connection->ap_rsn + 2, selected_ie, selected_size);
+      connection->ap_rsn_bytes = (uint16_t)(selected_size + 2);
+    }
     connection->ap_rsnxe_bytes = 0;
-    if (rsnxe) {
+    if (!wep && !wpa1 && rsnxe) {
       connection->ap_rsnxe[0] = 244;
       connection->ap_rsnxe[1] = (uint8_t)rsnxe_n;
       memcpy(connection->ap_rsnxe + 2, rsnxe, rsnxe_n);
       connection->ap_rsnxe_bytes = (uint16_t)(rsnxe_n + 2);
     }
   }
+}
+
+static uint32_t add_counter(uint32_t total, uint32_t delta) {
+  return delta > UINT32_MAX - total ? UINT32_MAX : total + delta;
+}
+
+static void decode_target_stats(WifiSession *connection,
+                                const uint8_t *packet,
+                                size_t bytes) {
+  WifiTargetStats *stats = &connection->result.target_stats;
+  if (!stats->pending) {
+    return;  // Unsolicited/duplicate reports cannot inflate the totals.
+  }
+  stats->pending = false;
+  stats->last_report_bytes = (uint16_t)bytes;
+  // NWM uses the 0xd5-byte AR6k layout, possibly padded to a word boundary.
+  // Its dispatcher rounds the length to 0xd8; the consumer's final field is
+  // at 0xd4. Do not interpret the incompatible 0xa9/0xed-byte Linux variants.
+  // Verified offsets and source fingerprints: docs/WEP-NATIVE-ORDER.md.
+  if (!connection->result.profile_known || bytes < 0xd5 || bytes > 0xd8) {
+    ++stats->invalid_reports;
+    stats->disabled = true;
+    return;
+  }
+  stats->tx_packets = add_counter(stats->tx_packets, le32(packet + 0x0c));
+  stats->tx_failed = add_counter(stats->tx_failed, le32(packet + 0x54));
+  stats->tx_retries = add_counter(stats->tx_retries, le32(packet + 0x58));
+  stats->rx_packets = add_counter(stats->rx_packets, le32(packet + 0x64));
+  stats->rx_errors = add_counter(stats->rx_errors, le32(packet + 0x88));
+  stats->rx_crc_errors = add_counter(stats->rx_crc_errors, le32(packet + 0x8c));
+  stats->rx_key_misses = add_counter(stats->rx_key_misses, le32(packet + 0x90));
+  stats->rx_decrypt_errors =
+      add_counter(stats->rx_decrypt_errors, le32(packet + 0x94));
+  stats->last_report_ms = connection->clock_ms;
+  ++stats->reports;
 }
 
 WifiSessionError wifi_decode_event(WifiSession *connection,
@@ -221,11 +286,35 @@ WifiSessionError wifi_decode_event(WifiSession *connection,
   ++connection_result->control_frames;
   connection_result->last_event = event;
   connection_result->last_event_bytes = (uint16_t)n;
+  if (event == 0x100b) {
+    decode_target_stats(connection, p, n);
+    return WIFI_OK;
+  }
   if (event == 0x1005) {
+    WifiTargetStats *stats = &connection_result->target_stats;
+    if (n >= 3 && le16(p) == 0x10 && stats->enabled && stats->requests) {
+      ++stats->command_errors;
+      stats->command_error = p[2];
+      stats->pending = false;
+      stats->disabled = true;
+      return WIFI_OK;  // Optional telemetry must not take down networking.
+    }
     connection_result->command_error_valid = n >= 3;
     connection_result->command_error_id = n >= 3 ? le16(p) : 0;
     connection_result->command_error_code = n >= 3 ? p[2] : 0;
     return WIFI_WMI_ERROR;
+  }
+  if (event == 0x1009) {
+    // WMI_TKIP_MICERR_EVENT: key index, multicast flag. Report through the
+    // upstream supplicant and stop traffic; recovery imposes a 60-second hold.
+    if (n != 2 || p[0] > 3 || p[1] > 1 || !connection->config ||
+        !wifi_security_tkip(connection->config->security) ||
+        !connection_result->associated) {
+      return WIFI_EVENT_FORMAT;
+    }
+    connection->tkip_mic_failure = true;
+    wifi_auth_mic_failure(connection->auth, !p[1]);
+    return WIFI_OK;
   }
   if (event == 0x100d) {
     return WIFI_WMI_ERROR;
@@ -340,6 +429,7 @@ WifiSessionError wifi_decode_data(WifiSession *connection,
     if (connection->ip_enabled && net_ip_result()->started &&
         !net_ip_result()->stopped && connection->auth &&
         connection->auth->result.key_mask == 3 &&
+        !connection->tkip_mic_failure &&
         (connection_result->ethertype == 0x800 ||
          connection_result->ethertype == 0x806)) {
       uint8_t frame[NET_ETH_MAX];
@@ -353,6 +443,10 @@ WifiSessionError wifi_decode_data(WifiSession *connection,
       ++connection_result->ignored_data;
     }
     return WIFI_OK;
+  }
+  if (connection->config->security == WIFI_SECURITY_WEP) {
+    ++connection_result->ignored_data;
+    return WIFI_OK;  // Static WEP never starts a WPA/EAPOL exchange.
   }
   ++connection_result->eapol_frames;
   if (!connection_result->associated ||

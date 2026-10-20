@@ -1,0 +1,73 @@
+{
+  "test_id": "WEP-KEY-SLOTS-001",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "hardware_status": "HARDWARE_PENDING",
+  "regression": "Four-slot assertion fails against prior code and passes after correction. Tests cover all selected slots and lengths, unpredictable unused key material, all-four readiness, RNG failure, per-installation failure, pre-CONNECT ordering and secret/heap cleanup.",
+  "host_tests": {
+    "c_sanitizer_runs": 34,
+    "python_tests": 198,
+    "sanitizers": [
+      "address",
+      "undefined"
+    ]
+  },
+  "format_owned_files": 121,
+  "builds": {
+    "debug": {
+      "build_id": "firmftp-debug-4d03acfe18e3",
+      "build_input_sha256": "4d03acfe18e34dfc458e472314bda07447bed6b47c7c9a453cfd8f6a5c9141bd",
+      "source_revision": "f1d9343acde125acb696b45551749d7294a9ecb4",
+      "dirty": true,
+      "validation": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 110592,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 388096,
+            "method": 1,
+            "offset": 111104
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "83e03d5508ae6e2d0ec1e59c9b1d19ba510b5bf3a81b2bca5e844b6a344efca8",
+        "bytes": 499200
+      }
+    },
+    "release": {
+      "build_id": "firmftp-release-4d03acfe18e3",
+      "build_input_sha256": "4d03acfe18e34dfc458e472314bda07447bed6b47c7c9a453cfd8f6a5c9141bd",
+      "source_revision": "f1d9343acde125acb696b45551749d7294a9ecb4",
+      "dirty": true,
+      "validation": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 109056,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 375296,
+            "method": 1,
+            "offset": 109568
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "ff1b23c695916a6335fb14134719fc30dc12a8f5e60100da417eb5ede5f10dc5",
+        "bytes": 484864
+      }
+    }
+  }
+}

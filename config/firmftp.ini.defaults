@@ -32,7 +32,7 @@
 # Sensitive locations, including sd:/, are allowed with a startup warning.
 # export_root=sd:/ftp/
 
-# Required. Possible values: ar6014-nwm-11264 only. Template: same.
+# Default: ar6014-nwm-11264. Possible values: ar6014-nwm-11264 only.
 # This selects the radio profile, not an alternate firmware source or filename.
 # Explicit SD firmware overrides NAND loading. Non-reference hashes warn.
 # firmware_profile=ar6014-nwm-11264
@@ -45,29 +45,55 @@
 # a present malformed/unreadable file causes a visible error.
 # nand_keys_path=sd:/gm9/out/aeskeydb.bin
 
-# --- Wi-Fi (WPA2-Personal / CCMP) ---
+# --- Wi-Fi security ---
 
-# Required: exactly one of ssid and scan_ssid_hex. Neither has a default.
-# Possible values: 1-32 bytes of valid UTF-8, without ASCII control characters
+# Default: empty/omitted uses compatible saved networks from NAND.
+# Explicit SSID bypasses saved network reads; never combine the two forms.
+# Empty/omitted SSID also ignores all INI Wi-Fi credentials and IP settings.
+# Saved network credentials and IP settings are always selected together.
+# Possible values: empty, or 1-32 bytes of valid UTF-8, without ASCII control characters
 # or DEL. Spaces, # and = are literal parts of the name. Length is in bytes.
-# ssid=<required>
+# ssid=
 
 # Alternative SSID representation; do not combine with ssid.
-# Possible values: 2-64 hex digits, an even count encoding 1-32 arbitrary bytes.
+# Possible values: empty, or 2-64 hex digits encoding 1-32 arbitrary bytes.
 # Uppercase and lowercase hex are accepted. No 0x prefix or separators.
 # scan_ssid_hex=<optional>
 
-# Required: exactly one of wifi_passphrase and wifi_pmk. No default credentials.
+# Default: wpa2-aes. Possible values: wpa2-aes, wpa-tkip, wpa-aes,
+# wpa2-tkip, wep. WPA modes use Personal/PSK only. AES means CCMP-128.
+# The protocol and both pairwise/group ciphers must match; no downgrade/auto mode.
+# Ignored without an explicit SSID, like all Wi-Fi credential/options below.
+# wifi_security=wpa2-aes
+
+# Required with explicit WPA SSID: one of wifi_passphrase and wifi_pmk.
+# Ignored without an SSID. No default credentials.
 # Possible values: 8-63 printable ASCII characters (space through ~).
-# The WPA2 key is derived on the console using the configured SSID.
+# The WPA/WPA2 key is derived on the console using the configured SSID.
 # wifi_passphrase=<required>
 
-# Alternative to wifi_passphrase: an already-derived 32-byte WPA2 key.
+# Alternative to wifi_passphrase: an already-derived 32-byte WPA/WPA2 key.
 # Possible values: exactly 64 hex digits, uppercase or lowercase, no separators.
 # This is sensitive key material. Do not specify both credential forms.
 # wifi_pmk=<optional>
 
+# Required for wifi_security=wep; no default key. Do not combine with WPA keys.
+# Possible values: 10, 26 or 32 hex digits (5, 13 or 16 raw key bytes),
+# representing WEP-64, WEP-128 or WEP-152 including the 24-bit IV.
+# No ASCII/passphrase-to-WEP derivation; encode literal bytes as hex.
+# wifi_wep_key_hex=<required for WEP>
+
+# WEP-only transmit key slot. Default: 0. Possible values: 0, 1, 2, 3.
+# Some AP interfaces label these slots 1, 2, 3, 4 instead.
+# wifi_wep_key_index=0
+
+# WEP-only 802.11 authentication. Default: open. Possible values: open, shared.
+# "open" here still encrypts data with WEP; it does not select an open network.
+# wifi_wep_auth=open
+
 # --- IPv4 ---
+# All four INI IP settings below are ignored when SSID is empty/omitted.
+# In that case, each saved network supplies its own DHCP/static settings.
 
 # Default: dhcp. Possible values: dhcp, static.
 # DHCP mode rejects ip_address, ip_netmask and ip_gateway if they are present.

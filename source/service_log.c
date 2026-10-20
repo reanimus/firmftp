@@ -209,6 +209,14 @@ void service_log_attempt(EventLog *log,
               "connection");
     return;
   }
+  if (session == WIFI_TKIP_MIC_FAILURE) {
+    event_log(
+        log,
+        LOG_WARN,
+        "network",
+        "TKIP integrity failure; disconnected for 60 seconds before retrying");
+    return;
+  }
   if (session == NET_IP_CONFLICT || session == NET_IP_TIMEOUT) {
     event_log(log,
               LOG_WARN,

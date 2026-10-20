@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
+#include "wifi_security.h"
 #include "sdio.h"
 
 // All calls run synchronously in ARM11 application context. The owner retains
@@ -164,6 +165,10 @@ typedef struct {
 
 typedef struct {
   bool allow_log_write;
+  WifiSecurity security;
+  uint8_t wep_key_size;
+  uint8_t wep_key_index;
+  bool wep_shared_auth;
   bool plaintext_credentials; /* Legacy wifi_auth=passphrase; otherwise legacy
                                  auth file. */
   uint8_t ssid[32], ssid_length; /* Only compared locally; never logged. */
@@ -328,6 +333,9 @@ RadioError radio_rescan(RadioTransport *transport,
                         const WifiConfig *config,
                         void (*observe)(void *, const uint8_t *, size_t),
                         void *ctx);
+unsigned wifi_parse_optional_config(const char *data,
+                                    size_t size,
+                                    WifiConfig *out);
 unsigned wifi_parse_config(const char *data, size_t size, WifiConfig *out);
 const char *radio_error_name(RadioError e);
 const char *radio_stage_name(RadioStage s);

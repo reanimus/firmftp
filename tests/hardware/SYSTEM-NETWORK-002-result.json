@@ -1,0 +1,41 @@
+{
+  "test_id": "SYSTEM-NETWORK-002",
+  "evidence": "HARDWARE_PASS",
+  "scope": "Explicit INI SSID bypasses saved-network loading; paired static IP and FTP browsing.",
+  "build_id": "firmftp-debug-4dc2e5b0d5e7",
+  "artifact_sha256": "b7b2b5734bad19da41afbc61d82a215b08bf2d21ea85ba711bdbba9367295424",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4 (existing operator record)",
+  "observations": {
+    "saved_network_load_messages": 0,
+    "saved_network_selection_messages": 0,
+    "static_ip_ready_seconds": 11.911,
+    "ftp_ready_seconds": 11.911,
+    "static_ip": true,
+    "dhcp_state": 0,
+    "ip_conflict": false,
+    "logins": 1,
+    "login_failures": 0,
+    "commands": 22,
+    "malformed_commands": 0,
+    "transfers": 4,
+    "acked_bytes_including_listings": 4082,
+    "uploads": 0,
+    "local_write_unlock": true,
+    "errors": 0,
+    "warnings": 1,
+    "warning_reason": "Configured sensitive export root",
+    "filesystem_errors": 2,
+    "filesystem_error_reason": "LIST /-a and /-al probes",
+    "service_stopped_seconds": 142.392,
+    "shutdown_requested_seconds": 142.399,
+    "address_cleared": true
+  },
+  "private_evidence": "local/system-network-002/events.log (ignored; not bundled)",
+  "operator_observation": "Done; startup FTP OFF / Writes OFF / Root pending config text remained on bottom screen despite current service state.",
+  "display_issue": "Confirmed static row-5 boot text; live FTP status updates row 10. Removed redundant startup line in source; separate build verification.",
+  "not_established": [
+    "Exact cold-launch procedure and subsequent normal boot not separately confirmed",
+    "Multiple saved-network selection and saved static profile remain untested"
+  ]
+}

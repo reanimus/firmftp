@@ -56,7 +56,7 @@ The level expression is shown exactly where a template has conditional severity.
 | E01 | `level` | state | `%s (result %lu)` | Explicit level: progress DEBUG, failure ERROR, negative-test pass INFO. See state table. No substring classification. [source](../source/arm11/main.c) |
 | E02 | `INFO` | service | `Stopping service` | Once on B/START request. [source](../source/arm11/main.c) |
 | E03 | `unlocked?INFO:WARN` | FTP | `Local write unlock %s (%s uploads)` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/arm11/main.c) |
-| E04 | `INFO` | network | `Scanning for configured network` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
+| E04 | `INFO` | network | `Scanning for Wi-Fi networks` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E05 | `INFO` | network | `Connected; FTP service ready at %u.%u.%u.%u:%u` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E06 | `INFO` | network | `Connecting to configured network` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E07 | `DEBUG` | recovery | `Attempt %llu ended: radio %s, scan %s, session %s; served %s, cleanup %s` | DEBUG per completed attempt; high-level outcome is a separate network message. [source](../source/arm11/main.c) |
@@ -427,3 +427,43 @@ Loader progress stages (`FW NAND OPEN`, `FW NAND READ`, `FW CONTENT CHECK`,
 `FW NCCH DECRYPT`, `FW CODE UNPACK`, `FW TYPE4 EXTRACT`) use the existing DEBUG
 stage log. Cancellation is not logged as a firmware error. Differing reference
 blob hashes retain the single WARN documented above.
+
+## Saved system networks
+
+Source `network`; normal per-output filters apply. SSIDs, BSSIDs, PMKs, passphrases
+and raw save contents are never included.
+
+| Level | Template | Frequency |
+| --- | --- | --- |
+| INFO | `Loaded %u saved network(s) from NAND` | Initial load or full restart |
+| WARN | `Skipped %u unsupported or invalid saved network record(s)` | When a successful load skipped records |
+| INFO | `Connecting using saved network slot %u (%s)` | Selected slot and DHCP/static mode after each successful scan |
+| ERROR | `System network loading failed (result %lu); configure an explicit SSID to override` | Terminal input failure |
+
+`SYSTEM NETWORKS` is a DEBUG stage; `FAIL SYSTEM NETWORKS` preserves the numeric
+error on screen. A saved-profile scan with no compatible AP follows the existing
+recoverable AP-not-found path.
+
+### Explicit legacy Wi-Fi modes
+
+| Message | Level | Trigger |
+| --- | --- | --- |
+| `network: Connecting with WPA2/AES`, `WPA1/TKIP`, `WPA1/AES`, `WPA2/TKIP`, or `WEP` | INFO | Each initialized connection attempt; no SSID/key |
+| `network: TKIP integrity failure; disconnected for 60 seconds before retrying` | WARN | Valid firmware MIC-error event and recoverable teardown |
+
+Developer stage names now use `AP SELECT` and `WPA KEYS VERIFIED` for both WPA
+versions. The legacy no-compatible-AP enum retains its numeric value; its readable
+error is now `NO_COMPATIBLE_AP`. WEP bypasses the WPA/EAPOL stages.
+
+
+### WEP target statistics
+
+DEBUG snapshots/exit diagnostics now include `target_stats` (enabled, pending,
+disabled, requests, reports, timeouts, send failures, invalid reports, command
+errors/code, report bytes and last report time) and `target_tx_packets` /
+`target_rx_packets` with failures, retries, CRC errors, key misses and decryption
+errors. These are saturating totals per connection attempt from the target's
+interval reports. Zero reports means unavailable telemetry, not zero radio errors.
+WEP-only five-second sampling updates RAM without periodic log output. INFO and
+normal display responsiveness are unchanged. `wifi_profile` now says
+`configured-cipher` instead of incorrectly labeling every mode `cipher4`.

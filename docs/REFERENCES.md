@@ -120,3 +120,13 @@ allows SIZE refusal when conversion/counting overhead is excessive; §5 explains
 why ASCII restart offsets require conversion-aware mapping. This implementation
 returns 550 for ASCII SIZE and 504 for ASCII REST instead of using local offsets.
 No additional imported source or dependency was needed.
+
+### Saved system-network configuration (SOURCE_REVIEWED)
+
+The read-only loader extends the existing pinned GM9 NAND foundation. New
+`source/system_save.c` implements bounded DISA/DPFS/IVFC/SAVE parsing, referencing
+GM9 `disadiff.c`, `saveexsv.c` and `ifat_common.h` at
+`f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2`. `saved_networks.c` decodes CFG Wi-Fi
+blocks using 3dbrew Config Savegame revision 23867 and the documented AC security
+enum. No OS services, new dependency, write API or private input was imported.
+Detailed pinned links and uncertainties are in [SYSTEM-NETWORKS](SYSTEM-NETWORKS.md).

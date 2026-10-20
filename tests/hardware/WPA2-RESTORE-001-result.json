@@ -1,0 +1,54 @@
+{
+  "test_id": "WPA2-RESTORE-001",
+  "evidence": "HARDWARE_PASS",
+  "scope": "Return to the regular WPA2/AES network after legacy tests: one NAND-saved profile, DHCP, FTP login/listings and clean service teardown. No file transfer integrity test claimed.",
+  "build_id": "e164b29ab060",
+  "artifact_sha256": "6c4fe78767b73bcf5d2d9b9f8a3c45216045ad524563763eb5e683259308e7db",
+  "operator_observation": "Just tested that the regular WPA2 network settings work again.",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "ap_setup": "Existing TP-Link Omada EAP660 network; exact selected AP not recorded",
+  "security": "WPA2/AES",
+  "configuration_source": "NAND saved network, slot 1; one loaded profile",
+  "ip_mode": "DHCP",
+  "ready_seconds": 11.894,
+  "stopped_seconds": 35.102,
+  "exit_diagnostics_seconds": 35.108,
+  "keys_submitted": 2,
+  "sync_submitted": 4,
+  "host_ip_rx_frames": 183,
+  "host_ip_rx_bytes": 26138,
+  "host_ip_tx_frames": 122,
+  "host_ip_tx_bytes": 11372,
+  "ftp_sessions": 1,
+  "ftp_logins": 1,
+  "ftp_login_failures": 0,
+  "ftp_commands": 17,
+  "ftp_transfers": 2,
+  "ftp_file_read_bytes": 0,
+  "ftp_acked_bytes_including_listings": 3479,
+  "ftp_uploads": 0,
+  "ftp_fs_errors": 2,
+  "ftp_io_errors": 0,
+  "listing_failures": [
+    {
+      "result": 550,
+      "bytes": 0,
+      "dash_prefixed": true
+    },
+    {
+      "result": 550,
+      "bytes": 0,
+      "dash_prefixed": true
+    }
+  ],
+  "clean_teardown": true,
+  "error_level_records": 0,
+  "limits": [
+    "The mounted INI now selects saved networks/DHCP; it differs from the earlier restored explicit-SSID/static-IP backup. No SD changes made while collecting this result.",
+    "No file upload/download or independent hash comparison in this run.",
+    "Latest release-mode binary not tested by this debug run.",
+    "Exact cold-launch procedure, physical power-off and normal boot not separately confirmed.",
+    "No private addresses, credentials, paths or raw logs included."
+  ]
+}

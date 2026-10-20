@@ -1,6 +1,6 @@
 # Configuration
 
-Current payloads read only `sd:/3ds/firmftp/firmftp.ini`. Start from the public
+The runtime INI is `sd:/3ds/firmftp/firmftp.ini`. Start from the public
 [template](../config/firmftp.ini), filling private values locally. It deliberately
 has no usable credentials. The complete commented
 [firmftp.ini.defaults reference](../config/firmftp.ini.defaults) lists every
@@ -17,9 +17,13 @@ fail visibly before serving. Credentials are never printed in parse errors.
 | --- | --- |
 | `schema` | Required: `firmftp-v1` |
 | `export_root` | Required; template `sd:/ftp/` |
-| `firmware_profile` | Required: `ar6014-nwm-11264` |
+| `firmware_profile` | `ar6014-nwm-11264` (only supported profile) |
 | `nand_keys_path` | `sd:/gm9/out/aeskeydb.bin`; optional SD AES key database for NAND loading; see [firmware](FIRMWARE.md) |
-| `ssid` | Required network name, 1–32 UTF-8 bytes |
+| `ssid` | Empty/omitted: saved NAND networks; otherwise 1–32 UTF-8 bytes |
+| `wifi_security` | `wpa2-aes`; also `wpa-tkip`, `wpa-aes`, `wpa2-tkip`, `wep` |
+| `wifi_wep_key_hex` | WEP only; 10, 26 or 32 hex digits, instead of a WPA credential |
+| `wifi_wep_key_index` | WEP only; transmit slot 0–3, default 0 |
+| `wifi_wep_auth` | WEP only; `open` (default) or `shared` |
 | `wifi_passphrase` | 8–63 printable ASCII characters; derived on console |
 | `wifi_pmk` | Alternative to passphrase: exactly 64 hex digits |
 | `ip_mode` | `dhcp`; `static` uses the manual IPv4 fields below |
@@ -40,14 +44,84 @@ fail visibly before serving. Credentials are never printed in parse errors.
 | `log_file_max_bytes` | 1048576; 4096–16777216 bytes per rotating file, including header |
 | `log_keep_files` | 8; 1–32 files total, including the active file |
 
-Specify exactly one Wi-Fi credential form. `scan_ssid_hex` remains an alternative
+With an explicit nonempty SSID, specify exactly one Wi-Fi credential form. `scan_ssid_hex` remains an alternative
 to `ssid` for arbitrary SSID bytes; never specify both. `allow_log_write` remains
 an alias for `log_file`; specifying both is invalid. File log size/count settings
 are optional, so existing unified INIs receive the new rotation defaults.
 
+## Wi-Fi security modes
+
+To change the existing SD configuration using local prompts, run from the
+repository root:
+
+```sh
+python3 tools/configure_wifi.py --sd-root /Volumes/Depth
+```
+
+Select a security mode, enter the network name and repeat the hidden key/password.
+Alternatively select the mode with `--security wpa-tkip`, `wpa-aes`, `wep`,
+`wpa2-aes` or `wpa2-tkip`. Credentials are not command-line arguments. WEP accepts
+literal ASCII keys (5/13/16 characters) or hex keys (10/26/32 digits); WEP-128
+requires 13 characters or 26 digits. An AP's vendor-specific WEP passphrase
+generator is not supported: use its resulting key.
+
+The helper replaces the Wi-Fi fields, removes incompatible prior credentials,
+and preserves other settings/comments, including current IPv4 settings.
+Use `--dhcp` to clear static settings when changing to a different LAN that uses
+DHCP. It validates the complete INI and syncs/verifies a temporary file before
+replacement, refuses concurrent edits, and creates no persistent credential
+backup. Existing FTP credentials must already be valid. Eject normally afterward.
+The helper works with build `4e4bd03d3db6`; no FIRM redeployment is needed.
+
+Existing INIs keep WPA2-Personal/AES. Select other modes explicitly with
+`wifi_security`; WPA1 and WEP are legacy security modes. WPA uses the existing
+passphrase or PMK field. Both AP pairwise and group ciphers must match the selected
+AES or TKIP mode; mixed AES-pairwise/TKIP-group is not selected automatically.
+
+For WEP, remove the WPA credential and set `wifi_security=wep` plus
+`wifi_wep_key_hex`. The default key slot is 0 (often shown as key 1 by APs).
+Choose `wifi_wep_auth=shared` only when required by that AP; the default `open`
+means open-system authentication **with WEP encryption**, not an unencrypted AP.
+Only the configured WEP key is installed and used for transmission/reception;
+empty slots are omitted, matching native NWM. The AP's other keys are not loaded.
+Explicit INI WEP-128 with open-system authentication, slot 0 and static IPv4
+has passed initial connection, FTP listings and download on the test console. See
+[WEP setup and evidence](WPA-SUPPLICANT.md).
+Saved WEP uses decoded keys from NAND, slot 0 and open-system authentication.
+Use explicit INI settings for shared authentication or another slot.
+
+WPA1/TKIP and WPA1/AES have passed initial connection and FTP traffic on the
+test console. WPA2/TKIP, other WEP configurations and legacy rekey remain
+hardware-pending. See
+[security integration](WPA-SUPPLICANT.md). WEP has no WPA handshake to confirm a
+key; a wrong WEP key may associate and then time out obtaining an IP address.
+
+## Saved system networks
+
+Omit `ssid` (and `scan_ssid_hex`), or leave the chosen representation empty, to
+read the console's saved Wi-Fi connections from NAND. No extra setting is needed.
+The strongest scanned compatible network wins; equal signal strength prefers
+saved-slot order. Each network carries its own cached WPA key and DHCP/static
+address, netmask and gateway. Enabled WPA/WPA2-Personal AES/TKIP and WEP records are supported;
+unsupported/invalid records are skipped, never downgraded. No supported records
+or an unreadable save causes a visible error. Valid profiles whose APs are absent
+continue scanning until a network appears or the operator exits.
+
+**Without an explicit SSID, all INI Wi-Fi security/key options and `ip_mode`, `ip_address`,
+`ip_netmask`, `ip_gateway` values are ignored**, including incomplete or invalid
+IP values. Syntax/size/duplicate-key rules still apply. They never supplement a
+saved profile. Saved DNS/proxy/MTU settings are not applied: the FTP server needs
+no DNS/proxy client and retains its normal interface MTU.
+
+A nonempty SSID selects only that INI network and bypasses system-network reads,
+even when that AP is absent or its credentials are wrong. It may independently
+load radio firmware from NAND if no SD firmware override exists.
+Saved networks use the same optional `nand_keys_path` as NAND firmware loading.
+See [saved-network implementation and limits](SYSTEM-NETWORKS.md).
+
 ## Manual IPv4
 
-DHCP remains the default when `ip_mode` is omitted. To use a fixed address:
+For an explicit INI SSID, DHCP remains the default when `ip_mode` is omitted. To use a fixed address:
 
 ```ini
 ip_mode=static
@@ -94,7 +168,10 @@ also when exporting the entire SD. No other volume or virtual filesystem is expo
 
 ## Reload and compatibility
 
-Network recovery reloads Wi-Fi/FTP settings and relocks writes. Logging allocation,
+Network recovery reloads INI Wi-Fi/FTP settings and relocks writes. Saved profiles
+are cached privately during rescans; each scan reselects the strongest available
+compatible network and its IP settings. Switching to an explicit SSID clears that
+cache. A full radio restart reloads the saved profiles. Logging allocation,
 filter and rotation limits are selected once at boot. Restart to change logging.
 Older payloads may reject new INI keys or require the fixed sd:/ftp/ root; restore
 the matching private INI before rollback. The migration tool preserves old files

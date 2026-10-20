@@ -65,9 +65,9 @@ def package(mode):
     files['TEST_REQUEST.md']=request(m).encode()
     files['sd/3ds/firmftp/firmftp.ini']=(ROOT/'config/firmftp.ini').read_bytes()
     # Keep setup-guide links valid as well as providing the installable SD layout.
-    for name in ('firmftp.ini', 'firmware-profiles.json'):
+    for name in ('firmftp.ini', 'firmftp.ini.defaults', 'firmware-profiles.json'):
         files['config/'+name]=(ROOT/'config'/name).read_bytes()
-    for helper in ('setup_ftp.py','ftp_read_client.py','ftp_fixtures.py','ftp_client.py','file_management_client.py','compatibility_client.py','compatibility_extras_client.py','upload_resume_client.py','ftp_interop_client.py','ftp_listing_client.py','ftp_ascii_client.py','reliability_client.py','ftp_capture.py','export_root.py','firmftp_config.py'):
+    for helper in ('configure_wifi.py','setup_ftp.py','ftp_read_client.py','ftp_fixtures.py','ftp_client.py','file_management_client.py','compatibility_client.py','compatibility_extras_client.py','upload_resume_client.py','ftp_interop_client.py','ftp_listing_client.py','ftp_ascii_client.py','reliability_client.py','ftp_capture.py','export_root.py','firmftp_config.py'):
         files[helper]=(ROOT/'tools'/helper).read_bytes()
     files['prepare_sd.py']=(ROOT/'tools/prepare_sd.py').read_bytes()
     files['setup_auth.py']=(ROOT/'tools/setup_auth.py').read_bytes()

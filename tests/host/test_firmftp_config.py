@@ -19,6 +19,32 @@ class UnifiedConfig(unittest.TestCase):
         (self.private/'m3.ini').write_bytes(self.wifi);(self.private/'m4.ini').write_bytes(self.ftp);(self.private/'m3-psk.txt').write_bytes(b' passphrase #= \r\n')
     def target(self,data):
         return subprocess.check_output([str(ROOT/'build/host/test-firmftp-config'),'--parse'],input=data)==b'\0'
+    def test_legacy_security_parity(self):
+        cfg.migrate(self.root)
+        base=b'\n'.join(line for line in (self.private/'firmftp.ini').read_bytes().split(b'\n')
+                        if not line.startswith(b'wifi_passphrase='))+b'\n'
+        modes=(b'wpa2-aes',b'wpa-tkip',b'wpa-aes',b'wpa2-tkip',b'wep',b'open',b'auto',b'WPA',b'')
+        credentials=(b'wifi_passphrase=testing password',b'wifi_pmk='+b'01'*32,
+                     b'wifi_wep_key_hex='+b'01'*5,b'wifi_wep_key_hex='+b'00'*13,
+                     b'wifi_wep_key_hex='+b'10'*16,b'wifi_wep_key_hex='+b'01'*6,
+                     b'wifi_wep_key_hex=001122GGAA')
+        for mode in modes:
+            for credential in credentials:
+                for options in (b'',b'wifi_wep_auth=open\n',b'wifi_wep_auth=shared\nwifi_wep_key_index=3\n',
+                                b'wifi_wep_auth=auto\n',b'wifi_wep_key_index=4\n'):
+                    wep=credential.startswith(b'wifi_wep_key_hex=')
+                    valid=(mode==b'wep' and wep and len(credential.split(b'=')[1]) in (10,26,32)
+                           and b'GG' not in credential and b'auto' not in options and b'=4' not in options)
+                    valid |= mode in modes[:4] and not wep and not options
+                    data=base+b'wifi_security='+mode+b'\n'+credential+b'\n'+options
+                    with self.subTest(mode=mode,credential=credential,options=options):
+                        self.assertEqual(self.target(data),bool(valid))
+                        if valid:cfg.parse(data)
+                        else:
+                            with self.assertRaises(ValueError):cfg.parse(data)
+        orphan=base.replace(b'ssid=Cafe #=\n',b'ssid=\n')+b'wifi_security=invalid\nwifi_wep_key_hex=garbage\nwifi_wep_auth=bad\n'
+        self.assertTrue(self.target(orphan));self.assertNotIn(b'wifi_security',cfg.parse(orphan))
+
     def test_configurable_export_root(self):
         cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
         good=['sd:/','sd:/3DS/','sd:/3ds/FirmFTP/child/','sd:/LUMA/payloads/','sd:/luma/','sd:/F0000001.TMP/','sd:/ftp/','sd:/Shared files/Nested/','sd:/FTP/','sd:/3ds/shared/','sd:/luma/shared/','sd:/3ds/firmftp-other/','sd:/'+('a'*106)+'/']
@@ -30,6 +56,22 @@ class UnifiedConfig(unittest.TestCase):
                 if value in good:self.assertEqual(cfg.parse(data)[b'export_root'],value.encode())
                 else:
                     with self.assertRaises(ValueError):cfg.parse(data)
+
+    def test_system_network_fallback_parity(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        base=b'\n'.join(line for line in base.split(b'\n') if not line.startswith((b'ssid=',b'wifi_passphrase=',b'firmware_profile=')))
+        for ssid in (b'',b'ssid=\n',b'scan_ssid_hex=\n'):
+            for orphan in (b'',b'wifi_passphrase=\n',b'wifi_pmk=invalid\n',
+                           b'ip_mode=static\nip_address=invalid\n',
+                           b'ip_mode=invalid\nip_gateway=999\n'):
+                data=base+ssid+orphan
+                self.assertTrue(self.target(data))
+                effective=cfg.parse(data)
+                self.assertFalse(set(effective)&{b'wifi_passphrase',b'wifi_pmk',b'ip_mode',b'ip_address',b'ip_gateway'})
+                self.assertFalse(self.target(data+b'ssid=Explicit\n'))
+        for duplicate in (b'ssid=\nscan_ssid_hex=\n',b'wifi_pmk=\nwifi_passphrase=\n',b'ip_mode=static\nip_mode=dhcp\n'):
+            self.assertFalse(self.target(base+duplicate))
+            with self.assertRaises(ValueError):cfg.parse(base+duplicate)
 
     def test_static_ipv4_parity(self):
         cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()

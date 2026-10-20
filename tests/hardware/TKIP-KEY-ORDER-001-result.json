@@ -1,0 +1,25 @@
+{
+  "test_id": "TKIP-KEY-ORDER-001",
+  "evidence": "HARDWARE_PASS",
+  "build_id": "5145d50dab1e",
+  "scope": "WPA1/TKIP association, initial pairwise/group keys, static IPv4 and FTP traffic; operator reports works fine.",
+  "ready_seconds": 12.685,
+  "keys_submitted": 2,
+  "key_mask": 3,
+  "group_replies_submitted": 2,
+  "ftp_logins": 1,
+  "ftp_transfers": 7,
+  "ftp_download_acked_bytes": 5300,
+  "ftp_fs_errors": 2,
+  "mic_failure_warnings": 0,
+  "error_level_lines": 0,
+  "local_shutdown_logged": true,
+  "operator_observation": "Works fine this time.",
+  "limits": [
+    "No independently reported file hash",
+    "Seven transfers are aggregate counters, not proof of seven file downloads",
+    "GTK renewal not established by repeated group replies",
+    "Exact cold-launch and normal-boot observations not separately confirmed",
+    "Legacy AP model not yet recorded"
+  ]
+}

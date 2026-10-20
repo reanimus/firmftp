@@ -7,12 +7,13 @@ guides agents through the codebase, maintenance workflow and ownership rules.
 | Document | Purpose |
 | --- | --- |
 | [README](../README.md) | Product overview, setup and controls |
-| [Release candidate](RELEASE.md) | Supported scope, evidence, remaining acceptance and upgrade |
+| [Release status](RELEASE.md) | Supported scope, evidence, remaining acceptance and upgrade |
 | [Configuration](CONFIGURATION.md) | The single INI, defaults and validation |
 | [FTP](FTP.md) | Commands, storage behavior and limits |
 | [Logging](LOGGING.md) | Severity, scrolling, file rotation and failure behavior |
 | [Message audit](LOG-MESSAGE-AUDIT.md) | Log templates and their levels |
-| [Firmware preparation](FIRMWARE.md) | Local extraction of the operator's firmware |
+| [Saved system networks](SYSTEM-NETWORKS.md) | Read-only NAND configuration fallback and selection |
+| [Firmware preparation](FIRMWARE.md) | Read-only NAND loading and local SD firmware overrides |
 | [Build/testing](TESTING.md) | Reproducible commands, support matrix and evidence index |
 | [Dependencies](DEPENDENCIES.md) | Pinned submodules, generated subsets, local patches and offline source builds |
 | [C/C++ coding style](CODING_STYLE.md) | Readability conventions, formatter scope and checks |
@@ -27,6 +28,10 @@ guides agents through the codebase, maintenance workflow and ownership rules.
 [the supplicant port](WPA-SUPPLICANT.md) retain register/protocol provenance and
 experiments. Earlier pass/fail claims apply only to their named artifacts.
 Current FTP and lifecycle behavior supersede the older M4–M6 descriptions.
+The [native WEP ordering analysis](WEP-NATIVE-ORDER.md) records the distinction
+between open-system and shared-key installation in the user's NWM module, the
+failed experiments, target-statistics diagnostic and successful credential-lifetime
+correction.
 
 The pre-consolidation [status history](history/STATUS-2026-10-10.md),
 [later implementation history](history/STATUS-2026-10-15-pre-release.md),

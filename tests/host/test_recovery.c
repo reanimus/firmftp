@@ -54,6 +54,11 @@ int main(void) {
   assert(!r.retries && !r.restarts);
   assert(recovery_next(&r, RADIO_OK, WIFI_TRANSPORT, RADIO_HTC_TIMEOUT, true)
              .action == RECOVERY_RESTART);
+  RecoveryStep mic =
+      recovery_next(&r, RADIO_OK, WIFI_TKIP_MIC_FAILURE, RADIO_IO, true);
+  assert(mic.action == RECOVERY_RESCAN && mic.wait_ms == 60000);
+  assert(recovery_next(&r, RADIO_OK, WIFI_TKIP_MIC_FAILURE, RADIO_OK, false)
+             .action == RECOVERY_STOP);
   r.retries = UINT32_MAX;
   assert(loss(&r).action == RECOVERY_RESCAN &&
          r.retries == (uint64_t)UINT32_MAX + 1);

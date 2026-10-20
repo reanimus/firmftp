@@ -51,7 +51,8 @@ as a substitute for inter-CPU coherency.
   validated RAM firmware upload, calibration through the reviewed native path.
 - HTC/WMI: bounded endpoint/credit queues, management events, Ethernet conversion.
 - Security: pinned upstream supplicant state machine; bounded native OS/driver,
-  crypto and RNG adapters. WPA2/CCMP only; no silent security downgrade.
+  crypto and RNG adapters. Explicit WPA/WPA2 cipher policies and static WEP keys;
+  no silent security downgrade. Legacy native modes remain hardware-pending.
 - IP: lwIP 2.2.1, NO_SYS=1 raw API, IPv4 DHCP or static settings, ARP/ACD/ICMP/TCP. No sockets/netconn.
 - FTP/storage: per-session state and copied commands; asynchronous ARM9 operations.
 - Logging: bounded event metadata, application-context formatting, independent
@@ -65,6 +66,19 @@ waits and operations retain deadlines even though service/reconnection are unlim
 Fatal IPC timeout preserves stage/stack diagnostics rather than speculatively reusing
 owned buffers. Panic requests ARM9 cleanup and retains local power-off controls.
 Stack dumps may contain sensitive material; normal logs exclude credentials.
+
+## Credential lifetime
+
+ARM11 prepares private `WifiAuthMaterial` before wiping parsed INI secrets.
+This buffer owns the PMK, device nonce and (for WEP) selected static key until
+scanning finishes and authentication starts. Both startup and reconnect use
+this handoff; saved-profile selection copies into the same material after its
+scan. Authentication copies WEP bytes into a bounded pending action. After
+TCP/IP seeding, the caller erases material; submission/teardown erases the action.
+Failure/cancellation cleanup also clears material. Never read credential bytes
+from `settings` after `firmftp_config_clear_key()`. Saved profiles remain in a
+separate bounded private cache for rescans and are cleared on explicit override
+or terminal cleanup. No key bytes or key fingerprints enter logs.
 
 ## IPv4 configuration
 
@@ -231,7 +245,7 @@ CRYPT additionally invalidates its in/out data on ARM9. Reads/decryption are at
 most 16 KiB; SDMMC/TMIO keep their bounded waits, AES has a 250 ms deadline and
 each NAND operation has a four-second/read-count bound. ARM11 pumps UI while
 waiting, drains accepted jobs after cancellation, and unconditionally closes
-private NAND state before releasing buffers. Private key bytes never cross IPC.
+private NAND state before releasing buffers. AES key-database bytes never cross IPC.
 
 Temporary FCRAM is at most 16 MiB for NCCH plus 8 MiB for expanded `.code`.
 The selected four blobs are copied into the persistent 44,608-byte firmware
@@ -244,3 +258,20 @@ programming or runtime NAND service is available after loader cleanup.
 
 See [firmware](FIRMWARE.md) for the selection table, integrity checks, unsupported
 crypto and distinction from a full Nintendo signature-verification chain.
+
+## Private saved-network reader
+
+An omitted/empty INI SSID enables `NWM_OPEN_CONFIG`, a second fixed-file operation
+on the same serialized read-only mount. ARM11 pauses logging, reads the bounded
+system save, validates its active DISA/DPFS/IVFC/SAVE structure, and extracts the
+three Wi-Fi blocks from `/config`. Wi-Fi PMKs cross the private IPC as part of
+that save; AES key-database bytes still remain on ARM9. All temporary save data
+is wiped before freeing (maximum 4 MiB + 32 KiB), while up to six minimal private
+profiles remain in `.ftp_work` for rescans. No NAND volume reaches FTP.
+
+The scan observer reuses the existing RSN filter for each configured profile.
+After scanning, selection copies the chosen SSID and its paired DHCP/static
+settings and obtains fresh device entropy using its cached PMK. Strongest RSSI
+wins, ties prefer slot order. An INI SSID bypasses the reader and clears the saved
+profile cache. See [saved system networks](SYSTEM-NETWORKS.md) for supported save
+layouts, validation/trust limits and evidence.

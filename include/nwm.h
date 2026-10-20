@@ -5,9 +5,9 @@
 #include <stdint.h>
 
 // Internal read-only NWM loader. No NAND filenames, writes or other titles are
-// exposed through its IPC interface. All offsets are bytes unless named
-// sectors.
-// GodMode9 BuildKeyDb writes an unencrypted database here.
+// exposed through its IPC interface. The fixed system config save is also
+// readable. All offsets are bytes unless named sectors. GodMode9 BuildKeyDb
+// writes an unencrypted database here.
 #define NWM_KEYS_DEFAULT "sd:/gm9/out/aeskeydb.bin"
 enum {
   NWM_KEYS_PATH_MAX = 112,
@@ -19,7 +19,8 @@ enum {
   NWM_OPEN = 1,
   NWM_READ,
   NWM_CRYPT,
-  NWM_CLOSE
+  NWM_CLOSE,
+  NWM_OPEN_CONFIG
 };
 typedef enum {
   NWM_OK = 0,
@@ -105,3 +106,14 @@ NwmError nwm_keydb(const uint8_t *data,
                    size_t size,
                    unsigned unit,
                    const uint8_t *selected[7]);
+
+// ARM11 application-context IPC helper. Caller drains/pauses logging first.
+// Cancellation drains the outstanding command before buffers may be freed.
+uint32_t nwm_request_native(const void *input,
+                            uint32_t input_size,
+                            void *output,
+                            uint32_t output_size,
+                            unsigned operation,
+                            uint32_t offset,
+                            unsigned section,
+                            bool (*cancel)(void));
