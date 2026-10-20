@@ -333,6 +333,9 @@ size_t ftp_upload_receive(FtpSession *session,
 
 /** Take accumulated wire-byte credit after the corresponding storage writes. */
 size_t ftp_upload_credit(FtpSession *session);
+/** Mark EOF only after all adapter-buffered bytes reach the core. Later data
+ * socket loss does not cancel storage completion; ABOR/control loss still can.
+ */
 void ftp_upload_eof(FtpSession *session);
 bool ftp_upload_native_unlock(void);
 bool ftp_upload_unlock(FtpConfig *session_config);
@@ -383,3 +386,9 @@ const FtpResult *ftp_server_result(void);
 
 // Application-only: latch an owned ARM9 result without releasing FTP buffers.
 bool ftp_native_storage_yield(void);
+
+/** Native application-context recovery check, paired with core drained state.
+ * False while an accepted request is pending/uncollected or after any failed
+ * native close (ARM9 retains that handle/lock). Reload must not erase this
+ * evidence. Historical write/publish errors alone do not make it false. */
+bool ftp_native_storage_safe(void);

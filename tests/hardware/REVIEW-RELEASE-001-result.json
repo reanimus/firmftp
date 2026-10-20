@@ -1,0 +1,76 @@
+{
+  "test_id": "REVIEW-RELEASE-001",
+  "evidence": "HARDWARE_PASS",
+  "scope": "One release cold launch with NAND firmware loading, saved WPA2 profile/DHCP, concurrent binary/ASCII integrity, cancellation/QUIT, retained-file SD readback and clean shutdown.",
+  "build_id": "firmftp-release-ac6ba6670f88",
+  "artifact_sha256": "357639b116da90f064294a0453fedca8d1eb4480c3247b8575c7f65b24ac5775",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "ap_setup": "Existing TP-Link Omada EAP660 network",
+  "security": "WPA2/AES",
+  "ip_mode": "DHCP",
+  "operator_confirmed": {
+    "direct_luma_cold_launch": true,
+    "normal_boot_afterward": true
+  },
+  "firmware": {
+    "source": "NAND",
+    "nwm_version": 11264,
+    "loaded_seconds": 0.652,
+    "key_database_entries_applied": 1,
+    "verified_blobs": 4,
+    "fingerprint_mismatch_mask": 0
+  },
+  "configuration_source": "One NAND saved network; selected slot 1",
+  "startup_ready_seconds": 17.925,
+  "connection_attempts": {
+    "initial": "DISCONNECTED; clean cleanup",
+    "retry": "PASS"
+  },
+  "client": {
+    "test_id": "RELIABILITY-002",
+    "result": "PASS",
+    "checks": {
+      "create disposable directory": "PASS",
+      "concurrent mixed soak": "PASS",
+      "final sentinel integrity": "PASS"
+    },
+    "requested_seconds": 0,
+    "soak_seconds": 16.088,
+    "workers": 2,
+    "upload_mode": "direct",
+    "rounds": 1,
+    "completed_jobs": 2,
+    "binary_jobs": 1,
+    "ascii_jobs": 1,
+    "elapsed_seconds": 16.316,
+    "thirty_minute_soak": false,
+    "recovery": "NOT_RUN",
+    "sentinel_sha256": "ba9fa32258312eade67d57ca3ba84a42deb4726882f4be005f0c4d03c6888f7a"
+  },
+  "sd_readback": {
+    "sentinel.bin": {
+      "result": "PASS",
+      "bytes": 1033,
+      "sha256": "ba9fa32258312eade67d57ca3ba84a42deb4726882f4be005f0c4d03c6888f7a"
+    }
+  },
+  "shutdown": {
+    "service_stopped_seconds": 61.801,
+    "shutdown_logged_seconds": 61.808,
+    "cleanup": "clean"
+  },
+  "error_level_records": 0,
+  "ftp_fs_errors": 0,
+  "max_observed_ftp_filesystem_operation_ms": 231,
+  "firmware_override_restored": true,
+  "restoration_receipt": "REVIEW-RELEASE-001-restoration.json",
+  "limits": [
+    "One release smoke run, not a long soak or release AP-loss test.",
+    "One key database entry was applied; this does not prove it was necessary or independently test boot-initialized keys alone.",
+    "NAND NWM v11264 on the documented console only; other firmware/console variants remain unverified.",
+    "Initial connection attempt disconnected and the next succeeded; AP-side cause was not measured.",
+    "Filesystem timing does not establish worst-case large/fragmented operation latency.",
+    "Raw logs and client report remain in ignored local/review-release-001; no private network data included."
+  ]
+}

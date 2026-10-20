@@ -737,6 +737,13 @@ void ftp_connected(FtpSession *session) {
 
 void ftp_data_lost(FtpSession *session) {
   session->connected = false;
+  // EOF is delivered only after the adapter has handed off every received
+  // byte. The remaining writes/sync/close/publication no longer need TCP.
+  // Preserve any cleanup already requested by ABOR, control loss or disk error.
+  if (session->uploading && session->upload_eof &&
+      session->result.transferring) {
+    return;
+  }
   if (session->result.transferring) {
     ++session->result.aborts;
     begin_transfer_cleanup(session, 426);
@@ -1351,7 +1358,8 @@ void ftp_tick(FtpSession *session, uint32_t now) {
     close_transfer_sockets(session);
   }
   if (session->result.transferring && session->state != FTP_CLEANUP &&
-      ((!session->connected && now - session->passive_at >= 15000u) ||
+      ((!session->connected && !(session->uploading && session->upload_eof) &&
+        now - session->passive_at >= 15000u) ||
        now - session->progress >= 60000u)) {
     ++session->result.aborts;
     begin_transfer_cleanup(session, session->connected ? 426 : 425);

@@ -14,8 +14,10 @@
 // Reserved FCRAM is initialized before configuration/radio startup. Keep this
 // large SD input buffer out of the small ARM11 image/heap region.
 static FTP_WORK uint8_t firmware_bytes[44608];
-static alignas(32) FHandle firmware_handle;
-static alignas(32) uint32_t firmware_count;
+static alignas(32) FHandle firmware_handle[8];
+static alignas(32) uint32_t firmware_count[8];
+_Static_assert(sizeof(firmware_handle) == 32 && sizeof(firmware_count) == 32,
+               "IPC scalar outputs must own their cache lines");
 static uint32_t load_sd(RadioFirmware *out,
                         uint8_t *failed_blob,
                         bool (*cancel)(void)) {
@@ -37,23 +39,23 @@ static uint32_t load_sd(RadioFirmware *out,
     if (n < 0 || (size_t)n >= sizeof(path)) {
       return RES_OUT_OF_RANGE;
     }
-    Result res = fOpen(&firmware_handle, path, FA_READ | FA_OPEN_EXISTING);
+    Result res = fOpen(firmware_handle, path, FA_READ | FA_OPEN_EXISTING);
     if (res) {
       return res;
     }
-    uint32_t size = fSize(firmware_handle);
+    uint32_t size = fSize(firmware_handle[0]);
     if (!radio_firmware_size_valid(profile, i, size) ||
         used > sizeof(firmware_bytes) || size > sizeof(firmware_bytes) - used) {
       res = RES_OUT_OF_RANGE;
     } else {
-      firmware_count = 0;
-      res =
-          fRead(firmware_handle, firmware_bytes + used, size, &firmware_count);
-      if (!res && firmware_count != size) {
+      firmware_count[0] = 0;
+      res = fRead(
+          firmware_handle[0], firmware_bytes + used, size, firmware_count);
+      if (!res && firmware_count[0] != size) {
         res = 203; /* Explicit short read. */
       }
     }
-    Result closed = fClose(firmware_handle);
+    Result closed = fClose(firmware_handle[0]);
     if (!res) {
       res = closed;
     }

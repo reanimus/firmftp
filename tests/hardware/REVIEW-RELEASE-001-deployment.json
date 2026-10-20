@@ -1,0 +1,20 @@
+{
+  "test_id": "REVIEW-RELEASE-001",
+  "hardware_status": "HARDWARE_PENDING",
+  "deployed_at_utc": "2026-10-20T17:47:29.144357+00:00",
+  "build_id": "firmftp-release-ac6ba6670f88",
+  "bytes": 485888,
+  "sha256": "357639b116da90f064294a0453fedca8d1eb4480c3247b8575c7f65b24ac5775",
+  "sd_readback": "PASS",
+  "configuration_preserved": true,
+  "boot_firm_preserved": true,
+  "debug_payloads_preserved": true,
+  "firmware_override": {
+    "state": "temporarily disabled by directory rename",
+    "original": "sd:/3ds/firmftp/firmware/ar6014-nwm-11264",
+    "backup": "sd:/3ds/firmftp/firmware/ar6014-nwm-11264.disabled-review-release-001",
+    "blob_readback": "PASS"
+  },
+  "key_files": "unchanged",
+  "restore_pending": true
+}

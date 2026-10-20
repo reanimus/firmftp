@@ -59,6 +59,7 @@ typedef struct {
   bool bad_channels;
   bool bad_helper_response;
   bool bad_scan;
+  bool malformed_neighbor;
   bool low_credit;
   bool return_credit;
   uint8_t ready[10], ready_flags, ready_endpoint, ready_trailer;
@@ -361,6 +362,11 @@ static SdioError transfer(
       }
       ++f->scans; /* Surplus word is never included in the scan list. */
       if (!f->scan_stall) {
+        if (f->malformed_neighbor) {
+          bss(f, 99);
+          // Corrupt the SSID IE length inside otherwise valid HTC/WMI framing.
+          f->queue[f->tail - 1][6 + 2 + 29] = 255;
+        }
         for (unsigned i = 0; i < f->network_count; ++i) {
           bss(f, i);
         }
@@ -611,6 +617,42 @@ static void persistent_scan_tests(void) {
   assert(f.uploads == uploads && r.service_active);
   f.cancel = true;
   assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_CANCELLED);
+}
+
+static void malformed_scan_observations(void) {
+  Fake f;
+  RadioTransport r;
+  setup(&f);
+  f.malformed_neighbor = true;
+  f.return_credit = true;
+  unsigned counts[3] = {0};
+  SdioLink link = {&f,
+                   transfer,
+                   direct,
+                   clock_ticks,
+                   cancelled,
+                   1,
+                   begin_service,
+                   NULL,
+                   NULL};
+  assert(radio_run_observed(&r,
+                            &link,
+                            &f.identity,
+                            &f.profile,
+                            &f.firmware,
+                            &f.config,
+                            NULL,
+                            observe,
+                            counts) == RADIO_OK);
+  assert(counts[0] == 1 && counts[1] == 1 && counts[2] == 1);
+  assert(r.result.rejected_bss == 1 && r.result.ap_count == 1);
+  assert(radio_begin_service(&r, 0));
+  assert(radio_rescan(&r, &f.config, observe, counts) == RADIO_OK);
+  assert(counts[0] == 1 && counts[1] == 2 && counts[2] == 2 &&
+         r.result.rejected_bss == 1 && r.result.ap_count == 1);
+  f.network_count = 0;
+  assert(radio_rescan(&r, &f.config, observe, counts) == RADIO_NO_NETWORKS);
+  assert(counts[1] == 2 && counts[2] == 3 && r.result.rejected_bss == 1);
 }
 
 static void observed_session(void) {
@@ -1239,12 +1281,60 @@ static void decoder_tests(void) {
   assert(radio_decode_wmi(&d, event, sizeof(event)) == RADIO_OK &&
          d.result.ap_count == 1 && d.result.target_count == 1);
   event[31] = 4;
-  assert(radio_decode_wmi(&d, event, sizeof(event)) == RADIO_WMI_FORMAT &&
+  assert(radio_decode_wmi(&d, event, sizeof(event)) == RADIO_OK &&
+         d.event_ignored && d.result.rejected_bss == 1 &&
          d.result.ap_count == 1);
   event[31] = 3;
   p16(event + 2, 2484);
-  assert(radio_decode_wmi(&d, event, sizeof(event)) == RADIO_CHANNEL_LIST);
+  assert(radio_decode_wmi(&d, event, sizeof(event)) == RADIO_CHANNEL_LIST &&
+         !d.event_ignored && d.result.rejected_bss == 1);
   p16(event + 2, 2412);
+  for (unsigned malformed = 0; malformed < 8; ++malformed) {
+    uint8_t beacon[80] = {0};
+    memcpy(beacon, event, sizeof(event));
+    size_t length = sizeof(event);
+    switch (malformed) {
+      case 0:  // Incomplete final IE header.
+        beacon[length++] = 221;
+        break;
+      case 1:  // Duplicate SSID, even if the second instance is empty.
+        length += 2;
+        break;
+      case 2:  // No SSID.
+        beacon[30] = 1;
+        break;
+      case 3:  // Oversized SSID with a complete payload.
+        beacon[31] = 33;
+        length = 32 + 33;
+        break;
+      case 4:  // Unsupported RSN version.
+        beacon[length++] = 48;
+        beacon[length++] = 2;
+        beacon[length++] = 2;
+        beacon[length++] = 0;
+        break;
+      case 5:  // Duplicate RSN.
+        for (unsigned duplicate = 0; duplicate < 2; ++duplicate) {
+          beacon[length++] = 48;
+          beacon[length++] = 2;
+          beacon[length++] = 1;
+          beacon[length++] = 0;
+        }
+        break;
+      case 6:  // Truncated beacon fixed fields, intact firmware header.
+        length = 29;
+        break;
+      case 7:
+        beacon[8] = 1;  // Invalid multicast BSSID.
+        break;
+    }
+    uint32_t rejected = d.result.rejected_bss;
+    uint16_t accepted = d.result.bss_events;
+    assert(radio_decode_wmi(&d, beacon, length) == RADIO_OK &&
+           d.event_ignored && d.result.rejected_bss == rejected + 1 &&
+           d.result.bss_events == accepted && d.result.ap_count == 1 &&
+           d.result.target_count == 1);
+  }
   event[32] = 'x';
   for (unsigned i = 1; i < 32; ++i) {
     event[13] = (uint8_t)i;
@@ -1259,6 +1349,21 @@ static void decoder_tests(void) {
          d.result.target_count == 2);
   assert(d.result.ap_count ==
          32); /* Matching AP replaces an unmatched overflow entry. */
+  d.result.bss_events = d.result.ap_overflow = UINT16_MAX;
+  d.result.rejected_bss = UINT32_MAX;
+  event[13] = 33;
+  event[32] = 'x';
+  assert(radio_decode_wmi(&d, event, sizeof(event)) == RADIO_OK &&
+         !d.event_ignored && d.result.bss_events == UINT16_MAX &&
+         d.result.ap_overflow == UINT16_MAX);
+  event[31] = 255;
+  assert(radio_decode_wmi(&d, event, sizeof(event)) == RADIO_OK &&
+         d.event_ignored && d.result.rejected_bss == UINT32_MAX);
+  // Invalid framing and events outside a scan remain protocol errors.
+  assert(radio_decode_wmi(&d, event, 1) == RADIO_WMI_FORMAT);
+  assert(radio_decode_wmi(&d, event, 17) == RADIO_WMI_FORMAT);
+  d.result.scan_done = true;
+  assert(radio_decode_wmi(&d, event, sizeof(event)) == RADIO_WMI_FORMAT);
 }
 
 static void fuzz(void) {
@@ -1317,6 +1422,7 @@ int main(void) {
   firmware_versions();
   integration();
   observed_session();
+  malformed_scan_observations();
   service_tests();
   rescan_tests();
   persistent_scan_tests();

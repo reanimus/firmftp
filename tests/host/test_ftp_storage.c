@@ -26,6 +26,7 @@ static u32 next_result;
 static u32 last_cmd, last_args[6], last_n;
 static unsigned dir_reads;
 static unsigned dir_closes;
+static Result root_close_error;
 static char stat_leaf[FTP_ROOT_MAX];
 void cleanDCacheRange(const void *p, size_t n) {
   if (p == test_work) {
@@ -69,7 +70,7 @@ Result fReadDir(DHandle h, FILINFO *i, u32 n, u32 *count) {
 Result fCloseDir(DHandle h) {
   assert(h == 1);
   ++dir_closes;
-  return 0;
+  return root_close_error;
 }
 
 bool PXI_beginCmd(u32 cmd, const u32 *args, u32 n) {
@@ -294,6 +295,42 @@ int main(void) {
   assert(owner == &storage[0]);
   assert(owner->op == FTP_UPLOAD_WRITE && owner->data[0] == 0x7b);
   owner = NULL;
+  // A latched completion is still owned until the application collects it.
+  assert(ftp_native_storage_safe());
+  assert(io->begin(s, FTP_STAT, "/file.bin"));
+  assert(!ftp_native_storage_safe());
+  assert(ftp_native_storage_yield() && !ftp_native_storage_safe());
+  assert(io->poll(s, &result) && ftp_native_storage_safe());
+  assert(ftp_upload_native_unlock());
+  // A prior write error is not an outstanding handle: successful close makes
+  // teardown safe, independent of the core's historical io_errors counter.
+  assert(io->upload(
+      s, FTP_UPLOAD_WRITE, "/file.bin", "", (const uint8_t *)"abc", 3));
+  next_result = RES_FR_DISK_ERR;
+  assert(io->poll(s, &result) && result.error);
+  assert(io->begin(s, FTP_CLOSE, "/file.bin"));
+  assert(io->poll(s, &result) && !result.error && ftp_native_storage_safe());
+  // A failed close may leave an ARM9 lock alive even after the core considers
+  // its session stopped. Neither reload nor a later successful close clears
+  // that uncertainty (a slot may meanwhile have been reused).
+  const FtpOp closes[] = {FTP_CLOSE, FTP_SOURCE_CLOSE, FTP_DIRCLOSE};
+  for (unsigned i = 0; i < sizeof(closes) / sizeof(*closes); ++i) {
+    close_failed = false;  // Independent synthetic boot for each fixture.
+    assert(io->begin(s, closes[i], "/file.bin"));
+    next_result = RES_FR_DISK_ERR;
+    assert(io->poll(s, &result) && result.error);
+    assert(!ftp_native_storage_safe());
+    unsigned before = root_stats;
+    assert(!ftp_native_load(&c, NULL) && root_stats == before);
+    assert(io->begin(s, closes[i], "/file.bin"));
+    assert(io->poll(s, &result) && !result.error);
+    assert(!ftp_native_storage_safe());
+  }
+  close_failed = false;
+  root_close_error = RES_FR_DISK_ERR;
+  assert(!ftp_native_load(&c, NULL) && !ftp_native_storage_safe());
+  root_close_error = 0;
+  assert(!ftp_native_load(&c, NULL));
   puts(
       "native FTP reload: boot-only arena clear, persistent metadata, relock "
       "and in-flight ownership PASS");

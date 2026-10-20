@@ -279,7 +279,7 @@ these snapshot formats. BEGIN/END markers and INFO totals appear above.
 | D29 | DEBUG | `credit_total=%u available=%u size=%u returned=%lu control_ep=%u max_eps=%u` | [source](../source/arm11/main.c) |
 | D30 | DEBUG | `rx_packets=%lu tx_packets=%lu unknown_events=%lu last_event=%04x length=%u` | [source](../source/arm11/main.c) |
 | D31 | DEBUG | `host_status=%02x cpu_status=%02x error_status=%02x count_status=%02x lookahead_valid=%02x` | [source](../source/arm11/main.c) |
-| D32 | DEBUG | `scan_done=%u status=%lu channels=%u ap_count=%u target_count=%u bss_events=%u overflow=%u` | [source](../source/arm11/main.c) |
+| D32 | DEBUG | `scan_done=%u status=%lu channels=%u ap_count=%u target_count=%u bss_events=%u overflow=%u rejected_bss=%lu` | Per-scan rejected BSS count; no per-beacon message. [source](../source/arm11/main.c) |
 | D33 | DEBUG | `htc_check=%u %s lookahead=%08lx header_valid=%u header=%08lx control0=%02x control1=%02x` | [source](../source/arm11/main.c) |
 | D34 | DEBUG | `htc_payload_bytes=%u control_valid=%u control_id=%04x ready_valid=%u ready_credits=%u ready_credit_size=%u ready_endpoints=%u` | [source](../source/arm11/main.c) |
 | D35 | DEBUG | `htc_service_valid=%u service_id=%04x status=%u endpoint=%u maximum=%u` | [source](../source/arm11/main.c) |

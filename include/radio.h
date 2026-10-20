@@ -235,6 +235,7 @@ typedef struct {
   uint8_t target_count;
   uint16_t bss_events;
   uint16_t ap_overflow;
+  uint32_t rejected_bss; /* Saturating count, reset for each scan. */
   bool htc_ready;
   bool wmi_ready;
   bool channels_ready;
@@ -260,6 +261,8 @@ typedef struct {
   uint32_t service_ms;
   uint8_t tx[RADIO_PACKET_MAX];
   uint8_t rx[RADIO_PACKET_MAX];
+  // Set by each WMI decode; rejected BSS events must not reach observers.
+  bool event_ignored;
   // Optional synchronous, read-only observer after successful WMI decoding.
   // Borrowed body expires on return; no transport calls/reentrancy allowed.
   void (*observe)(void *, const uint8_t *, size_t);
@@ -349,6 +352,8 @@ RadioError radio_decode_htc(RadioTransport *transport,
                             uint8_t *endpoint,
                             const uint8_t **payload,
                             size_t *length);
+// Malformed beacon contents return OK with event_ignored set and no AP updates.
+// The caller must skip observers for those events; framing/state errors fail.
 RadioError radio_decode_wmi(RadioTransport *transport,
                             const uint8_t *p,
                             size_t n);

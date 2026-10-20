@@ -8,6 +8,9 @@
 #define NET_ETH_MAX (NET_IP_MTU + 14u)
 #define NET_NWM_MAX (NET_ETH_MAX + 10u) /* NWM2 + MAC14 + SNAP8 + IP1500. */
 #define NET_IP_TX_SLOTS 4u
+// Derive a nonzero, noncryptographic lwIP seed without exposing raw private
+// entropy. The caller retains/clears entropy; failure clears *seed.
+bool net_ip_seed_from_entropy(const uint8_t entropy[32], uint32_t *seed);
 typedef enum {
   NET_FRAME_OK,
   NET_FRAME_ARGUMENT,

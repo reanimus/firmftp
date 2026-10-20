@@ -42,7 +42,7 @@ def source_patch(paths):
     deleted=subprocess.run(['git','diff','--name-only','--diff-filter=D','-z','HEAD','--',
                             'source','include','tools','config','libraries','patches',
                             'tests/host','licenses','.github','Makefile','dependencies.json',
-                            'LICENSE.txt','AGENTS.md','.gitignore','.gitmodules','.clang-format','.clang-format-ignore','README.md',
+                            'LICENSE.txt','AGENTS.md','.gitignore','.gitattributes','.gitmodules','.clang-format','.clang-format-ignore','README.md',
                             'arm9/Makefile','arm9/arm9.ld','arm9/arm9.specs',
                             'arm11/Makefile','arm11/arm11.ld','arm11/arm11.specs'],
                            cwd=ROOT,capture_output=True)
@@ -100,7 +100,11 @@ def package(mode):
     m['bundle_files']={n:hashlib.sha256(b).hexdigest() for n,b in sorted(files.items())}
     files['manifest.json']=(json.dumps(m,indent=2)+'\n').encode()
     files['SHA256SUMS']=''.join(hashlib.sha256(b).hexdigest()+'  '+n+'\n' for n,b in sorted(files.items())).encode()
-    dest=ROOT/'dist'/m['build_id']; dest.mkdir(parents=True,exist_ok=True)
+    write_bundle(files, m['build_id'])
+
+def write_bundle(files, build_id):
+    """Write immutable bundle members; leave the active operator request alone."""
+    dest=ROOT/'dist'/build_id; dest.mkdir(parents=True,exist_ok=True)
     for name,data in files.items():
         p=dest/name; p.parent.mkdir(parents=True,exist_ok=True)
         if p.exists() and p.read_bytes()!=data: raise ValueError('Refusing to replace different bundle member '+str(p))
@@ -118,7 +122,6 @@ def package(mode):
             for name,data in sorted(files.items()):
                 zi=zipfile.ZipInfo(name,date_time=(2026,10,6,0,0,0)); zi.compress_type=zipfile.ZIP_DEFLATED
                 z.writestr(zi,data)
-    (ROOT/'TEST_REQUEST.md').write_bytes(files['TEST_REQUEST.md'])
     print('PACKAGED '+str(archive)+'\nSHA256 '+sha(archive))
 
 if __name__=='__main__':

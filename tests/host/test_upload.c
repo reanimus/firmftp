@@ -411,6 +411,7 @@ static void direct_tests(void) {
   ftp_tick(&s.f, s.f.now + 5000);
   assert(s.f.state == FTP_UPLOAD_CHECKPOINT);
   ftp_upload_eof(&s.f);
+  ftp_data_lost(&s.f);
   tick(&s, 60);
   assert(s.f.result.uploads == 1 && s.f.result.synced == 1025 &&
          s.final_n == 1025);
@@ -728,6 +729,7 @@ int main(void) {
         }
         tick(&s, 1);
       }
+      bool complete_stream = s.f.upload_eof;
       if (lost == 0) {
         line(&s, "ABOR\r\n");
       } else if (lost == 1) {
@@ -736,8 +738,57 @@ int main(void) {
         ftp_data_lost(&s.f);
       }
       tick(&s, 60);
-      assert(!s.exists && !s.open && !s.owned && !s.f.storage_pending &&
-             !strstr(s.wire, "226 Transfer complete"));
+      assert(!s.open && !s.owned && !s.f.storage_pending);
+      if (lost == 2 && complete_stream) {
+        assert(s.exists && s.final_n == 17 && !memcmp(s.final, bytes, 17) &&
+               strstr(s.wire, "226 Transfer complete"));
+      } else {
+        assert(!s.exists && !strstr(s.wire, "226 Transfer complete"));
+      }
+    }
+  }
+  // EOF transfers ownership of the complete stream to storage, including a
+  // final buffered ASCII CR. Reset at each remaining job must neither drop a
+  // staged upload nor change success into a 426 after publication.
+  const FtpOp eof_ops[] = {FTP_UPLOAD_WRITE,
+                           FTP_UPLOAD_TRUNCATE,
+                           FTP_UPLOAD_SYNC,
+                           FTP_CLOSE,
+                           FTP_UPLOAD_PUBLISH};
+  for (unsigned direct = 0; direct < 2; ++direct) {
+    for (unsigned i = 0; i < sizeof(eof_ops) / sizeof(*eof_ops); ++i) {
+      if ((direct && eof_ops[i] == FTP_UPLOAD_PUBLISH) ||
+          (!direct && eof_ops[i] == FTP_UPLOAD_TRUNCATE)) {
+        continue;
+      }
+      for (unsigned failed = 0; failed < 2; ++failed) {
+        init(&s, true, true);
+        s.c.direct_uploads = direct;
+        s.f.io.open_upload = open_upload;
+        line(&s, "TYPE A\r\n");
+        start(&s);
+        assert(ftp_upload_receive(&s.f, (const uint8_t *)"x\r", 2) == 2);
+        ftp_upload_eof(&s.f);
+        for (unsigned bound = 0; s.op != eof_ops[i]; ++bound) {
+          assert(bound < 100);
+          tick(&s, 1);
+        }
+        if (failed) {
+          s.fail = eof_ops[i];
+        }
+        ftp_data_lost(&s.f);
+        // Crossing the old passive-accept deadline must not cancel disk work.
+        ftp_tick(&s.f, s.f.now + 16000);
+        tick(&s, 100);
+        assert(!s.open && !s.f.storage_pending && s.f.state == FTP_IDLE);
+        if (failed) {
+          assert(s.f.result.io_errors &&
+                 !strstr(s.wire, "226 Transfer complete"));
+        } else {
+          assert(s.exists && s.final_n == 2 && !memcmp(s.final, "x\r", 2) &&
+                 !s.f.result.aborts && strstr(s.wire, "226 Transfer complete"));
+        }
+      }
     }
   }
   init(&s, true, true);

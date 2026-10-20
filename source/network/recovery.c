@@ -59,3 +59,14 @@ RecoveryStep recovery_next(Recovery *recovery,
   return (RecoveryStep){retry_scan ? RECOVERY_RESCAN : RECOVERY_RESTART,
                         retry_delay_ms};
 }
+
+bool recovery_owners_drained(bool served,
+                             const FtpResult *ftp,
+                             const NetIpResult *ip,
+                             size_t auth_heap_bytes,
+                             bool storage_safe) {
+  return ftp && ip && storage_safe && !auth_heap_bytes && !ftp->running &&
+         !ftp->session && (!served || ftp->stopped) && !ip->mem_used &&
+         !ip->pbuf_used && !ip->tcp_used && !ip->tcp_listen_used &&
+         !ip->tcp_seg_used;
+}

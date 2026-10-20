@@ -2,6 +2,7 @@
 #include "net_ip.h"
 #include "tcp_diag.h"
 #include "ftp.h"
+#include "wifi_auth.h"
 #include "lwip/init.h"
 #include "lwip/netif.h"
 #include "lwip/dhcp.h"
@@ -25,12 +26,37 @@ static uint32_t milliseconds;
 static uint32_t rng;
 static bool initialized;
 static bool active;
+
+bool net_ip_seed_from_entropy(const uint8_t entropy[32], uint32_t *seed) {
+  if (!seed) {
+    return false;
+  }
+  *seed = 0;
+  if (!entropy) {
+    return false;
+  }
+  // lwIP's xorshift is observable through DHCP XIDs. Give it a separate
+  // one-way derivative, never bytes from the private supplicant DRBG input.
+  static const uint8_t domain[] = "firmftp lwip rand v1";
+  uint8_t digest[20];
+  bool ok = wifi_hmac_sha1(entropy, 32, domain, sizeof(domain) - 1, digest);
+  if (ok) {
+    *seed = (uint32_t)digest[0] | (uint32_t)digest[1] << 8 |
+            (uint32_t)digest[2] << 16 | (uint32_t)digest[3] << 24;
+    if (!*seed) {
+      *seed = 1;  // xorshift's all-zero state is absorbing.
+    }
+  }
+  wifi_secret_clear(digest, sizeof(digest));
+  return ok;
+}
+
 u32_t sys_now(void) {
   return milliseconds;
 }
 
 uint32_t net_ip_random(void) {
-  // OS-random per-boot SNonce supplies seed. Only DHCP XID/ACD timing uses
+  // A one-way derivative of device entropy supplies the seed. DHCP XID/ACD uses
   // this non-cryptographic expansion, never WPA, keys or TCP sequence numbers.
   rng ^= rng << 13;
   rng ^= rng >> 17;

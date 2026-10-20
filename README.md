@@ -80,9 +80,11 @@ clang-format 23.1.3. These commands leave Python and upstream code untouched.
 
 Full-SD export, file management, Transmit interoperability, logging, a 30-minute
 mixed-transfer soak and AP-loss recovery passed on the documented console.
-Release `63abf930fc76` also passed its focused hardware smoke check. This remains
-a release candidate while the explicit cold-launch acceptance record is open. Other
-console models and APs are unverified. See [release notes](docs/RELEASE.md),
+An earlier release-mode build also passed a focused hardware smoke check.
+Current artifact identities and their individual evidence are maintained in the
+[release notes](docs/RELEASE.md); later source changes do not inherit those passes.
+The explicit cold-launch acceptance record remains open. Other console models
+and APs are unverified. See
 [current status](docs/STATUS.md) and
 [the current test request](TEST_REQUEST.md).
 

@@ -36,6 +36,10 @@ static_assert(offsetof(Storage, file) >= offsetof(Storage, count) + 32,
               "IPC count line must exclude private state");
 static_assert(offsetof(Storage, count) >= offsetof(Storage, handle) + 32,
               "IPC handle needs its own cache line");
+// ARM9 retains a handle/lock when close fails. The portable core terminates
+// that failed operation, so its drained flag alone cannot permit a reload.
+// Sticky until shutdown: a later operation may have reused the ARM11 slot.
+static bool close_failed;
 static FTP_WORK Storage storage[FTP_MAX_SESSIONS];
 static FTP_WORK FtpIo ios[FTP_MAX_SESSIONS];
 // ARM9 accepts one filesystem IPC command at a time. The slot remains owned
@@ -353,6 +357,11 @@ static bool poll(void *ctx, FtpFsResult *out) {
   } else if (!PXI_pollCmd(&result)) {
     return false;
   }
+  if (result &&
+      (storage_slot->op == FTP_CLOSE || storage_slot->op == FTP_SOURCE_CLOSE ||
+       storage_slot->op == FTP_DIRCLOSE)) {
+    close_failed = true;
+  }
   memset(out, 0, sizeof(*out));
   out->error = (int)result;
   if (result == RES_FR_NO_FILE || result == RES_FR_NO_PATH) {
@@ -487,7 +496,11 @@ static bool root_long_name(Storage *storage_slot, const char *part) {
       break;
     }
   }
-  return !fCloseDir(storage_slot->handle) && found;
+  if (fCloseDir(storage_slot->handle)) {
+    close_failed = true;
+    return false;
+  }
+  return found;
 }
 
 bool ftp_native_root_check(const char *root) {
@@ -521,7 +534,8 @@ bool ftp_native_root_check(const char *root) {
 }
 
 bool ftp_native_load(const FtpConfig *settings, bool (*cancel)(void)) {
-  if (owner || !settings || !ftp_native_root_check(settings->root)) {
+  if (!ftp_native_storage_safe() || !settings ||
+      !ftp_native_root_check(settings->root)) {
     return false;
   }
   ftp_native_workspace_init();
@@ -567,4 +581,8 @@ void ftp_native_clear_credentials(void) {
 
 bool ftp_upload_native_unlock(void) {
   return ftp_upload_unlock(&config);
+}
+
+bool ftp_native_storage_safe(void) {
+  return !owner && !close_failed;
 }

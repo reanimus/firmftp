@@ -49,6 +49,18 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'regular workspace files'):
             package.documentation_files()
 
+    def test_bundle_does_not_replace_active_hardware_request(self):
+        active = self.root/'TEST_REQUEST.md'
+        active.write_text('Completed operator request and result')
+        files = {'TEST_REQUEST.md': b'Artifact-specific smoke check'}
+        package.write_bundle(files, 'firmftp-debug-123456789abc')
+        self.assertEqual(active.read_text(), 'Completed operator request and result')
+        self.assertEqual((self.root/'dist/firmftp-debug-123456789abc/TEST_REQUEST.md').read_bytes(),
+                         files['TEST_REQUEST.md'])
+        with self.assertRaisesRegex(ValueError, 'Refusing to replace'):
+            package.write_bundle({'TEST_REQUEST.md': b'Different'}, 'firmftp-debug-123456789abc')
+        self.assertEqual(active.read_text(), 'Completed operator request and result')
+
     def test_source_patch_replays_renames_and_deletions(self):
         def git(*args, **kwargs):
             return subprocess.run(['git', *args],cwd=self.root,check=True,capture_output=True,**kwargs)

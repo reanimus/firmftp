@@ -1,0 +1,3 @@
+# Unified diffs use a space prefix for context, including blank/tabbed lines.
+# Validate the applied sources; those prefixes are not source whitespace.
+patches/*.patch whitespace=-blank-at-eol,-space-before-tab

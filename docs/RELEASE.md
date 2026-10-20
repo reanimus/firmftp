@@ -7,25 +7,29 @@ No public release has been published. [Current status](STATUS.md) and the
 [hardware evidence index](TESTING.md#hardware-evidence-and-support) retain exact
 pass, fail and unverified scopes.
 
-## Latest verified artifacts
+## Hardware-tested baseline
 
-The latest hardware-tested debug payload is **`firmftp-debug-e164b29ab060`**.
-Its matching release build passed compilation and native validation, but has not
-received a hardware smoke test. Earlier release-mode passes remain evidence for
-their own artifacts, not for this release binary.
+The latest hardware-tested debug payload is **`firmftp-debug-ac6ba6670f88`**.
+Its matching release build is packaged and deployed, and passed the
+REVIEW-RELEASE-001 cold-start/NAND-loading and mixed-transfer smoke test. The previous debug payload `e164b29ab060` remains on SD for
+rollback; its legacy-network results remain scoped to that artifact.
 
 | Artifact | Bytes | SHA-256 | Evidence |
 | --- | ---: | --- | --- |
-| `firmftp-debug-e164b29ab060` | 499200 | `6c4fe78767b73bcf5d2d9b9f8a3c45216045ad524563763eb5e683259308e7db` | BUILD_VERIFIED; WEP-128 login/listings/download and restored WPA2 login/listings passed |
-| `firmftp-release-e164b29ab060` | 484864 | `223e3f16dee33d33a6c1ad4a2c8e4ae3d59f04a62521a18ef90d12dda582b2fa` | BUILD_VERIFIED; HARDWARE_PENDING |
+| `firmftp-debug-ac6ba6670f88` | 504832 | `3103e18c7dd3483023054c384c0cf89c4e113f69e91e6089bc10f105c5b7dd53` | BUILD_VERIFIED; cold startup, mixed binary/ASCII integrity, AP recovery, SD readback and shutdown passed |
+| `firmftp-release-ac6ba6670f88` | 485888 | `357639b116da90f064294a0453fedca8d1eb4480c3247b8575c7f65b24ac5775` | BUILD_VERIFIED; packaged/deployed; NAND cold startup, binary/ASCII integrity, SD readback and shutdown passed |
 
-[Build evidence](../tests/hardware/WEP-KEY-LIFETIME-001-build.json): 34 C
-ASan/UBSan runs, 198 Python tests, formatting for 121 owned files, and both
-variants' FIRM/ELF/map/CPU/ABI validation passed. The verified debug bundle is
-`dist/firmftp-debug-e164b29ab060.zip`. Subsequent documentation/evidence updates
-do not change that immutable bundle. README is a build input, so a rebuild of
-the refreshed source will receive a new identity even though runtime code is
-unchanged. Do not relabel an old payload with a new source revision or digest.
+[Build evidence](../tests/hardware/REVIEW-HARDENING-003-build.json): 35 C sanitizer
+runs, 203 Python tests, formatting for 124 owned files and both native variants
+passed. The verified debug bundle is `dist/firmftp-debug-ac6ba6670f88.zip`.
+[Hardware result](../tests/hardware/REVIEW-VALIDATION-001-result.json): ten checked
+jobs, write relock and renewed integrity after AP loss; clean shutdown and normal
+boot confirmed. Saved-network NAND access passed, but Wi-Fi firmware came from
+an SD override. The [release run](../tests/hardware/REVIEW-RELEASE-001-result.json)
+then passed NAND firmware extraction through the new IPC guards, applying one
+key-database entry, plus one binary/ASCII round and clean shutdown. Its bundle is
+`dist/firmftp-release-ac6ba6670f88.zip`. The SD firmware override was restored
+afterward. Immutable bundles retain their original contents and records.
 
 ## Implemented behavior
 
@@ -66,6 +70,8 @@ Legacy-mode testing used FreshTomato; its router model/version was not recorded.
 
 | Area | Recorded result |
 | --- | --- |
+| Latest release/NAND check | [REVIEW-RELEASE-001](../tests/hardware/REVIEW-RELEASE-001-result.json): release `ac6ba6670f88`, NAND NWM v11264 with one key-database entry, saved WPA2/DHCP, binary/ASCII integrity, SD readback, clean shutdown and normal boot |
+| Review regression | [REVIEW-VALIDATION-001](../tests/hardware/REVIEW-VALIDATION-001-result.json): debug `ac6ba6670f88`, cold launch, ten binary/ASCII jobs, AP-loss recovery in 68.558 seconds, SD readback and clean shutdown; saved profile from NAND, firmware from SD |
 | Latest WEP-128 check | [WEP-KEY-LIFETIME-001](../tests/hardware/WEP-KEY-LIFETIME-001-result.json): explicit INI, open-system auth, slot 0, static IPv4; login/listings, a 561,636-byte completed download, zero target decryption errors and clean teardown on `e164b29ab060` |
 | Restored WPA2 configuration | [WPA2-RESTORE-001](../tests/hardware/WPA2-RESTORE-001-result.json): the same debug build loaded one NAND-saved WPA2/AES profile, obtained DHCP, accepted login and completed listings; clean teardown, no ERROR logs or storage I/O errors |
 | WPA1/TKIP and WPA1/AES | [TKIP-KEY-ORDER-001](../tests/hardware/TKIP-KEY-ORDER-001-result.json) and [LEGACY-WIFI-AES-001](../tests/hardware/LEGACY-WIFI-AES-001-result.json): initial keys, static IPv4 and FTP traffic passed on `5145d50dab1e` |
@@ -76,10 +82,11 @@ Legacy-mode testing used FreshTomato; its router model/version was not recorded.
 | Ordinary client | [TRANSMIT-ASCII-003](../tests/hardware/TRANSMIT-ASCII-003-result.json): Transmit 5.11.7 binary/ASCII integrity and five parallel transfers on its named artifact |
 | Other features | [Testing index](TESTING.md): file management, confinement, timestamps/UTF-8, resume, cancellation, log levels and rotation, each tied to its tested artifact |
 
-The latest WPA2 check covers connection and browsing, not a new upload/download
-integrity run. The WEP download completed, but no independent host SHA-256 was
-supplied. Two dash-prefixed listing requests returned 550 before successful
-listing fallback in both runs; LIST arguments deliberately remain literal paths.
+The earlier WPA2-RESTORE-001 check covered connection and browsing only; the
+review regression adds binary/ASCII integrity and recovery. The WEP download
+completed without an independent host SHA-256. Dash-prefixed listing requests
+in the earlier WEP and WPA2-restore runs returned 550 before successful fallback;
+LIST arguments deliberately remain literal paths.
 
 The WEP defect was in credential ownership: startup/reload erased INI keys before
 later authentication read the WEP key. The fix retains private material until
@@ -90,8 +97,10 @@ retroactively. [Source analysis and limits](WEP-NATIVE-ORDER.md).
 
 ## Remaining validation and limits
 
-- A short hardware check of the latest release-mode binary remains unrecorded.
-  The latest debug checks do not replace a release-mode or full regression run.
+- The latest release passed a short NAND-loading and mixed-transfer smoke run.
+  It has no new long soak or release-mode AP-loss test; the recent AP-loss pass
+  belongs to debug of the same source. This NAND test applied a key-database
+  entry and does not separately establish boot-initialized-key-only loading.
 - WPA2/TKIP and legacy WPA group rekeying remain hardware-unverified. WEP-64/152,
   shared-key auth, other slots, saved WEP profiles, DHCP and reconnect have host
   coverage but no scoped hardware pass.

@@ -7,7 +7,8 @@ and [testing](TESTING.md) for current behavior and acceptance limits.
 Current M3-014 overrides historical host-pool notes below: all native credential
 modes generate SNonce from on-device entropy; `wifi_auth=passphrase` needs no
 auth file. Plaintext UTF-8 `ssid=` is accepted alongside legacy hex (never both).
-See ARCHITECTURE.md and TEST_REQUEST.md. Physical entropy check pending.
+See ARCHITECTURE.md for current entropy and seed separation. The experiment
+statuses below describe their original artifacts, not current acceptance.
 M3-013 supplied bounded unavailable-AP evidence, superseding unrun M3-010;
 M3-012 supplied AP-restart IP/idle-listener invalidation. No repeat of those
 requests is needed. Historical revision descriptions remain for provenance.

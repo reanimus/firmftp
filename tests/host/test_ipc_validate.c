@@ -1,0 +1,274 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "ipc_validate.h"
+#include "ipc_handler.h"
+#include "fs.h"
+#include "nwm.h"
+#include "debug.h"
+#include "drivers/cache.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static unsigned storage_calls, invalidations, flushes, random_calls;
+Result fMount(FsDrive drive) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fUnmount(FsDrive drive) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fGetFree(FsDrive drive, u64 *const size) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fOpen(FHandle *const hOut, const char *const path, u8 mode) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fRead(FHandle h, void *const buf, u32 size, u32 *const bytesRead) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fWrite(FHandle h,
+              const void *const buf,
+              u32 size,
+              u32 *const bytesWritten) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fSync(FHandle h) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fLseek(FHandle h, u32 off) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fTell(FHandle h) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fSize(FHandle h) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fClose(FHandle h) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fStat(const char *const path, FILINFO *const fi) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fChdir(const char *const path) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fOpenDir(DHandle *const hOut, const char *const path) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fReadDir(DHandle h, FILINFO *const fi, u32 num, u32 *const entriesRead) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fCloseDir(DHandle h) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fMkdir(const char *const path) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fOpenUpload(FHandle *handle, const char *path, u32 offset) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fTruncate(FHandle handle) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fUtime(const char *path, u32 timestamp) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fRename(const char *const old, const char *const _new) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fUnlink(const char *const path) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fRemove(const char *path, bool directory) {
+  ++storage_calls;
+  return RES_OK;
+}
+Result fReplace(const char *temporary,
+                const char *destination,
+                const char *backup) {
+  ++storage_calls;
+  return RES_OK;
+}
+void fsDeinit(void) {
+  ++storage_calls;
+}
+u32 firmftp_set_clock(u32 address) {
+  ++storage_calls;
+  return RES_OK;
+}
+u32 nwm_native_command(const void *input,
+                       u32 input_size,
+                       void *output,
+                       u32 output_size,
+                       u32 operation,
+                       u32 offset,
+                       u32 section) {
+  ++storage_calls;
+  return RES_OK;
+}
+u32 PRNG_GetSeed(void) {
+  ++random_calls;
+  return 1;
+}
+u32 PRNG_GetRand0(void) {
+  ++random_calls;
+  return 2;
+}
+u32 PRNG_GetRand1(void) {
+  ++random_calls;
+  return 3;
+}
+void invalidateDCacheRange(const void *pointer, size_t bytes) {
+  ++invalidations;
+}
+void flushDCacheRange(const void *pointer, size_t bytes) {
+  ++flushes;
+}
+_Noreturn void panic(void) {
+  abort();
+}
+static bool reject_path_contents;
+static bool checked_paths(uint32_t command, const uint32_t *arguments) {
+  if (reject_path_contents) {
+    // Host cannot dereference a console physical address. Inject the result of
+    // the separately tested bounded string check, after send invalidation.
+    assert(invalidations == 1 && !storage_calls && !flushes);
+    return false;
+  }
+  return firmftp_ipc_paths_valid(command, arguments);
+}
+#define firmftp_ipc_paths_valid checked_paths
+#include "../../libraries/libn3ds/source/arm9/ipc_handler.c"
+#undef firmftp_ipc_paths_valid
+
+static void rejected(uint32_t command, const uint32_t *args) {
+  storage_calls = invalidations = flushes = random_calls = 0;
+  assert(IPC_handleCmd(command, args) == RES_INVALID_ARG);
+  assert(!storage_calls && !invalidations && !flushes && !random_calls);
+}
+int main(void) {
+  uint32_t args[14] = {0x20000000, 1024, 0x20001000, 32, 0, 1};
+  assert(firmftp_ipc_valid(IPC_CMD9_FREAD, args));
+  assert(IPC_handleCmd(IPC_CMD9_FREAD, args) == RES_OK && storage_calls == 1 &&
+         flushes == 2);
+  for (unsigned bit = 0; bit < 8; ++bit) {
+    rejected(IPC_CMD9_FREAD ^ (1u << bit), args);
+  }
+  rejected(IPC_CMD9_FREAD | IPC_CMD_RESP_FLAG, args);
+  rejected(IPC_CMD9_FREAD | 0x10000u, args);
+  rejected(IPC_CMD9_PREPARE_GBA, args);
+  rejected(0xffffffff, args);
+  rejected(IPC_CMD9_FREAD, NULL);
+  const uint32_t bad_addresses[] = {0,
+                                    0x08000000,
+                                    0x10000000,
+                                    0x1ff00000,
+                                    0x1ff7ffff,
+                                    0x1fffffff,
+                                    0x27ffffff,
+                                    0x28000000,
+                                    0xfffffff0};
+  for (unsigned i = 0; i < sizeof(bad_addresses) / sizeof(*bad_addresses);
+       ++i) {
+    args[0] = bad_addresses[i];
+    rejected(IPC_CMD9_FREAD, args);
+    // Validate send descriptors before invalidate, too.
+    rejected(IPC_CMD9_FWRITE, args);
+  }
+  args[0] = 0x20000000;
+  args[1] = 0xffffffff;
+  rejected(IPC_CMD9_FREAD, args);
+  args[1] = 1024;
+  args[2] = 0x08000000;
+  rejected(IPC_CMD9_FREAD, args);
+  args[2] = 0x20001001;
+  rejected(IPC_CMD9_FREAD, args);
+  args[2] = 0x20001000;
+  args[3] = 3;
+  rejected(IPC_CMD9_FREAD, args);
+  args[3] = 32;
+  args[1] = sizeof(FILINFO);
+  args[5] = 1;
+  assert(IPC_handleCmd(IPC_CMD9_FREAD_DIR, args) == RES_OK);
+  args[5] = 2;
+  rejected(IPC_CMD9_FREAD_DIR, args);
+  args[5] = 0xffffffff;
+  rejected(IPC_CMD9_FREAD_DIR, args);
+  args[5] = 1;
+  args[1] = sizeof(FILINFO) - 1;
+  rejected(IPC_CMD9_FREAD_DIR, args);
+  args[1] = 32;
+  args[3] = sizeof(FILINFO) - 1;
+  rejected(IPC_CMD9_FSTAT, args);
+  args[3] = 32;
+  args[1] = 0;
+  rejected(IPC_CMD9_FOPEN, args);
+  args[1] = 2049;
+  rejected(IPC_CMD9_FOPEN, args);
+  args[1] = 32;
+  assert(firmftp_ipc_valid(IPC_CMD9_FOPEN, args));
+  assert(firmftp_ipc_valid(IPC_CMD9_FOPEN_DIR, args));
+  assert(firmftp_ipc_valid(IPC_CMD9_FUPLOAD_OPEN, args));
+  storage_calls = invalidations = flushes = 0;
+  reject_path_contents = true;
+  assert(IPC_handleCmd(IPC_CMD9_FOPEN, args) == RES_INVALID_ARG);
+  assert(invalidations == 1 && !storage_calls && !flushes);
+  reject_path_contents = false;
+  args[0] = 0x1ffffffc;
+  args[1] = 4;
+  assert(firmftp_ipc_valid(IPC_CMD9_PRNG_GET_RAND0, args));
+  args[1] = 5;
+  rejected(IPC_CMD9_PRNG_GET_RAND0, args);
+  args[0] = 0x27ffffe0;
+  args[1] = 32;
+  assert(firmftp_ipc_valid(IPC_CMD9_PRNG_GET_RAND1, args));
+  args[1] = 33;
+  rejected(IPC_CMD9_PRNG_GET_RAND1, args);
+  args[0] = 0x201fffe0;
+  assert(firmftp_ipc_valid(IPC_CMD9_FCLOCK, args));
+  args[0] += 32;
+  rejected(IPC_CMD9_FCLOCK, args);
+  memset(args, 0, sizeof(args));
+  args[4] = NWM_CLOSE;
+  assert(IPC_handleCmd(IPC_CMD9_NWM, args) == RES_OK);
+  args[2] = 0x21000000;
+  args[3] = NWM_IO_MAX;
+  args[4] = NWM_READ;
+  assert(firmftp_ipc_valid(IPC_CMD9_NWM, args));
+  ++args[3];
+  rejected(IPC_CMD9_NWM, args);
+  assert(IPC_handleCmd(IPC_CMD9_PREPARE_POWER, NULL) == RES_OK);
+  // The post-invalidate bounded string check never scans beyond its descriptor.
+  const char path[] = "sdmc:/ftp";
+  assert(firmftp_ipc_string_valid(path, sizeof(path)));
+  assert(!firmftp_ipc_string_valid(path, sizeof(path) - 1));
+  assert(!firmftp_ipc_string_valid(NULL, 1));
+  assert(!firmftp_ipc_string_valid(path, 0));
+  assert(!firmftp_ipc_string_valid(path, 2049));
+  puts(
+      "ARM9 IPC: command shapes, ranges, sizes, directory counts, paths and "
+      "rejection before side effects passed");
+}

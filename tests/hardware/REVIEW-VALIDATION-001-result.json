@@ -1,0 +1,85 @@
+{
+  "test_id": "REVIEW-VALIDATION-001",
+  "evidence": "HARDWARE_PASS",
+  "scope": "Debug cold-start, saved WPA2 network/DHCP, concurrent binary/ASCII integrity and cancellation, AP-loss recovery, direct-upload retention, SD readback and clean shutdown.",
+  "build_id": "firmftp-debug-ac6ba6670f88",
+  "artifact_sha256": "3103e18c7dd3483023054c384c0cf89c4e113f69e91e6089bc10f105c5b7dd53",
+  "console_model": "3DS XL",
+  "loader_version": "Luma3DS 13.4",
+  "ap_setup": "Existing TP-Link Omada EAP660 network",
+  "security": "WPA2/AES",
+  "ip_mode": "DHCP",
+  "operator_confirmed": {
+    "direct_luma_cold_launch": true,
+    "normal_boot_afterward": true
+  },
+  "firmware_source": "SD override; all four reference fingerprints match",
+  "configuration_source": "One NAND saved network; selected slot 1",
+  "startup_ready_seconds": 13.73,
+  "client": {
+    "test_id": "RELIABILITY-002",
+    "result": "PASS",
+    "checks": {
+      "create disposable directory": "PASS",
+      "concurrent mixed soak": "PASS",
+      "operator AP loss and recovery observation": "PASS",
+      "fresh FTP login after recovery": "PASS",
+      "active old-control invalidation probe": "PASS",
+      "recovery write lock and retained data": "PASS",
+      "post-recovery integrity": "PASS",
+      "final sentinel integrity": "PASS"
+    },
+    "requested_seconds": 60,
+    "soak_seconds": 73.178,
+    "workers": 2,
+    "upload_mode": "direct",
+    "rounds": 4,
+    "completed_jobs": 10,
+    "binary_jobs": 5,
+    "ascii_jobs": 5,
+    "elapsed_seconds": 194.684,
+    "thirty_minute_soak": false,
+    "recovery_address_changed": false,
+    "partial_upload_bytes": 65536,
+    "sentinel_sha256": "ba9fa32258312eade67d57ca3ba84a42deb4726882f4be005f0c4d03c6888f7a"
+  },
+  "sd_readback": {
+    "sentinel.bin": {
+      "result": "PASS",
+      "bytes": 1033,
+      "sha256": "ba9fa32258312eade67d57ca3ba84a42deb4726882f4be005f0c4d03c6888f7a"
+    },
+    "ap-interrupted.bin": {
+      "result": "PASS",
+      "bytes": 65536,
+      "sha256": "7daca2095d0438260fa849183dfc67faa459fdf4936e1bc91eec6b281b27e4c2"
+    }
+  },
+  "network_recovery": {
+    "loss_seconds": 136.044,
+    "ready_seconds": 204.602,
+    "elapsed_seconds": 68.558,
+    "ap_not_found_attempts": 5,
+    "disconnected_connection_attempts": 2,
+    "cleanup_clean_each_attempt": true,
+    "old_session_invalidated": true,
+    "writes_relocked": true,
+    "post_recovery_integrity": "PASS"
+  },
+  "shutdown": {
+    "service_stopped_seconds": 259.11,
+    "shutdown_logged_seconds": 259.117,
+    "cleanup": "clean"
+  },
+  "error_level_records": 0,
+  "rejected_bss_last_attempt": 0,
+  "max_observed_ftp_filesystem_operation_ms": 238,
+  "limits": [
+    "Short debug regression, not a 30-minute soak or release-mode pass.",
+    "Firmware loaded from SD override; NAND firmware extraction under the new IPC guards remains hardware-pending. Saved-network NAND access passed.",
+    "No malformed beacon, allocation exhaustion, invalid IPC or storage-fault injection on hardware; those cases have host coverage.",
+    "Observed filesystem maximum does not establish worst-case large/fragmented operation timing against the five-second IPC deadline.",
+    "Recovery duration includes AP restart and two failed connection attempts; AP availability time was not measured.",
+    "Raw console log and client report remain in ignored local/review-validation-001; no private network data included."
+  ]
+}

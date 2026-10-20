@@ -5,6 +5,8 @@
 #include "ip_fixtures.h"
 #include "lwip/prot/tcp.h"
 #include "lwip/priv/tcp_priv.h"
+#include "lwip/memp.h"
+#include "lwip/stats.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -249,6 +251,39 @@ static unsigned epsv(unsigned i) {
   return port;
 }
 
+// Exhaust the actual lwIP PCB pool, then feed a SYN through Ethernet/IP/TCP.
+// tcp_listen_input must report accept(NULL, ERR_MEM) without consuming the
+// listener or existing sessions. Free the test allocations before retrying.
+static void accept_allocation_failure(uint16_t port) {
+  struct tcp_pcb_listen *listener = tcp_listen_pcbs.listen_pcbs;
+  while (listener && listener->local_port != port) {
+    listener = listener->next;
+  }
+  assert(listener);
+  void *held[MEMP_NUM_TCP_PCB];
+  unsigned count = 0;
+  while (count < MEMP_NUM_TCP_PCB &&
+         (held[count] = memp_malloc(MEMP_TCP_PCB))) {
+    ++count;
+  }
+  assert(count && !memp_malloc(MEMP_TCP_PCB));
+  // Avoid tcp_alloc reclaiming an unrelated closing connection: test only
+  // allocation failure, not the separate priority-based eviction policy.
+  uint8_t priority = listener->prio;
+  listener->prio = TCP_PRIO_MIN;
+  unsigned errors = lwip_stats.tcp.memerr;
+  peers[6] = (Peer){.local = port, .remote = 55006, .seq = 1600};
+  send_packet(&peers[6], TCP_SYN, NULL, 0);
+  assert(lwip_stats.tcp.memerr > errors);
+  assert(listener->state == LISTEN && listener->local_port == port);
+  listener->prio = priority;
+  for (unsigned i = 0; i < count; ++i) {
+    memp_free(MEMP_TCP_PCB, held[i]);
+  }
+  drain();
+  assert(!peers[6].n && !peers[6].reset);
+}
+
 int main(int argc, char **argv) {
   bool manual = argc == 2 && !strcmp(argv[1], "--static");
   NetIpConfig ip_config = {.manual = true,
@@ -286,6 +321,7 @@ int main(int argc, char **argv) {
       {.fs_ctx = &disks[0], .begin = begin, .poll = poll, .upload = upload},
       {.fs_ctx = &disks[1], .begin = begin, .poll = poll, .upload = upload}};
   assert(ftp_server_start(now, &cfg, io));
+  accept_allocation_failure(2121);
   connect_peer(0, 2121);
   connect_peer(1, 2121);
   connect_peer(2, 2121);
@@ -298,6 +334,7 @@ int main(int argc, char **argv) {
   assert(strstr((char *)peers[0].data, "(192,0,2,42,"));
   unsigned a = epsv(0), c = epsv(1);
   assert(a != c);
+  accept_allocation_failure((uint16_t)a);
   uint8_t arp[60];
   size_t an = ipt_arp(arp, mac, false);
   arp[31] = 9;
@@ -487,6 +524,30 @@ int main(int argc, char **argv) {
   assert(ftp_server_result()->received - received == 16806 &&
          ftp_server_result()->written - written == 8404);
   assert(strstr((char *)peers[0].data, "226 Transfer complete"));
+  // A FIN followed by RST completes only if all buffered bytes have reached
+  // the core. Exercise both sides of that boundary through actual callbacks.
+  command(0, "TYPE I\r\n");
+  for (unsigned complete = 0; complete < 2; ++complete) {
+    up = epsv(0);
+    connect_peer(3, (uint16_t)up);
+    command(0, "STOR /upload\r\n");
+    peers[0].n = 0;
+    peers[0].data[0] = 0;
+    send_packet(&peers[3],
+                TCP_ACK | TCP_PSH | TCP_FIN,
+                payload,
+                complete ? 17 : sizeof(payload));
+    tick(1);
+    send_packet(&peers[3], TCP_RST | TCP_ACK, NULL, 0);
+    tick(60);
+    if (complete) {
+      assert(disks[0].bytes == 17 && !memcmp(disks[0].contents, payload, 17) &&
+             strstr((char *)peers[0].data, "226 Transfer complete"));
+    } else {
+      assert(strstr((char *)peers[0].data, "426") &&
+             !strstr((char *)peers[0].data, "226 Transfer complete"));
+    }
+  }
   // Close while application-owned receive bytes are still pending.
   up = epsv(1);
   connect_peer(4, (uint16_t)up);
@@ -546,6 +607,44 @@ int main(int argc, char **argv) {
   command(0,
           "USER user\r\nPASS password\r\nTYPE I\r\nEPSV\r\nSTOR /upload\r\n");
   assert(strstr((char *)peers[0].data, "550"));
+  // Orderly final replies must survive unread pipelined bytes in both the
+  // adapter's input pbuf and lwIP's refused_data. None are executed on close.
+  const unsigned closing_peers[] = {1, 2, 6, 7};
+  for (unsigned test = 0; test < 4; ++test) {
+    unsigned peer = closing_peers[test];
+    connect_peer(peer, 2121);
+    char commands[FTP_LINE + 100];
+    if (test < 2) {
+      strcpy(commands, "QUIT\r\nNOOP\r\n");
+    } else if (test == 2) {
+      strcpy(commands,
+             "USER user\r\nPASS wrong\r\nPASS wrong\r\n"
+             "PASS wrong\r\nNOOP\r\n");
+    } else {
+      memset(commands, 'x', FTP_LINE + 20);
+      strcpy(commands + FTP_LINE + 20, "\r\nNOOP\r\n");
+    }
+    send_packet(&peers[peer], TCP_ACK | TCP_PSH, commands, strlen(commands));
+    if (test != 0) {
+      send_packet(&peers[peer], TCP_ACK | TCP_PSH | TCP_FIN, "NOOP\r\n", 6);
+      struct tcp_pcb *control = tcp_active_pcbs;
+      while (control && control->remote_port != peers[peer].remote) {
+        control = control->next;
+      }
+      assert(control && control->refused_data);
+    }
+    tick(60);
+    assert(peers[peer].fin && !peers[peer].reset &&
+           !strstr((char *)peers[peer].data, "200 OK"));
+    assert(strstr((char *)peers[peer].data,
+                  test < 2    ? "221"
+                  : test == 2 ? "530"
+                              : "500"));
+    if (test == 0) {
+      send_packet(&peers[peer], TCP_ACK | TCP_FIN, NULL, 0);
+      tick(2);
+    }
+  }
   ftp_server_stop();
   for (unsigned i = 0; i < 40 && !ftp_server_drained(); ++i) {
     tick(1);

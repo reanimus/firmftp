@@ -39,10 +39,22 @@ DSP section must preserve the guard and account for initialization/cache attribu
 The operator notes that Luma accepts DSP RAM FIRM segments. No new mapping is needed
 for data; this build keeps its two original CPU load segments.
 
-Donor MMU/cache/interrupt/vector ownership remains intact. PXI passes only aligned
-shared FCRAM buffers with existing clean/flush/invalidate handling. ARM9 outputs
-have separate 32-byte cache lines from private ARM11 state. `volatile` is not used
+Donor MMU/cache/interrupt/vector ownership remains intact. PXI passes aligned
+ARM11-visible RAM buffers with existing clean/flush/invalidate handling. ARM9
+outputs own complete 32-byte cache lines, including the scalar configuration
+and firmware file handles/counts; start alignment alone is insufficient. `volatile` is not used
 as a substitute for inter-CPU coherency.
+
+ARM9 validates the complete IPC command code (including descriptor/scalar counts)
+before cache maintenance. Descriptor ranges must stay within ARM11 AXI RAM
+`0x1ff80000–0x20000000` or baseline FCRAM `0x20000000–0x28000000`, with no endpoint
+overflow. Typed outputs require their size/alignment; directory counts must fit
+the declared FILINFO buffer. Paths are capped at 2048 bytes and checked for a
+terminator after send-buffer invalidation, before filesystem dispatch. Invalid
+requests return `RES_INVALID_ARG`. This contains accidental corruption; it is
+not isolation against malicious ARM11 code. The private NWM loader retains its
+stricter FCRAM/alignment/operation checks. ARM11 still owns cache-line allocation
+and buffer lifetime until completion. Filesystem-operation deadlines are unchanged.
 
 ## Layer interfaces
 
@@ -50,6 +62,11 @@ as a substitute for inter-CPU coherency.
 - SDIO/bootstrap: independently timed enumeration, known chip/profile selection,
   validated RAM firmware upload, calibration through the reviewed native path.
 - HTC/WMI: bounded endpoint/credit queues, management events, Ethernet conversion.
+  Malformed BSS observations are discarded before scan observers/network selection,
+  with a saturating per-scan counter in DEBUG diagnostics. Other observations in
+  the scan remain usable. Invalid HTC/WMI headers, event state, reported scan
+  frequencies and channel-list responses remain protocol errors; rejected beacons
+  never expand allowed channels.
 - Security: pinned upstream supplicant state machine; bounded native OS/driver,
   crypto and RNG adapters. Explicit WPA/WPA2 cipher policies and static WEP keys;
   no silent security downgrade. Legacy native modes remain hardware-pending.
@@ -79,6 +96,13 @@ Failure/cancellation cleanup also clears material. Never read credential bytes
 from `settings` after `firmftp_config_clear_key()`. Saved profiles remain in a
 separate bounded private cache for rescans and are cleared on explicit override
 or terminal cleanup. No key bytes or key fingerprints enter logs.
+
+lwIP's noncryptographic xorshift seed is the first four little-endian bytes of
+`HMAC-SHA1(device_entropy, "firmftp lwip rand v1")` (zero maps to one).
+The temporary digest is erased. DHCP transaction IDs and ACD timing therefore
+do not expose raw supplicant DRBG seed bytes. TCP ISNs retain their separately
+derived per-attempt secret and connection-tuple HMAC; xorshift is never used for
+security-sensitive randomness.
 
 ## IPv4 configuration
 
@@ -111,6 +135,18 @@ FatFs has 100 sharing-lock slots. ARM9 retains bounded paths for open handles an
 checks physical ancestor identities before directory moves/removal. Typed unlink
 and staged replacement each execute as one serialized ARM9 request; see [FTP](FTP.md).
 Failed closes retain native slots/locks until a successful close or shutdown retry.
+The ARM11 native adapter latches any failed file/source/directory close, including
+root-check directory closes. Core session completion does not erase this latch;
+reload refuses to reset native storage while a job is pending/uncollected or
+that latch is set. The latch remains until reboot because a later request may
+have reused the ARM11 slot while ARM9 still holds the earlier handle.
+
+Recovery tests live ownership, not historical storage outcomes. A past write or
+publish error, or an orphaned temporary file on disk, does not prevent a later
+rescan when sessions, storage requests, auth allocations and network pools have
+all drained. A failed native close still stops recovery. The portable
+`recovery_owners_drained()` policy and native adapter failure latch are covered
+by separate host regressions.
 The 44,608-byte firmware input buffer now uses the existing reserved FCRAM arena;
 ARM11 stack/heap guards and the two FIRM segment destinations are unchanged.
 

@@ -435,7 +435,7 @@ static RadioError decode_observed(RadioTransport *transport,
     return RADIO_OK;
   }
   RadioError e = radio_decode_wmi(transport, p, n);
-  if (!e && transport->observe) {
+  if (!e && !transport->event_ignored && transport->observe) {
     transport->observe(transport->observe_ctx, p, n);
   }
   return e;
@@ -798,6 +798,7 @@ RadioError radio_rescan(RadioTransport *transport,
   transport->result.scan_status = 0;
   transport->result.ap_count = transport->result.target_count = 0;
   transport->result.bss_events = transport->result.ap_overflow = 0;
+  transport->result.rejected_bss = 0;
   memset(transport->result.aps, 0, sizeof(transport->result.aps));
   RadioError e = rescan(transport);
   transport->recovering = false;

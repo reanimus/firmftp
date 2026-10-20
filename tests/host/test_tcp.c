@@ -353,6 +353,17 @@ static void backpressure_busy(void) {
 
 static void isn(void) {
   uint8_t pmk[32] = {1}, nonce[32] = {2};
+  uint32_t ip_seed;
+  assert(net_ip_seed_from_entropy(nonce, &ip_seed));
+  // Independent Python hmac/hashlib vector, separate from the ISN domain.
+  assert(ip_seed == 0xfca0e735u);
+  uint32_t same_seed;
+  assert(net_ip_seed_from_entropy(nonce, &same_seed) && same_seed == ip_seed);
+  nonce[31] = 1;
+  assert(net_ip_seed_from_entropy(nonce, &same_seed) && same_seed != ip_seed);
+  nonce[31] = 0;
+  assert(!net_ip_seed_from_entropy(NULL, &same_seed) && !same_seed);
+  assert(!net_ip_seed_from_entropy(nonce, NULL));
   ip_addr_t local, remote;
   IP_ADDR4(&local, 192, 0, 2, 42);
   IP_ADDR4(&remote, 192, 0, 2, 1);

@@ -119,6 +119,6 @@
     "url": "https://w1.fi/hostap.git",
     "commit": "9c6ac75f731cf64f7b91af95325caa1a49f9676e",
     "license": "BSD-3-Clause; licenses/wpa_supplicant.txt",
-    "use": "Linked upstream RSN/WPA state machine, IE/key processing, PBKDF2/HMAC/PRF/AES wrap and selected utility code. Fixed-arena native OS/timer/RNG/crypto and NWM driver adapters. Exact original hashes and local header patch in libraries/wpa_supplicant.upstream.json and patches/wpa_supplicant-native-includes.patch. Native validated profile remains WPA2/CCMP; WPA/TKIP, WEP and WPA3 not exposed."
+    "use": "Linked upstream RSN/WPA state machine, IE/key processing, PBKDF2/HMAC/PRF/AES wrap and selected utility code. Fixed-arena native OS/timer/RNG/crypto and NWM driver adapters. Exact original hashes and local header patch in libraries/wpa_supplicant.upstream.json and patches/wpa_supplicant-native-includes.patch. Native WPA2/CCMP, WPA1/TKIP, WPA1/AES, WPA2/TKIP and static WEP are exposed by explicit configuration. See docs/RELEASE.md for scoped hardware evidence; WPA3 is not exposed."
   }
 }

@@ -84,6 +84,20 @@ manifests and artifact-specific TEST_REQUEST. `make package-release` creates the
 release-mode equivalent. After separately building and testing, the equivalent
 packaging commands are `python3 tools/package.py --mode debug` and
 `python3 tools/package.py --mode release`; these refuse stale build/test identities.
+Each bundle gets a generic, artifact-scoped smoke procedure whose dependency and
+firmware inventory comes from the canonical JSON files. Packaging never rewrites
+the workspace's active `TEST_REQUEST.md` or changes completed evidence. Prepare
+that file explicitly when requesting a focused operator test.
+
+Before rebuilding a deployment candidate, refresh the exact-hash cleanup list:
+
+```sh
+python3 tools/payload_history.py --bundles dist --history config/payload-history.json --write
+```
+
+The helper verifies each local FIRM against its bundle manifest, preserves existing
+identities/roles and refuses conflicts or symlinks. Omit `--write` to inspect only.
+The updated history is a build input; it must precede build/test/package.
 Private inputs and firmware are excluded. Bundles are immutable; do not reuse a
 build ID to package changed contents. A failed build cannot package stale artifacts.
 
@@ -149,6 +163,22 @@ normal service at DEBUG unnecessarily. Retained files are `events.log` and numbe
 older files; legacy build-named logs remain intact. See [logging](LOGGING.md).
 
 ## Integrated mixed reliability check
+
+[REVIEW-RELEASE-001](../tests/hardware/REVIEW-RELEASE-001-result.json) passed on
+release `ac6ba6670f88`: confirmed cold launch using NAND NWM v11264, saved
+WPA2/DHCP, one concurrent binary/ASCII round (16.088 seconds), retained sentinel
+SD readback, clean shutdown and normal boot. One initial connection attempt
+disconnected before a successful retry. No AP outage was requested. The temporary
+SD firmware override rename was restored and its four hashes verified.
+
+
+[REVIEW-VALIDATION-001](../tests/hardware/REVIEW-VALIDATION-001-result.json) passed
+on debug `ac6ba6670f88`: confirmed cold launch, 73.178-second mixed window, ten
+checked binary/ASCII jobs including post-recovery checks, old-session invalidation,
+write relock, retained-file SD readback and clean shutdown/normal boot. Recovery
+took 68.558 seconds from detected loss. Firmware used the SD override; NAND saved
+network loading passed. This is a short regression, not a new 30-minute soak.
+
 
 RELIABILITY-001 completed the 30-minute mixed soak on unchanged
 `firmftp-debug-b7166b1b6a07`: 82 rounds, 246 passing jobs (123 binary / 123 ASCII).
@@ -465,10 +495,10 @@ retained on SD for evidence. No repeat or new deployment is requested.
 
 ## Saved system-network check
 
-SYSTEM-NETWORK-001 is HARDWARE_PENDING. The new host fixtures contain only synthetic
-DISA/SAVE/CFG data; no console save or credentials belong in test artifacts. The
-focused hardware check removes/empties the INI SSID, retains old INI IP fields to
-check they are ignored, and verifies saved-slot selection plus FTP browsing. A
-second short launch restores the private INI and checks explicit-SSID bypass.
-No AP outage, NAND write or lengthy soak is needed. See the current
-[artifact-specific request](../TEST_REQUEST.md) and [reader limits](SYSTEM-NETWORKS.md).
+SYSTEM-NETWORK-001 has a scoped [hardware pass](../tests/hardware/SYSTEM-NETWORK-001-result.json):
+one saved WPA2 profile, paired DHCP overriding retained INI static settings,
+FTP browsing and a completed download. The
+[archived request](../tests/hardware/SYSTEM-NETWORK-001-request.md) describes the
+procedure; it is not a pending operator task. Host fixtures contain only synthetic
+DISA/SAVE/CFG data. Multi-profile selection and additional combinations retain
+the limits in [saved networks](SYSTEM-NETWORKS.md).

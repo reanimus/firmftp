@@ -35,6 +35,10 @@ QUIT waits for the outstanding operation and its terminal reply, then sends 221.
 It stops accepting subsequent commands while allowing transfer data to finish.
 Existing transfer inactivity deadlines still apply. ABOR, control loss and local
 shutdown retain cancellation semantics. This is not full ordered pipelining.
+When closing after a final reply (QUIT, malformed input or the login-attempt
+limit), buffered trailing control bytes are discarded with their TCP receive credit.
+This permits an orderly FIN without lwIP resetting the socket and discarding
+the reply. Those trailing commands are never executed.
 LIST/NLST arguments remain literal paths, including names such as `-al`; no shell
 options or wildcard expansion are supported. LIST/NLST on a regular file returns
 one entry using its basename; on a directory it returns the directory contents.
@@ -64,6 +68,12 @@ inactivity timeout. Healthy service and progressing transfers have no total
 lifetime cap. Excess clients receive 421, or a reset if no reply resources remain.
 A transfer whose passive data connection never opens fails with 425; a stalled
 established transfer fails with 426.
+
+When lwIP cannot allocate a TCP connection, it may call accept with no PCB.
+Both control and passive accept callbacks handle that notification without
+reading/aborting a nonexistent connection. The listener survives for a later SYN;
+no FTP session or data connection is claimed on allocation failure. The raw-lwIP
+host test exhausts the actual PCB pool and verifies subsequent connections work.
 
 Passive data must originate from the control peer's IPv4 address. Keep the host
 network interface unchanged during a transfer; moving from Wi-Fi to Ethernet can
@@ -132,6 +142,13 @@ bytes are written, including the pending CR at EOF. Upload completion still
 requires sync/close/publication; download completion requires acknowledgment of
 every converted byte. The direct/staged authorization and cancellation rules
 apply equally to ASCII transfers.
+
+Upload EOF reaches the core only after all bytes buffered by the TCP adapter have
+been handed off. A later data-socket error does not cancel the remaining writes,
+truncation, sync, close or publication; successful storage completion still earns
+226. A reset before this boundary remains an interrupted transfer. Storage errors,
+ABOR, control loss and shutdown retain their existing failure/cancellation rules,
+and storage progress still has a deadline. EOF alone is not durable completion.
 
 Sources: [RFC 959 §3.1.1.1](https://www.rfc-editor.org/rfc/rfc959.html#section-3.1.1.1),
 [RFC 854 NVT](https://www.rfc-editor.org/rfc/rfc854.html), and

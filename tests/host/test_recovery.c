@@ -7,7 +7,58 @@ static RecoveryStep loss(Recovery *r) {
   return recovery_next(r, RADIO_OK, WIFI_DISCONNECTED, RADIO_OK, true);
 }
 
+static void cleanup_policy(void) {
+  Recovery recovery = {0};
+  NetIpResult ip = {0};
+  FtpResult ftp = {.stopped = true, .io_errors = 3, .retained_temps = 1};
+  // A historical write/publish failure must not prevent a later AP recovery
+  // if the real owners have all drained. A retained disk file is not a handle.
+  assert(recovery_owners_drained(true, &ftp, &ip, 0, true));
+  assert(recovery_next(&recovery,
+                       RADIO_OK,
+                       NET_IP_LOST,
+                       RADIO_OK,
+                       recovery_owners_drained(true, &ftp, &ip, 0, true))
+             .action == RECOVERY_RESCAN);
+  assert(!recovery_owners_drained(true, &ftp, &ip, 0, false));
+  assert(!recovery_owners_drained(true, &ftp, &ip, 1, true));
+  assert(!recovery_owners_drained(true, NULL, &ip, 0, true));
+  assert(!recovery_owners_drained(true, &ftp, NULL, 0, true));
+  ftp.stopped = false;
+  assert(!recovery_owners_drained(true, &ftp, &ip, 0, true));
+  assert(recovery_owners_drained(false, &ftp, &ip, 0, true));
+  ftp.stopped = true;
+  ftp.running = true;
+  assert(!recovery_owners_drained(true, &ftp, &ip, 0, true));
+  ftp.running = false;
+  ftp.session = true;
+  assert(!recovery_owners_drained(true, &ftp, &ip, 0, true));
+  ftp.session = false;
+  for (unsigned resource = 0; resource < 5; ++resource) {
+    ip = (NetIpResult){0};
+    switch (resource) {
+      case 0:
+        ip.mem_used = 1;
+        break;
+      case 1:
+        ip.pbuf_used = 1;
+        break;
+      case 2:
+        ip.tcp_used = 1;
+        break;
+      case 3:
+        ip.tcp_listen_used = 1;
+        break;
+      case 4:
+        ip.tcp_seg_used = 1;
+        break;
+    }
+    assert(!recovery_owners_drained(true, &ftp, &ip, 0, true));
+  }
+}
+
 int main(void) {
+  cleanup_policy();
   Recovery r = {0};
   // Initial AP absence and a later outage share the same unbounded policy.
   for (unsigned i = 0; i < 100000; ++i) {

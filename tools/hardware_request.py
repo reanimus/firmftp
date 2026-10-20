@@ -1,50 +1,38 @@
-"""Artifact-specific release-candidate handoff; prior hardware evidence stays scoped."""
-from build import FIRM_NAME
-
-DEPENDENCY_INVENTORY = """ open_agb_firm
-401c3dff900f658d3edf77ababcfaf5dca54a0a8; libn3ds
-ccbb6a94d60bea2e6a1901263251636b192bad3f; FatFs
-1cb54bc00235c93b33c76b0de4267bc10015562d; TinyCrypt SHA-256
-cf24c907a61c01bc2c4e1ee0ae24457c27a840a2; MbedTLS 3.6.5 SHA-1/AES-128/CTR_DRBG at official commit
-e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df, Apache-2.0 choice;
-lwIP 2.2.1 commit77dcd25a72509eb83f72b033d219b1d40cd8eb95, BSD-3-Clause,
-NO_SYS=1 raw API, IPv4/UDP/DHCP/ARP/ACD/ICMP/TCP. Calico/Linux are protocol references. Linked hostap/wpa_supplicant
-9c6ac75f731cf64f7b91af95325caa1a49f9676e is BSD-3-Clause. Imported-file hashes, notices,
-compiler/linker/packager identities and native CPU/ABI/map checks accompany the bundle.
-
-Runtime profile **ar6014-nwm-11264**: SDIO0271:0201, chip0d000001,
-BMI2300006f/type2, WMI230000eb/fields2/3/PHY2. NAND NWM is the default source;
-explicit SD files under `sd:/3ds/firmftp/firmware/ar6014-nwm-11264/` override it.
-Reference fingerprints (differences warn, not reject):
-
-| File | Bytes | SHA-256 |
-| --- | ---: | --- |
-| database.bin | 488 | 58da8ad2fea337e962d372f63fba639ec4b2bc9c6d5d812e00fa920304d59e03 |
-| main_type4.bin | 42475 | 99eefbd87d843bef410f954c97eb9d1ec15d60aa2baf680849b12a33bf33d70b |
-| stub_code.bin | 790 | c9605f17190be86b6a7aa54cc474b05992b3a91f9ea9801d4e2cf54827fa17ea |
-| stub_data.bin | 56 | 3487dcfde4fc771a7a5daa2ad8a3ff345b66bf048eb4e661cfa82d070c6d2d5d |
+"""Generate a generic, artifact-scoped smoke check without changing active requests."""
+import json
+from build import ROOT, FIRM_NAME
 
 
-NAND/AES/key database reference: GodMode9 f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2;
-adapted AES sequence GPL-3.0, licenses/godmode9.txt. No keys or blobs bundled.
-
-Default Linux 6x10 font from the pinned libn3ds snapshot, unchanged; provenance
-hashes are in libraries/libn3ds.upstream.json. No separate font dependency.
-
-"""
+def dependency_inventory():
+    dependencies = json.loads((ROOT / 'dependencies.json').read_text())
+    profiles = json.loads((ROOT / 'config/firmware-profiles.json').read_text())
+    lines = ['| Component | Pinned revision | Use / license |',
+             '| --- | --- | --- |']
+    for name in ('open_agb_firm', 'libn3ds', 'fatfs', 'tinycrypt',
+                 'mbedtls_sha1', 'lwip', 'wpa_supplicant', 'godmode9_reference'):
+        entry = dependencies[name]
+        lines.append(f"| {name} | `{entry['commit']}` | {entry['use']} {entry['license']} |")
+    lines.append('\nRuntime firmware comes from the console: NAND by default, explicit SD blobs override it. '
+                 'Reference fingerprint differences warn about compatibility; firmware and keys are not bundled.\n')
+    for profile in profiles['profiles']:
+        lines.extend([f"Profile `{profile['id']}`: SDIO `{profile['sdio_vendor']}:{profile['sdio_device']}`, "
+                      f"chip `{profile['chip_id']}`, BMI `{profile['bmi_version']}` / type {profile['bmi_type']}.",
+                      '\n| File | Reference bytes | SHA-256 |', '| --- | ---: | --- |'])
+        for blob in profile['blobs']:
+            lines.append(f"| {blob['name']} | {blob['size']} | `{blob['sha256']}` |")
+    return '\n'.join(lines)
 
 
 def request(m):
-    return f'''# WEP-KEY-LIFETIME-001 — HARDWARE_PENDING
+    return f'''# SMOKE-{m['build_id']} — HARDWARE_PENDING
 
-**Test ID / milestone:** WEP-KEY-LIFETIME-001; retained WEP credentials through startup cleanup.
+This is the bundle's default smoke-check procedure. Packaging does not schedule
+an operator run, replace the workspace's active request, or change prior results.
+Use a separately prepared focused request when testing a particular change.
 
-**Question or hypothesis:** Does preserving the configured WEP key until the
-radio key command is built restore traffic? Source inspection found that startup
-and reconnect erased the INI key before the later auth initialization read it.
-The preceding build therefore queued zero bytes as the WEP key. Its 14 valid
-target reports included 360 decryption errors and no host data frames. This
-candidate fixes that definite handoff bug; hardware connectivity remains pending.
+**Test ID:** SMOKE-{m['build_id']}.
+**Question:** Can this exact build cold-start, connect, browse/download and shut
+down cleanly with the operator's existing configuration?
 
 **Source revision / dirty-tree patch digest:** {m['source_revision']}; dirty={m['dirty']}.
 source.patch SHA-256 `{m['source_patch_sha256']}`.
@@ -52,64 +40,47 @@ Build-input SHA-256 `{m['build_input_sha256']}`.
 
 **FIRM filename / byte size / SHA-256:** `{FIRM_NAME}` / {m['validation']['bytes']} /
 `{m['validation']['sha256']}`.
-
 **Build mode / embedded build ID:** {m['mode']} / `{m['build_id']}`.
 
-**Dependencies / expected firmware profile and hashes:** {DEPENDENCY_INVENTORY}
+**Dependencies / expected firmware profile and hashes:**
+{dependency_inventory()}
 
-**Changed since debug `1b88f487d6e0`:** Copy WEP key bytes into retained private
-credential material before erasing the INI secrets. Both explicit and saved
-networks use that material; auth copies the key into its pending action before
-material is erased. No on-wire ordering, slot, SYNC, stream or IP changes.
-Host coverage follows parsing, preparation, config erasure and delayed key
-submission on initial/reloaded synthetic credentials, plus error/cancel cleanup.
+**Changed since a known-good build:** See this bundle's `docs/STATUS.md`,
+`docs/RELEASE.md` and `source.patch`. This generic request does not assume a
+particular earlier build or claim its hardware results apply to this artifact.
 
-**Console and launch method needed:** Existing 3DS XL / Luma3DS 13.4.
-Full power-off, then direct Luma chainload without visiting HOME Menu.
+**Console and launch method:** Documented 3DS XL / Luma3DS 13.4. Fully power off,
+then chainload directly without visiting HOME Menu. Other models remain unverified.
+**AP settings:** Existing working 2.4 GHz network; preserve its security and
+paired DHCP/static-IP configuration. No AP changes or outage are required.
 
-**AP/security/channel settings needed:** Existing FreshTomato WEP-128 test AP,
-2.4 GHz, same LAN. Keep AP Key 1 / firmftp slot 0 and the current raw key,
-open-system authentication and static IP settings.
+**SD files and permitted writes:** Deploy only `sd:/luma/payloads/{m['build_id']}.firm`.
+Keep existing `sd:/3ds/firmftp/firmftp.ini`, private firmware and keys. Use a
+backed-up SD on a trusted LAN. Configured file logs may append/rotate. This smoke
+check needs no write unlock, FTP uploads, NAND writes or bootloader changes.
 
-**Exact SD files and destinations:**
-- `sd:/luma/payloads/{m['build_id']}.firm`.
-- Existing `sd:/3ds/firmftp/firmftp.ini`, firmware and AES key files unchanged.
-- File logging must include DEBUG diagnostics (`log_file_level=debug`, or the
-  legacy `log_level=debug` without a more specific override). No secret examples.
+**Steps:**
+1. From the checkout, deploy with:
+   `python3 tools/prepare_sd.py --bundle dist/{m['build_id']} --sd-root /Volumes/Depth --reuse-config --keep-old`.
+   Eject normally; cold-launch and verify the displayed build ID.
+2. Wait for scanning, connection, IP readiness and FTP serving. Connect using an
+   ordinary FTP client and the existing private port/credentials. Browse the
+   configured export root and download a non-secret file. Compare its SHA-256
+   with a known local copy using `shasum -a 256 <file>` when available.
+3. Press START to drain work and shut down. Confirm normal boot still works,
+   then shut down normally and remount the SD if logs need collecting.
 
-**Preconditions and permitted writes:** Backed-up SD, trusted test LAN.
-Deployment writes the named payload; configured logging may rotate logs. No
-upload or local write unlock is required. No NAND or persistent radio writes.
+**Pass / failure checkpoints:** Successful login/listing/download plus clean
+shutdown is a scoped smoke pass, not a full reliability or upload test. If not
+ready within roughly one minute, record the build, last stage and error; the
+application may keep retrying until START. Report unresponsive exit separately.
+Do not publish credentials, private filenames, raw packet traces or firmware.
 
-**Numbered launch and client-test steps:**
-1. Deploy with `python3 tools/prepare_sd.py --bundle dist/{m['build_id']} --sd-root /Volumes/Depth --reuse-config`.
-   Eject normally, cold-launch and verify the displayed build ID.
-2. Wait for FTP ready and attempt one Transmit connection to the displayed
-   address with the existing port/credentials. Allow about 20 seconds at FTP
-   ready, even if the client fails quickly, to collect several samples.
-3. If it connects, browse/download a non-secret file. A download of `/luma/payloads/{m['build_id']}.firm` can be
-   checked with `shasum -a 256` against the FIRM hash above.
-4. Press START for safe shutdown, then remount the SD for log inspection. No
-   extra diagnostic button press is required. If START fails to respond, report
-   that separately. Confirm normal boot still works when convenient.
+**Rollback:** Redeploy a verified known-good bundle using the same helper and
+`--reuse-config`. Never replace boot.firm, remove mounted media or cut power
+during a write. Old immutable bundles and scoped results remain on the host.
 
-**Expected on-screen stage sequence and pass condition:** Association,
-KEY INSTALL, STATIC IP CHECK/READY, FTP SERVING. Successful client login/listing
-and a hash-verified download establish a scoped traffic pass. Association or
-FTP-ready alone does not. Expected diagnostics: one key command, zero SYNCs;
-compare target error counters with host RX and actual client results.
-
-**Timeout/failure checkpoints and what to photograph or save:** Build ID,
-last stage/result, client outcome and `events.log` after START. No need to wait
-longer than roughly one minute total or supply credentials/captures/firmware.
-Look for `target_stats` and `target_tx_packets` in DEBUG exit diagnostics.
-Zero reports means unavailable telemetry, not zero radio errors.
-
-**Safe exit, recovery, and rollback steps:** START drains/syncs/unmounts. Eject
-normally; never remove mounted media or cut power during writes. Previous bundles
-remain on the host for verified redeployment. Restore a known-good WPA network
-locally with `tools/configure_wifi.py` if needed.
-
-**Requested result fields:** Build ID, client outcome, safe shutdown and normal
-boot. The agent will extract sanitized target counters from the remounted SD.
+**Requested results:** Build ID, cold-launch procedure, connection/listing/download
+outcome, optional file hashes/byte counts, safe shutdown and normal-boot result.
+Use `result-template.txt`; share only sanitized diagnostics.
 '''

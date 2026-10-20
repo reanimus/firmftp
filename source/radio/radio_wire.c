@@ -178,11 +178,20 @@ static RadioError channel_list(RadioResult *radio_result,
   return RADIO_OK;
 }
 
+static RadioError reject_beacon(RadioTransport *transport) {
+  // Do not forward an untrusted, malformed observation to network selection.
+  transport->event_ignored = true;
+  if (transport->result.rejected_bss != UINT32_MAX) {
+    ++transport->result.rejected_bss;
+  }
+  return RADIO_OK;
+}
+
 static RadioError bss(RadioTransport *transport, const uint8_t *p, size_t n) {
   RadioResult *radio_result = &transport->result;
   // Nintendo READY selects the full 16-byte header, then beacon fixed
   // timestamp/interval/capabilities (12 bytes), then bounded 802.11 IEs.
-  if (n < 28 || !mac_valid(p + 6)) {
+  if (n < 16) {
     return RADIO_WMI_FORMAT;
   }
   uint16_t f = read_le16(p);
@@ -198,38 +207,43 @@ static RadioError bss(RadioTransport *transport, const uint8_t *p, size_t n) {
   if (!on_list) {
     return RADIO_CHANNEL_LIST;
   }
+  // The firmware header above must match its selected format/channel list.
+  // The beacon contents below come from surrounding APs; rejecting one must
+  // not stop the scan or discard other usable observations.
+  if (n < 28 || !mac_valid(p + 6)) {
+    return reject_beacon(transport);
+  }
   const uint8_t *ssid = NULL;
   size_t ssid_len = 0;
   bool rsn = false;
   for (size_t at = 28; at < n;) {
     if (n - at < 2) {
-      return RADIO_WMI_FORMAT;
+      return reject_beacon(transport);
     }
     unsigned id = p[at++], len = p[at++];
     if (len > n - at) {
-      return RADIO_WMI_FORMAT;
+      return reject_beacon(transport);
     }
     if (id == 0) {
       if (ssid || len > 32) {
-        return RADIO_WMI_FORMAT;
+        return reject_beacon(transport);
       }
       ssid = p + at;
       ssid_len = len;
     } else if (id == 48) {
       if (rsn || len < 2 || read_le16(p + at) != 1) {
-        return RADIO_WMI_FORMAT;
+        return reject_beacon(transport);
       }
       rsn = true;
     }
     at += len;
   }
   if (!ssid) {
-    return RADIO_WMI_FORMAT;
+    return reject_beacon(transport);
   }
-  if (radio_result->bss_events == UINT16_MAX) {
-    return RADIO_WMI_FORMAT;
+  if (radio_result->bss_events != UINT16_MAX) {
+    ++radio_result->bss_events;
   }
-  ++radio_result->bss_events;
   bool match = transport->config && transport->config->ssid_length &&
                ssid_len == transport->config->ssid_length &&
                !memcmp(ssid, transport->config->ssid, ssid_len);
@@ -240,7 +254,9 @@ static RadioError bss(RadioTransport *transport, const uint8_t *p, size_t n) {
   }
   if (index == radio_result->ap_count) {
     if (index == RADIO_AP_MAX) {
-      ++radio_result->ap_overflow;
+      if (radio_result->ap_overflow != UINT16_MAX) {
+        ++radio_result->ap_overflow;
+      }
       if (!match) {
         return RADIO_OK;
       }
@@ -276,6 +292,7 @@ RadioError radio_decode_wmi(RadioTransport *transport,
   if (!transport || !p) {
     return RADIO_ARGUMENT;
   }
+  transport->event_ignored = false;
   if (n < 2 || n > RADIO_PACKET_MAX - 6) {
     return RADIO_WMI_FORMAT;
   }

@@ -66,6 +66,15 @@ diff --git a/include/ipc_handler.h b/include/ipc_handler.h
  	// PRNG API.
  	IPC_CMD9_PRNG_GET_SEED   = MAKE_CMD9(0, 1, 0),
  	IPC_CMD9_PRNG_GET_RAND0  = MAKE_CMD9(0, 1, 0),
+@@ -99,7 +111,7 @@
+ 
+ 
+ 
+-u32 IPC_handleCmd(u8 cmdId, u32 sendBufs, u32 recvBufs, const u32 *const buf);
++u32 IPC_handleCmd(u32 command, const u32 *const buf);
+ 
+ #ifdef __cplusplus
+ } // extern "C"
 diff --git a/kernel/source/kevent.c b/kernel/source/kevent.c
 --- a/kernel/source/kevent.c
 +++ b/kernel/source/kevent.c
@@ -572,6 +581,40 @@ diff --git a/source/arm11/drivers/timer.c b/source/arm11/drivers/timer.c
  
  	timer->wd_int_stat = 1;
  }
+diff --git a/source/arm11/ipc_handler.c b/source/arm11/ipc_handler.c
+--- a/source/arm11/ipc_handler.c
++++ b/source/arm11/ipc_handler.c
+@@ -24,12 +24,16 @@
+ 
+ 
+ 
+-u32 IPC_handleCmd(u8 cmdId, u32 sendBufs, u32 recvBufs, UNUSED const u32 *const buf)
++u32 IPC_handleCmd(u32 command, const u32 *const buf)
+ {
++	if(command != IPC_CMD11_A9_FATAL) panic();
++	const u32 cmdId = IPC_CMD_ID_MASK(command);
++	const u32 sendBufs = IPC_CMD_SEND_BUFS_MASK(command);
++	const u32 recvBufs = IPC_CMD_RECV_BUFS_MASK(command);
+ 	for(u32 i = 0; i < sendBufs; i++)
+ 	{
+-		const IpcBuffer *const sendBuf = (IpcBuffer*)&buf[i * sizeof(IpcBuffer) / 4];
+-		if(sendBuf->ptr && sendBuf->size) invalidateDCacheRange(sendBuf->ptr, sendBuf->size);
++		const void *pointer = (const void *)(uintptr_t)buf[2*i];
++		if(pointer && buf[2*i+1]) invalidateDCacheRange(pointer, buf[2*i+1]);
+ 	}
+ 
+ 	u32 result = 0;
+@@ -46,8 +50,8 @@
+ 
+ 	for(u32 i = sendBufs; i < sendBufs + recvBufs; i++)
+ 	{
+-		const IpcBuffer *const recvBuf = (IpcBuffer*)&buf[i * sizeof(IpcBuffer) / 4];
+-		if(recvBuf->ptr && recvBuf->size) flushDCacheRange(recvBuf->ptr, recvBuf->size);
++		const void *pointer = (const void *)(uintptr_t)buf[2*i];
++		if(pointer && buf[2*i+1]) flushDCacheRange(pointer, buf[2*i+1]);
+ 	}
+ 
+ 	return result;
 diff --git a/source/arm11/start.s b/source/arm11/start.s
 --- a/source/arm11/start.s
 +++ b/source/arm11/start.s
@@ -1120,19 +1163,37 @@ diff --git a/source/arm9/fs.c b/source/arm9/fs.c
 diff --git a/source/arm9/ipc_handler.c b/source/arm9/ipc_handler.c
 --- a/source/arm9/ipc_handler.c
 +++ b/source/arm9/ipc_handler.c
-@@ -23,8 +23,11 @@
+@@ -23,16 +23,26 @@
  #include "drivers/prng.h"
  #include "drivers/lgy_common.h"
  #include "debug.h"
 +#include "nwm_native.h"
++#include "ipc_validate.h"
  
  
-+
+ 
+-u32 IPC_handleCmd(u8 cmdId, u32 sendBufs, u32 recvBufs, const u32 *const buf)
 +extern u32 firmftp_set_clock(u32 address);
- 
- u32 IPC_handleCmd(u8 cmdId, u32 sendBufs, u32 recvBufs, const u32 *const buf)
++
++u32 IPC_handleCmd(u32 command, const u32 *const buf)
  {
-@@ -92,8 +95,31 @@
++	if(!firmftp_ipc_valid(command, buf)) return RES_INVALID_ARG;
++	const u32 cmdId = IPC_CMD_ID_MASK(command);
++	const u32 sendBufs = IPC_CMD_SEND_BUFS_MASK(command);
++	const u32 recvBufs = IPC_CMD_RECV_BUFS_MASK(command);
+ 	for(u32 i = 0; i < sendBufs; i++)
+ 	{
+-		const IpcBuffer *const sendBuf = (IpcBuffer*)&buf[i * sizeof(IpcBuffer) / 4];
+-		if(sendBuf->ptr && sendBuf->size) invalidateDCacheRange(sendBuf->ptr, sendBuf->size);
++		const void *pointer = (const void *)(uintptr_t)buf[2*i];
++		if(pointer && buf[2*i+1]) invalidateDCacheRange(pointer, buf[2*i+1]);
+ 	}
++
++	if(!firmftp_ipc_paths_valid(command, buf)) return RES_INVALID_ARG;
+ 
+ 	u32 result = 0;
+ 	switch(cmdId)
+@@ -92,8 +102,31 @@
  		case IPC_CMD_ID_MASK(IPC_CMD9_FRENAME):
  			result = fRename((const char *const)buf[0], (const char *const)buf[2]);
  			break;
@@ -1164,6 +1225,17 @@ diff --git a/source/arm9/ipc_handler.c b/source/arm9/ipc_handler.c
  			break;
  
  		// PRNG API.
+@@ -138,8 +171,8 @@
+ 
+ 	for(u32 i = sendBufs; i < sendBufs + recvBufs; i++)
+ 	{
+-		const IpcBuffer *const recvBuf = (IpcBuffer*)&buf[i * sizeof(IpcBuffer) / 4];
+-		if(recvBuf->ptr && recvBuf->size) flushDCacheRange(recvBuf->ptr, recvBuf->size);
++		const void *pointer = (const void *)(uintptr_t)buf[2*i];
++		if(pointer && buf[2*i+1]) flushDCacheRange(pointer, buf[2*i+1]);
+ 	}
+ 
+ 	return result;
 diff --git a/source/arm9/system.c b/source/arm9/system.c
 --- a/source/arm9/system.c
 +++ b/source/arm9/system.c
@@ -1279,7 +1351,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
  		return;
  	}
  
-@@ -99,20 +108,67 @@
+@@ -99,20 +108,66 @@
  	const u32 recvBufs = IPC_CMD_RECV_BUFS_MASK(cmdCode);
  	const u32 params   = IPC_CMD_PARAMS_MASK(cmdCode);
  	const u32 words    = (sendBufs * 2) + (recvBufs * 2) + params;
@@ -1312,7 +1384,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
 +    platform_pending = true;
 +    return;
 +#else
-+    const u32 res = IPC_handleCmd(IPC_CMD_ID_MASK(cmdCode), sendBufs, recvBufs, buf);
++    const u32 res = IPC_handleCmd(cmdCode, buf);
  	sendWord(pxi, IPC_CMD_RESP_FLAG | cmdCode);
  	sendWord(pxi, res);
  	sendSyncRequest(pxi);
@@ -1331,8 +1403,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
 +    atomic_signal_fence(memory_order_seq_cst); // Same CPU ISR/main ownership, not inter-CPU coherency.
 +    const bool power = !platform_pending;
 +    const u32 cmd = power ? IPC_CMD9_PREPARE_POWER : platform_cmd;
-+    const u32 res = IPC_handleCmd(IPC_CMD_ID_MASK(cmd), IPC_CMD_SEND_BUFS_MASK(cmd),
-+                                 IPC_CMD_RECV_BUFS_MASK(cmd), platform_buf);
++    const u32 res = IPC_handleCmd(cmd, platform_buf);
 +    Pxi *const pxi = getPxiRegs();
 +    if(power) platform_power_pending = false;
 +    else platform_pending = false;
@@ -1356,7 +1427,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
  	fb_assert(words <= IPC_MAX_PARAMS);
  
  	const u32 sendBufs = IPC_CMD_SEND_BUFS_MASK(cmd);
-@@ -133,15 +189,27 @@
+@@ -133,15 +188,27 @@
  	}
  
  	Pxi *const pxi = getPxiRegs();
@@ -1389,7 +1460,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
  
  #ifdef __ARM11__
  	// The CPU may do speculative prefetches of data after the first invalidation
-@@ -153,5 +221,12 @@
+@@ -153,5 +220,12 @@
  	}
  #endif // #ifdef __ARM11__
  

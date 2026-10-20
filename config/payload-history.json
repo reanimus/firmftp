@@ -294,6 +294,132 @@
       "bytes": 402432,
       "sha256": "901ac54464cf9cfe91675792b5bd5e3c8b355f41e192dccccdbc0393c3a9d915",
       "role": "rollback"
+    },
+    {
+      "filename": "firmftp-debug-1aec9fa26de7.firm",
+      "bytes": 499200,
+      "sha256": "49244c930b44d9ad65c57a286b9b0aa7d8ab5a46d77dbde9faa830de359da762",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-1b88f487d6e0.firm",
+      "bytes": 499200,
+      "sha256": "2dec170c4f1474fdd657f7c5e3f4c725cf3162b20b1f4a1fca97e63ed996b20e",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-2373ac09d50e.firm",
+      "bytes": 406528,
+      "sha256": "d3d2ea53141be9143545cd38cce391187ea3eca73364984e27d6766f8021c490",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-3847ddff45e7.firm",
+      "bytes": 499200,
+      "sha256": "2e96fd671faa47f3953c5eebc86635911be3fa3700a553bea7d1e052c8d85e1d",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-3fdc0c769805.firm",
+      "bytes": 482304,
+      "sha256": "b3dcf2effd0994d8914b521e759ee354f7db34579610a9e395b4a742482bb8d2",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-4d03acfe18e3.firm",
+      "bytes": 499200,
+      "sha256": "83e03d5508ae6e2d0ec1e59c9b1d19ba510b5bf3a81b2bca5e844b6a344efca8",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-4dc2e5b0d5e7.firm",
+      "bytes": 495104,
+      "sha256": "b7b2b5734bad19da41afbc61d82a215b08bf2d21ea85ba711bdbba9367295424",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-4e4bd03d3db6.firm",
+      "bytes": 499200,
+      "sha256": "c7df42ede187ff8d5abacf4e0ad2cf319a43c16a26a5c2abf76293bfb9faef12",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-5145d50dab1e.firm",
+      "bytes": 499200,
+      "sha256": "81ce9ea7b7bc53bc1054402fe437c6855543b4694456c95a9ce279bc9656b6b3",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-56169cfa6dbd.firm",
+      "bytes": 486400,
+      "sha256": "7c92d35ac2038754de5cdb7a74957791dc7a32be4d12b61deadb23581c41b589",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-63abf930fc76.firm",
+      "bytes": 406528,
+      "sha256": "c785c5985284adbc858b5d52387189eb9d948be6c6ed51b6534b669c2edce45d",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-b7166b1b6a07.firm",
+      "bytes": 406528,
+      "sha256": "229e829e9cd62babb576d4d4777e26239300dc361e0ee839c029ca690a3cd883",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-b9ef070e38ee.firm",
+      "bytes": 495104,
+      "sha256": "708bfa1c5f36200c9ce74f5c9316230c8e76954c057182e3ed7c6d802114a12c",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-be207b3e6a75.firm",
+      "bytes": 482304,
+      "sha256": "96bda789164cf432ade2d57136a3ff5a303b7951e55019484b9f4c3684cb15c4",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-c37e045c09d4.firm",
+      "bytes": 402432,
+      "sha256": "4d228240a340fb0fa5d6fcf0b812463612734a4dd4a95ad3d68c0f8f7dba7279",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-e164b29ab060.firm",
+      "bytes": 499200,
+      "sha256": "6c4fe78767b73bcf5d2d9b9f8a3c45216045ad524563763eb5e683259308e7db",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-debug-e49cf263fffc.firm",
+      "bytes": 499200,
+      "sha256": "a1b9bea3325d0de28f2d445ea2038b9af6727322f644227c81e18bae2e63fafe",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-release-5c794d7df4c4.firm",
+      "bytes": 389120,
+      "sha256": "6bee7450d784c0e09d2a1c706fecebd5f52f10aebdba70e7d35cfb82b6c8dba2",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-release-63abf930fc76.firm",
+      "bytes": 389120,
+      "sha256": "1b5c24d22ce4abb17e5e55a4b7462ffd65c8d434a96d5bcc077d8ecab80e9bf1",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-release-bbf89eba6cb5.firm",
+      "bytes": 389120,
+      "sha256": "adc92ccbb5ad1d5c7f8b86fdbfb165dd20ffdd5373ab4c91602e33c95404e0f5",
+      "role": "retired"
+    },
+    {
+      "filename": "firmftp-release-df57bdc32317.firm",
+      "bytes": 389120,
+      "sha256": "7a19ba3bf9f30dff628e0ff8dd56b5394bef1705d2acf682b45e0f42c899110d",
+      "role": "retired"
     }
   ]
 }

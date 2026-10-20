@@ -1,5 +1,132 @@
 # Current status
 
+## Release and NAND regression — scoped HARDWARE_PASS
+
+Release `ac6ba6670f88` passed a confirmed direct cold launch and loaded NWM v11264
+firmware from NAND in 0.652 seconds, applying one key-database entry. All four
+reference fingerprints matched. One saved WPA2/AES profile loaded from NAND;
+the first connection attempt disconnected, then clean retry reached DHCP/FTP
+readiness at 17.925 seconds. One concurrent binary/ASCII round passed in 16.088
+seconds, including cancellation/QUIT and hash checks. The retained sentinel also
+matched on SD. No ERROR logs or filesystem errors occurred; clean shutdown and
+normal boot were confirmed. [Result](../tests/hardware/REVIEW-RELEASE-001-result.json).
+
+The SD firmware override has been restored with all four hashes verified.
+Configuration, keys, boot.firm and both debug rollback payloads were preserved;
+release remains deployed. [Restoration receipt](../tests/hardware/REVIEW-RELEASE-001-restoration.json).
+The release bundle is `dist/firmftp-release-ac6ba6670f88.zip`. No additional
+operator test is currently requested. Remaining review work includes measuring
+worst-case large/fragmented filesystem latency against the five-second IPC
+deadline; the observed 231 ms maximum does not resolve that concern. The review
+fixes and validation records are included in this checkpoint. This smoke pass
+does not establish a new long soak,
+release-mode AP recovery or boot-initialized-key-only NAND loading.
+
+## Review regression — scoped HARDWARE_PASS
+
+Debug `ac6ba6670f88` passed one confirmed cold launch on the existing 3DS XL /
+Luma3DS 13.4 and normal WPA2/AES network. The client completed 10 checked jobs
+(five binary, five ASCII), including cancellation and QUIT, with a 73.178-second
+mixed window. AP loss recovered in 68.558 seconds, old sessions were invalidated,
+writes relocked and post-recovery integrity passed. Both retained fixtures match
+expected bytes on SD. The log contains no ERROR records and shows clean teardown;
+the operator confirmed normal boot afterward.
+[Result](../tests/hardware/REVIEW-VALIDATION-001-result.json).
+
+Saved-network loading from NAND passed, but firmware came from the SD override.
+That debug run did not test NAND firmware loading; the release run above now
+covers that path and release-mode smoke testing. The largest observed
+FTP filesystem operation was 238 ms; this does not resolve worst-case timing for
+large/fragmented operations. No SD files were changed during result collection.
+
+
+## Review hardening: IPC, random seeds and packaging — HOST_TESTED / BUILD_VERIFIED
+
+ARM9 now validates complete IPC command shapes and shared-memory ranges before
+cache maintenance, then checks bounded path terminators before filesystem
+dispatch. Typed output sizes/alignment and directory counts are checked; private
+NWM operation checks remain in place. Invalid requests return an argument error.
+The reproducible libn3ds patch preserves the full command code through dispatch.
+
+lwIP receives a domain-separated HMAC derivative of device entropy rather than
+raw supplicant seed bytes. TCP ISN derivation is unchanged. Packaging now leaves
+the active `TEST_REQUEST.md` alone and generates an artifact-scoped smoke check
+from canonical dependency/profile inventories. The exact-hash payload cleanup
+history has 70 identities (21 added), with a verified refresh helper for future
+builds. Release/saved-network documentation now distinguishes the deployed
+hardware baseline, historical release evidence and newer untested source.
+
+All 35 C sanitizer runs and 203 Python tests passed. Formatting passed for 124
+owned files; dependency reconstruction and diff checks passed. Debug/release
+`ac6ba6670f88` passed native FIRM/ELF/map/CPU/ABI validation.
+[Build/test evidence](../tests/hardware/REVIEW-HARDENING-003-build.json).
+Current binaries are `build/debug/firmftp.firm` and `build/release/firmftp.firm`.
+All three review batches are included in this checkpoint; scoped hardware passes
+are above. Debug
+`firmftp-debug-ac6ba6670f88` is now deployed with verified SD readback; configuration,
+boot.firm and known-good `firmftp-debug-e164b29ab060` were preserved.
+[Deployment receipt](../tests/hardware/REVIEW-VALIDATION-001-deployment.json).
+
+The [focused validation request](../TEST_REQUEST.md) is prepared as
+REVIEW-VALIDATION-001: one debug cold launch, a short concurrent binary/ASCII run,
+brief AP-loss recovery and clean shutdown/readback. This debug run passed;
+the matching debug bundle is
+`dist/firmftp-debug-ac6ba6670f88.zip`. The brief release/NAND smoke run above also passed.
+
+The confirmed correctness findings addressed across these batches are recovery
+ownership, accept allocation failure, IPC cache-line ownership/argument validation,
+malformed beacon contents, random-seed separation, upload EOF and control close.
+The remaining timing concern is the five-second PXI deadline versus potentially
+long FatFs operations; it needs measurement before changing deadline policy.
+Lower-priority test-discovery/client-helper refactoring and dependency-upgrade
+assessment are separate follow-up work, not completed by these fixes.
+
+## Review fixes: upload EOF, control close and scan input — HOST_TESTED / BUILD_VERIFIED
+
+The second review batch preserves storage completion after upload EOF when the
+data socket fails, while retaining storage failures and explicit cancellation.
+EOF is accepted only after the adapter's receive ring drains into the core;
+it does not imply storage synchronization. Graceful control closure now consumes
+buffered trailing input/receive credit before closing, so lwIP can send the final
+reply and FIN instead of resetting because bytes remain unread.
+
+Malformed beacon contents are discarded and counted before scan observers or
+network selection. Other APs remain usable during startup and rescan. Firmware
+header/state/channel validation still fails closed. Scan counters saturate, and
+`rejected_bss` appears only in the existing DEBUG diagnostic snapshot.
+
+All 34 C sanitizer runs and 198 Python tests passed, including actual lwIP
+FIN/RST, unread/refused input, upload storage-fault and malformed-scan regressions.
+Formatting passed for 121 owned files. Debug/release `8cac6cf8677c` passed native
+FIRM/ELF/map/CPU/ABI validation and include both review batches.
+[Build/test evidence](../tests/hardware/REVIEW-RELIABILITY-002-build.json).
+These build-directory artifacts have since been superseded by the hardening batch.
+Changes remain uncommitted; no new package, SD deployment or hardware pass is
+claimed. The deployed known-good payload remains `firmftp-debug-e164b29ab060`.
+
+The hardening batch above addresses IPC validation, seed separation and
+packaging/documentation cleanup. Large-operation IPC timing remains unmeasured.
+
+## Review fixes: recovery, accept allocation and IPC lines — HOST_TESTED / BUILD_VERIFIED
+
+The first review batch fixes null-PCB accept callbacks under lwIP allocation
+failure, separates historical storage errors from live teardown ownership, and
+gives the four configuration/firmware IPC scalar outputs complete cache lines.
+A native failed-close latch prevents unsafe recovery or reload even after the
+portable FTP core has finished its error cleanup. All 34 C sanitizer runs and
+198 Python tests passed, including real lwIP pool-exhaustion/SYN tests and native
+storage failure/reload checks. Formatting passed for 121 owned files.
+
+Debug/release `aa1664ac7411` passed native FIRM/ELF/map/CPU/ABI validation.
+Both linked ELF files place all four scalar IPC outputs on separate full 32-byte
+cache lines. [Build/test/layout evidence](../tests/hardware/REVIEW-RELIABILITY-001-build.json).
+These build-directory artifacts have since been superseded by the second batch.
+No new package, SD deployment or hardware pass is claimed. The deployed
+known-good payload remains `firmftp-debug-e164b29ab060`.
+
+The second batch above addresses the FTP post-EOF/close and malformed-beacon
+findings; its remaining-work list is current.
+
 ## Return to the regular WPA2 network — scoped HARDWARE_PASS
 
 Debug `e164b29ab060` loaded one saved network from NAND, selected slot 1 with
@@ -554,7 +681,7 @@ handoff; post-build hardware evidence is recorded separately.
 
 | Area | Evidence / result |
 | --- | --- |
-| Current release | `firmftp-release-63abf930fc76`; focused [hardware pass](../tests/hardware/RELEASE-CHECK-001-result.json) |
+| Earlier release-mode pass | `firmftp-release-63abf930fc76`; focused [hardware pass](../tests/hardware/RELEASE-CHECK-001-result.json); see RELEASE.md for the deployed baseline |
 | Debug soak/recovery baseline | `firmftp-debug-b7166b1b6a07`, 406528 bytes, SHA-256 `229e829e9cd62babb576d4d4777e26239300dc361e0ee839c029ca690a3cd883` |
 | Independent log thresholds | [LOG-LEVELS-001](../tests/hardware/LOG-LEVELS-001-result.json): INFO display / DEBUG file, automatic exit detail |
 | Concurrent mixed soak | [RELIABILITY-001](../tests/hardware/RELIABILITY-001-result.json): 1813.146 seconds, 82 rounds, 246 passing binary/ASCII jobs; initial passive stale-socket test failed |

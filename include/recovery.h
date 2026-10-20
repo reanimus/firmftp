@@ -35,3 +35,12 @@ RecoveryStep recovery_next(Recovery *recovery,
                            WifiSessionError session,
                            RadioError transport,
                            bool clean);
+
+/** Check live owners after teardown. Historical I/O errors and retained files
+ * are diagnostic outcomes, not ownership. storage_safe must separately attest
+ * that no native request or failed-close handle remains. No mutation or I/O. */
+bool recovery_owners_drained(bool served,
+                             const FtpResult *ftp,
+                             const NetIpResult *ip,
+                             size_t auth_heap_bytes,
+                             bool storage_safe);

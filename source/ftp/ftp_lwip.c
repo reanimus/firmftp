@@ -123,6 +123,9 @@ static err_t data_rx(void *ctx,
     if (packet) {
       pbuf_free(packet);
     }
+    // This callback still owns a live PCB, unlike data_error(). Release it
+    // even when the core has accepted EOF and will finish storage work.
+    close_data(client, true);
     ftp_data_lost(&client->ftp);
     return ERR_ABRT;
   }
@@ -162,6 +165,13 @@ static err_t data_rx(void *ctx,
 
 static err_t data_accept(void *ctx, struct tcp_pcb *pcb, err_t err) {
   Client *client = ctx;
+  // lwIP reports SYN allocation failure through accept(NULL, ERR_MEM).
+  // No PCB exists to inspect or abort; preserve the listener for a retry.
+  if (!pcb) {
+    ftp_event_socket(
+        &client->ftp, FTP_SOCKET_REJECT, err ? err : ERR_ARG, client->port);
+    return err ? err : ERR_ARG;
+  }
   if (err || !client->control || client->data || !client->ftp.passive_port ||
       !ip_addr_cmp(&pcb->remote_ip, &client->control->remote_ip)) {
     ftp_event_socket(&client->ftp,
@@ -244,6 +254,23 @@ static void discard(Client *client) {
   client->offset = 0;
 }
 
+// Once a final reply is queued, trailing commands must not be executed. Consume
+// their receive credit as well as their pbufs: lwIP resets tcp_close()
+// otherwise, potentially purging the queued reply. This callback also drains
+// refused_data.
+static err_t control_drain(void *ctx,
+                           struct tcp_pcb *pcb,
+                           struct pbuf *packet,
+                           err_t err) {
+  (void)ctx;
+  (void)err;
+  if (packet) {
+    tcp_recved(pcb, packet->tot_len);
+    pbuf_free(packet);
+  }
+  return ERR_OK;
+}
+
 static void control_error(void *ctx, err_t err) {
   Client *client = ctx;
   ftp_event_socket(&client->ftp, FTP_SOCKET_CONTROL_ERROR, err, config->port);
@@ -281,6 +308,9 @@ static err_t control_rx(void *ctx,
 
 static err_t control_accept(void *ctx, struct tcp_pcb *pcb, err_t err) {
   (void)ctx;
+  if (!pcb) {
+    return err ? err : ERR_ARG;
+  }
   if (!err && active && !stopping) {
     for (unsigned i = 0; i < config->sessions; ++i) {
       Client *client = &clients[i];
@@ -427,6 +457,14 @@ void ftp_server_tick(uint32_t now) {
         client->control = NULL;
         discard(client);
       } else {
+        if (client->input) {
+          tcp_recved(pcb, client->input->tot_len - client->offset);
+          discard(client);
+        }
+        tcp_recv(pcb, control_drain);
+        if (pcb->refused_data) {
+          (void)tcp_process_refused_data(pcb);
+        }
         // Callbacks must not retain this reusable slot after graceful close.
         detach(pcb);
         if (tcp_close(pcb) != ERR_OK) {

@@ -47,6 +47,10 @@ native_flags=[cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-in
               "-fsanitize=address,undefined","-fno-sanitize-recover=all","-Iinclude","-Ibuild/generated",
               "-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
               "-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/tinycrypt/lib/include"]
+subprocess.run([*native_flags,'-D__ARM9__','-Wno-int-to-pointer-cast','-Wno-unused-parameter',
+                'tests/host/test_ipc_validate.c','source/arm9/ipc_validate.c',
+                '-o',str(out/'test-ipc-validate')],check=True)
+subprocess.run([str(out/'test-ipc-validate')],check=True)
 for name,cpu,sources in (
     ('saved-networks-native','__ARM11__',['tests/host/test_saved_networks_native.c','source/nwm_keys.c']),
     ('nand-disk','__ARM9__',['tests/host/test_nand_disk.c']),

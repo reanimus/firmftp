@@ -115,8 +115,11 @@ static uint32_t input_count;
 // Platform cache/IPC ownership remains unchanged. Separate cache lines for
 // outputs.
 static alignas(32) unsigned char io_buffer[FF_CONFIG_MAX];
-static alignas(32) FHandle handle;
-static alignas(32) uint32_t io_count;
+// Cache invalidation covers an entire line, including bytes beyond the output.
+static alignas(32) FHandle handle[8];
+static alignas(32) uint32_t io_count[8];
+_Static_assert(sizeof(handle) == 32 && sizeof(io_count) == 32,
+               "IPC scalar outputs must own their cache lines");
 static void log_diagnostics(const char *reason, bool force);
 static LogDiagnosticTrigger diagnostic_trigger;
 static void log_ftp_events(void);
@@ -424,12 +427,11 @@ static const Attempt *recent_attempt(unsigned i) {
 static bool record_attempt(void) {
   const FtpResult *ftp = ftp_server_result();
   const NetIpResult *ip_result = net_ip_result();
-  bool clean = !ff_wpa_heap_used() && !ftp->running && !ftp->session &&
-               (!attempt_served ||
-                (ftp->stopped && !ftp->io_errors && !ftp->retained_temps)) &&
-               !ip_result->mem_used && !ip_result->pbuf_used &&
-               !ip_result->tcp_used && !ip_result->tcp_listen_used &&
-               !ip_result->tcp_seg_used;
+  bool clean = recovery_owners_drained(attempt_served,
+                                       ftp,
+                                       ip_result,
+                                       ff_wpa_heap_used(),
+                                       ftp_native_storage_safe());
   Attempt *a = next_attempt();
   *a = (Attempt){.started = attempt_started,
                  .ended = elapsed_ticks / platform_ticks_per_ms(),
@@ -603,9 +605,11 @@ static void radio_continue(const SdioLink *link,
             credential_result.device_nonce &&
             wifi_bad_pmk_init(&connection, material.pmk, material.nonce);
       } else {
-        initialized = wifi_auth_from_credentials(
-                          &authentication, &wifi_config, &material) &&
-                      net_tcp_seed(material.pmk, material.nonce);
+        initialized =
+            wifi_auth_from_credentials(
+                &authentication, &wifi_config, &material) &&
+            net_tcp_seed(material.pmk, material.nonce) &&
+            net_ip_seed_from_entropy(material.nonce, &connection.ip_seed);
         connection.ip_enabled = true;
         connection.ip_config = settings.ip;
         connection.tcp_probe = ftp_native_memory();
@@ -614,9 +618,6 @@ static void radio_continue(const SdioLink *link,
           connection.ftp_storage = ftp_native_storage(0);
         }
       }
-      connection.ip_seed =
-          (uint32_t)material.nonce[0] | (uint32_t)material.nonce[1] << 8 |
-          (uint32_t)material.nonce[2] << 16 | (uint32_t)material.nonce[3] << 24;
       wifi_secret_clear(&material, sizeof(material));
       if (initialized) {
         event_log(&runtime_log,
@@ -693,21 +694,21 @@ static void radio_continue(const SdioLink *link,
 }
 
 static Result read_file(const char *path, uint32_t capacity, uint32_t *size) {
-  Result res = fOpen(&handle, path, FA_READ | FA_OPEN_EXISTING);
+  Result res = fOpen(handle, path, FA_READ | FA_OPEN_EXISTING);
   if (res != RES_OK) {
     return res;
   }
-  uint32_t n = fSize(handle);
+  uint32_t n = fSize(handle[0]);
   if (n > capacity) {
     res = RES_OUT_OF_RANGE;
   } else {
-    io_count = 0;
-    res = fRead(handle, io_buffer, n, &io_count);
-    if (res == RES_OK && io_count != n) {
+    io_count[0] = 0;
+    res = fRead(handle[0], io_buffer, n, io_count);
+    if (res == RES_OK && io_count[0] != n) {
       res = E_SHORT_IO;
     }
   }
-  Result closed = fClose(handle);
+  Result closed = fClose(handle[0]);
   if (res == RES_OK) {
     res = closed;
   }
@@ -1214,7 +1215,7 @@ static void log_diagnostics(const char *reason, bool force) {
         "host_status=%02x cpu_status=%02x error_status=%02x count_status=%02x "
         "lookahead_valid=%02x\n"
         "scan_done=%u status=%lu channels=%u ap_count=%u target_count=%u "
-        "bss_events=%u overflow=%u\n",
+        "bss_events=%u overflow=%u rejected_bss=%lu\n",
         bootstrap_attempted,
         (unsigned long)firmware_io,
         failed_blob,
@@ -1265,7 +1266,8 @@ static void log_diagnostics(const char *reason, bool force) {
         radio_result->ap_count,
         radio_result->target_count,
         radio_result->bss_events,
-        radio_result->ap_overflow);
+        radio_result->ap_overflow,
+        (unsigned long)radio_result->rejected_bss);
   }
   if (ok) {
     ok = append_log(

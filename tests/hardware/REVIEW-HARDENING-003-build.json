@@ -1,0 +1,91 @@
+{
+  "test_id": "REVIEW-HARDENING-003",
+  "evidence": [
+    "SOURCE_REVIEWED",
+    "HOST_TESTED",
+    "BUILD_VERIFIED"
+  ],
+  "hardware_status": "HARDWARE_PENDING",
+  "scope": "Review findings 2.4 and 2.7; packaging/current-documentation cleanup. Includes earlier reliability fixes.",
+  "host_tests": {
+    "c_sanitizer_runs": 35,
+    "python_tests": 203,
+    "sanitizers": [
+      "address",
+      "undefined"
+    ],
+    "new_regressions": [
+      "Actual patched ARM9 IPC dispatcher rejects command-shape, RAM-range, typed-size/alignment and directory-count errors before cache/storage/PRNG side effects",
+      "Post-invalidation path rejection occurs before filesystem dispatch; bounded terminator checks and intentional empty NAND descriptors remain supported",
+      "Independent HMAC-SHA1 lwIP seed vector, determinism, full-entropy sensitivity and failure output clearing; TCP ISN vector unchanged",
+      "Bundle publication preserves the active hardware request and immutable members; generated requests reflect canonical inventories",
+      "Payload history refresh verifies exact FIRM hash/size against manifests and rejects tampering, conflicts, symlinks and member traversal"
+    ]
+  },
+  "format_owned_files": 124,
+  "dependency_reconstruction": "PASS: offline reproduction of all selected files from pinned submodules and local patches",
+  "payload_history": {
+    "verified_identities": 70,
+    "added_identities": 21,
+    "sd_changes": false
+  },
+  "builds": {
+    "debug": {
+      "build_id": "firmftp-debug-ac6ba6670f88",
+      "source_revision": "7afadbccf7a5a6172f8d933d9c38ad2f680c7dcc",
+      "dirty": true,
+      "build_input_sha256": "ac6ba6670f88a7463b83854b9eee16aab59287354d6f254576bb59334457757b",
+      "validation": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 112128,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 392192,
+            "method": 1,
+            "offset": 112640
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "3103e18c7dd3483023054c384c0cf89c4e113f69e91e6089bc10f105c5b7dd53",
+        "bytes": 504832
+      }
+    },
+    "release": {
+      "build_id": "firmftp-release-ac6ba6670f88",
+      "source_revision": "7afadbccf7a5a6172f8d933d9c38ad2f680c7dcc",
+      "dirty": true,
+      "build_input_sha256": "ac6ba6670f88a7463b83854b9eee16aab59287354d6f254576bb59334457757b",
+      "validation": {
+        "sections": [
+          {
+            "address": "0x8000040",
+            "size": 110080,
+            "method": 0,
+            "offset": 512
+          },
+          {
+            "address": "0x1ff89000",
+            "size": 375296,
+            "method": 1,
+            "offset": 110592
+          }
+        ],
+        "arm9_entry": "0x8000040",
+        "arm11_entry": "0x1ff89034",
+        "sha256": "357639b116da90f064294a0453fedca8d1eb4480c3247b8575c7f65b24ac5775",
+        "bytes": 485888
+      }
+    }
+  },
+  "limits": [
+    "No SD deployment or physical-console result. Changes remain uncommitted.",
+    "IPC guards contain accidental pointer/shape corruption; they are not an isolation boundary against malicious ARM11 code.",
+    "Five-second PXI deadline versus long FatFs operations remains unmeasured; no timing policy was changed."
+  ]
+}
