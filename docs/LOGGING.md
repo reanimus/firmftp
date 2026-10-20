@@ -121,11 +121,16 @@ all queued bytes through that error are written and synchronized at the next saf
 filesystem opportunity, including when they cross a rotation boundary.
 
 One ARM9/PXI filesystem owner serializes FTP and logger jobs. Probe open/read/close
-steps retain ownership until complete. Every asynchronous operation has a five-second
-response deadline; an ownership/timeout failure is terminal because reusing buffers
+steps retain ownership until complete. Rotation deletion has a ten-minute response
+budget; other logger operations retain five seconds. See
+[storage timeouts](STORAGE-TIMEOUTS.md). An ownership/timeout failure is terminal
+because reusing buffers
 would be unsafe. Ordinary file errors disable the sink while screen/network service
 continues. Short writes, sync and close results are checked. START permits up to
-30 seconds to drain, then bounded cleanup before unmount. `log_file=0` performs no
+30 seconds to drain, excluding the separately bounded rotation-deletion wait,
+then bounded cleanup before unmount. A full FIFO that cannot drain within five
+seconds disables file logging visibly while retaining any in-flight owner; it
+does not panic over a valid long FTP operation. `log_file=0` performs no
 file probes, cleanup, rotation or writes.
 
 The tests exercise the production state machine, real native PXI binding, stream

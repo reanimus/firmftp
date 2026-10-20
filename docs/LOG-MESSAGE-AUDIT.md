@@ -4,7 +4,7 @@ SOURCE_REVIEWED — current user-facing severity policy and message templates.
 Build identity and hardware status are in [STATUS](STATUS.md). C `%` placeholders
 represent values, not literal output; no private values are included.
 
-Firmware compatibility: `WARN`, source `firmware`, once after successful SD loading
+Firmware compatibility: `WARN`, source `firmware`, once after successful SD or NAND loading
 when any blob differs from its reference fingerprint:
 `Wi-Fi firmware differs from the tested version; compatibility may be affected`.
 The ordinary display/file level filters apply. The diagnostic firmware rows show
@@ -55,16 +55,16 @@ The level expression is shown exactly where a template has conditional severity.
 | --- | --- | --- | --- | --- |
 | E01 | `level` | state | `%s (result %lu)` | Explicit level: progress DEBUG, failure ERROR, negative-test pass INFO. See state table. No substring classification. [source](../source/arm11/main.c) |
 | E02 | `INFO` | service | `Stopping service` | Once on B/START request. [source](../source/arm11/main.c) |
-| E03 | `unlocked?INFO:WARN` | FTP | `Local write unlock %s (%s uploads)` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/arm11/main.c) |
+| E03 | `unlocked?INFO:WARN` | FTP | `Local write unlock %s (%s uploads)` | X press while the FTP server is running; INFO on accepted unlock, WARN on refusal. [source](../source/arm11/main.c) |
 | E04 | `INFO` | network | `Scanning for Wi-Fi networks` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E05 | `INFO` | network | `Connected; FTP service ready at %u.%u.%u.%u:%u` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E06 | `INFO` | network | `Connecting to configured network` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E07 | `DEBUG` | recovery | `Attempt %llu ended: radio %s, scan %s, session %s; served %s, cleanup %s` | DEBUG per completed attempt; high-level outcome is a separate network message. [source](../source/arm11/main.c) |
 | E08 | `INFO` | network | `Starting Wi-Fi` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E09 | `INFO` | FTP | `%s totals: uploads %llu, transfers %llu; written %llu B, synced %llu B, download ACKed %llu B` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/arm11/main.c) |
-| E10 | `DEBUG` | diagnostics | `BEGIN detailed diagnostics: %s` | Snapshot only: manual L+R at any filter or DEBUG exit. Formatting-warning branch is currently unreachable (append_log always returns true). [source](../source/arm11/main.c) |
-| E11 | `WARN` | diagnostics | `Some diagnostic fields could not be formatted` | Snapshot only: manual L+R at any filter or DEBUG exit. Formatting-warning branch is currently unreachable (append_log always returns true). [source](../source/arm11/main.c) |
-| E12 | `DEBUG` | diagnostics | `END detailed diagnostics: %s` | Snapshot only: manual L+R at any filter or DEBUG exit. Formatting-warning branch is currently unreachable (append_log always returns true). [source](../source/arm11/main.c) |
+| E10 | `DEBUG` | diagnostics | `BEGIN detailed diagnostics: %s` | Snapshot start: manual L+R bypasses filtering; exit respects configured thresholds. [source](../source/arm11/main.c) |
+| E11 | `WARN` (unreachable) | diagnostics | `Some diagnostic fields could not be formatted` | Dormant branch: append_log always returns true. Not an emitted warning in the current implementation. [source](../source/arm11/main.c) |
+| E12 | `DEBUG` | diagnostics | `END detailed diagnostics: %s` | Snapshot end; same manual/exit filtering behavior as BEGIN. [source](../source/arm11/main.c) |
 | E13 | `WARN` | logging | `FTP event queue full; %llu event(s) omitted` | Configuration details once at DEBUG; queue overflow WARN when omitted-event count increases. [source](../source/arm11/main.c) |
 | E14 | `INFO` | boot | `firmftp %s; console %s` | Once per boot. [source](../source/arm11/main.c) |
 | E15 | `INFO` | shutdown | `Shutting down` | Once on graceful shutdown. [source](../source/arm11/main.c) |
@@ -130,7 +130,10 @@ WARN when the consumer observes it. It cannot block or alter transfer success.
 
 Log-sink failure operation strings are `create`, `write`, `sync`, `close`,
 `file queue backpressure`, `FAT file-size limit`, `rotation`, `header`. Results are filesystem codes or
--1 short write, -2 FAT size limit, -3 queue backpressure failure, -4 invalid/short ownership header. Failure records
+-1 short write, -2 FAT size limit, -3 queue backpressure failure, -4 invalid/short ownership header.
+A FIFO that remains full for five seconds during a long storage operation now
+reports the existing queue-backpressure error and disables the file sink instead
+of panicking; in-flight ownership is retained. Failure records
 are screen-only because the sink has failed. Close success, UNMOUNT and POWER OFF
 occur after file close and cannot be recorded in that file. Early records reach
 the file only if retained and admitted when configured logging starts.
@@ -156,7 +159,7 @@ filtered. Application names appear once below even if called at multiple sites.
 | S10 | `EXPORT ROOT` | DEBUG | [source](../source/arm11/main.c) |
 | S11 | `FTP CONFIG / ROOT` | DEBUG | [source](../source/arm11/main.c) |
 | S12 | `ABSENT AP RAM TEST` | DEBUG | [source](../source/arm11/main.c) |
-| S13 | `FW SD LOAD` | DEBUG | [source](../source/arm11/main.c) |
+| S13 | `FW SOURCE` | DEBUG | [source](../source/arm11/main.c) |
 | S14 | `SD ROOT STATUS` | DEBUG | [source](../source/arm11/main.c) |
 | S15 | `DISPLAY OK` | DEBUG | [source](../source/arm11/main.c) |
 | S16 | `UNMOUNT` | DEBUG | [source](../source/arm11/main.c) |
@@ -172,7 +175,7 @@ filtered. Application names appear once below even if called at multiple sites.
 | S26 | `FAIL SD ROOT STATUS` | ERROR | [source](../source/arm11/main.c) |
 | S27 | `FAIL RECONNECT INPUT` | ERROR | [source](../source/arm11/main.c) |
 | S28 | `FAIL AUTH INPUT` | ERROR | [source](../source/arm11/main.c) |
-| S29 | `FAIL FW SD LOAD` | ERROR | [source](../source/arm11/main.c) |
+| S29 | `FAIL FW LOAD` | ERROR | [source](../source/arm11/main.c) |
 | S30 | `SERVICE STOPPED` | DEBUG | [source](../source/arm11/main.c) |
 | S31 | `RADIO SAFE STOP` | ERROR | [source](../source/arm11/main.c) |
 | S32 | `AP ABSENT CHECK PASSED` | INFO | [source](../source/arm11/main.c) |
@@ -353,7 +356,7 @@ no-ops. Those upstream strings are not extra log producers in this build.
 
 ## Expected test warnings and remaining verbosity
 
-The test client deliberately sends `NOOP\x00`. One malformed-command warning and
+The older `tools/ftp_client.py` workflow deliberately sends `NOOP\x00`. One malformed-command warning and
 FTP 500 rejection are expected; it then verifies a new connection. It also tests
 cancelled transfers and refusals, which now have per-session outcomes. These are
 activity-driven, not periodic diagnostics. Twenty-four client connect/disconnect
@@ -368,7 +371,9 @@ actual formatter failures use the logger ERROR fallback.
 SOURCE_REVIEWED: every project event producer, direct marker, stage table/call and
 snapshot literal was inspected. Host tests cover severity/filter behavior, quiet
 rekey callbacks, cancellation, session IDs, bounded queue overflow, secret-free
-session events and completion ordering. Native rendering remains hardware pending.
+session events and completion ordering. Native log generation and shutdown have
+scoped evidence in [release results](RELEASE.md#hardware-evidence); this is not
+a claim that every listed message or screen rendering has been exercised.
 
 
 ## Socket lifecycle details (M6-LOG-008)
@@ -423,7 +428,9 @@ written while copying an existing upload prefix). No periodic log lines are adde
 | DEBUG | `NAND firmware: applied ... key database entries; other slots retain boot keys` | Count only; never key bytes or fingerprints |
 | ERROR | `Firmware loading failed: ... (result ...)` | Filesystem, key database, integrity, layout, crypto or allocation error |
 
-Loader progress stages (`FW NAND OPEN`, `FW NAND READ`, `FW CONTENT CHECK`,
+`FW SOURCE` starts source selection; `FW SD LOAD` is the SD loader progress
+message (from `radio_firmware.c`). `FW CANCELLED` is a DEBUG application stage
+for local cancellation. Loader progress stages (`FW NAND OPEN`, `FW NAND READ`, `FW CONTENT CHECK`,
 `FW NCCH DECRYPT`, `FW CODE UNPACK`, `FW TYPE4 EXTRACT`) use the existing DEBUG
 stage log. Cancellation is not logged as a firmware error. Differing reference
 blob hashes retain the single WARN documented above.
@@ -467,3 +474,12 @@ interval reports. Zero reports means unavailable telemetry, not zero radio error
 WEP-only five-second sampling updates RAM without periodic log output. INFO and
 normal display responsiveness are unchanged. `wifi_profile` now says
 `configured-cipher` instead of incorrectly labeling every mode `cipher4`.
+
+## Known diagnostic-label limitations
+
+Some DEBUG fields and the service-end screen retain historical names such as
+`WPA2_FTP`, `WPA2_TCP_MEMORY`, `WPA2/AES` and `nonce_reserved`/`nonce_slot`. They
+are not proof of the selected security mode or use of a host nonce pool. The
+INFO `Connecting with ...` event reports the configured mode; current credential
+generation uses device entropy. Renaming/removing these stale source labels is
+tracked in [maintenance](MAINTENANCE.md), not claimed complete by this audit.

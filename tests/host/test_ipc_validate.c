@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ipc_validate.h"
 #include "ipc_handler.h"
+#include "ipc_timeout.h"
 #include "fs.h"
 #include "nwm.h"
 #include "debug.h"
@@ -170,6 +171,44 @@ static void rejected(uint32_t command, const uint32_t *args) {
   assert(!storage_calls && !invalidations && !flushes && !random_calls);
 }
 int main(void) {
+  const uint32_t long_commands[] = {IPC_CMD9_FGETFREE,
+                                    IPC_CMD9_FOPEN,
+                                    IPC_CMD9_FLSEEK,
+                                    IPC_CMD9_FUNLINK,
+                                    IPC_CMD9_FREMOVE,
+                                    IPC_CMD9_FREPLACE,
+                                    IPC_CMD9_FUPLOAD_OPEN,
+                                    IPC_CMD9_FTRUNCATE};
+  for (unsigned i = 0; i < sizeof(long_commands) / sizeof(*long_commands);
+       ++i) {
+    assert(firmftp_ipc_timeout_ms(long_commands[i]) == 600000);
+    assert(firmftp_ipc_timeout_ms(long_commands[i] | IPC_CMD_RESP_FLAG) ==
+           5000);
+  }
+  const uint32_t short_commands[] = {IPC_CMD9_FREAD,
+                                     IPC_CMD9_FWRITE,
+                                     IPC_CMD9_FSTAT,
+                                     IPC_CMD9_FSYNC,
+                                     IPC_CMD9_FCLOSE,
+                                     IPC_CMD9_PRNG_GET_SEED,
+                                     IPC_CMD9_NWM,
+                                     IPC_CMD9_PREPARE_POWER,
+                                     UINT32_MAX};
+  for (unsigned i = 0; i < sizeof(short_commands) / sizeof(*short_commands);
+       ++i) {
+    assert(firmftp_ipc_timeout_ms(short_commands[i]) == 5000);
+  }
+  // The native unsigned tick subtraction remains safe across wrap. The
+  // ten-minute duration fits both ARM9 (/1024) and ARM11 (/256) counters.
+  const uint32_t rates[] = {66, 524};
+  for (unsigned i = 0; i < sizeof(rates) / sizeof(*rates); ++i) {
+    uint64_t wide = (uint64_t)STORAGE_CHAIN_TIMEOUT_MS * rates[i];
+    assert(wide < UINT32_MAX / 2);
+    uint32_t duration = (uint32_t)wide, start = UINT32_MAX - 100;
+    uint32_t before = start + duration - 1, at = start + duration;
+    assert((uint32_t)(before - start) < duration);
+    assert((uint32_t)(at - start) >= duration);
+  }
   uint32_t args[14] = {0x20000000, 1024, 0x20001000, 32, 0, 1};
   assert(firmftp_ipc_valid(IPC_CMD9_FREAD, args));
   assert(IPC_handleCmd(IPC_CMD9_FREAD, args) == RES_OK && storage_calls == 1 &&

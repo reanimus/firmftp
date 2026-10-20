@@ -118,6 +118,7 @@ static void begin_transfer_cleanup(FtpSession *session, int code) {
   // Stop network activity immediately, but retain any accepted storage job.
   // FTP_CLEANUP waits for it before closing handles and reporting completion.
   close_transfer_sockets(session);
+  session->storage_waiting = false;
   session->rename_ready = session->rename_pending = false;
   session->chunk_length = 0;
   session->completion = code;
@@ -130,6 +131,7 @@ static bool start_storage_job(FtpSession *session, FtpOp op) {
   if (session->storage_pending) {
     return false;
   }
+  session->storage_waiting = true;
   if (op == FTP_UPLOAD_CREATE || op == FTP_UPLOAD_WRITE ||
       op == FTP_UPLOAD_PUBLISH || op == FTP_UPLOAD_DROP) {
     if (!session->io.upload ||
@@ -177,6 +179,7 @@ static bool start_storage_job(FtpSession *session, FtpOp op) {
     return false; /* Shared owner busy; retry next tick. */
   }
   session->job = op;
+  session->storage_waiting = false;
   session->storage_pending = true;
   session->job_at = session->now;
   return true;
@@ -1328,6 +1331,16 @@ static void complete(FtpSession *session, FtpFsResult *storage_result) {
 }
 
 void ftp_tick(FtpSession *session, uint32_t now) {
+  // Storage has its own native response deadline. Time spent waiting for it
+  // is not client inactivity, including a peer session holding the shared SD.
+  // Account before poll so a completed long job cannot immediately time out.
+  if (session->storage_pending ||
+      (session->storage_waiting && session->io.storage_busy &&
+       session->io.storage_busy(session->io.fs_ctx))) {
+    uint32_t waited = now - session->now;
+    session->last += waited;
+    session->progress += waited;
+  }
   session->now = now;
   if (session->storage_pending) {
     if (session->io.poll(session->io.fs_ctx, &poll_result)) {

@@ -7,7 +7,7 @@
       "dependency": "libn3ds",
       "inventory": "libraries/libn3ds.upstream.json",
       "patches": {
-        "patches/libn3ds-platform.patch": "913bcfcea32f89e411511201fe1005852493f84a544b9b3941627a38f680639b"
+        "patches/libn3ds-platform.patch": "c3fcceb65458dbc967070042ecfc60ecc07ffe31d7fbf81400b3a808704d2c44"
       },
       "patched_files": {
         "include/drivers/pxi.h": "73d2818d36a730fb2d8510127cc4add476e3a0258f110ca0f7c21f264a29011c",
@@ -34,7 +34,7 @@
         "source/arm9/ipc_handler.c": "7b7ad6f3841fb9912e8675ea2505e942f834144b8f49cebb71b83b72aab8df32",
         "source/arm9/system.c": "211a3143e743b9d53b8ce55f5a1b267977e4f903da067eb58f16b9b77d718098",
         "source/drivers/corelink_dma-330.c": "e525cec1dc203d2908a0cf78fca85723cb7ce86fb2dc73e81b43224fdfe98021",
-        "source/drivers/pxi.c": "67b1b805b6b5905ee17b67eb2bd09f141af53a4954c6798880d92273a134e1cb",
+        "source/drivers/pxi.c": "92c7992796edd02ad682ff090c9780c35edaba2951f0ee32d59d14c41930be48",
         "source/drivers/tmio.c": "e4c101d6c991a514cec7557a6780799aa9602b8167488482557863830ae54dd1"
       }
     },

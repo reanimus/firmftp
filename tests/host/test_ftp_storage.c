@@ -339,6 +339,10 @@ int main(void) {
 void log_native_poll(void) {
 } /* File sink disabled in this storage-only test. */
 
+bool log_native_storage_busy(void) {
+  return false;
+}
+
 bool clock_native_utc(int64_t *seconds) {
   *seconds = 1792072800;
   return true;

@@ -25,6 +25,7 @@ typedef struct {
   bool block;
   bool short_read;
   bool directory;
+  bool shared_storage_busy;
   char wire[4096];
   size_t n;
   unsigned killed;
@@ -75,11 +76,18 @@ static bool close_data(void *v, bool abort) {
 
 static bool begin(void *v, FtpOp op, const char *path) {
   Fake *s = v;
+  if (s->shared_storage_busy) {
+    return false;
+  }
   assert(!s->op);
   assert(path[0] == '/');
   s->op = op;
   s->delay = 2;
   return true;
+}
+
+static bool storage_busy(void *v) {
+  return ((Fake *)v)->shared_storage_busy;
 }
 
 static bool manage(void *v, FtpOp op, const char *from, const char *to) {
@@ -173,7 +181,8 @@ static void init(Fake *s) {
               NULL,
               NULL,
               NULL,
-              NULL};
+              NULL,
+              storage_busy};
   ftp_init(&s->f, &s->c, &io);
   assert(ftp_accept(&s->f, UINT32_MAX - 100));
   ticks(s, 1);
@@ -386,6 +395,73 @@ static void management_tests(void) {
   line(&s, "RMD /dir\r\n");
   assert(s.f.storage_pending);
   ftp_control_lost(&s.f);
+  ticks(&s, 10);
+  assert(!s.f.storage_pending && ftp_session_done(&s.f));
+}
+
+static void long_storage_waits(void) {
+  Fake s;
+  init(&s);
+  s.c.writes = s.c.unlocked = true;
+  s.f.io.manage = manage;
+  line(&s, "DELE /file\r\n");
+  for (unsigned i = 0; s.op != FTP_DELETE; ++i) {
+    assert(i < 20);
+    ticks(&s, 1);
+  }
+  s.delay = 1;
+  ftp_tick(&s.f, s.f.now + 599000);
+  assert(s.f.storage_pending && !s.f.closing && !strstr(s.wire, "421"));
+  ticks(&s, 5);
+  assert(strstr(s.wire, "250") && s.f.state == FTP_IDLE);
+  assert(s.f.result.max_fs_ms >= 599000);
+  // Once storage completes, normal idle expiration resumes.
+  ftp_tick(&s.f, s.f.now + 300000);
+  ticks(&s, 1);
+  assert(strstr(s.wire, "421"));
+
+  for (unsigned shared = 0; shared < 2; ++shared) {
+    init(&s);
+    ftp_connected(&s.f);
+    s.shared_storage_busy = shared;
+    line(&s, "RETR /file\r\n");
+    if (!shared) {
+      assert(s.f.storage_pending);
+      s.delay = 1;
+    } else {
+      assert(!s.f.storage_pending);
+    }
+    ftp_tick(&s.f, s.f.now + 599000);
+    assert(s.f.result.transferring && !s.f.result.aborts);
+    s.shared_storage_busy = false;
+    ticks(&s, 30);
+    assert(s.f.transfer_queued == 17 && !s.f.storage_pending);
+    // Client fails to acknowledge data after storage is available again.
+    // An unrelated owner must not extend a pure network wait.
+    s.shared_storage_busy = true;
+    ftp_tick(&s.f, s.f.now + 60000);
+    assert(s.f.result.aborts);
+    s.shared_storage_busy = false;
+    ticks(&s, 20);
+    assert(s.f.result.aborts && strstr(s.wire, "426"));
+  }
+  init(&s);
+  s.shared_storage_busy = true;
+  ftp_tick(&s.f, s.f.now + 300000);
+  ticks(&s, 1);
+  assert(strstr(s.wire, "421"));  // Idle clients do not inherit peer waits.
+
+  init(&s);
+  s.c.writes = s.c.unlocked = true;
+  s.f.io.manage = manage;
+  line(&s, "DELE /file\r\n");
+  while (s.op != FTP_DELETE) {
+    ticks(&s, 1);
+  }
+  s.delay = 1;
+  ftp_control_lost(&s.f);
+  ftp_tick(&s.f, s.f.now + 599000);
+  assert(s.f.storage_pending && !ftp_session_done(&s.f));
   ticks(&s, 10);
   assert(!s.f.storage_pending && ftp_session_done(&s.f));
 }
@@ -750,6 +826,7 @@ int main(int argc, char **argv) {
   paths();
   config();
   management_tests();
+  long_storage_waits();
   pipelined_read();
   long_progressing_transfer();
   event_tests();

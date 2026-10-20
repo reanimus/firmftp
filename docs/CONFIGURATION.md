@@ -36,6 +36,7 @@ fail visibly before serving. Credentials are never printed in parse errors.
 | `max_sessions` | Template 4; 1–32 |
 | `upload_mode` | `staged` when omitted; `direct` retains partial files for resume but overwrites in place; see [FTP](FTP.md) |
 | `allow_writes` | 0 when omitted; 1 permits local X unlock, not automatic writes |
+| `timezone_offset_minutes` | 0; fixed minutes east of UTC, -840 through 840; see clock behavior below |
 | `log_level` | `info`; shared fallback for both outputs: `error`, `warn`, `info`, `debug` |
 | `log_display_level` | Inherits `log_level`; overrides the screen threshold independently of INI order |
 | `log_file_level` | Inherits `log_level`; overrides the file threshold independently of INI order; does not enable file logging |
@@ -71,7 +72,8 @@ Use `--dhcp` to clear static settings when changing to a different LAN that uses
 DHCP. It validates the complete INI and syncs/verifies a temporary file before
 replacement, refuses concurrent edits, and creates no persistent credential
 backup. Existing FTP credentials must already be valid. Eject normally afterward.
-The helper works with build `4e4bd03d3db6`; no FIRM redeployment is needed.
+The helper targets the current unified INI schema; restart the payload to apply
+changed settings. A configuration-only change does not require a new FIRM.
 
 Existing INIs keep WPA2-Personal/AES. Select other modes explicitly with
 `wifi_security`; WPA1 and WEP are legacy security modes. WPA uses the existing

@@ -38,6 +38,8 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
    Omit or leave `ssid` empty to use saved system networks and their paired IP
    settings (single-profile and explicit override checks passed). An explicit SSID and Wi-Fi key
    bypass saved-network loading. See [saved networks](docs/SYSTEM-NETWORKS.md).
+   In the commands below, `/Volumes/Depth` is an example macOS mount path; use
+   your actual SD mount path.
    WPA1/TKIP, WPA1/AES and explicit WEP-128/open-system/slot 0/static IPv4 have
    scoped connection/FTP hardware passes; see [security evidence](docs/WPA-SUPPLICANT.md).
    Existing legacy settings can be migrated with
@@ -80,12 +82,16 @@ clang-format 23.1.3. These commands leave Python and upstream code untouched.
 
 Full-SD export, file management, Transmit interoperability, logging, a 30-minute
 mixed-transfer soak and AP-loss recovery passed on the documented console.
-An earlier release-mode build also passed a focused hardware smoke check.
+Debug/release `ac6ba6670f88` passed transfer/recovery and cold-start/NAND checks
+at their recorded scopes. The deployed release `d44726cacf87` adds the storage
+timeout policy and passed ordinary-card transfer/resume/file-management checks,
+cold launch, normal boot and Transmit overwrite.
 Current artifact identities and their individual evidence are maintained in the
 [release notes](docs/RELEASE.md); later source changes do not inherit those passes.
-The explicit cold-launch acceptance record remains open. Other console models
-and APs are unverified. See
-[current status](docs/STATUS.md) and
+The hardware-tested variants have confirmed cold-launch/normal-boot observations; the
+original repeated-launch target is historical, not a pending test request. Other
+console models and APs are unverified. See
+[current status](docs/STATUS.md), [remaining maintenance](docs/MAINTENANCE.md) and
 [the current test request](TEST_REQUEST.md).
 
 The [documentation index](docs/INDEX.md) separates current guides from archived

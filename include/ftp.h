@@ -116,6 +116,10 @@ typedef struct {
   bool (*set_time)(void *, const char *, uint32_t fat_time);
   // Exclusive writer; nonzero offset must fit the file while its lock is held.
   bool (*open_upload)(void *, const char *, uint32_t offset);
+  // Optional shared-storage backpressure signal. Pending jobs always suspend
+  // this session's inactivity clocks; this also covers waiting for another
+  // owner's job. An idle session keeps its normal idle/passive deadlines.
+  bool (*storage_busy)(void *);
 } FtpIo;
 
 typedef struct {
@@ -311,6 +315,7 @@ typedef struct {
   bool dir;
   bool listing_names;
   bool storage_pending;
+  bool storage_waiting;
   bool quit_pending;
 } FtpSession;
 

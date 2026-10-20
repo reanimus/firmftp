@@ -1292,7 +1292,13 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
  #include "types.h"
  #include "drivers/pxi.h"
  #ifdef __ARM9__
-@@ -30,6 +31,12 @@
+@@ -25,11 +26,18 @@
+ #endif // #ifdef __ARM9__
+ #include "debug.h"
+ #include "ipc_handler.h"
++#include "ipc_timeout.h"
+ #include "fb_assert.h"
+ #include "drivers/cache.h"
  
  
  static vu32 g_lastResp[2] = {0};
@@ -1305,7 +1311,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
  
  
  
-@@ -37,13 +44,13 @@
+@@ -37,13 +45,13 @@
  
  static inline void sendWord(Pxi *const pxi, u32 word)
  {
@@ -1321,7 +1327,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
  	return pxi->recv;
  }
  
-@@ -66,11 +73,11 @@
+@@ -66,11 +74,11 @@
  	// TODO: Make this handshake IRQ driven.
  #ifdef __ARM9__
  	sendWord(pxi, 0x99);
@@ -1335,7 +1341,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
  	sendWord(pxi, 0x11);
  
  	IRQ_registerIsr(IRQ_PXI_SYNC, 13, 0, pxiIrqHandler);
-@@ -87,11 +94,13 @@
+@@ -87,11 +95,13 @@
  static void pxiIrqHandler(UNUSED u32 id)
  {
  	Pxi *const pxi = getPxiRegs();
@@ -1351,7 +1357,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
  		return;
  	}
  
-@@ -99,20 +108,66 @@
+@@ -99,20 +109,66 @@
  	const u32 recvBufs = IPC_CMD_RECV_BUFS_MASK(cmdCode);
  	const u32 params   = IPC_CMD_PARAMS_MASK(cmdCode);
  	const u32 words    = (sendBufs * 2) + (recvBufs * 2) + params;
@@ -1427,7 +1433,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
  	fb_assert(words <= IPC_MAX_PARAMS);
  
  	const u32 sendBufs = IPC_CMD_SEND_BUFS_MASK(cmd);
-@@ -133,15 +188,27 @@
+@@ -133,15 +189,27 @@
  	}
  
  	Pxi *const pxi = getPxiRegs();
@@ -1449,7 +1455,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
 +    if(!transaction_active || !result) platform_fault("PXI_NO_TRANSACTION");
 +    if(platform_pxi_error) platform_fault("PXI_PROTOCOL");
 +    if(g_lastResp[0] != (IPC_CMD_RESP_FLAG | transaction_cmd)) {
-+        if((u32)(platform_ticks()-transaction_start)>=5000u*platform_ticks_per_ms()) platform_fault("PXI_RESPONSE");
++        if((u32)(platform_ticks()-transaction_start)>=firmftp_ipc_timeout_ms(transaction_cmd)*platform_ticks_per_ms()) platform_fault("PXI_RESPONSE");
 +        return false;
 +    }
 +#ifdef __ARM11__
@@ -1460,7 +1466,7 @@ diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
  
  #ifdef __ARM11__
  	// The CPU may do speculative prefetches of data after the first invalidation
-@@ -153,5 +220,12 @@
+@@ -153,5 +221,12 @@
  	}
  #endif // #ifdef __ARM11__
  

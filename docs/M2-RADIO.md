@@ -183,9 +183,12 @@ and source bundle remain preserved; M3 still needs authentication and IP work.
 
 The sole profile is `ar6014-nwm-11264` in
 [firmware-profiles.json](../config/firmware-profiles.json). The public manifest
-generates a C header; no private firmware becomes a compilation input. Runtime
-files must match all four exact sizes and SHA-256 digests. Unknown identities,
-versions, hashes, lengths, or compression streams stop before target upload.
+generates a C header; no private firmware becomes a compilation input. The
+original M2 artifact required four exact sizes/digests. Current firmware loading
+uses reference fingerprints as advisory warnings, permits bounded valid main
+firmware sizes and supports NAND extraction; see [firmware policy](FIRMWARE.md).
+Identity, layout, bounds and compression validation still precede target upload.
+The sequence below is the historical M2 source/experiment record.
 
 Primary code references are pinned:
 

@@ -63,9 +63,15 @@ Control input is a bounded byte stream: split CRLF, LF-only endings and multiple
 commands are handled. After Telnet decoding, embedded NUL/control bytes, bare CR
 followed by a non-LF byte, invalid UTF-8 and overlong lines are rejected. Limits:
 1,087-byte command text (excluding CRLF), 1,023-byte UTF-8 virtual path, three failed logins, five-minute
-idle control timeout, 15-second passive accept timeout and 60-second transfer
-inactivity timeout. Healthy service and progressing transfers have no total
-lifetime cap. Excess clients receive 421, or a reset if no reply resources remain.
+idle control timeout, 15-second passive setup timeout and 60-second transfer
+inactivity timeout. Control-idle and transfer-inactivity clocks exclude outstanding
+storage work and commands blocked behind another storage owner. Idle clients,
+network-only waits and the passive setup deadline retain normal limits.
+[Whole-file storage operations](STORAGE-TIMEOUTS.md) have a separate ten-minute
+response budget. Healthy service and progressing transfers have no total
+lifetime cap. The passive setup deadline also closes an accepted data connection
+that has not yet been used by a transfer command; open a new PASV/EPSV connection
+after it expires. Excess clients receive 421, or a reset if no reply resources remain.
 A transfer whose passive data connection never opens fails with 425; a stalled
 established transfer fails with 426.
 
@@ -241,7 +247,8 @@ can require increasing the client's timeout before new network data flows.
 `received`, `written`, and `synced` count incoming payload; `prefix_copied` separately
 counts filesystem-written resume-prefix bytes, including partial failed writes.
 
-FEAT advertises REST STREAM, MDTM, UTF8 and MLST with Type/Size/Modify facts.
+FEAT advertises EPSV, PASV, SIZE, REST STREAM, MDTM, MFMT, UTF8 and MLST with
+Type/Size/Modify facts.
 MLSD lists a directory; MLST describes one path (default current directory).
 `OPTS MLST Type;Size;Modify;` selects facts per session; unknown facts are ignored,
 empty selection is allowed, malformed selection leaves previous settings intact.

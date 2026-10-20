@@ -196,6 +196,10 @@ static void timeout(void *ctx) {
   platform_fault("LOG_IPC_TIMEOUT");
 }
 
+bool log_native_storage_busy(void) {
+  return configured && file.pending;
+}
+
 void log_native_init(bool (*pump)(void)) {
   pump_ui = pump;
   previous = platform_ticks();
@@ -215,7 +219,10 @@ static bool drain(void *ctx) {
   while (file.cursor == before && !file.failed && !file.finished) {
     uint32_t now = ms();
     if ((uint32_t)(now - start) >= 5000) {
-      timeout(NULL);
+      // A full log FIFO must not panic over a legitimate long FTP/rotation
+      // job or block the application for ten minutes. Fail the file sink;
+      // its in-flight buffers remain owned and are drained by normal ticks.
+      return false;
     }
     if (!file.pending && !ftp_native_storage_yield()) {
       continue;
@@ -285,7 +292,6 @@ static bool no_begin(
 
 void log_native_pause(void) {
   service = false;
-  uint32_t start = ms();
   // Poll the outstanding owner only. Never submit another logger operation.
   while (configured && file.pending) {
     // tick normally may schedule a successor: suppress begin until drained.
@@ -293,9 +299,7 @@ void log_native_pause(void) {
       (void)pump_ui();
     }
     uint32_t now = ms();
-    if ((uint32_t)(now - start) >= 5000) {
-      timeout(NULL);
-    }
+    // log_file_tick enforces the outstanding operation's response budget.
     // The engine's begin hook is temporarily withheld below.
     file.io.begin = no_begin;
     log_file_tick(&file, now, false);
@@ -312,6 +316,7 @@ void log_native_flush(bool finish) {
     log_file_finish(&file);
   }
   uint32_t start = ms();
+  uint32_t previous_poll = start;
   bool expired = false;
   while (!file.finished && (file.pending || !file.opened || file.dirty ||
                             file.cursor < file.queued || finish)) {
@@ -319,6 +324,12 @@ void log_native_flush(bool finish) {
       (void)pump_ui();
     }
     uint32_t now = ms();
+    // Rotation deletion has its own ten-minute ceiling. Keep the ordinary
+    // flush/close budgets without charging this legitimate chain traversal.
+    if (file.pending && file.op == LOG_REMOVE) {
+      start += now - previous_poll;
+    }
+    previous_poll = now;
     if (!expired && (uint32_t)(now - start) >= 30000) {
       expired = true;
       file.failed = true;

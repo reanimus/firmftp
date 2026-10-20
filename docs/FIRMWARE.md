@@ -31,7 +31,10 @@ documented retail 3DS XL (NWM v11264); see [result](../tests/hardware/NAND-002-r
 NAND-003 then demonstrated the same NAND loading with one explicit SD key entry
 applied; see [result](../tests/hardware/NAND-003-result.json). This does not show
 that the entry was necessary: boot-initialized keys already worked. Other
-models/crypto remain unverified, and the SD blob path remains available as a fallback.
+models/crypto remain unverified, and the SD blob path remains available as an
+explicit override. [REVIEW-RELEASE-001](../tests/hardware/REVIEW-RELEASE-001-result.json)
+revalidated NWM v11264 NAND loading with one applied key-database entry in release
+`ac6ba6670f88`, including FTP integrity and clean shutdown through the new IPC guards.
 
 ## Automatic NAND loading
 
@@ -82,8 +85,8 @@ error; encrypted databases must first be decrypted locally with GodMode9.
 Missing file/directory leaves boot-initialized keys in place. Missing individual
 entries also leave their slots unchanged; the subsequent hashes and decrypted
 filesystem structure determine whether they work. Other SD errors fail. This
-means a key dump may not be necessary on a compatible chainloader. The first
-candidate targets the documented retail 3DS XL; development-key detection and
+means a key dump may not be necessary on a compatible chainloader. The
+implementation targets the documented retail 3DS XL; development-key detection and
 newer/seed/fixed-key NCCH crypto are not implemented.
 
 The reader opens the key database read-only, installs volatile AES slots and
@@ -172,10 +175,10 @@ analysis, not our physical-console evidence.
 Native format/crypto references are pinned at GodMode9
 [f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2):
 
-- `arm9/source/nand/nand.c`: NCSD partition selection, CID-derived counter, CTR decryption.
-- `arm9/source/crypto/aes.c`: AES register/key FIFO sequence adapted in `nwm_native.c`, originally by megazig, alignment changes by d0k3; GPL-3.0.
-- `arm9/source/crypto/keydb.h`, `utils/keydbutil.c`, `common/common.h`: key-record layout and dump path/unencrypted output.
-- `arm9/source/game/ncch.c`, `tmd.c`, `codelzss.c`: section counters, content metadata and backwards-LZSS semantics.
+- `GodMode9/arm9/source/nand/nand.c`: NCSD partition selection, CID-derived counter, CTR decryption.
+- `GodMode9/arm9/source/crypto/aes.c`: AES register/key FIFO sequence adapted in `nwm_native.c`, originally by megazig, alignment changes by d0k3; GPL-3.0.
+- `GodMode9/arm9/source/crypto/keydb.h`, `GodMode9/utils/keydbutil.c`, `GodMode9/common/common.h`: key-record layout and dump path/unencrypted output.
+- `GodMode9/arm9/source/game/ncch.c`, `GodMode9/arm9/source/game/tmd.c`, `GodMode9/arm9/source/game/codelzss.c`: section counters, content metadata and backwards-LZSS semantics.
 
 The four reference digests remain from the pinned Android3DS extractor above.
 No proprietary module or keys are redistributed. Native NCCH input is capped at

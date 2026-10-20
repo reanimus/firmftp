@@ -54,7 +54,9 @@ terminator after send-buffer invalidation, before filesystem dispatch. Invalid
 requests return `RES_INVALID_ARG`. This contains accidental corruption; it is
 not isolation against malicious ARM11 code. The private NWM loader retains its
 stricter FCRAM/alignment/operation checks. ARM11 still owns cache-line allocation
-and buffer lifetime until completion. Filesystem-operation deadlines are unchanged.
+and buffer lifetime until completion. Whole-file chain operations have a ten-minute response budget; other requests
+retain five seconds. Low-level hardware waits are unchanged. See
+[storage response budgets](STORAGE-TIMEOUTS.md).
 
 ## Layer interfaces
 
@@ -69,7 +71,9 @@ and buffer lifetime until completion. Filesystem-operation deadlines are unchang
   never expand allowed channels.
 - Security: pinned upstream supplicant state machine; bounded native OS/driver,
   crypto and RNG adapters. Explicit WPA/WPA2 cipher policies and static WEP keys;
-  no silent security downgrade. Legacy native modes remain hardware-pending.
+  no silent security downgrade. WPA1/TKIP, WPA1/AES and explicit WEP-128 have
+  scoped hardware passes; other combinations remain unverified. See
+  [release evidence](RELEASE.md#hardware-evidence).
 - IP: lwIP 2.2.1, NO_SYS=1 raw API, IPv4 DHCP or static settings, ARP/ACD/ICMP/TCP. No sockets/netconn.
 - FTP/storage: per-session state and copied commands; asynchronous ARM9 operations.
 - Logging: bounded event metadata, application-context formatting, independent

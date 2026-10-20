@@ -46,6 +46,10 @@ static FTP_WORK FtpIo ios[FTP_MAX_SESSIONS];
 // until its result is collected, even if its FTP connection has already closed.
 // Cache-aligned IPC outputs above must never share lines with ARM11-only state.
 static Storage *owner;
+static bool storage_busy(void *ctx) {
+  (void)ctx;
+  return owner || log_native_storage_busy();
+}
 // One serialized application caller; no callbacks while canonicalizing.
 static FTP_WORK char canonical[FTP_PATH];
 static FTP_WORK FtpConfig config;
@@ -558,6 +562,7 @@ bool ftp_native_load(const FtpConfig *settings, bool (*cancel)(void)) {
     ios[i].seek = seek;
     ios[i].set_time = set_time;
     ios[i].open_upload = open_upload;
+    ios[i].storage_busy = storage_busy;
   }
   return true;
 }

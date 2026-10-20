@@ -11,7 +11,8 @@ proof-of-concept sequence or treat historical milestone gates as a task backlog.
 1. Inspect `git status` and the relevant diff before editing. Preserve unrelated
    user changes, pinned dependencies and existing artifacts.
 2. Read [README.md](README.md) for setup and controls, and
-   [docs/STATUS.md](docs/STATUS.md) for current evidence and known issues. Use
+   [docs/STATUS.md](docs/STATUS.md) for current evidence and known issues, and
+   [docs/MAINTENANCE.md](docs/MAINTENANCE.md) for prioritized follow-up work. Use
    [docs/INDEX.md](docs/INDEX.md) to find the relevant subsystem guide.
 3. Read the subsystem's public header, implementation and existing tests together.
    Check the native adapter as well as portable logic when ownership or timing is
@@ -58,8 +59,9 @@ See [configuration](docs/CONFIGURATION.md), [FTP](docs/FTP.md),
 [logging](docs/LOGGING.md) and [architecture](docs/ARCHITECTURE.md) for details.
 These describe the current product, not a prohibition on requested extensions.
 
-- Wi-Fi currently uses WPA2-Personal/CCMP on 2.4 GHz, with DHCP or static IPv4 and passive
-  FTP. Security negotiation uses upstream wpa_supplicant; do not replace it with
+- Wi-Fi supports explicit WPA/WPA2-Personal AES/TKIP and static WEP on 2.4 GHz,
+  with DHCP or static IPv4 and passive FTP. Hardware coverage differs by mode;
+  consult docs/RELEASE.md. WPA negotiation uses upstream wpa_supplicant; do not replace it with
   handwritten handshake or cryptographic algorithms or silently downgrade modes.
 - Normal service and reconnect have no total lifetime cap. Startup AP absence and
   network loss both retry until recovery or local cancellation. Individual

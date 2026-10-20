@@ -50,8 +50,10 @@ python3 tools/dependencies.py --verify-source
 
 This reconstructs and checks every selected file against the actual pinned
 submodules and patches, even when a verified generated copy already exists.
-The migration preserves all 677 selected library files, including 26 locally
-patched files, exactly as they were in baseline commit `31e3b51`.
+At the original submodule migration, all 677 selected files (26 locally patched)
+matched baseline commit `31e3b51`. Later reviewed patches have changed that
+prepared tree; current file hashes and patch membership are defined by
+`libraries/dependencies.json`, not those historical counts.
 
 Wrong revisions, modified tracked upstream files, unexpected generated files,
 changed patch hashes and altered generated sources fail visibly. The tool never

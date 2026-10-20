@@ -48,7 +48,7 @@ transport waits remain authoritative; retries cannot extend that deadline.
 An invalid MIC can be silently discarded by upstream and result in AUTH_TIMEOUT;
 a timeout in an ordinary run is not proof of a wrong password.
 
-`wifi_auth_receive` borrows at most512 bytes and copies pending RX into four slots.
+`wifi_auth_receive` borrows at most 512 bytes and copies pending RX into four slots.
 Upstream `ether_send` and `set_key` callbacks accept work into eight copied slots.
 These callbacks report queue acceptance, not hardware completion. The application
 executes actions in order, with existing HTC credit deadlines and control/data
@@ -73,7 +73,8 @@ upstream's documented normal-install fallback after M4. The unused optional
 MLME-protection callback also returns unsupported. All other unsupported key
 algorithms/flags fail closed. GTK updates retain the existing bounded ordered
 transaction; duplicate M3/GTK fixtures never reinstall their keys. PTK0 rekey is
-explicitly denied using upstream's existing policy; automatic reconnect is M6 work.
+explicitly denied using upstream's existing policy; recoverable session loss uses
+the current [reconnection lifecycle](ARCHITECTURE.md).
 
 ## Cryptography, randomness and diagnostics
 
@@ -197,7 +198,7 @@ not establish radio-firmware support; this may be a firmware limitation.
 A WPA2 connection to a mixed WPA2/WPA3 AP is not WPA3. WPA3-Enterprise is separate
 and outside this work. This note records feasibility requirements, not a promise.
 
-## Evidence and next gate
+## Evidence and coverage limits
 
 `make test-host` compiles the real upstream source with ASan/UBSan. Coverage:
 independent HMAC/PTK/M2/M3/M4/GTK/RFC3394/PBKDF2 vectors; replay and no reinstall;

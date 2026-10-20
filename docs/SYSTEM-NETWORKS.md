@@ -5,7 +5,10 @@ SOURCE_REVIEWED / HOST_TESTED. SYSTEM-NETWORK-001 is a scoped HARDWARE_PASS on
 retained INI static settings, FTP browsing and a completed download. Explicit-SSID
 bypass also passed SYSTEM-NETWORK-002 on the same build. Multiple saved networks, alternate flag
 encodings and saved static addressing remain unverified.
-[Sanitized result](../tests/hardware/SYSTEM-NETWORK-001-result.json).
+[Sanitized result](../tests/hardware/SYSTEM-NETWORK-001-result.json). The latest
+[debug recovery](../tests/hardware/REVIEW-VALIDATION-001-result.json) and
+[release NAND](../tests/hardware/REVIEW-RELEASE-001-result.json) runs also passed
+single-profile saved WPA2/DHCP loading on build input `ac6ba6670f88`.
 
 An empty or omitted INI SSID selects the console's saved connections. A nonempty
 `ssid` or `scan_ssid_hex` bypasses this reader entirely. The INI's Wi-Fi key and

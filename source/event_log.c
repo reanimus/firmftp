@@ -6,6 +6,7 @@
 #define _DEFAULT_SOURCE 1
 #endif
 #include "event_log.h"
+#include "storage_timeout.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -671,7 +672,9 @@ void log_file_tick(LogFile *file_log, uint32_t now, bool flush) {
     int error = 0;
     size_t n = 0;
     if (!file_log->io.poll(file_log->io.ctx, &error, &n)) {
-      if ((uint32_t)(now - file_log->start) >= 5000) {
+      uint32_t budget = file_log->op == LOG_REMOVE ? STORAGE_CHAIN_TIMEOUT_MS
+                                                   : STORAGE_SHORT_TIMEOUT_MS;
+      if ((uint32_t)(now - file_log->start) >= budget) {
         file_log->io.timeout(file_log->io.ctx);
       }
       return;

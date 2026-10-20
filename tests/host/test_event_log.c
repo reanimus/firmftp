@@ -313,6 +313,17 @@ int main(void) {
   log_file_tick(&f, UINT32_MAX - 10, true);
   log_file_tick(&f, 4990, true);
   assert(fake.timeouts == 1 && f.pending);
+  // Rotation deletion can traverse an entire old file. Other logger
+  // operations retain the short deadline tested above, including wrap.
+  reset();
+  fake = (Fake){.stall = true};
+  init_file(&fake, true);
+  log_file_tick(&f, UINT32_MAX - 10, true);
+  f.op = LOG_REMOVE;
+  log_file_tick(&f, (UINT32_MAX - 10) + 599999u, true);
+  assert(!fake.timeouts && f.pending);
+  log_file_tick(&f, (UINT32_MAX - 10) + 600000u, true);
+  assert(fake.timeouts == 1 && f.pending);
   reset();
   fake = (Fake){0};
   init_file(&fake, true);

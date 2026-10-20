@@ -3,7 +3,7 @@
 Exact locks and reuse notes are in [dependencies.json](../dependencies.json).
 Pinned submodules and `*.upstream.json` inventories preserve upstream revisions
 and original selected-file hashes. See [dependency preparation](DEPENDENCIES.md). Local libn3ds
-changes are inventoried in [patches/libn3ds-changes.json](../patches/libn3ds-changes.json)
+changes are defined by [the current recipe](../libraries/dependencies.json)
 and reproduced by [libn3ds-platform.patch](../patches/libn3ds-platform.patch); builds compile the
 prepared, hash-verified copies without modifying the submodules. Upstream notices and [licenses](../licenses/) are retained.
 
