@@ -32,13 +32,14 @@ class PackageTests(unittest.TestCase):
         (self.out/"firmftp.firm").write_bytes(b"tampered")
         with self.assertRaises(ValueError): package.checked_manifest("debug")
 
-    def test_guides_and_public_evidence_are_packaged_directly(self):
+    def test_current_guides_exclude_historical_run_records(self):
         docs=self.root/'docs'; docs.mkdir()
         evidence=self.root/'tests/hardware'; evidence.mkdir(parents=True)
-        public=[docs/'RELEASE.md',evidence/'result.json',evidence/'console.log',
-                evidence/'request.md',evidence/'result-template.txt']
+        public=[docs/'RELEASE.md',evidence/'result-template.txt']
         for p in public: p.write_text('public fixture')
-        for name in ('private.pcap','events.log.raw','firmware.bin','.DS_Store'):
+        history=docs/'history'; history.mkdir()
+        (history/'old-guide.md').write_text('historical record')
+        for name in ('result.json','console.log','request.md','private.pcap','events.log.raw','firmware.bin','.DS_Store'):
             (evidence/name).write_text('must not enter package')
         self.assertEqual(set(package.documentation_files()),set(public))
 

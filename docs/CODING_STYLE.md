@@ -29,8 +29,30 @@ it does not change any compiler's language-standard option.
 It excludes generated protocol vectors, upstream compilation wrappers and the
 verbatim imported supplicant helper. `.clang-format-ignore` also excludes
 dependency trees, build products and private working directories for editor and
-recursive formatter use. Never reformat pinned upstream sources or regenerate
-dependency patches just to change their style.
+recursive formatter use. Keep pinned upstream checkouts unchanged.
+
+Local C/C++ additions in `patches/libn3ds-platform.patch` follow the same style.
+Format only added or modified lines, preserving unrelated donor layout and all
+notices. Work on a temporary materialized copy and feed a zero-context diff
+against the pinned upstream files to `clang-format-diff.py -p1 -i`, selecting
+the pinned formatter and `-style file:<checkout>/.clang-format`. Newly added
+functions can be formatted in full; editing one statement in an existing
+function does not justify reformatting the rest of it.
+
+Review the result: clang-format can expand requested ranges to nearby statements,
+comments or enclosing blocks. Revert unrelated formatting spillover before
+regenerating the unified patch. Keep brace insertion/removal paired when trimming
+edits, and check the resulting syntax and behavior. Mixed donor/local layout at
+the boundary is preferable to unrelated patch churn. Use stdin with
+`--assume-filename` outside ignored dependency paths if needed.
+Update patch/output hashes in `libraries/dependencies.json` and run
+`python3 tools/dependencies.py --verify-source` to reconstruct the result.
+Do not leave the only copy of a change in an ignored generated library.
+
+Review comments and local names along with formatting. Document IPC/cache
+ownership, fault behavior and filesystem rollback where those constrain callers.
+The owned-file formatter deliberately does not rewrite the generated dependency
+copy; patch review and dependency reconstruction are separate checks.
 
 ## Names and structure
 

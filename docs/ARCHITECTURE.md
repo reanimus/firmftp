@@ -32,7 +32,12 @@ and orderly deferred QUIT. See the [protocol decision and client evidence](FTP.m
 | Storage | Original ARM9 SD controller placement, programmed I/O; no storage/radio DMA rewrite |
 
 Startup explicitly zeros/cleans the FTP workspace once. Reconnect must not clear
-persistent allocator metadata, lwIP timer nodes or logging history. The donor FCRAM
+persistent allocator metadata, lwIP timer nodes or logging history. Application
+configuration/authentication/session state, aligned configuration IPC buffers,
+lwIP interface/TX buffers and the memory-test stream also use this arena to keep
+the mDNS-enabled debug image within the unchanged AXI limit. The IPC buffers
+retain their complete 32-byte cache-line ownership; all moves remain within the
+already mapped/coherent FCRAM range. No new FIRM section or MMU mapping is added. The donor FCRAM
 allocator excludes the reserved first 2 MiB. Startup already maps DSP banks for ARM
 access; the MMU marks usable DSP pages cached writable and execute-never. A future
 DSP section must preserve the guard and account for initialization/cache attributes.
@@ -73,8 +78,12 @@ retain five seconds. Low-level hardware waits are unchanged. See
   crypto and RNG adapters. Explicit WPA/WPA2 cipher policies and static WEP keys;
   no silent security downgrade. WPA1/TKIP, WPA1/AES and explicit WEP-128 have
   scoped hardware passes; other combinations remain unverified. See
-  [release evidence](RELEASE.md#hardware-evidence).
-- IP: lwIP 2.2.1, NO_SYS=1 raw API, IPv4 DHCP or static settings, ARP/ACD/ICMP/TCP. No sockets/netconn.
+  [release evidence](RELEASE.md#supported-configurations).
+- IP: lwIP 2.2.1, NO_SYS=1 raw API, IPv4 DHCP or static settings, ARP/ACD/ICMP/TCP,
+  IGMP and the upstream mDNS/DNS-SD responder. No sockets/netconn. FTP listener
+  ownership controls discovery; stopping or changing address removes the
+  registration and its pending timers/packets. One global UDP PCB remains
+  reserved after first use. See [network discovery](NETWORK.md#local-network-discovery).
 - FTP/storage: per-session state and copied commands; asynchronous ARM9 operations.
 - Logging: bounded event metadata, application-context formatting, independent
   display/file thresholds, screen ring, file FIFO and asynchronous rotation.
@@ -206,10 +215,9 @@ best-effort diagnostics; logging settings/allocation are fixed for the boot.
 ## Detailed rationale
 
 Pinned source/register provenance remains in [references](REFERENCES.md),
-[SDIO](M1-SDIO.md), [bootstrap](M2-RADIO.md), [network](M3-NETWORK.md) and
-[supplicant port](WPA-SUPPLICANT.md). The
-[archived architecture](history/ARCHITECTURE-2026-10-10.md) preserves historical
-experiments and superseded decisions. Current hardware limits are in [status](STATUS.md).
+[SDIO](SDIO.md), [bootstrap](RADIO.md), [network](NETWORK.md) and
+[supplicant port](WPA-SUPPLICANT.md). Hardware limits are summarized in
+[support guidance](RELEASE.md).
 
 ## Client compatibility and filesystem clock
 
@@ -264,8 +272,7 @@ host adapter `build/host/ftp-posix`. Legacy example configurations live under
 Historical test IDs, configuration schemas and filenames used for migration,
 fixture manifests, memory/auth protocol magic bytes, and WPA handshake message
 numbering remain intact for compatibility or provenance. These are not current
-implementation-layer names. Archived requests/results retain their original tool
-paths and belong with their original bundles. New download fixture manifests use
+implementation-layer names. Download fixture manifests use
 `firmftp-read-fixtures-v1`; the read client also accepts the old schema.
 
 ## Private read-only NAND firmware loader

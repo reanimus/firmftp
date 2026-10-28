@@ -19,6 +19,8 @@ typedef struct {
   char user[33];
   char password[65];
   char root[FTP_ROOT_MAX];
+  // Empty disables discovery; otherwise a single DNS label without .local.
+  char mdns_hostname[64];
   uint16_t port;
   uint16_t first;
   uint16_t last;
@@ -319,6 +321,8 @@ typedef struct {
   bool quit_pending;
 } FtpSession;
 
+/** Validate a DNS hostname label (1..63 ASCII letters/digits/hyphens). */
+bool ftp_hostname(const char *name);
 bool ftp_config(const uint8_t *p, size_t n, FtpConfig *out);
 bool ftp_path(const char *cwd, const char *in, char out[FTP_PATH]);
 bool ftp_name(const char *p);

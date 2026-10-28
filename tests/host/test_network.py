@@ -12,5 +12,9 @@ class NetworkProvenance(unittest.TestCase):
         self.assertEqual(index['license'],'BSD-3-Clause')
         files={str(p.relative_to(ROOT/'libraries/lwip')) for p in (ROOT/'libraries/lwip').rglob('*') if p.is_file()}
         self.assertEqual(files,set(index['files']))
+        recipe=json.loads((ROOT/'libraries/dependencies.json').read_text())
+        patched=next(item for item in recipe['libraries'] if item['name']=='lwip')['patched_files']
+        self.assertEqual(set(patched),{'src/apps/mdns/mdns.c'})
         for name,digest in index['files'].items():
+            digest=patched.get(name,digest)
             self.assertEqual(hashlib.sha256((ROOT/'libraries/lwip'/name).read_bytes()).hexdigest(),digest,name)

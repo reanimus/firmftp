@@ -7,35 +7,35 @@
       "dependency": "libn3ds",
       "inventory": "libraries/libn3ds.upstream.json",
       "patches": {
-        "patches/libn3ds-platform.patch": "c3fcceb65458dbc967070042ecfc60ecc07ffe31d7fbf81400b3a808704d2c44"
+        "patches/libn3ds-platform.patch": "143896e3702be5173c21dbb3e6ea2b231cb8b1235d9d2f02510765c219e2c383"
       },
       "patched_files": {
-        "include/drivers/pxi.h": "73d2818d36a730fb2d8510127cc4add476e3a0258f110ca0f7c21f264a29011c",
-        "include/fs.h": "38cee56e5bd5fbadf4efd85c043cdba39656ccb0fa9ba617c3dff0c14e1c5f8d",
-        "include/ipc_handler.h": "330c7a4cfad3a458e67534b1b0f3322f75d0429d284d94aeaac51eb9116f4d0d",
-        "kernel/source/kevent.c": "475d9c0030791445fe44b27f613d752d02c02e51460fc339f4606f76766111df",
-        "source/arm11/allocator/fcram.cpp": "0044e11e1800a7f9b1fa867c4d87d4c18031d1ffdb9a95c5bfdf9e45545729ce",
-        "source/arm11/console.c": "8c9374299e1eaf76e4555fd7d195bcd3bddeea7d612866ae548cb9754bbdf0f6",
-        "source/arm11/debug.c": "94e0258cf275f34d4c0b83adf65cd88bd1acc3289c7efb554667c0140bf3a659",
-        "source/arm11/drivers/gfx.c": "fdd2453bcbc34b21deda04c132789d976af4f3a84c479eb0175cb3fc2887709f",
-        "source/arm11/drivers/i2c.c": "ca203c776da4266e8fc8a54319ac3371b0ae2e255a3a090147a4dde0caf1b29b",
-        "source/arm11/drivers/mcu.c": "f4e3f34b3b73cae577b16e98bc2b80f3f3a830e2231ee693bfdb5722036b7b67",
-        "source/arm11/drivers/mmu.c": "8ab7fa769bb13d66371ee7449f89d31569e8e66aa61d5408d139fe5ba1e38487",
-        "source/arm11/drivers/pdn.c": "889ee143ab413e60ffb8d2164c93ec9af2debac199548169a60703c0269d51f0",
-        "source/arm11/drivers/timer.c": "8a429563c87cbaa128bc51d7ee7e72022fa2254b6632cfbecd1d749eeab71f48",
-        "source/arm11/ipc_handler.c": "ed89604c9be1d9b4118db0a51f0ec9ccd5238be96c3c786f2ac6428f0b6a776d",
+        "include/drivers/pxi.h": "dd254abac91ecc71c07817428a5459dce9e347cc4943748b5728e5d7817ae224",
+        "include/fs.h": "d5d3bdb525f05d661d9424423cc3b255e71991f50f3f2c72141b0828bc13dba9",
+        "include/ipc_handler.h": "ed0841fc3472889250038d616e490883253655fe9b56874a329fd87aa58b0795",
+        "kernel/source/kevent.c": "2443264b2df8c8704d1cc2ecaf6007b115693cbcafdc9caf7f449445d67715d0",
+        "source/arm11/allocator/fcram.cpp": "ca4355519369c6a28f9e948ad755d3b0dd59ae4346111828631536ec9f015eec",
+        "source/arm11/console.c": "20a4670a45258144b03573b112d0e02646dc3eb521e6b264fcec63a4fab251ce",
+        "source/arm11/debug.c": "5352666f814ee7c2e50fd010379784772e6861f17c878db81ab5cd7316c7ad32",
+        "source/arm11/drivers/gfx.c": "e443c639d659bc5b169b52f9cb6a9748527b936c508acfffb8c55c384a3420a8",
+        "source/arm11/drivers/i2c.c": "dfdb553ee3fa6051d71329d36390a25b6d83b42886925002bf2679f417c22021",
+        "source/arm11/drivers/mcu.c": "5766179008e1ff61bcb5c7c033d9d4adad2ab2c9595ec8a4ebfeb42bcd65c065",
+        "source/arm11/drivers/mmu.c": "5cd3c5f546492f33e4b9142429a1e06aae7e09ca2b0dea04a4963d746f97e812",
+        "source/arm11/drivers/pdn.c": "75b3430a4db6356870c4af6bff5bb913aa9455483626b8736f8ef859ed7650e5",
+        "source/arm11/drivers/timer.c": "ddd0fd8e7cc6b6197455891430847b2d1bca1e58b18e1eb17a5fc911753a00e1",
+        "source/arm11/ipc_handler.c": "3aaa3fde308a307d0b361f3f0b3b2baccf3f6da0c5528d9dafc3c62670912444",
         "source/arm11/start.s": "bc1051fa0072e25eaad7180706a4b7d2587e5c1ac4fb21646b424a313b6f9844",
-        "source/arm11/system.c": "194b29a053348cbc8b95833a2c375b2139ae33845ed244e234c3c763264c772b",
-        "source/arm9/debug.c": "736ff474fde75c21fe05a33fd07901278110025fc96cf85d4c5820d1a728a7e7",
-        "source/arm9/drivers/timer.c": "d2da11ff61e0fdc9e29c287230fe3b40e787b9f3ca6f79f4ad2db8032f3eb176",
-        "source/arm9/fatfs/diskio.c": "ea432f0b6e3b83ae374345a43f9b666f0af76230d11ff2ac899c0d92815cae54",
-        "source/arm9/fatfs/ffconf.h": "a1a9073b9be748651f16fd39b5efebe25ee45b51aa91b5e8c8e1dcdcebfe3768",
-        "source/arm9/fs.c": "bd9a2e0f2f8e7ab4e1beed2d73f96dfe05febd1295d7bbcfadb6518bc133f476",
-        "source/arm9/ipc_handler.c": "7b7ad6f3841fb9912e8675ea2505e942f834144b8f49cebb71b83b72aab8df32",
-        "source/arm9/system.c": "211a3143e743b9d53b8ce55f5a1b267977e4f903da067eb58f16b9b77d718098",
-        "source/drivers/corelink_dma-330.c": "e525cec1dc203d2908a0cf78fca85723cb7ce86fb2dc73e81b43224fdfe98021",
-        "source/drivers/pxi.c": "92c7992796edd02ad682ff090c9780c35edaba2951f0ee32d59d14c41930be48",
-        "source/drivers/tmio.c": "e4c101d6c991a514cec7557a6780799aa9602b8167488482557863830ae54dd1"
+        "source/arm11/system.c": "2885d98443b7eb5df01e7580bd7bf3f712e471310945d767c7d6b3b5866bc4ca",
+        "source/arm9/debug.c": "c2b2a88a8d988e09a2c3a05c11e468d26c3c80bf0ea444a5137daf2dc30467bf",
+        "source/arm9/drivers/timer.c": "9afa1eb01fa1e95846c7d594379fce9823257c6425b082a1686f3578b0dc63ed",
+        "source/arm9/fatfs/diskio.c": "633b7f1d45de6926bcfe6ea22838cd9383fc16592f8d325afc6b33227cd437dc",
+        "source/arm9/fatfs/ffconf.h": "cb71f9324da9ff181e896951c0162d210366448b955663468867f09238b8f16a",
+        "source/arm9/fs.c": "5caaa7b0f5bd3077bedadcfde9883498505c69c12792fc82f25f0058a55246a6",
+        "source/arm9/ipc_handler.c": "a3027a040937eeb8d1fd881018c9e8034ee2b41cfd41bd659ededcd031ac3b1c",
+        "source/arm9/system.c": "490654d3536db05b0364cf7678a5b32952acbe938b6cbab3b44546265edbe833",
+        "source/drivers/corelink_dma-330.c": "684b49ea3e05d40c6f1a8e2562933dc36b599040a37bcbdcfba449f35b90b00f",
+        "source/drivers/pxi.c": "a8168a07bdcb5bf8bfa9b74dda3d7bf9a230d0b47980345b88bd4d7b9c7f7dfe",
+        "source/drivers/tmio.c": "796514ae90b1a48da0bdac946d65d6c6e29598d94647ef1977e92b33548820e4"
       }
     },
     {
@@ -43,8 +43,12 @@
       "upstream": "upstream/lwip",
       "dependency": "lwip",
       "inventory": "libraries/lwip.upstream.json",
-      "patches": {},
-      "patched_files": {}
+      "patches": {
+        "patches/lwip-mdns.patch": "bfa167f80a98f79741bc88690af6c65fa57599d821e0fbe049918b56fd22492d"
+      },
+      "patched_files": {
+        "src/apps/mdns/mdns.c": "06de77558357e30324fa9bea3cab9fb54445bf09a702f4834eba96b7b58ba22e"
+      }
     },
     {
       "name": "tinycrypt",

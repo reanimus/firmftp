@@ -25,8 +25,8 @@ two-byte commands, and skips at most 1,088 bytes of subnegotiation. IAC IAC deco
 to one byte before UTF-8 validation (0xff is not valid UTF-8). It does not implement
 Telnet interrupt scheduling or discard arbitrary application input on a SYNCH.
 Synthetic TCP tests cover urgent-marked DM through the actual lwIP receive path;
-Transmit upload/download cancellation and resume passed on 02a4ca9adf06
-(TRANSMIT-ABORT-002); exact TCP wire framing was not captured.
+Transmit cancellation/resume is covered, but its exact TCP urgent framing was
+not captured.
 Framing bytes and option refusals follow
 [RFC 854](https://www.rfc-editor.org/rfc/rfc854.txt); this is a bounded FTP
 compatibility decoder, not a general Telnet terminal implementation.
@@ -89,7 +89,7 @@ link/IP loss before service reopens with a valid interface.
 
 ## Decision: parallel sessions, no general command pipelining
 
-2026-10-15 — Use independent FTP control sessions for concurrent transfers, with
+Use independent FTP control sessions for concurrent transfers, with
 one outstanding operation per session. Do not advertise general ordered command
 pipelining. Correctly parsing split commands or multiple commands in one TCP read
 does not promise to queue arbitrary operations until earlier ones finish.
@@ -111,12 +111,9 @@ general ordered-command queue. [Bernstein's recommendation](https://cr.yp.to/ftp
 offers a stronger pipelining contract and advises clients to use it only when
 advertised; his preference to omit ABOR is not our compatibility policy.
 
-**HARDWARE_PASS evidence:** Transmit 5.11.7 cancellation/resume used ABOR and
-retained the same control session in
-[TRANSMIT-ABORT-002](../tests/hardware/TRANSMIT-ABORT-002-result.json).
-[TRANSMIT-ASCII-003](../tests/hardware/TRANSMIT-ASCII-003-result.json) verified five
-overlapping transfers using five independent sessions. These workflows did not
-require general pipelining; they do not establish behavior for every client.
+Transmit uses ABOR for cancellation and independent sessions for concurrent
+transfers. These workflows do not require general pipelining; they do not
+establish behavior for every client.
 Reconsider a bounded ordered queue only with a concrete client need and tests
 for reply ordering, backpressure, cancellation and queue exhaustion. Preserve
 working cancellation and do not advertise Bernstein's experimental greeting
@@ -159,11 +156,8 @@ and storage progress still has a deadline. EOF alone is not durable completion.
 Sources: [RFC 959 §3.1.1.1](https://www.rfc-editor.org/rfc/rfc959.html#section-3.1.1.1),
 [RFC 854 NVT](https://www.rfc-editor.org/rfc/rfc854.html), and
 [RFC 3659 §4.2](https://www.rfc-editor.org/rfc/rfc3659.html#section-4.2).
-FTP-ASCII-001 passed all six scripted native checks on `2373ac09d50e` with direct
-uploads. Both upload modes have host coverage; native staged-mode remains untested.
-Transmit ASCII round trips subsequently passed with five concurrent transfer
-sessions in TRANSMIT-ASCII-003.
-[Hardware result](../tests/hardware/FTP-ASCII-001-result.json).
+Both upload modes have host coverage; native staged ASCII remains unverified.
+See [supported configurations](RELEASE.md).
 
 ## Paths and uploads
 
@@ -310,8 +304,7 @@ Never remove mounted media or deliberately interrupt writes.
 [source/ftp](../source/ftp/), [lwIP adapter](../source/ftp/ftp_lwip.c), and
 [native storage](../source/arm11/ftp_storage.c) contain current behavior.
 The [architecture](ARCHITECTURE.md) describes execution and cache ownership.
-M4/M5/M6 design narratives are [archived](INDEX.md#detailed-implementation-and-historical-evidence);
-current evidence is indexed in [testing](TESTING.md).
+[Testing](TESTING.md) describes reusable validation procedures.
 
 `MFMT YYYYMMDDhhmmss[.fraction] path` sets modification time in UTC after the same
 write authorization/unlock as STOR. It changes metadata only and preserves file
@@ -332,21 +325,19 @@ FTP status codes. Replies do not include private filesystem paths or credentials
 The compatibility client records these numeric fields without copying arbitrary
 server reply text, so a failure remains diagnosable when SD logging also fails.
 
-## Compatibility review: Bernstein FTP guidance (2026-10-15)
+## Compatibility choices: Bernstein FTP guidance
 
-**SOURCE_REVIEWED:** the [overview](https://cr.yp.to/ftp.html), its sixteen linked
-protocol sections and linked Unix LIST-format discussion, compared with source
-and TRANSMIT-001. Ignored research snapshots live under `.firecrawl/`. Treat this
-as practical, sometimes historical advice alongside the supported RFC subset.
+[Bernstein's FTP guidance](https://cr.yp.to/ftp.html) informs interoperability
+choices alongside the supported RFC subset. It is practical advice, not an
+additional conformance standard.
 
-The first implementation batch, FTP-INTEROP-001, adds Telnet-aware ABOR parsing,
+The implementation supports Telnet-aware ABOR parsing,
 TYPE L 8/case-insensitive parameter keywords, directory aliases, ALLO 202,
 LF-only endings, orderly QUIT and 425 for a passive connection that never opens.
 Details and limitations are above. Host checks cover fragmented framing and
 backpressure, real lwIP urgent-marked payload, cancellation followed by another
 transfer on the same control session, staged/direct upload sync failures and
-QUIT reply ordering. Scripted native checks and actual Transmit cancellation/
-resume passed on 02a4ca9adf06; see FTP-INTEROP-001 and TRANSMIT-ABORT-002.
+QUIT reply ordering.
 [Framing](https://cr.yp.to/ftp/request.html),
 [transfer types](https://cr.yp.to/ftp/type.html),
 [directory aliases](https://cr.yp.to/ftp/cwd.html),
@@ -361,10 +352,6 @@ return 451, consistent with later read errors; missing/denied targets remain 550
 busy handles 450 and restart-range errors 554. Numeric operation/result details
 survive cleanup. Native write-protected media errors map to denied access.
 Host error injection tests this distinction without damaging console media.
-The six scripted listing checks passed on native hardware with `b043b4ce6a64`,
-including recent/old dates, machine metadata, literal paths and file integrity;
-unexpected I/O failures remain host-tested only.
-[Hardware result](../tests/hardware/FTP-LISTING-001-result.json).
 [LIST](https://cr.yp.to/ftp/list.html),
 [Unix format](https://cr.yp.to/ftp/list/binls.html).
 
@@ -379,8 +366,6 @@ sharing a host/NAT; retain the trusted-LAN limitation.
 Do not hide names containing spaces/hyphens, replace MLSD with EPLF, fake POSIX
 CHMOD success on FAT or adopt unconventional PASV IPv6 encoding. Keep EPSV for
 future IPv6. Retain ABOR because the client actually uses it, despite the author's
-preference to omit it. The previous four-session versus five-transfer Transmit
-mismatch was resolved in the tested setup by configuring `max_sessions=5`:
-TRANSMIT-ASCII-003 verified five overlapping transfers in both directions with
-matching hashes. The template still defaults to four; capacity beyond five has
-not been established on hardware. [Result](../tests/hardware/TRANSMIT-ASCII-003-result.json).
+preference to omit it. Configure `max_sessions` to accommodate the client's transfer concurrency.
+The template defaults to four; Transmit has been checked with five concurrent
+sessions. Larger configurations remain hardware-unverified.

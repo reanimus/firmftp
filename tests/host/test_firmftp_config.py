@@ -45,6 +45,25 @@ class UnifiedConfig(unittest.TestCase):
         orphan=base.replace(b'ssid=Cafe #=\n',b'ssid=\n')+b'wifi_security=invalid\nwifi_wep_key_hex=garbage\nwifi_wep_auth=bad\n'
         self.assertTrue(self.target(orphan));self.assertNotIn(b'wifi_security',cfg.parse(orphan))
 
+    def test_mdns_hostname_parity(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        base=b'\n'.join(line for line in base.split(b'\n') if not line.startswith(b'mdns_hostname='))+b'\n'
+        good=[b'',b'firmftp',b'My-3DS',b'1',b'a'*63]
+        bad=[b'a'*64,b'-3ds',b'3ds-',b'3ds.local',b'a..b',b'a_b',b'a b',b' ',b'caf\xc3\xa9',b'name#',b'name=']
+        for hostname in good+bad:
+            data=base+b'mdns_hostname='+hostname+b'\n'
+            with self.subTest(hostname=hostname):
+                self.assertEqual(self.target(data),hostname in good)
+                if hostname in good:cfg.parse(data)
+                else:
+                    with self.assertRaises(ValueError):cfg.parse(data)
+        duplicate=base+b'mdns_hostname=one\nmdns_hostname=two\n'
+        self.assertFalse(self.target(duplicate))
+        with self.assertRaises(ValueError):cfg.parse(duplicate)
+        # This is service configuration, independent of a saved/explicit SSID.
+        saved=base.replace(b'ssid=Cafe #=\n',b'ssid=\n')+b'mdns_hostname=saved-3ds\n'
+        self.assertTrue(self.target(saved));cfg.parse(saved)
+
     def test_configurable_export_root(self):
         cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
         good=['sd:/','sd:/3DS/','sd:/3ds/FirmFTP/child/','sd:/LUMA/payloads/','sd:/luma/','sd:/F0000001.TMP/','sd:/ftp/','sd:/Shared files/Nested/','sd:/FTP/','sd:/3ds/shared/','sd:/luma/shared/','sd:/3ds/firmftp-other/','sd:/'+('a'*106)+'/']

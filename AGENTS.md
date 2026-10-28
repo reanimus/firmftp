@@ -20,9 +20,8 @@ proof-of-concept sequence or treat historical milestone gates as a task backlog.
 4. Implement and validate the requested behavior. Do not infer a feature request
    from a historical TODO, an old pending label or an optional capability.
 
-Current guides describe supported behavior. Older documents, milestone schemas
-and archived requests explain provenance and experiments; their restrictions or
-pending results may be superseded. Resolve discrepancies against the code, latest
+Current guides describe supported behavior. Older Git revisions and local
+requests explain experiments; their restrictions or pending results may be superseded. Resolve discrepancies against the code, latest
 scoped evidence and the user's instructions. Record relevant decisions in the
 current subsystem guide rather than accumulating a chronological diary here.
 
@@ -235,13 +234,15 @@ stop independent host work.
 
 Keep evolving information in the appropriate place:
 
-- `docs/STATUS.md`: current implementation/evidence, known-good artifacts and next
-  unresolved issue. Keep this guide free of changing build IDs and test counts.
+- `docs/STATUS.md`: concise project state and navigation; keep build IDs and run
+  chronology in local records.
 - `docs/ARCHITECTURE.md`: ownership, memory and cross-layer decisions.
 - Subsystem guides: configuration/protocol/logging behavior and operational limits.
 - `docs/REFERENCES.md` and dependency inventories: source provenance and licenses.
-- `docs/TESTING.md`, `TEST_REQUEST.md`, `tests/hardware/`: reproducible procedures
-  and sanitized, artifact-scoped results. Preserve old failures and requests.
+- `docs/TESTING.md`: reusable build/deploy/test procedures. `TEST_REQUEST.md` holds
+  only an active handoff. Keep completed requests, logs and per-run validation
+  records under ignored `local/`, not in Git or release documentation. Summarize
+  durable support limits in `docs/RELEASE.md`.
 
 Use `SOURCE_REVIEWED`, `HOST_TESTED`, `BUILD_VERIFIED`, `HARDWARE_PENDING`,
 `HARDWARE_PASS` and `HARDWARE_FAIL` accurately. Historical milestone IDs remain

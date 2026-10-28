@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "tcp_diag.h"
+#include "ftp_memory.h"
 #include "wifi_auth.h"
 #include "net_ip.h"
 #include "net_lwip_hooks.h"
@@ -9,8 +10,9 @@
 #include "lwip/sys.h"
 #include <string.h>
 
-static TestStream stream;
-static TcpDiagResult result;
+// Diagnostic payload buffers share the existing boot-cleared network arena.
+static FTP_WORK TestStream stream;
+static FTP_WORK TcpDiagResult result;
 static struct tcp_pcb *listener, *connection;
 static struct pbuf *pending;
 static uint16_t offset;

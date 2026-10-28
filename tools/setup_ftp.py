@@ -6,6 +6,7 @@ settings. FTP is plaintext and intended for a trusted LAN. No network or NAND I/
 import argparse
 import getpass
 import os
+import re
 from pathlib import Path
 import sys
 import warnings
@@ -25,12 +26,14 @@ def parse(data, *, public=False, configurable_root=False):
         if not sep or k in values: raise ValueError('Invalid or duplicate FTP setting')
         values[k]=v
     expected={line.split('=',1)[0].encode() for line in DEFAULTS.splitlines()}
-    if set(values)-{b'upload_mode'} not in (expected,expected-{b'allow_writes'}) or values[b'schema']!=b'm4-v1' or (not configurable_root and values[b'export_root']!=b'sd:/ftp/') or values[b'mode'] not in (b'ftp',b'memory'):
+    if set(values)-{b'upload_mode',b'mdns_hostname'} not in (expected,expected-{b'allow_writes'}) or values[b'schema']!=b'm4-v1' or (not configurable_root and values[b'export_root']!=b'sd:/ftp/') or values[b'mode'] not in (b'ftp',b'memory'):
         raise ValueError('Unsupported FTP configuration')
     if configurable_root:
         from export_root import relative
         relative(values[b'export_root'].decode('ascii'))
     if values.get(b'upload_mode',b'staged') not in (b'staged',b'direct'):raise ValueError('Invalid upload mode')
+    hostname=values.get(b'mdns_hostname',b'')
+    if hostname and not re.fullmatch(rb'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?',hostname):raise ValueError('Invalid mDNS hostname')
     values.setdefault(b'allow_writes',b'0')
     if values[b'allow_writes'] not in (b'0',b'1') or (public and values[b'allow_writes']!=b'0'):
         raise ValueError('Invalid upload authorization setting')

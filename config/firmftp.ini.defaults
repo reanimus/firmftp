@@ -163,6 +163,16 @@
 # Both modes require write permission and local unlock.
 # upload_mode=staged
 
+# --- Local network discovery ---
+
+# Default: firmftp. Possible values: empty (disabled), or a single DNS label
+# of 1-63 ASCII letters, digits or hyphens; no leading/trailing hyphen.
+# Do not include .local, dots, spaces or underscores. Example: bedroom-3ds.
+# Resolves as <hostname>.local and advertises _ftp._tcp on the configured port
+# while FTP is listening. Applies to saved-system and explicit Wi-Fi profiles.
+# A name conflict disables discovery for that attempt; FTP by IP still works.
+# mdns_hostname=firmftp
+
 # --- Logging ---
 
 # Default: info. Possible values: error, warn, info, debug.

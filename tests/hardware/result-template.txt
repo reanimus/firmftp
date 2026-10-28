@@ -1,28 +1,17 @@
-test_id: M3-001
-evidence: HARDWARE_PENDING
-artifact_sha256 / displayed_build_id:
-console_model / loader_version: 3DS XL / Luma3DS 13.4 chainloader
-launch_type_and_steps:
-firmware_profile_and_hashes: ar6014-nwm-11264 (from verified log)
-ap_model / security_mode / band / channel: two TP-Link Omada EAP660 / WPA2/WPA3 mixed (operator report) / 2.4 GHz / prior matches on 1 and 11
-client_os / client_and_version: N/A (association/EAPOL observation only)
-last_stage / displayed_error / elapsed_time:
-sdio_revision / function_count / manufacturer_device_id / chip_id:
-bmi_version / type / htc_ready / wmi_ready:
-htc_check / lookahead / header_valid / header / control0 / control1:
-htc_payload_bytes / control_valid / control_id / ready_valid / ready_fields:
-htc_service_valid / service_id / status / endpoint / maximum:
-channel_count / ap_count / target_count / scan_result:
-channel_check / declared_count / payload_bytes / required_bytes:
-wmi_command_error_valid / command / code:
-m3_profile_known / selected_mhz / compatible / associated / eapol_m1:
-m3_last_command / last_event / disconnect_reason / transport_error:
+test_id:
+build_id / artifact_sha256:
+source_revision / dirty_input_digest:
+console_model / launcher_version:
+launch_procedure:
+firmware_source / profile:
+network_security / ip_mode:
+client_os / client_version:
+behavior_tested:
 expected_result / observed_result:
 file_hash_results / byte_counts:
-sd_before / sd_after / heartbeat_input:
-log_closed_result / start_shutdown / normal_boot:
-photo_and_sanitized_log_paths:
-recovery_result / repeat_count:
-# One cold launch for M3-001. Keep all existing logs.
-# M3 CHECK PASSED is not proof of authentication or IP; those remain OFF.
-# Never include SSID, MAC, password, raw firmware, calibration bytes, or private config.
+last_stage / error / elapsed_time:
+shutdown_result / normal_boot:
+local_report_paths:
+coverage_limits:
+# Save completed records under ignored local/, not in tests/hardware/.
+# Omit credentials, raw firmware, key material and private network identifiers.

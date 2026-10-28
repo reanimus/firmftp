@@ -1,15 +1,5 @@
 # Saved system networks
 
-SOURCE_REVIEWED / HOST_TESTED. SYSTEM-NETWORK-001 is a scoped HARDWARE_PASS on
-3DS XL / Luma3DS 13.4, build `4dc2e5b0d5e7`: one NAND profile, paired DHCP despite
-retained INI static settings, FTP browsing and a completed download. Explicit-SSID
-bypass also passed SYSTEM-NETWORK-002 on the same build. Multiple saved networks, alternate flag
-encodings and saved static addressing remain unverified.
-[Sanitized result](../tests/hardware/SYSTEM-NETWORK-001-result.json). The latest
-[debug recovery](../tests/hardware/REVIEW-VALIDATION-001-result.json) and
-[release NAND](../tests/hardware/REVIEW-RELEASE-001-result.json) runs also passed
-single-profile saved WPA2/DHCP loading on build input `ac6ba6670f88`.
-
 An empty or omitted INI SSID selects the console's saved connections. A nonempty
 `ssid` or `scan_ssid_hex` bypasses this reader entirely. The INI's Wi-Fi key and
 all four IP settings are discarded in saved-network mode, regardless of order or
@@ -53,8 +43,8 @@ The CFG file contains blocks 0x00080000–0x00080002, each 0xC00 bytes. The read
 checks the slot CRC16/ARC (polynomial 0xA001, initial zero, bytes 4–0x413), then
 examines the records at offsets 4 and 0xAC. It accepts documented enabled flags
 0/1 and record indices 0/1 conservatively; these fields are incompletely described
-by the source documentation. The first hardware check accepted one record on
-the documented console; other encodings/layouts remain unverified.
+by the source documentation. Single-profile loading is covered on the documented console; other encodings
+and multi-profile layouts remain unverified.
 A record must have a 1–32-byte SSID and security value 1–7. Types 4–7
 (WPA/WPA2-PSK with TKIP/AES) require a nonzero cached 32-byte PMK. Types 1–3
 (WEP-64/128/152) use 5/13/16 raw key bytes at network offset 0x68; the remaining
@@ -92,7 +82,7 @@ current INI is reread on recovery; an explicit SSID clears the system cache and
 uses only that configuration. Any new connection invalidates old sessions and
 relocks FTP writes through the existing cleanup path.
 
-## Evidence and error codes
+## Validation and error codes
 
 Synthetic host tests exercise both partition layouts, active table/copy selection,
 DPFS bitmap byte order, fragmented and contiguous allocations, hash corruption,

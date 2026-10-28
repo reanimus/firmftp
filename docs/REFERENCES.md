@@ -38,11 +38,14 @@ pinned FatFs sharing locks (68 slots), adds ARM9 ancestor checks and serialized
 replacement/typed-removal IPC. FatFs f_rename/f_unlink check exact-object sharing;
 ancestor/self-descendant constraints are enforced by our wrapper. The actual
 FatFs RAM-disk tests cover aliases, locks, replacement and rollback. The libn3ds Linux 6x10 font
-is used without the removed local font override, at the operator's request.
-The historical font/source-license discussion is preserved in the archive below;
-this consolidation adds no new legal conclusion.
+is included from the dependency; its original notices remain with that source.
 
-Pinned lwIP supplies the raw IPv4 stack. Pinned wpa_supplicant supplies the actual
+Pinned lwIP supplies the raw IPv4 stack and its BSD-3-Clause
+[mDNS responder](https://github.com/lwip-tcpip/lwip/tree/77dcd25a72509eb83f72b033d219b1d40cd8eb95/src/apps/mdns).
+The selected app sources and headers remain at that revision; the local
+`patches/lwip-mdns.patch` cancels pending response timers and retained truncated
+queries before freeing a removed interface. The ftpd mDNS implementation was
+reviewed as a behavior reference; none of its responder code was copied. Pinned wpa_supplicant supplies the actual
 WPA/RSN state machine and reviewed cryptographic processing; bounded native glue
 adapts timers, heap, RNG and NWM keys. MbedTLS supplies selected AES/SHA/CTR_DRBG
 primitives; TinyCrypt supplies SHA-256 for firmware integrity. See
@@ -59,11 +62,11 @@ calibration. [Firmware preparation](FIRMWARE.md) records local extraction proven
 
 ## Source facts and evidence boundaries
 
-- [SDIO](M1-SDIO.md) records controller ownership, register widths, CIS parsing,
+- [SDIO](SDIO.md) records controller ownership, register widths, CIS parsing,
   PIO and bounded timeout rationale against pinned donors.
-- [Bootstrap](M2-RADIO.md) records the supported chip/firmware profile, addresses,
+- [Bootstrap](RADIO.md) records the supported chip/firmware profile, addresses,
   helper sequence, calibration, HTC/WMI and firmware digest provenance.
-- [Network](M3-NETWORK.md) records frame/key/entropy/IP integration and experiments.
+- [Network](NETWORK.md) records frame/key/entropy/IP integration.
 - [Architecture](ARCHITECTURE.md) describes current ownership and memory. Existing
   libn3ds mapDspRam and MMU setup already expose 508 KiB DSP data RAM plus a guard.
 - The actual pinned FatFs host RAM-disk test proves stat-origin behavior and the
@@ -71,11 +74,6 @@ calibration. [Firmware preparation](FIRMWARE.md) records local extraction proven
 - Entropy uses the existing ARM9 PRNG register reader, conditioned with SHA-256 and
   CTR_DRBG. Its hardware entropy quality has not been measured. No clock-only seed,
   OTP/fuse programming or network-accessible NAND path is introduced.
-
-The [complete pre-consolidation source-review history](history/REFERENCES-2026-10-10.md)
-retains commit-pinned file citations, register facts, hypotheses, attribution,
-font discussion and superseded experiments. Source review, host tests and builds
-are separate evidence classes from [hardware results](TESTING.md).
 
 ## Client metadata, UTF-8 and clock
 
@@ -109,7 +107,7 @@ firmftp exposes it explicitly as `upload_mode=direct`; it adds no recovery journ
 
 ## ASCII representation
 
-SOURCE_REVIEWED for FTP-ASCII-001: [RFC 959 §3.1.1.1](https://www.rfc-editor.org/rfc/rfc959.html#section-3.1.1.1)
+[RFC 959 §3.1.1.1](https://www.rfc-editor.org/rfc/rfc959.html#section-3.1.1.1)
 defines NVT-ASCII transfer representation; [RFC 854](https://www.rfc-editor.org/rfc/rfc854.html)
 defines CRLF as newline and CR-NUL as literal CR. The LF local representation,
 permissive preservation of malformed bare CR/LF and pass-through of other bytes
@@ -121,7 +119,7 @@ why ASCII restart offsets require conversion-aware mapping. This implementation
 returns 550 for ASCII SIZE and 504 for ASCII REST instead of using local offsets.
 No additional imported source or dependency was needed.
 
-### Saved system-network configuration (SOURCE_REVIEWED)
+### Saved system-network configuration
 
 The read-only loader extends the existing pinned GM9 NAND foundation. New
 `source/system_save.c` implements bounded DISA/DPFS/IVFC/SAVE parsing, referencing

@@ -28,7 +28,13 @@
 #define LWIP_ACD 1
 #define LWIP_AUTOIP 0
 #define LWIP_DNS 0
-#define LWIP_IGMP 0
+#define LWIP_IGMP 1
+#define LWIP_MDNS_RESPONDER 1
+#define LWIP_MDNS_SEARCH 0
+#define MDNS_MAX_SERVICES 1
+#define MDNS_MAX_STORED_PKTS 4
+#define LWIP_NUM_NETIF_CLIENT_DATA 1
+#define MDNS_RESP_USENETIF_EXTCALLBACK 0
 #define IP_REASSEMBLY 0
 #define IP_FRAG 0
 #define IP_FORWARD 0
@@ -40,8 +46,10 @@
 #define MEM_LIBC_MALLOC 0
 #define MEMP_MEM_MALLOC 0
 #define MEMP_NUM_PBUF 8
-#define MEMP_NUM_UDP_PCB 2
-#define MEMP_NUM_SYS_TIMEOUT 8
+#define MEMP_NUM_UDP_PCB 3
+// Cyclic timers plus probe/announce, five IPv4 response timers, and four
+// retained truncated questions. Keep headroom for TCP/ACD scheduling.
+#define MEMP_NUM_SYS_TIMEOUT 24
 #define PBUF_POOL_SIZE 32
 #define PBUF_POOL_BUFSIZE 1536
 #define ARP_TABLE_SIZE 8

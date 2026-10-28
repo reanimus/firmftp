@@ -53,6 +53,11 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
 
 4. Eject normally, launch the payload through Luma, and wait for the displayed
    FTP address. Connect using passive FTP and your configured credentials.
+   With mDNS-capable clients, use `firmftp.local` (default port 2121), or set
+   `mdns_hostname` in the INI to choose another name. Empty disables discovery.
+   Initial mDNS resolution, FTP discovery and Transmit connection/download by
+   hostname passed on the documented console/AP.
+   See [discovery coverage](docs/NETWORK.md#local-network-discovery).
 5. Press X to unlock writes when enabled in the INI. Press START for safe shutdown.
 
 Default FTP root is `sd:/ftp/`. Select `export_root=sd:/` to expose the entire SD.
@@ -80,31 +85,20 @@ Project-owned C/C++ uses the [maintenance style guide](docs/CODING_STYLE.md).
 Run `make format` to apply it and `make check-format` to check for drift with
 clang-format 23.1.3. These commands leave Python and upstream code untouched.
 
-Full-SD export, file management, Transmit interoperability, logging, a 30-minute
-mixed-transfer soak and AP-loss recovery passed on the documented console.
-Debug/release `ac6ba6670f88` passed transfer/recovery and cold-start/NAND checks
-at their recorded scopes. The deployed release `d44726cacf87` adds the storage
-timeout policy and passed ordinary-card transfer/resume/file-management checks,
-cold launch, normal boot and Transmit overwrite.
-Current artifact identities and their individual evidence are maintained in the
-[release notes](docs/RELEASE.md); later source changes do not inherit those passes.
-The hardware-tested variants have confirmed cold-launch/normal-boot observations; the
-original repeated-launch target is historical, not a pending test request. Other
-console models and APs are unverified. See
-[current status](docs/STATUS.md), [remaining maintenance](docs/MAINTENANCE.md) and
-[the current test request](TEST_REQUEST.md).
+The documented setup is an original 3DS XL with Luma3DS 13.4. Wi-Fi, file
+management, Transmit interoperability, logging and network recovery have hardware
+coverage; see [support and limitations](docs/RELEASE.md). Other console models and
+network combinations remain unverified. [Maintenance](docs/MAINTENANCE.md) lists
+engineering follow-up and optional features.
 
-The [documentation index](docs/INDEX.md) separates current guides from archived
-milestone history. The project is GPL-3.0-or-later with component notices retained;
-see [source provenance and licenses](docs/REFERENCES.md).
+The [documentation index](docs/INDEX.md) links current user and implementation
+guides. The project is GPL-3.0-or-later with component notices retained; see
+[source provenance and licenses](docs/REFERENCES.md).
 
 Client compatibility includes binary resume, MLSD/MLST/MDTM/MFMT, and UTF-8 paths
-up to 1,023 bytes with full FAT long filename capacity. Optional direct uploads
-retain partial files for ordinary FTP resume across reboot; staged uploads remain
-the default. File logs preserve UTF-8. `timezone_offset_minutes` converts local
-FAT timestamps to/from UTC; raw RTC UTC synchronization is supplied independently.
+up to 1,023 bytes with FAT long filename support. Direct uploads retain partial
+files for resume across reboot; staged uploads remain the default. ASCII transfers
+use LF on SD and NVT CRLF/CR-NUL on the wire; SIZE and resume remain binary-only.
+File logs preserve UTF-8. `timezone_offset_minutes` converts local FAT timestamps
+to/from UTC; raw RTC UTC synchronization is supplied independently.
 See [FTP behavior](docs/FTP.md) and [configuration](docs/CONFIGURATION.md).
-Focused native listing and Transmit cancellation/resume checks have passed.
-ASCII file transfers use LF on SD and NVT CRLF/CR-NUL on the wire; SIZE and resume
-remain binary-only. The six scripted native ASCII checks passed with direct
-uploads; see [test results](tests/hardware/FTP-ASCII-001-result.json).

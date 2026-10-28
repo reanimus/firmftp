@@ -22,6 +22,17 @@ Static IPv4 adds these messages (source `network`):
 ready message includes the selected IPv4 address and FTP port in either mode.
 DEBUG snapshots additionally include `static_ip` and `ip_conflict` flags.
 
+mDNS discovery adds these messages (source `network`, once per observed state change):
+
+| Level | Message | When |
+| --- | --- | --- |
+| INFO | `FTP discoverable at %s.local:%u` | Name probing succeeds for the listening FTP server. |
+| WARN | `mDNS name conflict; choose another mdns_hostname; FTP by IP remains available` | Another host claims the hostname/service during probing. |
+| WARN | `mDNS unavailable; FTP by IP remains available` | Registration fails, such as insufficient responder memory. |
+
+Discovery emits no routine per-query or per-packet messages. An announcement
+confirms local probing, not that a particular client/AP received the multicast.
+
 ## Severity policy
 
 | Level | Meaning and current use |
@@ -372,11 +383,11 @@ SOURCE_REVIEWED: every project event producer, direct marker, stage table/call a
 snapshot literal was inspected. Host tests cover severity/filter behavior, quiet
 rekey callbacks, cancellation, session IDs, bounded queue overflow, secret-free
 session events and completion ordering. Native log generation and shutdown have
-scoped evidence in [release results](RELEASE.md#hardware-evidence); this is not
+scoped evidence in [release results](RELEASE.md#supported-configurations); this is not
 a claim that every listed message or screen rendering has been exercised.
 
 
-## Socket lifecycle details (M6-LOG-008)
+## Socket lifecycle details
 
 The socket template is `Client %llu %s (port %u; result %d; state %u)`.
 Details are `passive listening`, `data connected`, `data locally aborted`, and
@@ -391,7 +402,7 @@ Service-ready INFO now includes the acquired IPv4 and FTP port; client-connected
 INFO includes the accepted control peer IPv4. These are deliberately local-log
 fields; sanitize addresses along with private paths before exporting evidence.
 
-## Configurable-root messages (M6-ROOT-001)
+## Configurable-root messages
 
 | Level | Message | Trigger |
 | --- | --- | --- |

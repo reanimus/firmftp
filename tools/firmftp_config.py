@@ -43,6 +43,8 @@ wifi_security=wpa2-aes
 # WEP-only: wifi_wep_key_index=0..3; wifi_wep_auth=open or shared.
 wifi_passphrase=
 mode=ftp
+# Connect to firmftp.local; empty disables mDNS and FTP discovery.
+mdns_hostname=firmftp
 username=
 password=
 port=2121
@@ -64,8 +66,10 @@ def parse(data):
         k,sep,v=line.partition(b'=')
         if not sep or k in values:raise ValueError('Invalid or duplicate unified setting')
         values[k]=v
-    allowed={b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
+    allowed={b'mdns_hostname',b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
     if values.get(b'schema')!=b'firmftp-v1' or set(values)-allowed:raise ValueError('Unsupported unified configuration')
+    hostname=values.get(b'mdns_hostname',b'firmftp')
+    if hostname and not re.fullmatch(rb'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?',hostname):raise ValueError('Invalid mDNS hostname')
     for key in (b'log_level',b'log_display_level',b'log_file_level'):
         if values.get(key,b'info') not in (b'error',b'warn',b'info',b'debug'):raise ValueError('Invalid log level')
     if b'log_file' in values and b'allow_log_write' in values:raise ValueError('Duplicate file logging setting')

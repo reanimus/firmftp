@@ -12,7 +12,7 @@ class LogControls(unittest.TestCase):
     def test_start_shutdown_shoulder_chord_diagnostics(self):
         source = (ROOT / 'source/arm11/main.c').read_text()
         start = source.index('static void poll_log_controls(')
-        function = source[start:source.index('\nstatic bool pump(', start)]
+        function = source[start:source.index('\n}\n', start)+3]
         program = r'''
 #include <assert.h>
 #include <string.h>

@@ -33,7 +33,8 @@ Original provenance remains recorded alongside that verification.
 ## Clean upstream trees and local patches
 
 Submodules stay at upstream commits. Local platform/security changes remain in
-`patches/libn3ds-platform.patch` and `patches/wpa_supplicant-native-includes.patch` in the
+`patches/libn3ds-platform.patch`, `patches/lwip-mdns.patch` and
+`patches/wpa_supplicant-native-includes.patch` in the
 main repository. `libraries/dependencies.json` records their hashes and expected
 patched-file hashes; `libraries/*.upstream.json` records original selected files.
 
@@ -50,10 +51,8 @@ python3 tools/dependencies.py --verify-source
 
 This reconstructs and checks every selected file against the actual pinned
 submodules and patches, even when a verified generated copy already exists.
-At the original submodule migration, all 677 selected files (26 locally patched)
-matched baseline commit `31e3b51`. Later reviewed patches have changed that
-prepared tree; current file hashes and patch membership are defined by
-`libraries/dependencies.json`, not those historical counts.
+Current file hashes and patch membership are defined by
+`libraries/dependencies.json`.
 
 Wrong revisions, modified tracked upstream files, unexpected generated files,
 changed patch hashes and altered generated sources fail visibly. The tool never

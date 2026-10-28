@@ -13,17 +13,11 @@ loader requests and entropy requests keep their existing short deadline.
 This does not promise that every possible directory lookup or allocation scan
 fits the short deadline; those extreme cases have not been measured.
 
-## Evidence and sizing
+## Sizing rationale
 
-On 2026-10-20, a local diagnostic build (`15454ce146f7`) deleted a deliberately
-scattered 1 GiB file with 32 KiB clusters on the operator's spare card. Its native
-interval was **54.776 seconds**, result 0; the FTP command took 54.824866 seconds
-and returned 250. The target was absent on remount, the sentinel and payload
-hashes matched, and shutdown was logged without ERROR records. The operator
-described a grey-market card and suspected poor performance; no independent
-card comparison was made. This is a scoped deletion pass, not a new general
-hardware-validation claim for the production changes below. Raw logs, images,
-synthetic harness and receipts remain local and ignored by Git.
+A deliberately scattered 1 GiB file with 32 KiB clusters took **54.776 seconds**
+to delete on a spare SD card. This motivates headroom for slow storage, but is
+not a comparison between card models or a universal worst case.
 
 The actual FatFs adapter on that exact image counted **98,312 sector read/write
 calls plus one sync**. Each transfer was 512 bytes. The measured interval includes
@@ -81,10 +75,6 @@ There is no new progress protocol or FatFs algorithm customization.
 
 Host regressions cover command selection, tick arithmetic, delayed deletion and
 transfer, shared-owner backpressure, resumed network deadlines, disconnect/drain,
-and the rotation timeout boundary. Release `d44726cacf87` passed ordinary-card
-scripted upload/download, resume, metadata, UTF-8, rename and deletion checks in
-[STORAGE-TIMEOUTS-001](../tests/hardware/STORAGE-TIMEOUTS-001-result.json).
-Shutdown was logged cleanly. Maximum observed FTP filesystem latency was 11 ms;
-this run does not validate a long-running hardware operation. The operator also
-confirmed cold launch, normal boot afterward and the separate Transmit overwrite
-check. The regular-card regression is complete.
+and the rotation timeout boundary. Ordinary-card checks cover upload/download,
+resume, file management, shutdown and normal boot. They do not validate a
+ten-minute hardware operation or every pathological filesystem layout.

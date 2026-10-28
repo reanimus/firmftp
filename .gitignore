@@ -48,3 +48,8 @@ aeskeydb.bin
 boot9.bin
 otp.bin
 essential.exefs
+
+# Per-run requests/reports/logs belong in local/, not source documentation.
+/docs/history/
+/tests/hardware/*
+!/tests/hardware/result-template.txt

@@ -27,6 +27,7 @@ int main(int argc, char **argv) {
   FirmftpConfig c;
   assert(firmftp_config((void *)base, strlen(base), &c));
   assert(!strcmp(c.nand_keys_path, NWM_KEYS_DEFAULT));
+  assert(!strcmp(c.ftp.mdns_hostname, "firmftp"));
   assert(!c.ip.manual && net_ip_config_valid(&c.ip));
   assert(c.ftp.writes && !c.ftp.unlocked && c.wifi.allow_log_write &&
          c.wifi.plaintext_credentials);
@@ -42,6 +43,12 @@ int main(int argc, char **argv) {
   assert(c.log_file_max_bytes == LOG_FILE_DEFAULT_BYTES &&
          c.log_keep_files == LOG_FILE_DEFAULT_COUNT);
   char opts[1024];
+  snprintf(opts, sizeof(opts), "%smdns_hostname=my-3DS\n", base);
+  assert(firmftp_config((void *)opts, strlen(opts), &c));
+  assert(!strcmp(c.ftp.mdns_hostname, "my-3DS"));
+  snprintf(opts, sizeof(opts), "%smdns_hostname=\n", base);
+  assert(firmftp_config((void *)opts, strlen(opts), &c));
+  assert(!c.ftp.mdns_hostname[0]);
   snprintf(
       opts, sizeof(opts), "%snand_keys_path=sd:/Private keys/aes.bin\n", base);
   assert(firmftp_config((void *)opts, strlen(opts), &c));

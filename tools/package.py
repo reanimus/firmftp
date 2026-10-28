@@ -28,12 +28,11 @@ def checked_manifest(mode):
 from hardware_request import request
 
 def documentation_files():
-    """Public guides and reviewed evidence, available without opening source.tar."""
-    paths = sorted((ROOT/'docs').rglob('*.md'))
-    paths += sorted(p for p in (ROOT/'tests/hardware').glob('*')
-                    if p.suffix in ('.md', '.json', '.txt', '.log'))
+    """Current guides and the reusable schema, never historical run records."""
+    paths = sorted((ROOT/'docs').glob('*.md'))
+    paths.append(ROOT/'tests/hardware/result-template.txt')
     if any(p.is_symlink() or not p.is_file() for p in paths):
-        raise ValueError('Documentation/evidence must be regular workspace files')
+        raise ValueError('Documentation/templates must be regular workspace files')
     return paths
 
 def source_patch(paths):

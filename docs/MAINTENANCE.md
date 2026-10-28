@@ -1,30 +1,20 @@
 # Maintenance work
 
-This is the current follow-up list after commit `6a23b22` and the debug/release
-`ac6ba6670f88` hardware checks. It replaces historical milestone TODOs as the
-place to choose work. Nothing here automatically schedules a hardware test or
-changes the supported feature set. [Release limits](RELEASE.md#remaining-validation-and-limits)
+This is the engineering follow-up list. Nothing here automatically schedules a hardware test or
+changes the supported feature set. [Release limits](RELEASE.md#operational-limits)
 separately describe unverified combinations and optional expansion.
 
-## Filesystem latency: measured, practical budgets implemented
+## Filesystem latency
 
-A local diagnostic deletion of a scattered 1 GiB / 32 KiB-cluster file took
-54.776 seconds and succeeded. The prior five-second response ceiling could not
-accommodate that valid workload. Whole-file operations now receive ten minutes;
-FTP inactivity and log rotation coordinate with that storage wait. See
-[the sizing calculation and limits](STORAGE-TIMEOUTS.md).
-
-Host/build validation covers the new policy, and the ordinary-card regression
-passed in [STORAGE-TIMEOUTS-001](../tests/hardware/STORAGE-TIMEOUTS-001-result.json). The user chose a practical expected-usage budget rather than
-sizing for maximum files with 512-byte clusters. Unusual directory/allocation
-scans and NAND OPEN's additional initialization/key-file work remain unmeasured.
-No incremental FatFs rewrite or cross-CPU progress protocol is planned here.
+[Whole-file response budgets](STORAGE-TIMEOUTS.md) accommodate slow chain
+traversal. Unusual directory/allocation scans and NAND OPEN's additional
+initialization/key-file work remain unmeasured. An incremental FatFs rewrite or
+cross-CPU progress protocol is not currently planned.
 
 ## Next: triage remaining review candidates with host regressions
 
-These lower-priority observations were not all independently confirmed or fixed
-by the first review batches. Reproduce and decide expected behavior before
-changing code; do not present the whole list as established defects.
+These are investigation candidates, not established defects. Reproduce the
+behavior and define the expected outcome before changing code.
 
 | Area | Investigation / desired coverage |
 | --- | --- |
@@ -35,12 +25,9 @@ changing code; do not present the whole list as established defects.
 | Radio/NAND | Cancellation during HTC FBR configuration, realistic large BMI/HTC/mailbox transfers, SDIO errors during transfer waits, and private NAND-dispatch fault paths. |
 | Configuration/logging bounds | Aggregate valid fields hitting the intermediate 512-byte Wi-Fi/FTP serialization buffers; explicit ring-reservation bounds. Assess all-zero saved WEP keys against valid key semantics rather than declaring any zero-containing key invalid. |
 
-The review's blanket claim that ARM9 filesystem policy lacks host coverage is
-incorrect: `test_fs_handles.c` includes the actual patched `fs.c`, and
-`test_file_management_fs.c` exercises it with real FatFs on a RAM disk. Extend
-missing cases there. The IPC dispatcher now has its own guarded-path tests.
-The TCP ISN key already derives from PMK plus per-attempt entropy; it is not the
-long-term PMK used directly for each ISN. The separate lwIP seed leak was fixed.
+Extend the existing actual-FatFs RAM-disk tests for storage policy and the IPC
+dispatcher tests for command validation. Prefer regression coverage of the real
+implementation over a parallel model.
 
 ## Maintainability work
 
@@ -81,32 +68,19 @@ Pins are reproducible; currency and security impact still need a separate audit.
 Compare upstream changes/advisories with the **selected files and enabled code**,
 verify hostap release-tag ancestry, and assess the SHA-256 provider's maintenance
 status. Do not infer exposure from an upstream version number or repin blindly.
-No live upstream currency check was performed during this documentation cleanup.
+Dependency pinning alone does not establish current security status.
 The configured Python floor remains 3.9; any increase must account for the
 operator's host and container/CI versions. CI runner/toolchain pin consistency is
 also follow-up work, not an automatic local package upgrade.
 
 ## Hardware coverage and optional features
 
-Current release NAND loading and debug AP recovery passed. Earlier long-soak,
-boot-key-only NAND, legacy-mode and client results retain their original scopes.
-WPA2/TKIP, broader WEP/rekey combinations, multiple saved profiles/static IP,
-staged ASCII and other consoles/APs have no complete hardware matrix. Request a
-focused test when supporting one of those combinations, not a blanket repeat of
-all past milestones. The initial connection retries in the latest runs have no
-proven cause; a regression investigation needs a repeatable observation or trace.
+Use the [support matrix](RELEASE.md#supported-configurations) to select focused
+coverage for a changed behavior or newly supported combination. Request a
+repeatable observation or trace before attributing an intermittent failure to a
+specific cause.
 
 IPv6, WPA3/PMF, active FTP, FTPS/SFTP, enterprise Wi-Fi, AP mode, NTP and general
 ordered command pipelining are optional feature work, not unfinished promises of
 the current native FTP implementation. Current time handling assumes an RTC
 already synchronized to UTC and a configured fixed FAT timezone offset.
-
-## Completed review items
-
-Recovery ownership, null-PCB accepts, IPC cache-line allocation and validation,
-malformed beacon filtering, lwIP entropy separation, upload EOF preservation,
-control-input draining, package request isolation and verified payload-history
-refresh are implemented. Host/native verification and hardware scopes are linked
-from [STATUS](STATUS.md). Documentation now separates current guidance from
-[archived status](history/STATUS-2026-10-20.md) and
-[test history](history/TESTING-2026-10-20.md); archive pending labels are not tasks.

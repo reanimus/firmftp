@@ -382,6 +382,7 @@ bool ftp_server_start(uint32_t now,
   tcp_accept(listener, control_accept);
   active = true;
   total.running = true;
+  net_ip_mdns_start(session_config->mdns_hostname, session_config->port);
   return true;
 }
 
@@ -506,6 +507,7 @@ void ftp_server_stop(void) {
     return;
   }
   stopping = true;
+  net_ip_mdns_stop();
   if (listener) {
     tcp_close(listener);
     listener = NULL;

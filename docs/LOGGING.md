@@ -135,11 +135,8 @@ file probes, cleanup, rotation or writes.
 
 The tests exercise the production state machine, real native PXI binding, stream
 splits, retention/restarts, reduced counts, unknown files, busy storage, short writes
-and injected filesystem errors. [LOG-ROTATE-001](../tests/hardware/LOG-ROTATE-001-result.json)
-passed size/count rotation on the documented console during six verified downloads:
-three files retained at a 4096-byte cap, with ordered records and shutdown output.
-Legacy logs remained intact. Across-boot retention and injected failures retain
-host coverage; this run does not establish their hardware behavior.
+and injected filesystem errors. Hardware coverage is summarized in
+[support guidance](RELEASE.md).
 
 ## Text encoding
 

@@ -45,9 +45,9 @@ Build-input SHA-256 `{m['build_input_sha256']}`.
 **Dependencies / expected firmware profile and hashes:**
 {dependency_inventory()}
 
-**Changed since a known-good build:** See this bundle's `docs/STATUS.md`,
-`docs/RELEASE.md` and `source.patch`. This generic request does not assume a
-particular earlier build or claim its hardware results apply to this artifact.
+**Changed since a known-good build:** Compare this bundle's source revision and
+`source.patch` with the previous verified bundle. This generic request does not
+assume a particular earlier build; `docs/RELEASE.md` summarizes support limits.
 
 **Console and launch method:** Documented 3DS XL / Luma3DS 13.4. Fully power off,
 then chainload directly without visiting HOME Menu. Other models remain unverified.

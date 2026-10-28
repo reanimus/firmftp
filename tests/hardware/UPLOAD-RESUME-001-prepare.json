@@ -1,9 +1,0 @@
-{
-  "test_id": "UPLOAD-RESUME-001",
-  "phase": "prepare",
-  "result": "PASS",
-  "directory": "firmftp-resume-d0f134d63db4",
-  "retained_bytes": 65537,
-  "prefix_sha256": "2deb0bd2129a9d3aed91e3cff58b3993752be549642890a3e853ec1065f9b617",
-  "elapsed_seconds": 2.183
-}

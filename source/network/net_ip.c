@@ -2,8 +2,10 @@
 #include "net_ip.h"
 #include "tcp_diag.h"
 #include "ftp.h"
+#include "ftp_memory.h"
 #include "wifi_auth.h"
 #include "lwip/init.h"
+#include "lwip/apps/mdns.h"
 #include "lwip/netif.h"
 #include "lwip/dhcp.h"
 #include "lwip/acd.h"
@@ -13,19 +15,102 @@
 #include "netif/ethernet.h"
 #include <string.h>
 
-static struct netif interface;
-static struct dhcp client;
-static struct acd static_acd;
-static NetIpConfig configuration;
-static NetIpResult result;
-static uint8_t tx[NET_IP_TX_SLOTS][NET_ETH_MAX];
-static uint16_t lengths[NET_IP_TX_SLOTS];
+// ARM11 application-owned buffers; no DMA or IPC. The arena is initialized
+// once before lwIP, then individual owners reset their state on reconnect.
+static FTP_WORK struct netif interface;
+static FTP_WORK struct dhcp client;
+static FTP_WORK struct acd static_acd;
+static FTP_WORK NetIpConfig configuration;
+static FTP_WORK NetIpResult result;
+static FTP_WORK uint8_t tx[NET_IP_TX_SLOTS][NET_ETH_MAX];
+static FTP_WORK uint16_t lengths[NET_IP_TX_SLOTS];
 static unsigned head;
 static unsigned count;
 static uint32_t milliseconds;
 static uint32_t rng;
 static bool initialized;
 static bool active;
+static bool mdns_initialized;
+static bool mdns_registered;
+static FTP_WORK NetMdnsResult mdns_result;
+
+// lwIP may still be walking the host/service while invoking its callback.
+// Record conflicts here and release the registration after input/timers return.
+static void mdns_name_result(struct netif *netif, u8_t state, s8_t slot) {
+  (void)slot;
+  if (netif == &interface && mdns_registered) {
+    mdns_result.state =
+        state == MDNS_PROBING_SUCCESSFUL ? NET_MDNS_READY : NET_MDNS_CONFLICT;
+  }
+}
+
+static void mdns_unregister(void) {
+  if (mdns_registered) {
+    mdns_resp_remove_netif(&interface);
+    mdns_registered = false;
+  }
+}
+
+void net_ip_mdns_stop(void) {
+  mdns_unregister();
+  mdns_result.state = NET_MDNS_OFF;
+}
+
+static void mdns_service_text(struct mdns_service *service, void *context) {
+  (void)context;
+  // A virtual FTP path, never the private physical export root or credentials.
+  // lwIP clears the TXT scratch buffer before this fixed six-byte item.
+  if (mdns_resp_add_service_txtitem(service, "path=/", 6) != ERR_OK) {
+    mdns_result.state = NET_MDNS_FAILED;
+  }
+}
+
+void net_ip_mdns_start(const char *hostname, uint16_t port) {
+  net_ip_mdns_stop();
+  memset(&mdns_result, 0, sizeof(mdns_result));
+  if (!hostname || !*hostname) {
+    return;
+  }
+  mdns_result.state = NET_MDNS_FAILED;
+  if (!active || !result.ready || !port || !ftp_hostname(hostname)) {
+    return;
+  }
+  strcpy(mdns_result.hostname, hostname);
+  mdns_result.port = port;
+  if (!mdns_initialized) {
+    // The reserved PCB/client-data slot are initialized once, never once per
+    // reconnect. All per-interface allocations and timers are released below.
+    mdns_resp_init();
+    mdns_resp_register_name_result_cb(mdns_name_result);
+    mdns_initialized = true;
+  }
+  if (mdns_resp_add_netif(&interface, hostname) != ERR_OK) {
+    return;
+  }
+  mdns_registered = true;
+  if (mdns_resp_add_service(&interface,
+                            hostname,
+                            "_ftp",
+                            DNSSD_PROTO_TCP,
+                            port,
+                            mdns_service_text,
+                            NULL) < 0) {
+    mdns_unregister();
+    return;
+  }
+  mdns_result.state = NET_MDNS_PROBING;
+}
+
+const NetMdnsResult *net_ip_mdns_result(void) {
+  return &mdns_result;
+}
+
+static void mdns_finish_callbacks(void) {
+  if (mdns_result.state == NET_MDNS_CONFLICT ||
+      mdns_result.state == NET_MDNS_FAILED) {
+    mdns_unregister();
+  }
+}
 
 bool net_ip_seed_from_entropy(const uint8_t entropy[32], uint32_t *seed) {
   if (!seed) {
@@ -92,6 +177,7 @@ static void changed(struct netif *n) {
   if (result.ready && (!netif_is_up(n) || !netif_is_link_up(n) ||
                        memcmp(result.lease, &ip->addr, 4))) {
     ftp_server_stop();
+    net_ip_mdns_stop();
   }
   unsigned first = ip4_addr1(ip);
   result.ready = active && netif_is_up(n) && netif_is_link_up(n) &&
@@ -156,7 +242,8 @@ static err_t init_interface(struct netif *n) {
   n->name[0] = 'w';
   n->name[1] = 'f';
   n->mtu = NET_IP_MTU;
-  n->flags = NETIF_FLAG_BROADCAST | NETIF_FLAG_ETHARP | NETIF_FLAG_ETHERNET;
+  n->flags = NETIF_FLAG_BROADCAST | NETIF_FLAG_ETHARP | NETIF_FLAG_ETHERNET |
+             NETIF_FLAG_IGMP;
   n->output = etharp_output;
   n->linkoutput = output;
   return ERR_OK;
@@ -228,6 +315,7 @@ void net_ip_tick(uint32_t now_ms) {
   milliseconds = now_ms;
   if (active) {
     sys_check_timeouts();
+    mdns_finish_callbacks();
     changed(&interface);
     sample();
   }
@@ -260,6 +348,7 @@ void net_ip_input(const uint8_t *p, size_t n) {
     pbuf_free(packet);
     ++result.rx_dropped;
   }
+  mdns_finish_callbacks();
   changed(&interface);
   sample();
 }
@@ -287,6 +376,7 @@ void net_ip_tx_submitted(void) {
 
 void net_ip_stop(void) {
   ftp_server_stop();
+  net_ip_mdns_stop();
   if (!active) {
     tcp_diag_stop();
     return;

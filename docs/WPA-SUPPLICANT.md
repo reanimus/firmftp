@@ -1,17 +1,13 @@
 # Native upstream supplicant port
 
-The original M4-002 port replaced the local WPA handshake with upstream
-wpa_supplicant. WPA2/CCMP has since passed repeated hardware tests; current
-WPA1/TKIP and WPA1/AES now have scoped initial-connection/FTP hardware passes.
-Explicit INI WEP-128/open-system/slot 0/static IPv4 also passed login, listings
-and download after the credential lifetime correction. WPA2/TKIP, other WEP
-configurations and legacy rekey remain hardware-pending. See [current evidence](STATUS.md).
+WPA authentication uses upstream wpa_supplicant with bounded native adapters.
+[Support guidance](RELEASE.md) distinguishes tested modes from coverage gaps.
 
 ## Imported implementation
 
 Pinned upstream hostap/wpa_supplicant commit
 [`9c6ac75f731cf64f7b91af95325caa1a49f9676e`](https://git.w1.fi/cgit/hostap/commit/?id=9c6ac75f731cf64f7b91af95325caa1a49f9676e)
-(2026-10-07), BSD-3-Clause. `libraries/wpa_supplicant.upstream.json` records original
+BSD-3-Clause. `libraries/wpa_supplicant.upstream.json` records original
 file hashes, the local header hash, and provenance of two exact OS helper functions.
 `patches/wpa_supplicant-native-includes.patch` excludes socket headers on bare metal.
 No upstream authentication algorithm or state-machine edits. Wrappers select the
@@ -26,11 +22,9 @@ readiness. It does not use the upstream command-line daemon, control sockets,
 Linux driver, or Linux event loop. This is an embedded port of upstream's security
 state machines, not a replacement state machine that merely calls its crypto.
 
-The old local `wifi_keys.c`/`wifi_group.c` algorithms are removed; `wifi_crypto.c`,
-`wifi_unwrap.c`, and `wifi_psk.c` are compatibility/input/cancellation adapters around
-upstream operations. Independent public vectors remain in tests. Obsolete tests
-for the old private API were replaced by `test_wpa.c` and updated full-preflight
-integration tests. Exact old source remains in the immutable M4-001 source bundle.
+`wifi_crypto.c`, `wifi_unwrap.c` and `wifi_psk.c` provide compatibility, input and
+cancellation adapters around upstream operations. Independent public vectors and
+full-preflight integration tests exercise the real upstream implementation.
 
 ## Native execution and ownership
 
@@ -90,7 +84,7 @@ Upstream text/hexdump/key logging is compiled out. Logs contain the upstream pin
 state, aggregate ignored-frame/queued-action counters, completed submissions,
 heap usage/high-water and existing build/stage/network diagnostics. They do not
 claim unavailable internal MIC/replay counters. Crash stack dumps remain sensitive,
-as previously agreed; no special edits to upstream crypto are made to hide stacks.
+no special edits to upstream crypto are made to hide stacks.
 ARM9 cleanup and local shutdown behavior are retained.
 
 Debug GCC stack-usage output was inspected: largest new upstream handshake frames
@@ -128,32 +122,10 @@ performs the selected open-system/shared-key authentication and data encryption.
 The association IE is explicitly cleared, and no EAPOL handshake runs. A successful
 key submission is not association or proof of the right WEP key; IP waits begin
 only after association. A wrong key can therefore appear as an IP timeout.
-With static addressing, even FTP-ready status does not prove encrypted traffic:
-the failed `LEGACY-WIFI-WEP-001` run received no data despite reaching that state.
-That build omitted stream creation on WEP because it was inside the WPA-only
-handshake path. Correcting the ordering alone did not restore traffic:
-`WEP-DATA-STREAM-001` again recorded zero data/ARP frames after association.
-Initializing all four slots also failed to restore traffic in
-`WEP-KEY-SLOTS-001`: four commands/eight SYNCs submitted, no reported WMI
-command error, but zero received data/ARP frames. The operator then confirmed
-that the same connection information works in 3DS System Settings.
-The native ordering correction also failed in `WEP-NATIVE-ORDER-001`: no
-received data frames or FTP sessions. The next diagnostic reads target-side
-packet/error counters while retaining the same connection sequence.
-Calico populates four slots before CONNECT for shared-key auth, and GBATEK's
-[WEP cipher-key documentation](https://problemkaputt.de/gbatek.htm#dsiatheroswifiwmichannelandcipherfunctions)
-describes it as required on DSi. Its applicability to the 3DS NWM firmware
-remains unproven: native NWM iterates only nonempty stored slots. The failed ordering retry retained four slots to isolate that change.
-`WEP-TARGET-STATS-001` then returned 12 valid reports with 445 decryption errors
-and zero key-cache misses; no host data arrived. `WEP-NATIVE-KEY-001` removed
-filler keys and matched the native installer's NO_SYNC choice, but still failed.
-The actual credential handoff bug was then found: startup/reload erased the INI
-WEP key before delayed authentication read it. `WEP-KEY-LIFETIME-001` retains the
-key in private credential material until authentication copies it. With no radio
-sequence change, the physical retry passed login/listings and a 561,636-byte
-download, with zero decryption errors and clean teardown.
-[Scoped result](../tests/hardware/WEP-KEY-LIFETIME-001-result.json).
-No key bytes or fingerprints are logged; other WEP configurations remain untested.
+With static addressing, even FTP-ready status does not prove encrypted traffic.
+The validated key is retained in `WifiAuthMaterial` after INI cleanup until
+its command is constructed; explicit and saved profiles use the same handoff.
+No key bytes or fingerprints are logged. Other WEP configurations remain untested.
 Disconnect/rescan deletes all four key slots before another connection. WEP
 configuration and queued keys are wiped along the existing cleanup paths.
 
@@ -172,20 +144,12 @@ other authentication/slot choices require explicit INI settings. Legacy hardware
 
 Source: [Calico cipher/connect definitions](https://github.com/devkitPro/calico/blob/81b75e314d57ed1784545e28554e567f26f572f1/include/calico/dev/ar6k/wmi.h)
 and [WEP setup/TKIP key ordering](https://github.com/devkitPro/calico/blob/81b75e314d57ed1784545e28554e567f26f572f1/source/nds/arm7/wifi.twl.32.c).
-The known NWM host-auth profile is recorded in [M3-NETWORK](M3-NETWORK.md).
+The known NWM host-auth profile is recorded in [NETWORK](NETWORK.md).
 These sources establish command layouts, not a hardware pass for the new modes.
 The [3dbrew security enumeration](https://www.3dbrew.org/wiki/Nintendo_Zone#Beacon_payload_format)
 provides saved-profile mode numbering; the [config save format](https://www.3dbrew.org/wiki/Config_Savegame#Network_structure)
 describes the cached PMK fields.
 
-The original adapter misread those Calico fields as station-relative and swapped
-the MIC halves a second time. Build `4e4bd03d3db6` consequently installed the
-wrong directional keys: the first WPA1/TKIP hardware run sent M4 and installed
-the PTK, then twice received firmware MIC-error events before acquiring a GTK.
-Credentials matched the operator's settings. The corrected ordering is
-source-reviewed and regression-tested; build `5145d50dab1e` subsequently passed initial WPA1/TKIP connection and FTP
-traffic with no MIC warnings. Independent file hashes and later GTK renewal
-remain unreported; see [result](../tests/hardware/TKIP-KEY-ORDER-001-result.json).
 See Calico's [direct PTK derivation and GTK copies](https://github.com/devkitPro/calico/blob/81b75e314d57ed1784545e28554e567f26f572f1/source/dev/wpa.c)
 alongside its driver callback, rather than interpreting field names in isolation.
 
@@ -198,7 +162,7 @@ not establish radio-firmware support; this may be a firmware limitation.
 A WPA2 connection to a mixed WPA2/WPA3 AP is not WPA3. WPA3-Enterprise is separate
 and outside this work. This note records feasibility requirements, not a promise.
 
-## Evidence and coverage limits
+## Regression coverage
 
 `make test-host` compiles the real upstream source with ASan/UBSan. Coverage:
 independent HMAC/PTK/M2/M3/M4/GTK/RFC3394/PBKDF2 vectors; replay and no reinstall;
@@ -214,8 +178,6 @@ WPA2/TKIP M2/M4/group replies using Python hashlib/HMAC and cryptography46.0.5
 RC4-drop256/AES-wrap. Tests exercise the real upstream supplicant, GTK renewal,
 duplicate-key protection, bad MIC/replay/truncation, WEP key slots/lengths,
 explicit AP-policy selection, WEP association/DHCP and failed key submission,
-and native/host INI parity. WPA1/TKIP and [WPA1/AES](../tests/hardware/LEGACY-WIFI-AES-001-result.json) have
-scoped initial-connection/FTP hardware passes, as does explicit WEP-128 with
-open-system auth, slot 0 and static IPv4. The credential regression follows actual
+and native/host INI parity. The credential regression follows actual
 INI parsing, preparation, config erasure and delayed key submission. WPA2/TKIP,
 other WEP configurations and legacy rekey remain pending.

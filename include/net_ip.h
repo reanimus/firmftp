@@ -105,6 +105,31 @@ const uint8_t *net_ip_tx_peek(size_t *n);
 /** Release the head only after the radio transport accepted the whole frame. */
 void net_ip_tx_submitted(void);
 void net_ip_stop(void);
+
+typedef enum {
+  NET_MDNS_OFF,
+  NET_MDNS_PROBING,
+  NET_MDNS_READY,
+  NET_MDNS_CONFLICT,
+  NET_MDNS_FAILED
+} NetMdnsState;
+
+typedef struct {
+  NetMdnsState state;
+  char hostname[64];
+  uint16_t port;
+} NetMdnsResult;
+
+/** Advertise an already listening FTP server on this ready interface.
+ * Application context only. Copies hostname; empty disables discovery. Failure
+ * is nonfatal to FTP and is reported in the result. One bounded responder and
+ * service are owned until stop, address loss or a name conflict. The shared
+ * lwIP mDNS UDP PCB remains allocated after first use for the boot lifetime.
+ */
+void net_ip_mdns_start(const char *hostname, uint16_t port);
+/** Remove discovery and all borrowed timers/packets before stopping FTP. */
+void net_ip_mdns_stop(void);
+const NetMdnsResult *net_ip_mdns_result(void);
 const NetIpResult *net_ip_result(void);
 bool net_eth_to_nwm(const uint8_t *p, size_t n, uint8_t *out, size_t *size);
 bool net_nwm_to_eth(const uint8_t *p, size_t n, uint8_t *out, size_t *size);

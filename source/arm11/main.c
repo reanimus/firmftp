@@ -77,19 +77,21 @@ static uint64_t total_acked;
 static uint32_t recovery_error;
 static bool stop_requested;
 static bool stop_notice;
-static WifiConfig wifi_config;
-static FirmftpConfig settings;
-static WifiConfig absent_config;
+// Large application state shares the existing boot-cleared FCRAM arena.
+// No access precedes ftp_native_workspace_init; reconnect never clears it.
+static FTP_WORK WifiConfig wifi_config;
+static FTP_WORK FirmftpConfig settings;
+static FTP_WORK WifiConfig absent_config;
 static bool absent_substituted;
-static SdioResult sdio_result;
+static FTP_WORK SdioResult sdio_result;
 // ARM11-owned PIO radio state; no DMA or cross-CPU owner. The existing
 // FCRAM arena is cleared before logging/network initialization.
 static FTP_WORK RadioTransport transport;
-static RadioFirmware firmware;
-static WifiSession connection;
-static WifiAuth authentication;
-static WifiAuthMaterial material;
-static WifiCredentialResult credential_result;
+static FTP_WORK RadioFirmware firmware;
+static FTP_WORK WifiSession connection;
+static FTP_WORK WifiAuth authentication;
+static FTP_WORK WifiAuthMaterial material;
+static FTP_WORK WifiCredentialResult credential_result;
 // Normal traffic with explicit PMK/plaintext credential selection.
 enum {
   bad_pmk_probe = 0,
@@ -114,10 +116,10 @@ static uint64_t elapsed_ticks;
 static uint32_t input_count;
 // Platform cache/IPC ownership remains unchanged. Separate cache lines for
 // outputs.
-static alignas(32) unsigned char io_buffer[FF_CONFIG_MAX];
+static FTP_WORK alignas(32) unsigned char io_buffer[FF_CONFIG_MAX];
 // Cache invalidation covers an entire line, including bytes beyond the output.
-static alignas(32) FHandle handle[8];
-static alignas(32) uint32_t io_count[8];
+static FTP_WORK alignas(32) FHandle handle[8];
+static FTP_WORK alignas(32) uint32_t io_count[8];
 _Static_assert(sizeof(handle) == 32 && sizeof(io_count) == 32,
                "IPC scalar outputs must own their cache lines");
 static void log_diagnostics(const char *reason, bool force);
@@ -164,6 +166,34 @@ static void poll_log_controls(uint32_t keys, uint32_t ms) {
   }
 }
 
+static void log_discovery(void) {
+  static NetMdnsState previous_state;
+  const NetMdnsResult *discovery = net_ip_mdns_result();
+  if (discovery->state == previous_state) {
+    return;
+  }
+  previous_state = discovery->state;
+  if (discovery->state == NET_MDNS_READY) {
+    event_log(&runtime_log,
+              LOG_INFO,
+              "network",
+              "FTP discoverable at %s.local:%u",
+              discovery->hostname,
+              discovery->port);
+  } else if (discovery->state == NET_MDNS_CONFLICT) {
+    event_log(&runtime_log,
+              LOG_WARN,
+              "network",
+              "mDNS name conflict; choose another mdns_hostname; FTP by IP "
+              "remains available");
+  } else if (discovery->state == NET_MDNS_FAILED) {
+    event_log(&runtime_log,
+              LOG_WARN,
+              "network",
+              "mDNS unavailable; FTP by IP remains available");
+  }
+}
+
 static bool pump(void) {
   uint32_t now = platform_ticks();
   elapsed_ticks += (uint32_t)(now - last_ticks);
@@ -177,6 +207,7 @@ static bool pump(void) {
   clock_native_poll((uint32_t)(elapsed_ticks / platform_ticks_per_ms()));
   log_native_input(keys, last_down);
   log_native_poll();
+  log_discovery();
   poll_log_controls(keys, (uint32_t)(elapsed_ticks / platform_ticks_per_ms()));
   if (keys & KEY_B) {
     stop_requested = true;

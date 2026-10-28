@@ -20,21 +20,11 @@ requires 488-byte database, 790-byte helper code and 56-byte helper data. Missin
 files, invalid lengths/streams, target identity mismatches and unsupported protocols
 remain errors. A warning does not certify authenticity or hardware compatibility.
 
-The operator reports identical helpers/database across the public releases they
-examined and identical main firmware from system 7.2.0 onward (EUR archive mapping).
-Earlier main sizes are 41,043, 41,056, 42,072, 42,105 and 42,114 bytes. This is
-operator-supplied analysis, not independent verification or a physical test of
-those older variants. The profile/directory name remains unchanged for compatibility.
-The loader now reads the installed NWM title from **SysNAND** when no SD blob is
-provided. NAND-002 demonstrated native NAND loading with boot-initialized keys on the
-documented retail 3DS XL (NWM v11264); see [result](../tests/hardware/NAND-002-result.json).
-NAND-003 then demonstrated the same NAND loading with one explicit SD key entry
-applied; see [result](../tests/hardware/NAND-003-result.json). This does not show
-that the entry was necessary: boot-initialized keys already worked. Other
-models/crypto remain unverified, and the SD blob path remains available as an
-explicit override. [REVIEW-RELEASE-001](../tests/hardware/REVIEW-RELEASE-001-result.json)
-revalidated NWM v11264 NAND loading with one applied key-database entry in release
-`ac6ba6670f88`, including FTP integrity and clean shutdown through the new IPC guards.
+The loader reads the installed NWM title from **SysNAND** when no SD blob is
+provided. NWM v11264 has been tested with boot-initialized keys and with an
+explicit SD key file; the latter does not prove that the file was necessary.
+Other models/crypto and older firmware variants remain unverified. The profile
+name is a stable identifier, not a requirement for one NWM title version.
 
 ## Automatic NAND loading
 
@@ -46,8 +36,7 @@ folder), the loader reads only title `0004013000002d02` from SysNAND.
 
 The NCSD partition walker permits a leading partition at sector zero, as
 GodMode9's `ValidateNandNcsdHeader` does. It still rejects overlaps and extents
-outside either the physical NAND or the header's declared size. NAND-001 exposed
-an incorrect sector-1 lower bound in the first candidate; NAND-002 verified loading after that fix.
+outside either the physical NAND or the header's declared size.
 
 ARM9 temporarily mounts the decrypted CTRNAND FAT partition read-only, selects
 the TMD boot-content record, and reads the corresponding NWM NCCH. The loader

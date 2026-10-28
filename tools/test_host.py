@@ -79,6 +79,7 @@ ftp=[str(p) for p in sorted((ROOT/"source/ftp").glob("*.c"))]
 network=[*ftp,*[str(p) for p in sorted((ROOT/'source/network').glob('*.c'))],
          *[str(p) for p in sorted((ROOT/'libraries/lwip/src/core').glob('*.c'))],
          *[str(p) for p in sorted((ROOT/'libraries/lwip/src/core/ipv4').glob('*.c'))],
+         *[str(p) for p in sorted((ROOT/'libraries/lwip/src/apps/mdns').glob('*.c'))],
          'libraries/lwip/src/netif/ethernet.c','tests/host/lwip_platform.c']
 common=[cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
         "-fno-omit-frame-pointer","-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/mbedtls-sha1/include",
@@ -89,6 +90,7 @@ for layer, sources in (
     ('wpa',[]),
     ('recovery',['source/network/recovery.c']),
     ('ip',network),
+    ('mdns',network),
     ('stream',network),
     ('tcp',network),
     ('ftp_lwip',network),

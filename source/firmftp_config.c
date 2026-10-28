@@ -82,6 +82,8 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   bool keep_seen = false;
   bool fat_seen = false;
   bool nand_keys_seen = false;
+  bool hostname_seen = false;
+  char hostname[64] = "firmftp";
   bool ip_mode_seen = false;
   unsigned ip_fields_seen = 0;
   for (size_t position = 0; position < data_size;) {
@@ -215,6 +217,16 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       }
       ip_valid &= net_ip_parse_address(value_bytes, value_length, address);
       ip_fields_seen |= field;
+    } else if (IS("mdns_hostname")) {
+      if (hostname_seen || value_length >= sizeof(hostname)) {
+        goto done;
+      }
+      hostname_seen = true;
+      memcpy(hostname, value_bytes, value_length);
+      hostname[value_length] = 0;
+      if (value_length && !ftp_hostname(hostname)) {
+        goto done;
+      }
     } else if (IS("nand_keys_path")) {
       if (nand_keys_seen ||
           !nwm_key_path_valid((const char *)value_bytes, value_length)) {
@@ -373,6 +385,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
     memset(&parsed.ip, 0, sizeof(parsed.ip));
   }
   parsed.ftp.timezone_offset_minutes = fat_offset;
+  memcpy(parsed.ftp.mdns_hostname, hostname, sizeof(hostname));
   if (!display_level_seen) {
     parsed.log_display_level = parsed.log_level;
   }

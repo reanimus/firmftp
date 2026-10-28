@@ -29,6 +29,7 @@ fail visibly before serving. Credentials are never printed in parse errors.
 | `ip_mode` | `dhcp`; `static` uses the manual IPv4 fields below |
 | `ip_address` / `ip_netmask` | Required with `ip_mode=static`; dotted-decimal IPv4 address and contiguous netmask |
 | `ip_gateway` | Static mode only; optional, defaults to `0.0.0.0` (local subnet only) |
+| `mdns_hostname` | `firmftp`; empty disables mDNS/DNS-SD; otherwise 1–63 ASCII letters/digits/hyphens, no leading/trailing hyphen or `.local` suffix |
 | `mode` | Required; `ftp` for normal use, `memory` for the finite diagnostic |
 | `username` / `password` | Required nonempty FTP credentials, up to 32 / 64 characters |
 | `port` | Template 2121; 1024–65535 |
@@ -44,6 +45,12 @@ fail visibly before serving. Credentials are never printed in parse errors.
 | `log_scrollback_bytes` | 196608; 1650–8388608 bytes |
 | `log_file_max_bytes` | 1048576; 4096–16777216 bytes per rotating file, including header |
 | `log_keep_files` | 8; 1–32 files total, including the active file |
+
+`mdns_hostname=bedroom-3ds` makes the listening FTP server discoverable as
+`bedroom-3ds.local` on the configured `port`, including when using saved networks.
+Names must be unique on the local link. A conflict produces a warning and leaves
+FTP available by IP; change the name and reconnect/restart to try again.
+See [network discovery](NETWORK.md#local-network-discovery) for client setup and limits.
 
 With an explicit nonempty SSID, specify exactly one Wi-Fi credential form. `scan_ssid_hex` remains an alternative
 to `ssid` for arbitrary SSID bytes; never specify both. `allow_log_write` remains

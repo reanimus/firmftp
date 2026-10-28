@@ -1,9 +1,9 @@
 # Build, deployment and testing
 
-Use [release status](RELEASE.md) for artifact identities and scoped hardware
-coverage, [current status](STATUS.md) for the deployed build, and
+Use [release status](RELEASE.md) for supported configurations and coverage limits,
+[current status](STATUS.md) for project navigation, and
 [maintenance](MAINTENANCE.md) for remaining work. [TEST_REQUEST](../TEST_REQUEST.md)
-is the most recent operator handoff; a completed request is not a repeat request.
+contains only an active operator handoff, when needed.
 
 ## Reproducible build
 
@@ -45,8 +45,8 @@ pinned formatter on owned C/C++; see [style](CODING_STYLE.md).
 `make package` and `make package-release` are build/test/package shortcuts.
 The Python packaging commands above require matching verified inputs; stale
 builds/tests are refused. Complete bundles include source, symbols/maps, notices,
-dependency/tool identities, blank configuration, client/setup tools and sanitized
-evidence. They exclude private firmware, keys, INIs, raw captures and local logs.
+dependency/tool identities, blank configuration, client/setup tools and current
+guides. They exclude private firmware, keys, INIs, raw captures and local logs.
 Bundles are immutable. Documentation can change after packaging; do not rewrite
 an existing bundle or infer that old binaries include later source changes.
 
@@ -91,10 +91,10 @@ The runner creates a unique directory under the configured export root and runs
 binary and ASCII integrity/cancellation clients concurrently. Close other clients;
 allow at least as many configured sessions as workers. Match `--upload-mode` to
 the private INI. Address/credentials are prompted locally; reports omit them.
-This example targets the tested release build and requires a fresh report path:
+Use the displayed build ID and a fresh report path:
 
 ```sh
-python3 tools/reliability_client.py --seconds 0 --workers 2 --upload-mode direct --build-id firmftp-release-ac6ba6670f88 --report local/my-regression/result.json
+python3 tools/reliability_client.py --seconds 0 --workers 2 --upload-mode direct --build-id <displayed-build-id> --report local/my-regression/result.json
 ```
 
 Verify the displayed build and press X when prompted. `--seconds 0` completes one
@@ -150,7 +150,7 @@ Optional `--capture local/my-staged-test/capture-001` bounds tcpdump output to t
 and remain private. Keep the host network interface stable during a run.
 
 Ordinary-client checks complement scripted checks. Transmit has scoped passes in
-the [evidence table](RELEASE.md#hardware-evidence). Use disposable files, compare
+[support summary](RELEASE.md#supported-configurations). Use disposable files, compare
 hashes, and record actual client/version/settings; restore any temporary settings.
 
 ## Logging and NAND checks
@@ -164,22 +164,22 @@ ERROR sync and failure behavior.
 For NAND firmware testing, move the complete SD override aside under a fresh name;
 any remaining expected blob forces explicit-SD validation. Keep a restoration
 record and verify hashes before/after. Leave keys unchanged unless specifically
-testing key sourcing. Restore the override after collecting the log. See
-[firmware](FIRMWARE.md) and the completed
-[release/NAND request](../tests/hardware/REVIEW-RELEASE-001-request.md).
+testing key sourcing. Restore the override after collecting the log. See [firmware](FIRMWARE.md).
 
-## Hardware evidence and support
+## Recording results
 
-The [release evidence table](RELEASE.md#hardware-evidence) owns the current
-support summary. Latest checks are REVIEW-VALIDATION-001 (debug/recovery) and
-REVIEW-RELEASE-001 (release/NAND). Earlier passes include the 30-minute mixed soak,
-Transmit compatibility, static IPv4, full-SD export, file management, log rotation
-and legacy Wi-Fi, each tied to its original binary. No universal model/AP claim or
-throughput guarantee follows from those results.
+Keep completed requests, console logs, captures and client/build/deployment reports
+under a fresh ignored `local/<test-name>/` directory. Do not add per-run records
+to source control or package them as documentation. Use
+[result-template.txt](../tests/hardware/result-template.txt) when useful. Private
+logs can contain network addresses, filenames or stack secrets.
 
-Sanitized requests/results remain under [tests/hardware](../tests/hardware/).
-The [archived testing narrative](history/TESTING-2026-10-20.md) retains detailed
-per-feature outcomes and older client procedures. It is provenance, not an active
-backlog. Original ten-launch accounting remains incomplete, but confirmed cold
-launches exist for both current variants; no arbitrary repeat-count test is
-currently requested. Future testing should answer a concrete change or risk.
+Record the exact bundle/build identity, tested behavior, failures and operator
+observations. Source review, host tests, builds and physical-console tests are
+different evidence. Do not infer cold-launch procedure or normal boot from a
+client PASS alone. Summarize durable coverage changes in [support](RELEASE.md),
+without copying a run chronology or claiming untested combinations.
+
+An active `TEST_REQUEST.md` should identify the artifact, changed uncertainty,
+permitted writes, steps, pass/failure conditions, safe shutdown and rollback.
+Move the completed request to `local/` and reset the handoff when finished.
