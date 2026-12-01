@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include <stdint.h>
 #define SNAPSHOT_LOG_SHORT_WRITE 203u

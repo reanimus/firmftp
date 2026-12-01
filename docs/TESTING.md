@@ -37,7 +37,14 @@ Tool versions are recorded in each build manifest.
 
 Debug and release share intermediates: **build them sequentially**. Native checks
 validate FIRM headers/hashes, entry points, load destinations, maps and memory
-budgets. Host tests use ASan/UBSan, production protocol code, actual lwIP flows,
+budgets. Current images contain ARM9 AHB, ARM11 AXI and ARM11 DSP-constant
+sections. `arm11.bin` and `arm11.dsp.bin` are separate load images, not a flattened
+binary across the address gap. Verification checks DSP read-only/non-executable
+ELF permissions, the final DSP/AXI reserved pages, and both disjoint FCRAM NOLOAD
+arenas. Current builds require the 126 MiB unified heap. Older two-section
+bundles and the earlier three-section/1 MiB heap layout remain valid for rollback.
+
+Host tests use ASan/UBSan, production protocol code, actual lwIP flows,
 FatFs RAM disks and native bindings with fake devices. They cannot establish
 physical cache/SD/radio behavior. `make format` and `make check-format` use the
 pinned formatter on owned C/C++; see [style](CODING_STYLE.md).

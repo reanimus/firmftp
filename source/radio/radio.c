@@ -1,9 +1,14 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "radio.h"
 #include <string.h>
 
 // BMI/HTC/SDIO protocol facts: pinned Calico and Android3DS sources in
-// docs/M2-RADIO.md. Never use this as a general target memory interface.
+// docs/RADIO.md. Never use this as a general target memory interface.
+// Native NWM implicit best-effort tuple. A reconnect retains this stream until
+// the target reports timeout; see docs/RADIO.md for the native bitmap guard.
+static const uint8_t best_effort_stream_body[63] = {
+    [8] = 0x88, [9] = 0x13, [61] = 0xff};
+
 static uint16_t u16(const uint8_t *p) {
   return (uint16_t)(p[0] | (uint16_t)p[1] << 8);
 }
@@ -23,7 +28,9 @@ static void put32(uint8_t *p, uint32_t v) {
 }
 
 static uint32_t ticks(RadioTransport *transport) {
-  return transport->link->ticks(transport->link->ctx);
+  uint32_t value = transport->link->ticks(transport->link->ctx);
+  radio_trace_clock(transport, value);
+  return value;
 }
 
 static bool expired(RadioTransport *transport, uint32_t start, uint32_t ms) {
@@ -66,6 +73,9 @@ static RadioError transfer(RadioTransport *transport,
   TRY(service(transport));
   SdioError e =
       transport->link->transfer(transport->link->ctx, write, addr, buf, n);
+  if (e != SDIO_OK && e != SDIO_CANCELLED) {
+    radio_trace_record(transport, RADIO_TRACE_IO_FAILURE, write, n, 0, e, addr);
+  }
   return e == SDIO_OK ? RADIO_OK
                       : (e == SDIO_CANCELLED ? RADIO_CANCELLED : RADIO_IO);
 }
@@ -353,6 +363,13 @@ static RadioError mailbox(RadioTransport *transport,
   if (write) {
     memset(p + bytes, 0, padded - bytes);
   }
+#if FIRMFTP_RADIO_TRACE
+  if (!transport->trace.frozen) {
+    transport->trace.mailbox_bytes = (uint16_t)bytes;
+    transport->trace.mailbox_padded = (uint16_t)padded;
+    transport->trace.mailbox_completed = 0;
+  }
+#endif
   for (size_t at = 0; at < padded;) {
     size_t n = padded - at;
     if (n > 512) {
@@ -364,6 +381,11 @@ static RadioError mailbox(RadioTransport *transport,
                  p + at,
                  n));
     at += n;
+#if FIRMFTP_RADIO_TRACE
+    if (!transport->trace.frozen) {
+      transport->trace.mailbox_completed = (uint16_t)at;
+    }
+#endif
   }
   if (write) {
     ++transport->result.tx_packets;
@@ -373,12 +395,13 @@ static RadioError mailbox(RadioTransport *transport,
   return RADIO_OK;
 }
 
-static RadioError receive(RadioTransport *transport,
-                          uint32_t timeout,
-                          uint8_t *ep,
-                          const uint8_t **p,
-                          size_t *n) {
+static RadioError receive_frame(RadioTransport *transport,
+                                uint32_t timeout,
+                                uint8_t *ep,
+                                const uint8_t **p,
+                                size_t *n) {
   uint32_t look = transport->lookahead, start = ticks(transport);
+  radio_trace_rx(transport, look, look != 0);
   transport->lookahead = 0;
   RadioHtcDiagnostic *h = &transport->result.htc;
   memset(h, 0, sizeof(*h));
@@ -386,6 +409,7 @@ static RadioError receive(RadioTransport *transport,
   while (!look) {
     uint8_t regs[16];
     TRY(transfer(transport, false, 0x400, regs, sizeof(regs)));
+    radio_trace_status(transport, regs);
     RadioResult *radio_result = &transport->result;
     radio_result->host_status = regs[0];
     radio_result->cpu_status = regs[1];
@@ -407,6 +431,11 @@ static RadioError receive(RadioTransport *transport,
     }
   }
   h->lookahead = look;
+#if FIRMFTP_RADIO_TRACE
+  if (!transport->trace.frozen) {
+    transport->trace.rx_lookahead = look;
+  }
+#endif
   size_t size = 6u + (look >> 16);
   if (size > RADIO_PACKET_MAX || (look & 255u) >= RADIO_ENDPOINTS) {
     return RADIO_HTC_FORMAT;
@@ -423,6 +452,27 @@ static RadioError receive(RadioTransport *transport,
   return radio_decode_htc(transport, transport->rx, size, ep, p, n);
 }
 
+static RadioError receive(RadioTransport *transport,
+                          uint32_t timeout,
+                          uint8_t *ep,
+                          const uint8_t **p,
+                          size_t *n) {
+  RadioError error = receive_frame(transport, timeout, ep, p, n);
+  radio_trace_failure(transport, error);
+  if (!error && *ep && *ep == transport->result.control_endpoint) {
+    radio_trace_event(transport, *p, *n);
+    // Observe every control RX, including events consumed while draining a
+    // rescan or waiting for credits. Malformed notifications cannot invalidate
+    // stream state. Preserve the existing unknown-event handling policy.
+    if (*n == 6 && u16(*p) == 0x1007 && (*p)[5] == 0) {
+      transport->best_effort_stream = false;
+    }
+  } else if (!error && *ep) {
+    radio_trace_data_rx(transport, *ep, *p, *n);
+  }
+  return error;
+}
+
 static RadioError decode_observed(RadioTransport *transport,
                                   const uint8_t *p,
                                   size_t n) {
@@ -430,11 +480,11 @@ static RadioError decode_observed(RadioTransport *transport,
   // Disconnect/key-delete responses are handled before a new scan is sent.
   if (transport->recovering && n >= 2 &&
       (u16(p) == 0x1004 || u16(p) == 0x100a) &&
-      (transport->result.stage != RADIO_PASSIVE_SCAN ||
-       transport->result.scan_done)) {
+      (transport->result.stage != RADIO_SCAN || transport->result.scan_done)) {
     return RADIO_OK;
   }
   RadioError e = radio_decode_wmi(transport, p, n);
+  radio_trace_failure(transport, e);
   if (!e && !transport->event_ignored && transport->observe) {
     transport->observe(transport->observe_ctx, p, n);
   }
@@ -497,11 +547,18 @@ static RadioError send(RadioTransport *transport,
   transport->tx[0] = ep;
   transport->tx[1] = ep ? 1 : 0;
   put16(transport->tx + 2, (uint16_t)n);
-  TRY(mailbox(transport, true, transport->tx, n + 6));
+  radio_trace_tx(transport, false, ep, transport->tx + 6, n, RADIO_OK);
+  RadioError error = mailbox(transport, true, transport->tx, n + 6);
+  if (error) {
+    radio_trace_tx(transport, true, ep, transport->tx + 6, n, error);
+    radio_trace_failure(transport, error);
+    return error;
+  }
   if (ep) {
     radio_result->credit_available -= (uint16_t)credits;
     radio_result->endpoints[ep].debt += (uint16_t)credits;
   }
+  radio_trace_tx(transport, true, ep, transport->tx + 6, n, RADIO_OK);
   return RADIO_OK;
 }
 
@@ -672,7 +729,42 @@ static RadioError wmi_wait(RadioTransport *transport,
   return RADIO_OK;
 }
 
-static RadioError passive_scan(RadioTransport *transport) {
+static bool scan_plan_valid(const RadioScanPlan *plan) {
+  if (!plan) {
+    return true;
+  }
+  if (plan->count > RADIO_SCAN_NETWORK_MAX) {
+    return false;
+  }
+  for (unsigned i = 0; i < plan->count; ++i) {
+    if (!plan->networks[i] || !plan->networks[i]->ssid_length ||
+        plan->networks[i]->ssid_length > 32) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Disable unused entries too: association used slot 0, and a previous batch
+// or configuration may have armed more discovery slots than the current one.
+static RadioError probe_slots(RadioTransport *transport,
+                              const WifiConfig *const *profiles,
+                              unsigned count) {
+  for (unsigned slot = 0; slot <= RADIO_SCAN_PROBE_SLOTS; ++slot) {
+    uint8_t probe[35] = {0};
+    probe[0] = (uint8_t)slot;
+    if (slot && slot <= count) {
+      const WifiConfig *profile = profiles[slot - 1];
+      probe[1] = 1;  // SPECIFIC_SSID, never a wildcard probe.
+      probe[2] = profile->ssid_length;
+      memcpy(probe + 3, profile->ssid, profile->ssid_length);
+    }
+    TRY(wmi_send(transport, 0x0a, probe, sizeof(probe)));
+  }
+  return RADIO_OK;
+}
+
+static RadioError scan_pass(RadioTransport *transport, bool active) {
   RadioResult *radio_result = &transport->result;
   uint8_t params[20] = {0};
   put16(params, 0xffff);
@@ -680,7 +772,12 @@ static RadioError passive_scan(RadioTransport *transport) {
   put16(params + 4, 0xffff);
   put16(params + 8, 200);
   params[10] = 3;
-  params[11] = 0x10;
+  params[11] = active ? 0x14 : 0x10;  // REPORT_BSSINFO plus optional ACTIVE.
+  // Native NWM offset 14 is probes-per-SSID, not padding. Zero active dwell
+  // fields retain firmware defaults; passive dwell remains bounded at 200 ms.
+  if (active) {
+    put16(params + 14, 3);
+  }
   TRY(wmi_send(transport, 8, params, sizeof(params)));
   uint8_t filter[8] = {1, 0, 0, 0, 0, 0, 0, 0};
   TRY(wmi_send(transport, 9, filter, sizeof(filter)));
@@ -690,10 +787,91 @@ static RadioError passive_scan(RadioTransport *transport) {
   for (unsigned i = 0; i < radio_result->channel_count; ++i) {
     put16(start + 18 + 2 * i, radio_result->channels[i]);
   }
-  stage(transport, RADIO_PASSIVE_SCAN);
+  radio_result->scan_done = false;
+  radio_result->scan_status = 0;
+  stage(transport, RADIO_SCAN);
   TRY(wmi_send(transport, 7, start, 18u + 2u * radio_result->channel_count));
   TRY(wmi_wait(transport, &radio_result->scan_done, 12000, RADIO_SCAN_TIMEOUT));
   stage(transport, RADIO_SCAN_COMPLETE);
+  return RADIO_OK;
+}
+
+// Drain late scan/data events while retaining credit reports. Application
+// owners are already stopped; no old packet is passed to a new association.
+static RadioError drain_scan_events(RadioTransport *transport) {
+  uint32_t start = ticks(transport);
+  radio_trace_record(transport,
+                     RADIO_TRACE_DRAIN_BEGIN,
+                     0,
+                     0,
+                     0,
+                     0,
+                     transport->recovery_discarded);
+  for (;;) {
+    if (expired(transport, start, 1000)) {
+      return RADIO_HTC_TIMEOUT;
+    }
+    uint8_t endpoint;
+    const uint8_t *packet;
+    size_t size;
+    RadioError error = receive(transport, 1, &endpoint, &packet, &size);
+    if (error == RADIO_HTC_TIMEOUT) {
+      radio_trace_record(transport,
+                         RADIO_TRACE_DRAIN_END,
+                         0,
+                         0,
+                         0,
+                         error,
+                         transport->recovery_discarded);
+      return RADIO_OK;
+    }
+    if (error) {
+      return error;
+    }
+    if (size) {
+      TRY(wait_frame(transport, endpoint, packet, size));
+    }
+  }
+}
+
+static RadioError discovery_scan(RadioTransport *transport) {
+  const RadioScanPlan *plan = transport->scan_plan;
+  const WifiConfig *unique[RADIO_SCAN_NETWORK_MAX];
+  unsigned count = 0;
+  for (unsigned i = 0; plan && i < plan->count; ++i) {
+    const WifiConfig *profile = plan->networks[i];
+    unsigned earlier = 0;
+    while (
+        earlier < count &&
+        (unique[earlier]->ssid_length != profile->ssid_length ||
+         memcmp(unique[earlier]->ssid, profile->ssid, profile->ssid_length))) {
+      ++earlier;
+    }
+    if (earlier == count) {
+      unique[count++] = profile;
+    }
+  }
+  if (!count) {
+    TRY(scan_pass(transport, false));
+  } else {
+    // Only scan windows accept BSS/completion events. Between passes, delayed
+    // events are drained without satisfying the next pass's completion flag.
+    transport->recovering = true;
+    for (unsigned first = 0; first < count; first += RADIO_SCAN_PROBE_SLOTS) {
+      unsigned batch = count - first;
+      if (batch > RADIO_SCAN_PROBE_SLOTS) {
+        batch = RADIO_SCAN_PROBE_SLOTS;
+      }
+      TRY(probe_slots(transport, unique + first, batch));
+      TRY(drain_scan_events(transport));
+      TRY(scan_pass(transport, true));
+    }
+    // On success/absence, no directed probe survives into association. On an
+    // error the caller must quiesce/reset the radio, never reuse partial setup.
+    TRY(probe_slots(transport, NULL, 0));
+    TRY(drain_scan_events(transport));
+  }
+  RadioResult *radio_result = &transport->result;
   if (!radio_result->ap_count) {
     return RADIO_NO_NETWORKS;
   }
@@ -728,9 +906,8 @@ static RadioError scan(RadioTransport *transport) {
   TRY(wmi_wait(
       transport, &radio_result->channels_ready, 2000, RADIO_WMI_TIMEOUT));
   // Firmware-owned allowed-channel list only; no regulatory or TX-power
-  // overrides. Passive means no probe SSID and ACTIVE_SCAN flag clear.
-  // 200 ms passive dwell is a bounded experiment, not a compatibility fact.
-  return passive_scan(transport);
+  // overrides. Directed probes use only SSIDs supplied by the application.
+  return discovery_scan(transport);
 }
 
 static RadioError rescan(RadioTransport *transport) {
@@ -751,38 +928,19 @@ static RadioError rescan(RadioTransport *transport) {
   }
   TRY(wmi_send(
       transport, 0x11, channels, 4u + 2u * transport->result.channel_count));
-  // Consume already queued events/data before opening the scan window. This
-  // preserves credit reports without feeding old traffic to a new IP/auth
-  // owner. A continuously busy queue is a bounded transport failure.
-  uint32_t start = ticks(transport);
-  for (;;) {
-    if (expired(transport, start, 1000)) {
-      return RADIO_HTC_TIMEOUT;
-    }
-    uint8_t ep;
-    const uint8_t *p;
-    size_t n;
-    RadioError e = receive(transport, 1, &ep, &p, &n);
-    if (e == RADIO_HTC_TIMEOUT) {
-      break;
-    }
-    if (e) {
-      return e;
-    }
-    if (n) {
-      TRY(wait_frame(transport, ep, p, n));
-    }
-  }
-  return passive_scan(transport);
+  TRY(drain_scan_events(transport));
+  return discovery_scan(transport);
 }
 
 RadioError radio_rescan(RadioTransport *transport,
                         const WifiConfig *config,
                         void (*observe)(void *, const uint8_t *, size_t),
-                        void *ctx) {
+                        void *ctx,
+                        const RadioScanPlan *scan_plan) {
   if (!transport || !transport->link || !config || config->ssid_length > 32 ||
-      !transport->service_active || !transport->result.wmi_ready ||
-      !transport->result.channels_ready || !transport->result.channel_count ||
+      !scan_plan_valid(scan_plan) || !transport->service_active ||
+      !transport->result.wmi_ready || !transport->result.channels_ready ||
+      !transport->result.channel_count ||
       transport->result.channel_count > RADIO_CHANNELS ||
       (transport->result.error != RADIO_OK &&
        transport->result.error != RADIO_NO_NETWORKS &&
@@ -790,9 +948,17 @@ RadioError radio_rescan(RadioTransport *transport,
     return RADIO_ARGUMENT;
   }
   transport->config = config;
+  transport->scan_plan = scan_plan;
   transport->observe = observe;
   transport->observe_ctx = ctx;
   transport->recovering = true;
+  radio_trace_record(transport,
+                     RADIO_TRACE_RESCAN_BEGIN,
+                     0,
+                     0,
+                     0,
+                     0,
+                     transport->trace.observed_streams);
   transport->result.stage = RADIO_SCAN_COMPLETE;
   transport->result.scan_done = false;
   transport->result.scan_status = 0;
@@ -801,6 +967,14 @@ RadioError radio_rescan(RadioTransport *transport,
   transport->result.rejected_bss = 0;
   memset(transport->result.aps, 0, sizeof(transport->result.aps));
   RadioError e = rescan(transport);
+  radio_trace_failure(transport, e);
+  radio_trace_record(transport,
+                     RADIO_TRACE_RESCAN_END,
+                     0,
+                     0,
+                     0,
+                     e,
+                     transport->recovery_discarded);
   transport->recovering = false;
   return transport->result.error = e;
 }
@@ -820,6 +994,7 @@ RadioError radio_run(RadioTransport *transport,
                             config,
                             notify,
                             NULL,
+                            NULL,
                             NULL);
 }
 
@@ -831,7 +1006,8 @@ RadioError radio_run_observed(RadioTransport *transport,
                               const WifiConfig *config,
                               void (*notify)(RadioStage),
                               void (*observe)(void *, const uint8_t *, size_t),
-                              void *ctx) {
+                              void *ctx,
+                              const RadioScanPlan *scan_plan) {
   if (!transport) {
     return RADIO_ARGUMENT;
   }
@@ -839,14 +1015,17 @@ RadioError radio_run_observed(RadioTransport *transport,
   if (!link || !link->transfer || !link->direct || !link->ticks ||
       !link->cancel || !link->ticks_per_ms ||
       link->ticks_per_ms > UINT32_MAX / (2u * RADIO_SESSION_MS) || !profile ||
-      !probe_result || !config || config->ssid_length > 32) {
+      !probe_result || !config || config->ssid_length > 32 ||
+      !scan_plan_valid(scan_plan)) {
     return transport->result.error = RADIO_ARGUMENT;
   }
   transport->link = link;
   transport->profile = profile;
   transport->config = config;
+  transport->scan_plan = scan_plan;
   transport->stage_changed = notify;
   transport->started = ticks(transport);
+  radio_trace_record(transport, RADIO_TRACE_BOOT, 0, 0, 0, 0, 0);
   transport->observe = observe;
   transport->observe_ctx = ctx;
   stage(transport, RADIO_VALIDATE);
@@ -877,6 +1056,7 @@ RadioError radio_run_observed(RadioTransport *transport,
   if (!e) {
     e = scan(transport);
   }
+  transport->recovering = false;
   transport->result.elapsed_ticks = ticks(transport) - transport->started;
   return transport->result.error =
              e; /* Caller always resets/quiesces through SDIO. */
@@ -890,12 +1070,22 @@ RadioError radio_control_try(RadioTransport *transport,
       !transport->result.wmi_ready || !transport->result.credit_size) {
     return RADIO_ARGUMENT;
   }
+  bool implicit_best_effort = command == 5 &&
+                              n == sizeof(best_effort_stream_body) &&
+                              !memcmp(p, best_effort_stream_body, n);
+  if (implicit_best_effort && transport->best_effort_stream) {
+    return service(transport);
+  }
   unsigned needed = (unsigned)(n + 8 + transport->result.credit_size - 1) /
                     transport->result.credit_size;
   if (transport->result.credit_available < needed) {
     return RADIO_HTC_CREDITS;
   }
-  return wmi_send(transport, command, p, n);
+  RadioError error = wmi_send(transport, command, p, n);
+  if (error == RADIO_OK && implicit_best_effort) {
+    transport->best_effort_stream = true;
+  }
+  return error;
 }
 
 bool radio_begin_service(RadioTransport *transport, uint32_t ms) {
@@ -950,8 +1140,24 @@ RadioError radio_data_try(RadioTransport *transport,
   }
   unsigned needed = (unsigned)(n + 6 + transport->result.credit_size - 1) /
                     transport->result.credit_size;
+  bool restore_stream =
+      endpoint->service == 0x101 && n != 2 && !transport->best_effort_stream;
+  if (restore_stream) {
+    // Reserve both submissions before doing any I/O. CREDIT still means the
+    // caller's packet and its setup command have not been submitted. No RX is
+    // pumped here, so timeout events cannot race the reservation on this owner.
+    needed += (unsigned)(sizeof(best_effort_stream_body) + 8 +
+                         transport->result.credit_size - 1) /
+              transport->result.credit_size;
+  }
   if (transport->result.credit_available < needed) {
     return RADIO_HTC_CREDITS;
+  }
+  if (restore_stream) {
+    TRY(radio_control_try(transport,
+                          5,
+                          best_effort_stream_body,
+                          sizeof(best_effort_stream_body)));
   }
   return send(transport, ep, p, n);
 }
@@ -1006,7 +1212,7 @@ const char *radio_stage_name(RadioStage s) {
                                       "HTC SETUP",
                                       "WMI READY WAIT",
                                       "CHANNEL QUERY",
-                                      "PASSIVE SCAN",
+                                      "SCAN",
                                       "SCAN COMPLETE"};
   return (unsigned)s < RADIO_STAGE_COUNT ? names[s] : "UNKNOWN";
 }

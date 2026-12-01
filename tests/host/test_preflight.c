@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "wifi_session.h"
 #include "saved_networks.h"
 #include "legacy_config.h"
@@ -257,6 +257,7 @@ typedef struct {
   bool bad_transport;
   bool auth_test;
   bool wep;
+  bool open;
   bool stream_error;
   unsigned wep_key_failure;
   unsigned wep_key_attempts, wep_key_credits;
@@ -370,6 +371,14 @@ static RadioError command(void *ctx, uint16_t id, const uint8_t *p, size_t n) {
       return RADIO_IO;
     }
     f->stats_reply = f->stats_mode != 1;
+  } else if (id == 1 && f->open) {
+    assert(n == 52 && p[0] == 1 && p[1] == 1 && p[2] == 1 && p[3] == 1 &&
+           p[5] == 1 && !p[4] && !p[6]);
+    assert(!f->keys && !f->sync_commands && !f->sync_data && f->streams == 1);
+    assert(p[7] == 3 && !memcmp(p + 8, "AP!", 3) && !memcmp(p + 42, ap, 6) &&
+           p[48] == 8);
+    ++f->connects;
+    f->phase = 1;
   } else if (id == 1 && f->wep) {
     if (f->wep_shared) {
       assert(f->keys == 1 && f->wep_slots == (1u << f->wep_index) &&
@@ -403,7 +412,7 @@ static RadioError command(void *ctx, uint16_t id, const uint8_t *p, size_t n) {
     }
     f->wep_slots |= 1u << p[0];
     ++f->keys;
-  } else if (id == 0x3f && f->wep) {
+  } else if (id == 0x3f && (f->wep || f->open)) {
     assert(n == 5 && p[0] == 3 && !p[1] && !p[2] && !p[3] && !p[4]);
   } else if (id == 1) {
     assert(n == 52 && p[0] == 1 && p[1] == 1 && p[2] == 1 && p[3] == 4 &&
@@ -446,13 +455,16 @@ static RadioError command(void *ctx, uint16_t id, const uint8_t *p, size_t n) {
     order(f, group ? 'G' : 'K');
     ++f->keys;
   } else if (id == 5) {
-    uint8_t stream[64] = {0};
+    // NWM and Calico transmit 63 bytes, excluding the C struct's tail padding.
+    // Enforce this boundary for WPA, WEP and Open session paths.
+    uint8_t stream[63] = {0};
     stream[8] = 0x88;
     stream[9] = 0x13;
     stream[61] = 0xff;
-    assert(f->auth_test && n == 64 && !memcmp(p, stream, 64));
+    assert(f->auth_test && n == sizeof(stream) &&
+           !memcmp(p, stream, sizeof(stream)));
     assert(!f->streams);
-    if (f->wep) {
+    if (f->wep || f->open) {
       assert(!f->keys && !f->connects && !f->sync_data && !f->ip_tx);
     }
     if (f->stream_error) {
@@ -500,7 +512,7 @@ static RadioError receive(
   }
   if (f->phase == 1 && f->stall != 1) {
     *n = association(f->packet);
-    f->phase = f->wep ? 4 : 2;
+    f->phase = (f->wep || f->open) ? 4 : 2;
     f->wep_associated = f->wep && f->stall != 3;
     if (f->stall == 3) { /* Explicit target disconnect, distinguish timeout. */
       memset(f->packet, 0, 9);
@@ -508,6 +520,14 @@ static RadioError receive(
       f->packet[8] = 5;
       *n = 9;
     }
+    return RADIO_OK;
+  }
+  if (f->open && f->phase == 4) {
+    // An unsolicited WPA handshake cannot activate a supplicant or install
+    // keys on an explicitly open connection.
+    *n = message1(f->packet);
+    *ep = 2;
+    f->phase = 5;
     return RADIO_OK;
   }
   if (f->phase == 2 && !f->stall) {
@@ -699,8 +719,9 @@ static RadioError transmit(void *ctx, uint8_t ep, const uint8_t *p, size_t n) {
     return RADIO_OK;
   }
   if (f->full && n >= 24 && p[22] == 8) {
-    assert(f->wep ? (f->keys == 1 && !f->sync_data && !f->m4)
-                  : (f->keys >= 2 && f->sync_data >= 4 && f->m4));
+    assert(f->open  ? (!f->keys && !f->sync_data && !f->m4)
+           : f->wep ? (f->keys == 1 && !f->sync_data && !f->m4)
+                    : (f->keys >= 2 && f->sync_data >= 4 && f->m4));
     uint8_t eth[NET_ETH_MAX];
     size_t bytes = sizeof(eth);
     assert(net_nwm_to_eth(p, n, eth, &bytes));
@@ -1319,7 +1340,7 @@ static void absent_tests(void) {
   b[16] = 3;
   assert(!radio_decode_wmi(&radio, b, 18));
   wifi_observe_scan(&known, b, 18);
-  r->stage = RADIO_PASSIVE_SCAN;
+  r->stage = RADIO_SCAN;
   size_t n = beacon(b, rsn, 20);
   assert(!radio_decode_wmi(&radio, b, n));
   wifi_observe_scan(&known, b, n);
@@ -1355,7 +1376,7 @@ static void absent_tests(void) {
   r->verified_blobs = 3;
   assert(!wifi_absent_rejected(r, &known));
   *r = good;
-  r->stage = RADIO_PASSIVE_SCAN;
+  r->stage = RADIO_SCAN;
   assert(!wifi_absent_rejected(r, &known));
   *r = good;
   WifiSession observed = known;
@@ -1386,7 +1407,7 @@ static void absent_tests(void) {
   known = observed;
   *r = good;
   r->scan_done = false;
-  r->stage = RADIO_PASSIVE_SCAN;
+  r->stage = RADIO_SCAN;
   (void)beacon(b, rsn, 20);
   b[13] ^= 1;
   b[31] = 32;
@@ -1662,9 +1683,9 @@ static void fuzz(void) {
 
 static void legacy_selection(void) {
   const uint8_t *ies[] = {
-      wifi_rsn_ie, wpa_tkip_ie, wpa_aes_ie, rsn_tkip_ie, NULL};
+      wifi_rsn_ie, wpa_tkip_ie, wpa_aes_ie, rsn_tkip_ie, NULL, NULL};
   const size_t lengths[] = {
-      22, sizeof(wpa_tkip_ie), sizeof(wpa_aes_ie), sizeof(rsn_tkip_ie), 0};
+      22, sizeof(wpa_tkip_ie), sizeof(wpa_aes_ie), sizeof(rsn_tkip_ie), 0, 0};
   for (unsigned configured = 0; configured < WIFI_SECURITY_COUNT;
        ++configured) {
     for (unsigned advertised = 0; advertised < WIFI_SECURITY_COUNT;
@@ -1675,6 +1696,7 @@ static void legacy_selection(void) {
       wifi_prepare(&session, &cfg);
       uint8_t packet[128];
       (void)beacon(packet, rsn, sizeof(rsn));
+      packet[28] = advertised == WIFI_SECURITY_OPEN ? 0 : 16;
       size_t bytes = 35;
       if (lengths[advertised]) {
         memcpy(packet + bytes, ies[advertised], lengths[advertised]);
@@ -1682,7 +1704,7 @@ static void legacy_selection(void) {
       }
       wifi_observe_scan(&session, packet, bytes);
       assert(session.result.selected == (configured == advertised));
-      if (configured == advertised && advertised != WIFI_SECURITY_WEP) {
+      if (configured == advertised && advertised < WIFI_SECURITY_WEP) {
         for (size_t truncated = 35; truncated < bytes; ++truncated) {
           wifi_prepare(&session, &cfg);
           wifi_observe_scan(&session, packet, truncated);
@@ -1690,10 +1712,13 @@ static void legacy_selection(void) {
         }
       }
       wifi_prepare(&session, &cfg);
-      packet[28] = 0;
+      packet[28] ^= 16;
       wifi_observe_scan(&session, packet, bytes);
-      assert(
-          !session.result.selected);  // Open is never a fallback for WEP/WPA.
+      unsigned toggled = advertised == WIFI_SECURITY_WEP ? WIFI_SECURITY_OPEN
+                         : advertised == WIFI_SECURITY_OPEN
+                             ? WIFI_SECURITY_WEP
+                             : WIFI_SECURITY_COUNT;
+      assert(session.result.selected == (configured == toggled));
     }
   }
   // Event bounds and policy: a valid MIC error is actionable only on TKIP.
@@ -1919,7 +1944,7 @@ static void saved_profile_parser(void) {
          saved.networks[1].pmk[0] == 99);
   assert(saved.networks[1].ip.manual && saved.networks[1].ip.address[3] == 42);
   // All saved security types retain paired addressing and the exact key form.
-  for (unsigned type = 1; type <= 7; ++type) {
+  for (unsigned type = 0; type <= 7; ++type) {
     block[4 + 0x25] = (uint8_t)type;
     memset(block + 4 + 0x68, 0, 32);
     unsigned key_size = type == 1 ? 5 : type == 2 ? 13 : type == 3 ? 16 : 32;
@@ -1929,7 +1954,11 @@ static void saved_profile_parser(void) {
     saved_checksum(block);
     assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
     assert(saved.count == 4 && saved.networks[0].ip.manual);
-    if (type <= 3) {
+    if (!type) {
+      assert(saved.networks[0].wifi.security == WIFI_SECURITY_OPEN);
+      assert(cleared(saved.networks[0].pmk, 32) &&
+             cleared(saved.networks[0].wep_key, 16));
+    } else if (type <= 3) {
       assert(saved.networks[0].wifi.security == WIFI_SECURITY_WEP);
       assert(saved.networks[0].wifi.wep_key_size == key_size &&
              !saved.networks[0].wifi.wep_key_index);
@@ -1951,11 +1980,12 @@ static void saved_profile_parser(void) {
   assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved) &&
          saved.skipped == 1);
   block[0x340] = 1;
-  block[4 + 0x25] = 0;  // Open networks remain unsupported.
+  block[4 + 0x25] = 0;  // Explicit open record ignores stale key bytes.
   block[0xac + 1] = 0;  // Disabled WPS alternative.
   saved_checksum(block);
   assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
-  assert(saved.count == 2 && saved.skipped == 1);
+  assert(saved.count == 3 && !saved.skipped);
+  assert(saved.networks[0].wifi.security == WIFI_SECURITY_OPEN);
   block[2] ^= 1;
   assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
   assert(saved.count == 2 && saved.skipped == 1);
@@ -1968,6 +1998,67 @@ static void saved_profile_parser(void) {
   assert(saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved) ==
          SYSTEM_SAVE_FORMAT);
   free(config);
+}
+
+static void open_integration(void) {
+  for (unsigned scenario = 0; scenario < 6; ++scenario) {
+    WifiConfig cfg = config();
+    cfg.security = WIFI_SECURITY_OPEN;
+    WifiSession session;
+    wifi_prepare(&session, &cfg);
+    ready(&session);
+    uint8_t packet[128];
+    (void)beacon(packet, rsn, sizeof(rsn));
+    packet[28] = 0;
+    wifi_observe_scan(&session, packet, 35);
+    assert(session.result.selected && !session.ap_rsn_bytes);
+    WifiAuth auth;
+    assert(wifi_auth_init(&auth, (uint8_t[32]){0}, vector_snonce));
+    assert(wifi_auth_security(&auth, WIFI_SECURITY_OPEN));
+    session.auth = &auth;
+    session.ip_enabled = true;
+    session.ip_seed = 42;
+    FtpConfig ftp = {.user = "fixture",
+                     .password = "test-only",
+                     .port = 2121,
+                     .first = 50010,
+                     .last = 50073,
+                     .sessions = 1};
+    FtpIo io = {.begin = no_fs_begin, .poll = no_fs_poll};
+    session.ftp_config = &ftp;
+    session.ftp_storage = &io;
+    if (scenario == 1) {
+      session.ip_config = (NetIpConfig){.manual = true,
+                                        .address = {192, 0, 2, 42},
+                                        .netmask = {255, 255, 255, 0}};
+    }
+    Fake fake = {.open = true,
+                 .full = true,
+                 .auth_test = true,
+                 .ftp_test = true,
+                 .no_dhcp = scenario == 2,
+                 .stall = scenario == 3   ? 1
+                          : scenario == 4 ? 3
+                                          : 0,
+                 .cancel_after = scenario == 5 ? 2 : 0};
+    WifiLink live = link(&fake);
+    live.transmit = transmit;
+    live.tx_endpoint = 2;
+    WifiSessionError expected = scenario == 2   ? WIFI_DHCP_TIMEOUT
+                                : scenario == 3 ? WIFI_ASSOC_TIMEOUT
+                                : scenario == 4 ? WIFI_DISCONNECTED
+                                                : WIFI_CANCELLED;
+    assert(wifi_session_run(&session, &live, NULL) == expected);
+    assert(!fake.keys && !fake.data_tx && !fake.sync_data && !fake.m4);
+    assert(!auth.result.key_mask && !auth.result.keys_ready);
+    assert(!session.result.eapol_m1 && !session.result.eapol_frames);
+    if (scenario < 2) {
+      assert(session.result.stage == FTP_SERVING && fake.ftp_polls == 3);
+      assert(session.result.ignored_data && fake.ip_tx);
+    }
+    assert(ftp_server_drained() && !net_ip_result()->mem_used &&
+           !net_ip_result()->tcp_listen_used && !auth.result.initialized);
+  }
 }
 
 static void saved_network_selection(void) {
@@ -1984,6 +2075,17 @@ static void saved_network_selection(void) {
   ready(&connection);
   uint8_t packet[128];
   size_t bytes = beacon(packet, rsn, sizeof(rsn));
+  // A valid anonymous beacon cannot inherit any configured SSID. Neither can
+  // a zero-filled hidden name of the same length as a configured network.
+  packet[31] = 0;
+  memmove(packet + 32, packet + 35, bytes - 35);
+  saved_networks_observe(&saved, &connection, packet, bytes - 3);
+  assert(!connection.result.selected && saved.selected == saved.count);
+  bytes = beacon(packet, rsn, sizeof(rsn));
+  memset(packet + 32, 0, 3);
+  saved_networks_observe(&saved, &connection, packet, bytes);
+  assert(!connection.result.selected && saved.selected == saved.count);
+  bytes = beacon(packet, rsn, sizeof(rsn));
   packet[34] = '#';
   saved_networks_observe(&saved, &connection, packet, bytes);
   assert(saved.selected == 2 && connection.result.selected);
@@ -2034,10 +2136,111 @@ static void saved_network_selection(void) {
   }
 }
 
+// Advertise the exact configured mode through the real beacon parser. Distinct
+// BSSIDs/keys make accidental cross-profile metadata replacement observable.
+static void saved_beacon(SavedNetworks *saved,
+                         WifiSession *connection,
+                         unsigned profile,
+                         int16_t strength) {
+  const uint8_t *ies[] = {
+      wifi_rsn_ie, wpa_tkip_ie, wpa_aes_ie, rsn_tkip_ie, NULL, NULL};
+  const size_t lengths[] = {
+      22, sizeof(wpa_tkip_ie), sizeof(wpa_aes_ie), sizeof(rsn_tkip_ie), 0, 0};
+  uint8_t packet[128];
+  (void)beacon(packet, rsn, sizeof(rsn));
+  unsigned security = saved->networks[profile].wifi.security;
+  // Mix visible beacons and directed probe responses in the same ranking test.
+  packet[4] = (profile & 1) ? 1 : 2;
+  size_t bytes = 35;
+  if (lengths[security]) {
+    memcpy(packet + bytes, ies[security], lengths[security]);
+    bytes += lengths[security];
+  }
+  packet[28] = security == WIFI_SECURITY_OPEN ? 0 : 16;
+  packet[34] = (uint8_t)('!' + profile);
+  packet[13] = (uint8_t)(10 + profile);
+  le16(packet + 6, (uint16_t)strength);
+  saved_networks_observe(saved, connection, packet, bytes);
+}
+
+static void saved_network_fallback(void) {
+  SavedNetworks saved = {.count = 6, .selected = 6};
+  for (unsigned i = 0; i < saved.count; ++i) {
+    saved.networks[i].wifi = config();
+    saved.networks[i].wifi.security = (WifiSecurity)i;
+    saved.networks[i].wifi.ssid[2] = (uint8_t)('!' + i);
+    saved.networks[i].pmk[0] = (uint8_t)(i + 1);
+    saved.networks[i].ip.address[3] = (uint8_t)(20 + i);
+  }
+  const unsigned expected[] = {3, 0, 2, 1, 4, 5};
+  WifiConfig wildcard = {0};
+  WifiSession connection;
+  // Strong WEP loses to WPA; strong WPA loses to either WPA2 cipher. RSSI
+  // decides between AES/TKIP of the same generation. Scan order is irrelevant.
+  for (unsigned reverse = 0; reverse < 2; ++reverse) {
+    memset(saved.failure_order, 0, sizeof(saved.failure_order));
+    for (unsigned attempt = 0; attempt < 30; ++attempt) {
+      saved.selected = saved.count;
+      wifi_prepare(&connection, &wildcard);
+      for (unsigned event = 0; event < saved.count; ++event) {
+        unsigned i = reverse ? saved.count - event - 1 : event;
+        saved_beacon(&saved, &connection, i, (int16_t)(-90 + 10 * i));
+      }
+      unsigned chosen = expected[attempt % 6];
+      assert(saved.selected == chosen);
+      assert(connection.bssid[5] == 10 + chosen);
+      assert(connection.result.selected_rssi == -90 + (int)chosen * 10);
+      assert(connection.config == &wildcard);
+      assert(saved.networks[chosen].pmk[0] == chosen + 1);
+      assert(saved.networks[chosen].ip.address[3] == 20 + chosen);
+      saved_networks_result(&saved, WIFI_AUTH_FAILED, false);
+      assert(saved.failure_order[chosen] <= saved.count);
+    }
+  }
+  // A success restores its security priority even after later link loss.
+  saved.selected = 4;
+  saved_networks_result(&saved, NET_IP_LOST, true);
+  assert(!saved.failure_order[4]);
+  saved.selected = saved.count;
+  wifi_prepare(&connection, &wildcard);
+  saved_beacon(&saved, &connection, 3, -10);
+  saved_beacon(&saved, &connection, 4, -90);
+  assert(saved.selected == 4);  // Unfailed WEP beats failed WPA2.
+  saved_networks_result(&saved, WIFI_DHCP_TIMEOUT, false);
+  // An absent oldest failed profile cannot block visible candidates, and a
+  // sole failed profile remains retryable indefinitely (no exclusion timeout).
+  for (unsigned attempt = 0; attempt < 1000; ++attempt) {
+    saved.selected = saved.count;
+    wifi_prepare(&connection, &wildcard);
+    saved_beacon(&saved, &connection, 0, -80);
+    assert(saved.selected == 0 && connection.result.selected);
+    saved_networks_result(&saved, WIFI_ASSOC_TIMEOUT, false);
+    assert(saved.failure_order[0] == saved.count);
+  }
+  uint8_t history[SAVED_NETWORK_MAX];
+  memcpy(history, saved.failure_order, sizeof(history));
+  saved_networks_result(&saved, WIFI_CANCELLED, false);
+  saved_networks_result(&saved, WIFI_TRANSPORT, false);
+  saved_networks_result(&saved, WIFI_ARGUMENT, false);
+  assert(!memcmp(history, saved.failure_order, sizeof(history)));
+  saved.selected = saved.count;  // Empty scan has no profile to penalize.
+  saved_networks_result(&saved, WIFI_AUTH_TIMEOUT, false);
+  assert(!memcmp(history, saved.failure_order, sizeof(history)));
+  saved.selected = 0;
+  saved_networks_result(&saved, WIFI_CANCELLED, true);
+  assert(!saved.failure_order[0]);
+  saved.selected = saved.count;
+  wifi_prepare(&connection, &wildcard);
+  saved_beacon(&saved, &connection, 4, -10);
+  saved_beacon(&saved, &connection, 0, -90);
+  assert(saved.selected == 0);
+}
+
 int main(void) {
   legacy_selection();
   saved_profile_parser();
   saved_network_selection();
+  saved_network_fallback();
   rsn_tests();
   selection_tests();
   state_tests();
@@ -2053,6 +2256,7 @@ int main(void) {
   ftp_poll_budget();
   ftp_stage_input();
   wep_integration();
+  open_integration();
   target_stats_parser();
   fuzz();
   puts(

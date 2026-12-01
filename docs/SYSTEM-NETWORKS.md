@@ -39,13 +39,21 @@ retained. It is erased when selecting explicit settings or leaving service.
 
 ## Profile decoding and selection
 
-The CFG file contains blocks 0x00080000–0x00080002, each 0xC00 bytes. The reader
-checks the slot CRC16/ARC (polynomial 0xA001, initial zero, bytes 4–0x413), then
+System Settings exposes three connection slots, stored in CFG blocks
+0x00080000–0x00080002, each 0xC00 bytes. Each block has a normal network record at
+0x04 and a WPS-related second record at 0xAC. Those are not six independent UI
+slots: ordinary manually configured connections use the first record. Both
+records have documented enabled/use flags; the reader accepts either when enabled,
+with a defensive capacity of six records. Their distinctness and simultaneous use
+have not been established on hardware. Duplicate SSIDs use one directed probe.
+
+The reader checks the slot CRC16/ARC (polynomial 0xA001, initial zero, bytes 4–0x413), then
 examines the records at offsets 4 and 0xAC. It accepts documented enabled flags
 0/1 and record indices 0/1 conservatively; these fields are incompletely described
 by the source documentation. Single-profile loading is covered on the documented console; other encodings
 and multi-profile layouts remain unverified.
-A record must have a 1–32-byte SSID and security value 1–7. Types 4–7
+A record must have a 1–32-byte SSID and security value 0–7. Type 0 is an explicitly
+saved open network; any stale key/passphrase bytes in that record are ignored and not retained. Types 4–7
 (WPA/WPA2-PSK with TKIP/AES) require a nonzero cached 32-byte PMK. Types 1–3
 (WEP-64/128/152) use 5/13/16 raw key bytes at network offset 0x68; the remaining
 bytes in that 32-byte field must be zero. Leading/embedded zeros are key bytes,
@@ -58,7 +66,7 @@ WEP-64/152 lengths follow the documented type enumeration and remain untested.
 No saved auth/key-slot field is established, so saved WEP uses application defaults
 (slot 0, open-system auth). Use an explicit INI for shared auth or another slot. An unsupported mode, missing cached key, invalid slot checksum or invalid manual
 IP configuration is skipped. An unused slot is normal. Zero usable profiles stops
-with a visible error rather than falling back to an open network or stale INI key.
+with a visible error rather than joining an unconfigured network or reusing a stale INI key.
 
 The auto-IP byte at slot offset 0x340 selects DHCP; manual address, gateway and
 mask come from offsets 0x344, 0x348 and 0x34C. Manual addressing uses the same
@@ -67,17 +75,44 @@ and saved MTU are not applied; the FTP service needs no DNS/proxy client and kee
 its normal MTU. Nintendo DS compatibility slots and Nintendo Zone are not read.
 
 Every scan feeds each eligible profile through the existing production
-explicit WPA/WPA2 cipher, PSK, BSSID, channel and WPA/RSN/PMF filters. Highest RSSI wins; equal RSSI
-prefers earlier slot/record order, irrespective of scan event order. Its PMK and
-IP configuration are then selected together, and fresh on-device entropy is
-obtained before authentication. There is no fallback to an unconfigured network,
-unsupported cipher or INI addressing. Only the strongest compatible candidate is
-attempted per scan; wrong saved credentials may repeatedly select that AP.
-Hidden SSIDs that do not appear in the existing passive scan are not discovered.
+explicit WPA/WPA2 cipher, PSK, BSSID, channel and WPA/RSN/PMF filters. Unfailed
+profiles rank by protocol first: WPA2, then WPA, then WEP, then Open. Signal
+strength breaks ties within a protocol tier (AES and TKIP share their generation's tier), then
+earlier slot/record order breaks equal signal strength, independent of scan event
+order. Open-network connections require a saved type-0 record and a matching
+SSID with the privacy bit clear and no WPA/RSN IE. They are never inferred from
+a protected profile or an unconfigured beacon. The existing INFO connection log
+identifies the chosen mode as Open.
+
+For open profiles, CONNECT requests open authentication and no encryption
+(pairwise/group cipher 1, zero key lengths, following the [pinned Calico WMI
+layout](https://github.com/devkitPro/calico/blob/81b75e314d57ed1784545e28554e567f26f572f1/include/calico/dev/ar6k/wmi.h)). The best-effort data stream is created before association; the WPA/RSN
+application IE is cleared. No keys are installed and no WPA handshake runs.
+IP traffic begins only after association; unsolicited EAPOL is discarded. Fresh
+device entropy is still required for TCP/IP seeding. No key or authenticated-WPA
+success is synthesized. Open association/DHCP/static-IP paths have host coverage;
+physical open-network connectivity remains unverified.
+
+A recoverable association, authentication or IP failure before reaching FTP-ready
+moves the selected profile behind every unfailed profile, regardless of security
+or signal strength. Failed profiles retry in least-recently-failed order, avoiding
+starvation when all visible candidates have failed. An absent profile cannot
+block visible candidates. Even a sole failed profile remains eligible on every
+scan; there is no permanent blacklist or total retry deadline. Reaching service
+clears that profile's failure status. Later loss of an established connection,
+local cancellation and transport/platform errors do not penalize it. Existing
+retry delays and the TKIP MIC hold remain in force.
+
+Only one compatible candidate is attempted per scan. Its credential and IP
+configuration are selected together, with fresh device entropy before connecting.
+There is no fallback to an unconfigured network, unsupported cipher or INI address.
+Hidden SSIDs are discovered through directed probes for the configured names;
+visible beacons and directed responses share the same ranking and security checks.
+See [scan lifecycle](RADIO.md#scanning-and-parser-rules).
 
 Recoverable association/authentication/IP/link failures continue normal rescanning.
-The cached profiles are reused during rescans and reloaded on a full radio restart;
-Nintendo's settings service cannot modify them while this FIRM is running. The
+The cached profiles and bounded failure order survive rescans and full radio
+restarts; Nintendo's settings service cannot modify them while this FIRM is running. The
 current INI is reread on recovery; an explicit SSID clears the system cache and
 uses only that configuration. Any new connection invalidates old sessions and
 relocks FTP writes through the existing cleanup path.
@@ -87,7 +122,8 @@ relocks FTP writes through the existing cleanup path.
 Synthetic host tests exercise both partition layouts, active table/copy selection,
 DPFS bitmap byte order, fragmented and contiguous allocations, hash corruption,
 truncation, invalid filesystem metadata, cancellation, profile CRC/security/IP
-validation, second records, RSSI tie order, native IPC errors/allocation failure
+validation, second records, security/RSSI/slot priority, repeated failed-profile
+rotation, success reset, sole/absent candidates, native IPC errors/allocation failure
 and complete temporary-memory erasure. Existing protocol tests remain in use.
 These tests do not prove actual eMMC/save layout compatibility.
 

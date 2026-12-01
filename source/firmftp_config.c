@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "firmftp_config.h"
 #include <string.h>
 
@@ -130,7 +130,9 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       static const char *const names[] = {
           "wpa2-aes", "wpa-tkip", "wpa-aes", "wpa2-tkip", "wep"};
       security_valid = false;
-      for (unsigned i = 0; i < WIFI_SECURITY_COUNT; ++i) {
+      // Open networks are accepted only through explicitly saved system
+      // profiles.
+      for (unsigned i = 0; i < sizeof(names) / sizeof(*names); ++i) {
         if (value_length == strlen(names[i]) &&
             !memcmp(value_bytes, names[i], value_length)) {
           security = (WifiSecurity)i;

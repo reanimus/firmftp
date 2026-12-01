@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "net_ip.h"
 #include "tcp_diag.h"
 #include "ftp.h"
@@ -27,6 +27,10 @@ static FTP_WORK uint16_t lengths[NET_IP_TX_SLOTS];
 static unsigned head;
 static unsigned count;
 static uint32_t milliseconds;
+// Normal uplink traffic gives a restarted AP an opportunity to reject a stale
+// association even when the radio missed its brief beacon interruption.
+static const uint32_t kIdleAnnouncementIntervalMs = 10000;
+static uint32_t idle_announcement_since_ms;
 static uint32_t rng;
 static bool initialized;
 static bool active;
@@ -174,6 +178,7 @@ static void sample(void) {
 
 static void changed(struct netif *n) {
   const ip4_addr_t *ip = netif_ip4_addr(n);
+  bool was_ready = result.ready;
   if (result.ready && (!netif_is_up(n) || !netif_is_link_up(n) ||
                        memcmp(result.lease, &ip->addr, 4))) {
     ftp_server_stop();
@@ -185,6 +190,9 @@ static void changed(struct netif *n) {
                  !result.address_conflict && first > 0 && first != 127 &&
                  first < 224 && !ip4_addr_isbroadcast(ip, n);
   if (result.ready) {
+    if (!was_ready || memcmp(result.lease, &ip->addr, 4)) {
+      idle_announcement_since_ms = milliseconds;
+    }
     result.lease_obtained = true;
     memcpy(result.lease, &netif_ip4_addr(n)->addr, 4);
   }
@@ -258,6 +266,7 @@ bool net_ip_start(const uint8_t mac[6],
     return false;
   }
   milliseconds = now_ms;
+  idle_announcement_since_ms = now_ms;
   rng = seed ? seed : 1;
   if (!initialized) {
     lwip_init();
@@ -317,6 +326,21 @@ void net_ip_tick(uint32_t now_ms) {
     sys_check_timeouts();
     mdns_finish_callbacks();
     changed(&interface);
+    // Do not compete with queued application traffic or send an address before
+    // DHCP/ACD accepts it. This is an announcement, not a reachability timeout:
+    // no reply is required, and failure never revokes IP readiness. The normal
+    // queue/credit/key barriers still control submission to the radio.
+    if (result.ready && !count &&
+        (uint32_t)(milliseconds - idle_announcement_since_ms) >=
+            kIdleAnnouncementIntervalMs) {
+      // Rate-limit allocation failure too; never retry on every service tick.
+      idle_announcement_since_ms = milliseconds;
+      if (etharp_gratuitous(&interface) == ERR_OK) {
+        ++result.idle_announcements_queued;
+      } else {
+        ++result.idle_announcements_failed;
+      }
+    }
     sample();
   }
 }
@@ -366,6 +390,7 @@ void net_ip_tx_submitted(void) {
     return;
   }
   ++result.tx_submitted;
+  idle_announcement_since_ms = milliseconds;
   result.tx_bytes += lengths[head];
   memset(tx[head], 0, lengths[head]);
   lengths[head] = 0;

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: GPL-3.0-only
  * Copyright fincs, devkitPro (Calico reference algorithms, ZPL-2.1).
  * Modified/reimplemented for firmftp 2026-10-06: synchronous bounded polling,
  * cancellation, validated CIS, one-bit clock, identification-only allowlist.

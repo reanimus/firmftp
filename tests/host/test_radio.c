@@ -1,7 +1,8 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "radio.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static uint16_t u16(const uint8_t *p) {
@@ -27,7 +28,7 @@ typedef struct {
   RadioFirmware firmware;
   WifiConfig config;
   SdioResult identity;
-  uint8_t blobs[4][8], bmi[16], queue[16][128], address[4], data[4], block[2];
+  uint8_t blobs[4][8], bmi[16], queue[32][128], address[4], data[4], block[2];
   unsigned bmi_at;
   unsigned bmi_size;
   unsigned head;
@@ -39,9 +40,16 @@ typedef struct {
   unsigned execute;
   unsigned done;
   unsigned scans;
+  WifiConfig probe_slots[6];
+  WifiConfig hidden_profiles[6];
+  bool active_scan, hidden, stale_scan_events, malformed_hidden;
+  unsigned hidden_count, probe_writes, fail_probe_write, stall_scan_number;
+  unsigned scan_slots[4];
   unsigned disconnects;
   unsigned key_deletes;
   unsigned channel_sets;
+  unsigned stream_creates;
+  bool fail_data;
   uint32_t clock;
   uint32_t step;
   uint32_t target_version;
@@ -69,6 +77,8 @@ typedef struct {
   uint8_t control_endpoint;
   unsigned network_count;
   bool cancel_in_transfer;
+  bool target_fault;
+  unsigned status_reads;
 } Fake;
 
 static void setup(Fake *f) {
@@ -100,12 +110,12 @@ static void setup(Fake *f) {
 }
 
 static void queue(Fake *f, unsigned ep, const uint8_t *body, size_t size) {
-  if (f->tail == 16 && f->head) {
+  if (f->tail == 32 && f->head) {
     memmove(f->queue, f->queue + f->head, (f->tail - f->head) * 128);
     f->tail -= f->head;
     f->head = 0;
   }
-  assert(f->tail < 16 && size + 6 <= 128);
+  assert(f->tail < 32 && size + 6 <= 128);
   uint8_t *p = f->queue[f->tail++];
   memset(p, 0, 128);
   p[0] = (uint8_t)ep;
@@ -113,23 +123,52 @@ static void queue(Fake *f, unsigned ep, const uint8_t *body, size_t size) {
   memcpy(p + 6, body, size);
 }
 
-static void bss(Fake *f, unsigned index) {
-  uint8_t event[2 + 28 + 5 + 4] = {0};
+static void advertisement(Fake *f,
+                          unsigned index,
+                          const WifiConfig *name,
+                          bool response) {
+  uint8_t event[2 + 28 + 2 + 32 + 4] = {0};
   p16(event, 0x1004);
   uint8_t *p = event + 2;
   p16(p, 2412);
-  p[2] = 1;
+  p[2] = response ? 2 : 1;
   p16(p + 4, (uint16_t)-42);
   p[6] = 2;
   p[11] = (uint8_t)(index + 1);
   p16(p + 26, 16);
   p[28] = 0;
-  p[29] = 3;
-  memcpy(p + 30, "AP!", 3);
-  p[33] = 48;
-  p[34] = 2;
-  p[35] = 1;
-  queue(f, f->control_endpoint, event, sizeof(event));
+  unsigned length = name ? name->ssid_length : 0;
+  p[29] = (uint8_t)length;
+  if (length) {
+    memcpy(p + 30, name->ssid, length);
+  }
+  p[30 + length] = 48;
+  p[31 + length] = 2;
+  p[32 + length] = 1;
+  if (response && f->malformed_hidden) {
+    p[29] = 255;
+  }
+  queue(f, f->control_endpoint, event, 2 + 28 + 2 + length + 4);
+}
+
+static void bss(Fake *f, unsigned index) {
+  const WifiConfig visible = {.ssid_length = 3, .ssid = {'A', 'P', '!'}};
+  advertisement(f, index, &visible, false);
+}
+
+static void hidden_advertisements(Fake *f) {
+  for (unsigned i = 0; i < f->hidden_count; ++i) {
+    advertisement(f, i, NULL, false);  // A hidden beacon never supplies a name.
+    for (unsigned slot = 1; f->active_scan && slot <= 5; ++slot) {
+      const WifiConfig *probe = &f->probe_slots[slot];
+      const WifiConfig *profile = &f->hidden_profiles[i];
+      if (probe->ssid_length == profile->ssid_length &&
+          !memcmp(probe->ssid, profile->ssid, profile->ssid_length)) {
+        advertisement(f, i, profile, true);
+        break;
+      }
+    }
+  }
 }
 
 static SdioError transfer(
@@ -197,8 +236,10 @@ static SdioError transfer(
     return SDIO_OK;
   }
   if (address == 0x400 && !write) {
+    ++f->status_reads;
     assert(size == 16);
     memset(p, 0, size);
+    p[3] = f->target_fault;
     if (f->head < f->tail && !f->htc_stall) {
       p[0] = 1;
       p[5] = 1;
@@ -283,6 +324,9 @@ static SdioError transfer(
   }
   if (p[0] ==
       2) { /* Independent check of data endpoint, block padding and payload. */
+    if (f->fail_data) {
+      return SDIO_DATA_TIMEOUT;
+    }
     if (u16(p + 2) == 2) {
       assert(size == 128 && p[1] == 1 && !p[4] && !p[5] && !p[6] && p[7] == 2);
       for (size_t i = 8; i < size; ++i) {
@@ -360,24 +404,59 @@ static SdioError transfer(
       for (unsigned i = 0; i < count; ++i) {
         assert(u16(body + 20 + 2 * i) == 2412 + 5 * i);
       }
+      if (f->hidden && f->scans < 4) {
+        for (unsigned slot = 1; slot <= 5; ++slot) {
+          f->scan_slots[f->scans] += !!f->probe_slots[slot].ssid_length;
+        }
+        assert(!f->probe_slots[0].ssid_length);
+      }
       ++f->scans; /* Surplus word is never included in the scan list. */
-      if (!f->scan_stall) {
+      if (!f->scan_stall && f->scans != f->stall_scan_number) {
         if (f->malformed_neighbor) {
           bss(f, 99);
           // Corrupt the SSID IE length inside otherwise valid HTC/WMI framing.
           f->queue[f->tail - 1][6 + 2 + 29] = 255;
         }
-        for (unsigned i = 0; i < f->network_count; ++i) {
-          bss(f, i);
+        if (f->hidden) {
+          hidden_advertisements(f);
+        } else {
+          for (unsigned i = 0; i < f->network_count; ++i) {
+            bss(f, i);
+          }
         }
         uint8_t complete[6] = {0x0a, 0x10};
         p32(complete + 2, f->bad_scan ? 1 : 0);
         queue(f, f->control_endpoint, complete, 6);
+        if (f->stale_scan_events) {
+          queue(f, f->control_endpoint, complete, 6);
+          bss(f, 99);
+        }
       }
+    } else if (cmd == 0x0a) {
+      assert(length == 37 && body[2] <= 5 && body[3] <= 1 && body[4] <= 32);
+      assert(body[3] ? (body[2] && body[4]) : !body[4]);
+      for (unsigned i = body[4]; i < 32; ++i) {
+        assert(!body[5 + i]);
+      }
+      if (++f->probe_writes == f->fail_probe_write) {
+        return SDIO_CANCELLED;
+      }
+      WifiConfig *probe = &f->probe_slots[body[2]];
+      memset(probe, 0, sizeof(*probe));
+      probe->ssid_length = body[4];
+      memcpy(probe->ssid, body + 5, body[4]);
     } else if (cmd == 8) {
-      assert(length == 22 && !(body[13] & 4) && u16(body + 10) == 200);
+      assert(length == 22 && u16(body + 10) == 200);
+      f->active_scan = (body[13] & 4) != 0;
+      assert(body[13] == (f->active_scan ? 0x14 : 0x10));
+      assert(u16(body + 16) == (f->active_scan ? 3 : 0));
+      assert(!u16(body + 8) && !u16(body + 14));
     } else if (cmd == 9) {
       assert(length == 10 && body[2] == 1);
+    } else if (cmd == 5) {
+      uint8_t expected[63] = {[8] = 0x88, [9] = 0x13, [61] = 0xff};
+      assert(length == 65 && !memcmp(body + 2, expected, sizeof(expected)));
+      ++f->stream_creates;
     } else if (cmd == 3) {
       assert(length == 2);
       ++f->disconnects;
@@ -513,7 +592,7 @@ static void rescan_tests(void) {
       radio_run(
           &r, &link, &f.identity, &f.profile, &f.firmware, &f.config, NULL) ==
       RADIO_OK);
-  assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_ARGUMENT);
+  assert(radio_rescan(&r, &f.config, NULL, NULL, NULL) == RADIO_ARGUMENT);
   assert(radio_begin_service(&r, 900000));
   unsigned writes = f.ram_writes, uploaded = f.uploads;
   uint32_t start = r.service_start;
@@ -523,17 +602,18 @@ static void rescan_tests(void) {
   uint8_t complete[6] = {0x0a, 0x10};
   queue(&f, f.control_endpoint, complete, sizeof(complete));
   unsigned observed[3] = {0};
-  assert(radio_rescan(&r, &f.config, observe, observed) == RADIO_OK);
+  assert(radio_rescan(&r, &f.config, observe, observed, NULL) == RADIO_OK);
   assert(!r.recovering && r.recovery_discarded == 1 &&
          r.result.target_count == 1);
   assert(observed[0] == 0 && observed[1] == 1 && observed[2] == 1);
   for (unsigned i = 0; i < 16; ++i) {
     f.network_count = 0;
-    assert(radio_rescan(&r, &f.config, observe, observed) == RADIO_NO_NETWORKS);
+    assert(radio_rescan(&r, &f.config, observe, observed, NULL) ==
+           RADIO_NO_NETWORKS);
     assert(!r.result.ap_count && !r.result.target_count);
   }
   f.network_count = 1;
-  assert(radio_rescan(&r, &f.config, observe, observed) == RADIO_OK);
+  assert(radio_rescan(&r, &f.config, observe, observed, NULL) == RADIO_OK);
   assert(f.scans == 19 && f.disconnects == 18 && f.key_deletes == 72 &&
          f.channel_sets == 18);
   assert(f.ram_writes == writes && f.uploads == uploaded && f.done == 1 &&
@@ -541,10 +621,10 @@ static void rescan_tests(void) {
   assert(r.service_start ==
          start); /* Live transport/session deadline is retained. */
   f.scan_stall = true;
-  assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_SCAN_TIMEOUT);
+  assert(radio_rescan(&r, &f.config, NULL, NULL, NULL) == RADIO_SCAN_TIMEOUT);
   assert(!r.recovering);
   unsigned calls = f.io_calls;
-  assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_ARGUMENT &&
+  assert(radio_rescan(&r, &f.config, NULL, NULL, NULL) == RADIO_ARGUMENT &&
          calls == f.io_calls);
   setup(&f);
   f.return_credit = true;
@@ -555,7 +635,7 @@ static void rescan_tests(void) {
   assert(radio_begin_service(&r, 900000));
   f.cancel = true;
   calls = f.io_calls;
-  assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_CANCELLED &&
+  assert(radio_rescan(&r, &f.config, NULL, NULL, NULL) == RADIO_CANCELLED &&
          calls == f.io_calls);
   setup(&f);
   f.return_credit = true;
@@ -566,7 +646,7 @@ static void rescan_tests(void) {
   assert(radio_begin_service(&r, 900000));
   const uint8_t malformed[3] = {0x0a, 0x10, 0};
   queue(&f, 0, malformed, sizeof(malformed));
-  assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_HTC_FORMAT &&
+  assert(radio_rescan(&r, &f.config, NULL, NULL, NULL) == RADIO_HTC_FORMAT &&
          !r.recovering);
 }
 
@@ -593,30 +673,31 @@ static void persistent_scan_tests(void) {
   unsigned uploads = f.uploads;
   for (unsigned i = 0; i < 100; ++i) {
     f.clock += 3600000;
-    assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_NO_NETWORKS);
+    assert(radio_rescan(&r, &f.config, NULL, NULL, NULL) == RADIO_NO_NETWORKS);
   }
   f.clock = UINT32_MAX - 5000;
   f.network_count = 1;
-  assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_OK);
+  assert(radio_rescan(&r, &f.config, NULL, NULL, NULL) == RADIO_OK);
   assert(f.uploads == uploads && r.service_active && !r.service_ms);
   // Saved-profile selection is outside the transport: empty SSID scans still
   // report events. The application resolves AP_UNCONFIGURED after observing
   // its own profile set, then continues the same live transport.
   WifiConfig wildcard = {0};
   unsigned observed[3] = {0};
-  assert(radio_rescan(&r, &wildcard, observe, observed) ==
+  assert(radio_rescan(&r, &wildcard, observe, observed, NULL) ==
          RADIO_AP_UNCONFIGURED);
   assert(observed[1] && observed[2]);
   r.result.error = RADIO_AP_NOT_FOUND;
   f.network_count = 0;
-  assert(radio_rescan(&r, &wildcard, observe, observed) == RADIO_NO_NETWORKS);
+  assert(radio_rescan(&r, &wildcard, observe, observed, NULL) ==
+         RADIO_NO_NETWORKS);
   f.network_count = 1;
-  assert(radio_rescan(&r, &wildcard, observe, observed) ==
+  assert(radio_rescan(&r, &wildcard, observe, observed, NULL) ==
          RADIO_AP_UNCONFIGURED);
   r.result.error = RADIO_OK;
   assert(f.uploads == uploads && r.service_active);
   f.cancel = true;
-  assert(radio_rescan(&r, &f.config, NULL, NULL) == RADIO_CANCELLED);
+  assert(radio_rescan(&r, &f.config, NULL, NULL, NULL) == RADIO_CANCELLED);
 }
 
 static void malformed_scan_observations(void) {
@@ -643,15 +724,17 @@ static void malformed_scan_observations(void) {
                             &f.config,
                             NULL,
                             observe,
-                            counts) == RADIO_OK);
+                            counts,
+                            NULL) == RADIO_OK);
   assert(counts[0] == 1 && counts[1] == 1 && counts[2] == 1);
   assert(r.result.rejected_bss == 1 && r.result.ap_count == 1);
   assert(radio_begin_service(&r, 0));
-  assert(radio_rescan(&r, &f.config, observe, counts) == RADIO_OK);
+  assert(radio_rescan(&r, &f.config, observe, counts, NULL) == RADIO_OK);
   assert(counts[0] == 1 && counts[1] == 2 && counts[2] == 2 &&
          r.result.rejected_bss == 1 && r.result.ap_count == 1);
   f.network_count = 0;
-  assert(radio_rescan(&r, &f.config, observe, counts) == RADIO_NO_NETWORKS);
+  assert(radio_rescan(&r, &f.config, observe, counts, NULL) ==
+         RADIO_NO_NETWORKS);
   assert(counts[1] == 2 && counts[2] == 3 && r.result.rejected_bss == 1);
 }
 
@@ -670,7 +753,8 @@ static void observed_session(void) {
                             &f.config,
                             NULL,
                             observe,
-                            counts) == RADIO_OK);
+                            counts,
+                            NULL) == RADIO_OK);
   assert(counts[0] == 1 && counts[1] == 1 && counts[2] == 1);
   unsigned before = f.io_calls;
   r.result.credit_available = 0;
@@ -691,6 +775,7 @@ static void observed_session(void) {
   assert(radio_receive(&r, 20, &ep, &p, &n) == RADIO_HTC_TIMEOUT);
   assert(radio_receive(&r, 0, &ep, &p, &n) == RADIO_ARGUMENT);
   assert(radio_control_try(&r, 3, NULL, 1) == RADIO_ARGUMENT);
+  r.best_effort_stream = true;  // This test isolates packet/credit validation.
   uint8_t data[145];
   for (unsigned i = 0; i < sizeof(data); ++i) {
     data[i] = (uint8_t)i;
@@ -1258,14 +1343,14 @@ static void decoder_tests(void) {
   assert(radio_decode_wmi(&d, ready, 18) ==
          RADIO_WMI_FORMAT); /* Duplicate READY. */
   uint8_t complete[6] = {0x0a, 0x10};
-  d.result.stage = RADIO_PASSIVE_SCAN;
+  d.result.stage = RADIO_SCAN;
   assert(radio_decode_wmi(&d, complete, 6) == RADIO_OK);
   assert(radio_decode_wmi(&d, complete, 6) == RADIO_WMI_FORMAT);
   memset(&d, 0, sizeof(d));
   WifiConfig cfg = {.ssid_length = 3, .ssid = {'A', 'P', '!'}};
   d.config = &cfg;
   d.result.wmi_ready = true;
-  d.result.stage = RADIO_PASSIVE_SCAN;
+  d.result.stage = RADIO_SCAN;
   d.result.channel_count = 1;
   d.result.channels[0] = 2412;
   uint8_t event[35] = {0};
@@ -1379,7 +1464,7 @@ static void fuzz(void) {
     WifiConfig cfg = {0};
     d.config = &cfg;
     d.result.wmi_ready = true;
-    d.result.stage = RADIO_PASSIVE_SCAN;
+    d.result.stage = RADIO_SCAN;
     uint8_t ep;
     const uint8_t *body;
     size_t size;
@@ -1417,14 +1502,508 @@ static void fuzz(void) {
   }
 }
 
+typedef struct {
+  const RadioScanPlan *plan;
+  unsigned seen;
+  unsigned completions;
+} HiddenObserved;
+
+static void observe_hidden(void *ctx, const uint8_t *packet, size_t size) {
+  HiddenObserved *observed = ctx;
+  if (size >= 2 && u16(packet) == 0x100a) {
+    ++observed->completions;
+  }
+  if (size < 32 || u16(packet) != 0x1004 || packet[4] != 2) {
+    return;
+  }
+  for (unsigned i = 0; i < observed->plan->count; ++i) {
+    const WifiConfig *profile = observed->plan->networks[i];
+    if (packet[31] == profile->ssid_length &&
+        size >= 32u + profile->ssid_length &&
+        !memcmp(packet + 32, profile->ssid, profile->ssid_length)) {
+      observed->seen |= 1u << i;
+    }
+  }
+}
+
+static void directed_scan_tests(void) {
+  Fake fake;
+  RadioTransport transport;
+  setup(&fake);
+  fake.hidden = true;
+  fake.hidden_count = 6;
+  fake.return_credit = true;
+  fake.stale_scan_events = true;
+  RadioScanPlan plan = {.count = 6};
+  for (unsigned i = 0; i < 6; ++i) {
+    // Full-length binary SSIDs, including NUL: compare exact length/bytes.
+    fake.hidden_profiles[i].ssid_length = 32;
+    fake.hidden_profiles[i].ssid[0] = (uint8_t)i;
+    fake.hidden_profiles[i].ssid[31] = (uint8_t)(0x80 + i);
+    plan.networks[i] = &fake.hidden_profiles[i];
+  }
+  fake.config = fake.hidden_profiles[0];
+  SdioLink link = {&fake,
+                   transfer,
+                   direct,
+                   clock_ticks,
+                   cancelled,
+                   1,
+                   begin_service,
+                   NULL,
+                   NULL};
+  HiddenObserved observed = {.plan = &plan};
+  assert(radio_run_observed(&transport,
+                            &link,
+                            &fake.identity,
+                            &fake.profile,
+                            &fake.firmware,
+                            &fake.config,
+                            NULL,
+                            observe_hidden,
+                            &observed,
+                            &plan) == RADIO_OK);
+  assert(fake.scans == 2 && fake.scan_slots[0] == 5 && fake.scan_slots[1] == 1);
+  assert(observed.seen == 63 && observed.completions == 2);
+  assert(transport.result.ap_count == 6 && transport.result.target_count == 1);
+  for (unsigned i = 0; i < 6; ++i) {
+    assert(!fake.probe_slots[i].ssid_length);
+  }
+  assert(!transport.recovering && radio_begin_service(&transport, 0));
+  // Configuration change: duplicate SSIDs consume one probe slot, and stale
+  // batch/completion data cannot supply names to the new observer.
+  plan.count = 2;
+  plan.networks[0] = plan.networks[1] = &fake.hidden_profiles[5];
+  fake.config = fake.hidden_profiles[5];
+  observed.seen = observed.completions = 0;
+  assert(radio_rescan(
+             &transport, &fake.config, observe_hidden, &observed, &plan) ==
+         RADIO_OK);
+  assert(fake.scans == 3 && fake.scan_slots[2] == 1);
+  assert(observed.seen == 3 && observed.completions == 1);
+  for (unsigned i = 0; i < 6; ++i) {
+    assert(!fake.probe_slots[i].ssid_length);
+  }
+  // Empty plans are truly passive. Hidden beacons cannot inherit a previously
+  // probed name, and malformed directed responses cannot select the target.
+  fake.stale_scan_events = false;
+  observed.seen = observed.completions = 0;
+  assert(
+      radio_rescan(&transport, &fake.config, observe_hidden, &observed, NULL) ==
+      RADIO_AP_NOT_FOUND);
+  assert(!fake.active_scan && !observed.seen);
+  fake.malformed_hidden = true;
+  assert(radio_rescan(
+             &transport, &fake.config, observe_hidden, &observed, &plan) ==
+         RADIO_AP_NOT_FOUND);
+  assert(!observed.seen && transport.result.rejected_bss == 1);
+  // Missing completion of batch two must fail the whole discovery cycle even
+  // if batch one already supplied a usable candidate.
+  for (unsigned failure = 0; failure < 3; ++failure) {
+    setup(&fake);
+    fake.hidden = true;
+    fake.hidden_count = 6;
+    fake.return_credit = true;
+    plan.count = 6;
+    for (unsigned i = 0; i < 6; ++i) {
+      fake.hidden_profiles[i] = fake.config;
+      fake.hidden_profiles[i].ssid[2] += (uint8_t)i;
+      plan.networks[i] = &fake.hidden_profiles[i];
+    }
+    fake.stall_scan_number = failure == 0 ? 2 : 0;
+    fake.fail_probe_write = failure == 1 ? 3 : failure == 2 ? 13 : 0;
+    observed = (HiddenObserved){.plan = &plan};
+    RadioError error = radio_run_observed(&transport,
+                                          &link,
+                                          &fake.identity,
+                                          &fake.profile,
+                                          &fake.firmware,
+                                          &fake.config,
+                                          NULL,
+                                          observe_hidden,
+                                          &observed,
+                                          &plan);
+    assert(error == (failure == 0 ? RADIO_SCAN_TIMEOUT : RADIO_CANCELLED));
+    assert(!radio_begin_service(&transport, 0));
+    assert(failure ? true : (observed.seen == 31 && observed.completions == 1));
+  }
+  setup(&fake);
+  plan.count = 7;
+  assert(radio_run_observed(&transport,
+                            &link,
+                            &fake.identity,
+                            &fake.profile,
+                            &fake.firmware,
+                            &fake.config,
+                            NULL,
+                            NULL,
+                            NULL,
+                            &plan) == RADIO_ARGUMENT &&
+         !fake.io_calls);
+  plan.count = 1;
+  plan.networks[0] = NULL;
+  assert(radio_run_observed(&transport,
+                            &link,
+                            &fake.identity,
+                            &fake.profile,
+                            &fake.firmware,
+                            &fake.config,
+                            NULL,
+                            NULL,
+                            NULL,
+                            &plan) == RADIO_ARGUMENT &&
+         !fake.io_calls);
+  fake.config.ssid_length = 0;
+  plan.networks[0] = &fake.config;
+  assert(radio_run_observed(&transport,
+                            &link,
+                            &fake.identity,
+                            &fake.profile,
+                            &fake.firmware,
+                            &fake.config,
+                            NULL,
+                            NULL,
+                            NULL,
+                            &plan) == RADIO_ARGUMENT &&
+         !fake.io_calls);
+}
+
+// Exercise production transport state through actual mailbox/event handling,
+// with the same live owner across rescans. Both trace-enabled/disabled builds
+// run this; diagnostic bookkeeping must never control protocol behavior.
+static void stream_lifetime_tests(void) {
+  Fake fake;
+  RadioTransport transport;
+  setup(&fake);
+  fake.return_credit = true;
+  SdioLink link = {&fake,
+                   transfer,
+                   direct,
+                   clock_ticks,
+                   cancelled,
+                   1,
+                   begin_service,
+                   NULL,
+                   NULL};
+  assert(radio_run(&transport,
+                   &link,
+                   &fake.identity,
+                   &fake.profile,
+                   &fake.firmware,
+                   &fake.config,
+                   NULL) == RADIO_OK);
+  assert(radio_begin_service(&transport, 0));
+  const uint8_t stream[63] = {[8] = 0x88, [9] = 0x13, [61] = 0xff};
+  assert(!transport.best_effort_stream);
+  fake.io_error = true;
+  assert(radio_control_try(&transport, 5, stream, sizeof(stream)) == RADIO_IO);
+  assert(!transport.best_effort_stream && !fake.stream_creates);
+  fake.io_error = false;
+  assert(radio_control_try(&transport, 5, stream, sizeof(stream)) == RADIO_OK);
+  assert(transport.best_effort_stream && fake.stream_creates == 1);
+  unsigned writes = fake.writes;
+  assert(radio_control_try(&transport, 5, stream, sizeof(stream)) == RADIO_OK);
+  assert(fake.writes == writes);  // No duplicate CREATE, even across reconnect.
+  assert(radio_rescan(&transport, &fake.config, NULL, NULL, NULL) == RADIO_OK);
+  assert(transport.best_effort_stream && fake.stream_creates == 1);
+  assert(radio_control_try(&transport, 5, stream, sizeof(stream)) == RADIO_OK);
+  assert(fake.stream_creates == 1);
+
+  uint8_t endpoint;
+  const uint8_t *packet;
+  size_t bytes;
+  // Drain queued credit reports before injecting each notification.
+  while (radio_receive(&transport, 1, &endpoint, &packet, &bytes) == RADIO_OK) {
+  }
+  uint8_t timeout[7] = {7, 0x10, 0, 0, 0, 0, 0};
+  for (unsigned variant = 0; variant < 5; ++variant) {
+    timeout[5] = variant == 2 ? 4 : variant == 3 ? 1 : 0;
+    size_t length = variant == 0 ? 2 : variant == 1 ? 7 : 6;
+    queue(&fake, fake.control_endpoint, timeout, length);
+    assert(radio_receive(&transport, 1, &endpoint, &packet, &bytes) ==
+           RADIO_OK);
+    assert(transport.best_effort_stream == (variant != 4));
+  }
+
+  // A SYNC barrier does not manufacture a stream after timeout.
+  writes = fake.stream_creates;
+  assert(radio_data_try(&transport, 2, (uint8_t[]){0, 2}, 2) == RADIO_OK);
+  assert(!transport.best_effort_stream && fake.stream_creates == writes);
+  uint8_t data[145];
+  for (unsigned i = 0; i < sizeof(data); ++i) {
+    data[i] = (uint8_t)i;
+  }
+  uint16_t saved_credits = transport.result.credit_available;
+  transport.result.credit_available = 2;  // Data needs two, CREATE needs one.
+  writes = fake.writes;
+  assert(radio_data_try(&transport, 2, data, sizeof(data)) ==
+         RADIO_HTC_CREDITS);
+  assert(fake.writes == writes && !transport.best_effort_stream);
+  transport.result.credit_available = saved_credits;
+  assert(radio_data_try(&transport, 2, data, sizeof(data)) == RADIO_OK);
+  assert(transport.best_effort_stream && fake.stream_creates == 2);
+  assert(radio_data_try(&transport, 2, data, sizeof(data)) == RADIO_OK);
+  assert(fake.stream_creates == 2);
+
+  // An expiry received inside rescan must also clear the retained state.
+  queue(&fake, fake.control_endpoint, timeout, 6);
+  assert(radio_rescan(&transport, &fake.config, NULL, NULL, NULL) == RADIO_OK);
+  assert(!transport.best_effort_stream);
+  fake.fail_data = true;
+  assert(radio_data_try(&transport, 2, data, sizeof(data)) == RADIO_IO);
+  assert(transport.best_effort_stream && fake.stream_creates == 3);
+  // CREATE succeeded even though payload submission failed; retain its state.
+  fake.fail_data = false;
+  assert(radio_data_try(&transport, 2, data, sizeof(data)) == RADIO_OK);
+  assert(fake.stream_creates == 3);
+
+  setup(&fake);
+  assert(radio_run(&transport,
+                   &link,
+                   &fake.identity,
+                   &fake.profile,
+                   &fake.firmware,
+                   &fake.config,
+                   NULL) == RADIO_OK);
+  assert(!transport.best_effort_stream);  // Full bootstrap invalidates state.
+  puts(
+      "Radio stream lifetime: reconnect, expiry, credits and failed writes "
+      "passed");
+}
+
+#if FIRMFTP_RADIO_TRACE
+static SdioError fail_second_chunk(
+    void *ctx, bool write, uint32_t address, uint8_t *data, size_t bytes) {
+  unsigned *calls = ctx;
+  (void)data;
+  assert(write && bytes == 512 && address == 0xb80u + *calls * 512u);
+  return ++*calls == 2 ? SDIO_DATA_TIMEOUT : SDIO_OK;
+}
+
+static uint32_t trace_ticks(void *ctx) {
+  return *(unsigned *)ctx;
+}
+
+static bool trace_cancel(void *ctx) {
+  (void)ctx;
+  return false;
+}
+
+static void trace_tests(void) {
+  Fake fake;
+  RadioTransport transport;
+  setup(&fake);
+  SdioLink link = {&fake,
+                   transfer,
+                   direct,
+                   clock_ticks,
+                   cancelled,
+                   1,
+                   begin_service,
+                   NULL,
+                   NULL};
+  assert(radio_run(&transport,
+                   &link,
+                   &fake.identity,
+                   &fake.profile,
+                   &fake.firmware,
+                   &fake.config,
+                   NULL) == RADIO_OK);
+  assert(radio_begin_service(&transport, 0));
+  const uint8_t timeout[] = {7, 16, 0, 0, 0, 0};
+  fake.head = fake.tail = 0;
+  queue(&fake, fake.control_endpoint, timeout, sizeof(timeout));
+  uint8_t endpoint;
+  const uint8_t *packet;
+  size_t bytes;
+  transport.trace.observed_streams = 1;
+  assert(radio_receive(&transport, 1, &endpoint, &packet, &bytes) == RADIO_OK);
+  assert(transport.trace.stream_timeouts == 1 &&
+         transport.trace.observed_streams == 0);
+  assert(radio_trace_at(&transport.trace, transport.trace.count - 1)->id ==
+         0x1007);
+  radio_trace_event(&transport, timeout, 2);
+  assert(transport.trace.malformed_timeouts == 1 && !transport.trace.frozen);
+
+  // An already-faulted target is deliberately still checked only at the
+  // existing uncached status read. Instrumentation must not change I/O order.
+  fake.head = fake.tail = 0;
+  queue(&fake, fake.control_endpoint, timeout, sizeof(timeout));
+  transport.lookahead = u32(fake.queue[0]);
+  fake.target_fault = true;
+  fake.status_reads = 0;
+  assert(radio_receive(&transport, 1, &endpoint, &packet, &bytes) == RADIO_OK);
+  assert(fake.status_reads == 0 && transport.trace.rx_cached);
+  queue(&fake, fake.control_endpoint, timeout, sizeof(timeout));
+  uint32_t pending = u32(fake.queue[fake.head]);
+  assert(radio_receive(&transport, 1, &endpoint, &packet, &bytes) ==
+         RADIO_TARGET_ERROR);
+  assert(fake.status_reads == 1 && transport.trace.frozen &&
+         transport.trace.status_valid && transport.trace.lookahead_valid == 1 &&
+         transport.trace.status_lookahead == pending);
+  RadioTrace frozen = transport.trace;
+  radio_trace_clock(&transport, 999999);
+  radio_trace_record(&transport, RADIO_TRACE_RESCAN_BEGIN, 0, 0, 0, 0, 0);
+  radio_trace_event(&transport, timeout, sizeof(timeout));
+  radio_trace_status(&transport, (const uint8_t[16]){0});
+  assert(!memcmp(&frozen, &transport.trace, sizeof(frozen)));
+
+  // Timer wrapping, ring eviction and a preserved reconnect boundary.
+  memset(&transport, 0, sizeof(transport));
+  const SdioLink clock = {.ticks_per_ms = 1};
+  transport.link = &clock;
+  radio_trace_clock(&transport, UINT32_MAX - 5);
+  radio_trace_clock(&transport, 3);
+  radio_trace_record(&transport, RADIO_TRACE_RESCAN_BEGIN, 0, 0, 0, 0, 1);
+  assert(transport.trace.before_rescan.ms == 9 &&
+         transport.trace.before_rescan.generation == 1);
+  for (unsigned i = 0; i < RADIO_TRACE_CAPACITY + 10; ++i) {
+    radio_trace_record(&transport, RADIO_TRACE_PHASE, i, 0, 0, 0, 0);
+  }
+  assert(transport.trace.count == RADIO_TRACE_CAPACITY &&
+         transport.trace.overwritten == 11 &&
+         radio_trace_at(&transport.trace, 0)->sequence == 12 &&
+         radio_trace_at(&transport.trace, RADIO_TRACE_CAPACITY) == NULL &&
+         transport.trace.before_rescan.sequence == 1);
+
+  // The recorder copies only allowlisted command fields, never a key or a
+  // configured network name. Failed submission must not claim stream creation.
+  transport.result.wmi_ready = true;
+  transport.result.control_endpoint = 1;
+  uint8_t key[53];
+  memset(key, 0xab, sizeof(key));
+  p16(key, 0x16);
+  key[2] = 2;
+  key[3] = 4;
+  key[4] = 1;
+  radio_trace_tx(&transport, false, 1, key, sizeof(key), 0);
+  radio_trace_tx(&transport, true, 1, key, sizeof(key), 0);
+  const RadioTraceRecord *last =
+      radio_trace_at(&transport.trace, RADIO_TRACE_CAPACITY - 1);
+  assert(last->id == 0x16 && last->value == 0x010402 && last->bytes == 51 &&
+         transport.trace.last_tx_end == last->sequence);
+  for (size_t i = 0; i + 8 <= sizeof(transport.trace); ++i) {
+    assert(memcmp((const uint8_t *)&transport.trace + i, key + 10, 8));
+  }
+  uint8_t stream[65] = {5};
+  stream[63] = 0xff;
+  radio_trace_tx(&transport, true, 1, stream, sizeof(stream), RADIO_CANCELLED);
+  assert(!transport.trace.observed_streams);
+  radio_trace_tx(&transport, true, 1, stream, sizeof(stream), RADIO_OK);
+  assert(transport.trace.observed_streams == 1);
+  radio_trace_event(&transport, timeout, sizeof(timeout));
+  assert(!transport.trace.observed_streams);
+  uint8_t eapol[40] = {0};
+  memcpy(eapol + 16, (const uint8_t[]){0xaa, 0xaa, 3, 0, 0, 0, 0x88, 0x8e}, 8);
+  eapol[25] = 3;
+  eapol[30] = 0x8a;
+  radio_trace_data_rx(&transport, 2, eapol, sizeof(eapol));
+  last = radio_trace_at(&transport.trace, transport.trace.count - 1);
+  assert(last->kind == RADIO_TRACE_DATA_RX && last->id == 2 &&
+         last->value == 0x8a03);
+
+  // A snapshot respects sink filtering and does not mutate capture state.
+  char history[8192];
+  EventLog log;
+  event_log_init(&log, 0, history, sizeof(history));
+  event_log_level(&log, LOG_INFO);
+  uint64_t before = log.next;
+  radio_trace_log(&transport, &log);
+  assert(log.next == before);
+  event_log_level(&log, LOG_DEBUG);
+  frozen = transport.trace;
+  radio_trace_log(&transport, &log);
+  assert(log.next > before &&
+         !memcmp(&frozen, &transport.trace, sizeof(frozen)));
+
+  // A complete expanded recorder must reach the file FIFO without depending
+  // on SD progress. Diagnostics remain best effort, not blocking backpressure.
+  LogFile *file_log = malloc(sizeof(*file_log));
+  assert(file_log);
+  event_log_init(&log, 0, history, sizeof(history));
+  event_log_levels(&log, LOG_INFO, LOG_DEBUG);
+  const LogIo no_io = {0};
+  log_file_init(file_log, &log, &no_io, true, 0);
+  assert(event_log_diagnostics_begin(&log, false));
+  radio_trace_log(&transport, &log);
+  assert(!log.diagnostic_file_dropped && !file_log->failed &&
+         !file_log->pending && file_log->cursor == 0 &&
+         file_log->queued > 1024 * 1024 && file_log->queued < LOG_QUEUE);
+  file_log->queue[file_log->queued] = 0;
+  unsigned exported = 0;
+  const char *position = file_log->queue;
+  while ((position = strstr(position, "radio trace: record #"))) {
+    ++exported;
+    ++position;
+  }
+  assert(exported == RADIO_TRACE_CAPACITY);
+  char expected[64];
+  snprintf(expected,
+           sizeof(expected),
+           "record #%lu ",
+           (unsigned long)radio_trace_at(&transport.trace, 0)->sequence);
+  assert(strstr(file_log->queue, expected));
+  snprintf(
+      expected,
+      sizeof(expected),
+      "record #%lu ",
+      (unsigned long)radio_trace_at(&transport.trace, RADIO_TRACE_CAPACITY - 1)
+          ->sequence);
+  assert(strstr(file_log->queue, expected));
+  event_log_diagnostics_end(&log);
+  log.file = NULL;
+  free(file_log);
+
+  // Partial mailbox failure records the completed prefix before cleanup; no
+  // successful transfer or spent credit is manufactured from that prefix.
+  memset(&transport, 0, sizeof(transport));
+  unsigned calls = 0;
+  const SdioLink partial = {.ctx = &calls,
+                            .transfer = fail_second_chunk,
+                            .ticks = trace_ticks,
+                            .cancel = trace_cancel,
+                            .ticks_per_ms = 1};
+  transport.link = &partial;
+  transport.service_active = true;
+  transport.result.wmi_ready = true;
+  transport.result.credit_size = 1544;
+  transport.result.credit_total = transport.result.credit_available = 10;
+  transport.result.endpoints[2] = (RadioEndpoint){0x101, 1536, 0};
+  transport.best_effort_stream = true;  // Isolate partial mailbox failure.
+  uint8_t data[1100] = {0};
+  assert(radio_data_try(&transport, 2, data, sizeof(data)) == RADIO_IO);
+  assert(calls == 2 && transport.trace.frozen &&
+         transport.trace.mailbox_bytes == 1106 &&
+         transport.trace.mailbox_padded == 1152 &&
+         transport.trace.mailbox_completed == 512 &&
+         transport.result.credit_available == 10 &&
+         !transport.result.tx_packets);
+  last = radio_trace_at(&transport.trace, transport.trace.count - 1);
+  assert(last->kind == RADIO_TRACE_IO_FAILURE && last->value == 0xd80 &&
+         last->result == SDIO_DATA_TIMEOUT);
+  puts(
+      "Radio trace: cached fault/status, timeout metadata, ring/freeze, "
+      "timer wrap, privacy and filtered output passed");
+}
+#endif
+
 int main(void) {
+#if FIRMFTP_RADIO_TRACE
+  trace_tests();
+#else
+  unsigned side_effect = 0;
+  radio_trace_record(++side_effect);
+  assert(!side_effect);  // Disabled diagnostics do not evaluate arguments.
+#endif
   hashes_lz_config();
   firmware_versions();
   integration();
   observed_session();
   malformed_scan_observations();
   service_tests();
+  stream_lifetime_tests();
   rescan_tests();
+  directed_scan_tests();
   persistent_scan_tests();
   htc_diagnostics();
   endpoint_capacity();

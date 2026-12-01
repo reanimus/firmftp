@@ -1,6 +1,6 @@
 #include "ff_wpa_port.h"
 
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
@@ -293,7 +293,7 @@ static void radio_stage(SdioStage s) {
 
 static void network_stage(RadioStage s) {
   stage(radio_stage_name(s), 0);
-  if (s == RADIO_PASSIVE_SCAN) {
+  if (s == RADIO_SCAN) {
     event_log(&runtime_log, LOG_INFO, "network", "Scanning for Wi-Fi networks");
   }
 }
@@ -309,6 +309,13 @@ static void log_export_root(const char *root) {
 }
 
 static void preflight_stage(WifiSessionStage s) {
+  radio_trace_record(&transport,
+                     RADIO_TRACE_PHASE,
+                     s,
+                     authentication.action_count,
+                     0,
+                     0,
+                     authentication.rx_count);
   if (s == FTP_SERVING) {
     if (!attempt_served) {
       attempt_ready = elapsed_ticks / platform_ticks_per_ms();
@@ -431,6 +438,28 @@ static bool prepare_network_credentials(void) {
       pump);
 }
 
+static const RadioScanPlan *network_scan_plan(void) {
+  // Borrow profiles from the persistent application owners; the radio never
+  // keeps a stack pointer or copies credentials. Rebuilt after each INI reload.
+  static FTP_WORK RadioScanPlan plan;
+  _Static_assert(
+      (unsigned)SAVED_NETWORK_MAX <= (unsigned)RADIO_SCAN_NETWORK_MAX,
+      "Every saved profile must fit in the directed scan plan");
+  memset(&plan, 0, sizeof(plan));
+  if (saved_networks_loaded && !absent_ap_probe) {
+    plan.count = saved_networks.count;
+    for (unsigned i = 0; i < plan.count; ++i) {
+      plan.networks[i] = &saved_networks.networks[i].wifi;
+    }
+  } else {
+    const WifiConfig *profile = absent_ap_probe ? &absent_config : &wifi_config;
+    if (profile->ssid_length) {
+      plan.networks[plan.count++] = profile;
+    }
+  }
+  return &plan;
+}
+
 static void observe_networks(void *ctx, const uint8_t *packet, size_t size) {
   if (saved_networks_loaded && !absent_ap_probe) {
     saved_networks_observe(&saved_networks, ctx, packet, size);
@@ -550,7 +579,8 @@ static void radio_continue(const SdioLink *link,
                          absent_ap_probe ? &absent_config : &wifi_config,
                          network_stage,
                          observe_networks,
-                         &connection);
+                         &connection,
+                         network_scan_plan());
   // A wildcard transport scan has no single target SSID. The profile observer
   // supplies the selection; retain transport errors for incomplete scans.
   if (saved_networks_loaded && e == RADIO_AP_UNCONFIGURED) {
@@ -594,8 +624,10 @@ static void radio_continue(const SdioLink *link,
                 &wifi_config,
                 NULL,
                 0,
-                wifi_config.security == WIFI_SECURITY_WEP ? NULL
-                                                          : selected->pmk,
+                (wifi_config.security == WIFI_SECURITY_WEP ||
+                 wifi_config.security == WIFI_SECURITY_OPEN)
+                    ? NULL
+                    : selected->pmk,
                 wifi_config.security == WIFI_SECURITY_WEP ? selected->wep_key
                                                           : NULL,
                 &material,
@@ -658,6 +690,9 @@ static void radio_continue(const SdioLink *link,
                   wifi_security_name(wifi_config.security));
         log_native_resume();
         (void)wifi_session_run(&connection, &live, preflight_stage);
+        if (connection.result.error == WIFI_WMI_ERROR) {
+          radio_trace_failure(&transport, RADIO_WMI_COMMAND_ERROR);
+        }
         log_native_pause();
       } else {
         connection.result.error = WIFI_ARGUMENT;
@@ -667,6 +702,11 @@ static void radio_continue(const SdioLink *link,
     }
     log_native_pause();
     bool clean = record_attempt();
+    if (saved_networks_loaded && !bad_pmk_probe && !absent_ap_probe &&
+        !ftp_native_memory()) {
+      saved_networks_result(
+          &saved_networks, connection.result.error, attempt_served);
+    }
     if (bad_pmk_probe || absent_ap_probe || ftp_native_memory() || pump()) {
       break;
     }
@@ -701,7 +741,11 @@ static void radio_continue(const SdioLink *link,
     connection.result.profile_known = identity_known;
     stage("RADIO RESCAN", 0);
     log_native_resume();
-    e = radio_rescan(&transport, &wifi_config, observe_networks, &connection);
+    e = radio_rescan(&transport,
+                     &wifi_config,
+                     observe_networks,
+                     &connection,
+                     network_scan_plan());
     if (saved_networks_loaded && e == RADIO_AP_UNCONFIGURED) {
       e = transport.result.error = RADIO_OK;
     }
@@ -710,8 +754,12 @@ static void radio_continue(const SdioLink *link,
   wifi_secret_clear(&material, sizeof(material));
   ftp_native_clear_credentials();
   wifi_secret_clear(&settings, sizeof(settings));
-  wifi_secret_clear(&saved_networks, sizeof(saved_networks));
-  saved_networks_loaded = false;
+  // Keep the private cache and failure order through a clean radio restart.
+  // The outer owner still erases them on terminal exit or explicit override.
+  if (pending_restart.action != RECOVERY_RESTART) {
+    wifi_secret_clear(&saved_networks, sizeof(saved_networks));
+    saved_networks_loaded = false;
+  }
   wifi_secret_clear(transport.rx, sizeof(transport.rx));
   wifi_secret_clear(transport.tx, sizeof(transport.tx));
   wifi_secret_clear(connection.mac, sizeof(connection.mac));
@@ -724,7 +772,10 @@ static void radio_continue(const SdioLink *link,
   wifi_secret_clear(&absent_config, sizeof(absent_config));
 }
 
-static Result read_file(const char *path, uint32_t capacity, uint32_t *size) {
+static Result read_configuration_file(uint32_t capacity, uint32_t *size) {
+  // ARM9 cannot access ARM11-mapped DSP constants. Keep this IPC path in AXI
+  // writable data; other storage paths already live in stack/FCRAM buffers.
+  static char path[] = "sdmc:/3ds/firmftp/firmftp.ini";
   Result res = fOpen(handle, path, FA_READ | FA_OPEN_EXISTING);
   if (res != RES_OK) {
     return res;
@@ -752,7 +803,7 @@ static Result read_file(const char *path, uint32_t capacity, uint32_t *size) {
 static bool reload_settings(void) {
   stage("RECONNECT CONFIG", recovery.retries + recovery.restarts);
   uint32_t n = 0;
-  Result res = read_file("sdmc:/3ds/firmftp/firmftp.ini", FF_CONFIG_MAX, &n);
+  Result res = read_configuration_file(FF_CONFIG_MAX, &n);
   bool parsed = !res && firmftp_config(io_buffer, n, &settings);
   wifi_secret_clear(io_buffer, sizeof(io_buffer));
   if (!parsed) {
@@ -789,7 +840,7 @@ static bool storage_before(void) {
   mounted = true;
   stage("CONFIG READ", 0);
   uint32_t n = 0;
-  res = read_file("sdmc:/3ds/firmftp/firmftp.ini", FF_CONFIG_MAX, &n);
+  res = read_configuration_file(FF_CONFIG_MAX, &n);
   if (res) {
     stage_error("FAIL CONFIG READ", res);
     return false;
@@ -1067,6 +1118,11 @@ static void diagnostics(void) {
             ? LOG_ERROR
             : LOG_DEBUG);
   }
+#if FIRMFTP_RADIO_TRACE
+  if (transport.trace.frozen) {
+    log_diagnostics("radio failure", false);
+  }
+#endif
 }
 
 // Detailed telemetry is explicit (L+R) or best-effort on exit. It appends to
@@ -1115,6 +1171,7 @@ static void log_diagnostics(const char *reason, bool force) {
             "diagnostics",
             "BEGIN detailed diagnostics: %s",
             reason);
+  radio_trace_log(&transport, &runtime_log);
   bool ok = append_log(
       "Diagnostic counters at this "
       "checkpoint\nbuild=%s\nmodel=%s\nnetwork=%s\nauthentication=SEE_"
@@ -1414,7 +1471,7 @@ static void log_diagnostics(const char *reason, bool force) {
   if (ok) {
     ok = append_log(
         "connection_attempted=%u error=%u %s stage=%u %s elapsed_ticks=%lu\n"
-        "wifi_profile=nwm-host-auth1-configured-cipher-match8-passive\n"
+        "wifi_profile=nwm-host-auth1-configured-cipher-match8-directed\n"
         "mac_seen=%u profile_known=%u selected=%u mhz=%u rssi=%d rsn_caps=%04x "
         "compatible=%u\n"
         "bss_matches=%lu eligible_events=%lu malformed_rsn=%lu "
@@ -1611,7 +1668,7 @@ static void log_diagnostics(const char *reason, bool force) {
         "static_ip=%u ip_conflict=%u\n"
         "ip_rx_frames=%lu rx_bytes=%lu rx_dropped=%lu tx_queued=%lu "
         "tx_submitted=%lu tx_bytes=%lu tx_discarded=%lu tx_full=%lu "
-        "tx_depth=%u tx_high=%u\n"
+        "tx_depth=%u tx_high=%u idle_arp_queued=%lu idle_arp_failed=%lu\n"
         "arp_received=%lu icmp_received=%lu udp_received=%lu mem_used=%lu "
         "mem_high=%lu pbuf_used=%lu pbuf_high=%lu udp_used=%lu "
         "timeouts_used=%lu\n",
@@ -1639,6 +1696,8 @@ static void log_diagnostics(const char *reason, bool force) {
         (unsigned long)ip_result->tx_full,
         ip_result->tx_depth,
         ip_result->tx_high,
+        (unsigned long)ip_result->idle_announcements_queued,
+        (unsigned long)ip_result->idle_announcements_failed,
         (unsigned long)ip_result->arp_received,
         (unsigned long)ip_result->icmp_received,
         (unsigned long)ip_result->udp_received,

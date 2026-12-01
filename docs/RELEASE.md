@@ -1,18 +1,19 @@
 # Support and release guidance
 
-firmftp is a working standalone FTP server for the documented 3DS XL/Luma3DS
-setup. No public release has been published. Support below summarizes observed
+firmftp is a working standalone FTP server with Original 3DS XL coverage and
+scoped New 3DS XL startup/service/shutdown coverage. No public release has been published. Support below summarizes observed
 coverage; it does not imply that every combination has been tested on every build.
 
 ## Supported configurations
 
 | Area | Tested coverage | Limits |
 | --- | --- | --- |
-| Console and launcher | Original 3DS XL, Luma3DS 13.4; direct cold launch, shutdown and normal boot afterward | Other Old/New 3DS and 2DS models are unverified |
+| Console and launcher | Original 3DS XL, Luma3DS 13.4; direct cold launch, shutdown and normal boot afterward. New 3DS XL identified in console logs, with Pi WPA2-AES service and verified read-only FTP download; the debug and release memory-layout smoke checks also confirm direct cold launch, safe shutdown and normal boot afterward. | Coverage is scoped to the tested builds/features; other models are unverified. No retail-model whitelist; controller/radio/firmware identity checks remain mandatory. See [SDIO](SDIO.md). |
+| ARM11 memory layout | Debug and release DSP constants and unified FCRAM newlib heap on New 3DS XL: cold launch, NAND firmware loading, verified download, log display/scrolling, shutdown and normal boot. Debug also covers aligned allocation guards and L+R diagnostics; release uses newlib directly. | Current layout/allocator on original models remains pending. These scoped smoke checks do not establish whole-heap stress behavior or AP recovery. |
 | Main network | TP-Link Omada EAP660, 2.4 GHz WPA2-CCMP on a WPA2/3 mixed SSID; DHCP, sustained transfers and AP-loss recovery | This is WPA2, not WPA3; no throughput or reconnect-time guarantee |
 | Legacy networks | FreshTomato WPA1/TKIP and WPA1/AES connection and FTP traffic; WEP-128/open-system/slot 0 with explicit settings and static IPv4 | Router model/version was not recorded; legacy rekey, WPA2/TKIP, WEP-64/152, shared-key authentication, other WEP slots and WEP DHCP/reconnect are unverified |
 | Firmware loading | NWM v11264 from SD and read-only NAND, with boot-initialized keys and with an explicit key file | The key-file test does not prove the file was necessary; other NWM/console variants are unverified |
-| Saved networks | One saved WPA2 profile with paired DHCP; explicit INI override | Multiple-profile selection, saved static IP and saved WEP connectivity need hardware coverage |
+| Saved networks | One saved WPA2 profile with paired DHCP; explicit INI override; hidden saved WPA2 startup, short-outage recovery and scoped visible-to-hidden recovery on New 3DS XL/Pi with verified downloads | Multiple-profile selection, saved static IP, saved WEP and saved Open connectivity need hardware coverage; visible-to-hidden recovery remains intermittent, including with the corrected stream command |
 | FTP/storage | Binary and ASCII integrity, resume, metadata, UTF-8 names, file management, overwrite, full-SD export, locks, cancellation and log rotation | Staged ASCII lacks a dedicated hardware check; FAT operations are not power-loss atomic |
 | Ordinary client | Transmit, including cancellation/resume, overwrite and five overlapping transfers | More than five concurrent sessions and other ordinary clients lack equivalent coverage |
 | Reliability | Mixed-transfer soak, client reconnects, AP-loss recovery, local shutdown | These checks cover specific builds and configurations, not exhaustive stress or worst-case latency |
@@ -33,9 +34,32 @@ ordinary operations and controller waits retain shorter deadlines. This is a
 practical policy, not a universal bound for pathological FAT32 layouts or failing
 SD media. [Storage timeouts](STORAGE-TIMEOUTS.md) explains its sizing and behavior.
 
-A saved-profile scan selects the strongest compatible configured candidate. A
-strongest candidate with wrong credentials can be retried repeatedly. Hidden
-SSIDs absent from passive scanning are not discovered. See
+Saved-profile selection prefers unfailed WPA2, WPA, WEP, then Open profiles, using
+signal strength within each tier. Failed connection attempts move to an oldest-first
+retry tier below unfailed profiles. This fallback has host coverage; multi-profile
+behavior remains hardware-pending. New 3DS XL/Pi WPA2-CCMP startup with an already
+hidden saved SSID and recovery after a short hidden-AP outage both passed fresh
+authenticated FTP download/hash checks. A visible-to-hidden recovery reached
+association and M1/M2 handshake progress, then the radio signaled a target
+assertion and service stopped safely. Correcting CREATE_PSTREAM to its native
+63-byte body does not eliminate this failure: with three prior group rekeys at
+30-second intervals, the original body passed and the corrected body both passed
+and failed. Matching console/wireless evidence confirms the same target-error
+pattern and clean teardown. The later implicit-stream lifetime correction has two guarded recovery passes,
+with all four handshake messages captured, verified downloads and no full radio
+restart. The expanded recorder confirms CREATE suppression across reconnect
+without eviction or file-output truncation in one check. Repeatability and the target-error cause remain unestablished; these
+checks do not establish an effect of command length on failure probability. A separate
+hidden-to-visible restart left polling alive but no disconnect event and no AP
+association; START still shut down cleanly. A post-authentication idle keepalive
+candidate failed startup with completed WPA authentication but no DHCP/IP
+reception and was withdrawn. Reverting to the previous payload restored service
+and a verified download with the same hidden AP settings. The missed-loss case
+has one subsequent recovery pass with host-generated idle ARP announcements,
+including fresh DHCP and a verified download. The triggering wireless exchange
+and repeatability remain unverified; the firmware mechanism behind the earlier
+keepalive candidate failure is unknown. Other hidden
+security modes and explicit-INI hidden profiles remain unverified. See
 [saved-network selection](SYSTEM-NETWORKS.md).
 
 WPA3/PMF, IPv6, active FTP, FTPS/SFTP, enterprise Wi-Fi, AP mode and NTP are not

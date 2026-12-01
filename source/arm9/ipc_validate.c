@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "ipc_validate.h"
 #include "ipc_handler.h"
 #include "fs.h"

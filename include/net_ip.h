@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include "net_config.h"
 #include <stdbool.h>
@@ -65,6 +65,9 @@ typedef struct {
   uint32_t tx_bytes;
   uint32_t tx_discarded;
   uint32_t tx_full;
+  // Best-effort idle ARP announcements; queued does not imply radio delivery.
+  uint32_t idle_announcements_queued;
+  uint32_t idle_announcements_failed;
   uint32_t arp_received;
   uint32_t icmp_received;
   uint32_t udp_received;
@@ -95,6 +98,10 @@ bool net_ip_start(const uint8_t mac[6],
                   uint32_t seed,
                   uint32_t now_ms,
                   const NetIpConfig *config);
+/** Run timers and queue a best-effort ARP announcement after 10 s without TX.
+ * Only a ready, empty output queue is eligible. No reply or gateway is needed;
+ * silence never invalidates the address. All output uses normal radio gating.
+ */
 void net_ip_tick(uint32_t now_ms);
 void net_ip_input(const uint8_t *p, size_t n);
 

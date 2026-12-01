@@ -92,7 +92,7 @@ network combinations remain unverified. [Maintenance](docs/MAINTENANCE.md) lists
 engineering follow-up and optional features.
 
 The [documentation index](docs/INDEX.md) links current user and implementation
-guides. The project is GPL-3.0-or-later with component notices retained; see
+guides. The project is GPL-3.0-only with component notices retained; see
 [source provenance and licenses](docs/REFERENCES.md).
 
 Client compatibility includes binary resume, MLSD/MLST/MDTM/MFMT, and UTF-8 paths

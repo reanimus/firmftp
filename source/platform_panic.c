@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "platform_panic.h"
 
 PlatformPanicResult platform_panic_prepare(const PlatformPanicIo *panic_io,

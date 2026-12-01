@@ -50,7 +50,7 @@ int main(void) {
  radio_stage(SDIO_STAGE_HOST);network_stage(RADIO_HTC_READY);
  preflight_stage(WIFI_EAPOL_WAIT);preflight_stage(WIFI_DHCP_WAIT);preflight_stage(WIFI_DHCP_BOUND);
  assert(!runtime_log.next);
- network_stage(RADIO_PASSIVE_SCAN);assert(contains("[I] network: Scanning"));
+ network_stage(RADIO_SCAN);assert(contains("[I] network: Scanning"));
  preflight_stage(WIFI_CONFIGURE);assert(contains("[I] network: Connecting"));
  preflight_stage(FTP_SERVING);assert(contains("[I] network: Connected; FTP service ready at 192.0.2.1:2121"));
  log_export_root(config.root);assert(contains("[I] FTP: Export directory: sd:/Shared files/"));

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "wifi_credentials.h"
 #include "wifi_auth.h"
 #include "firmftp_config.h"
@@ -241,6 +241,45 @@ static void device_credentials(void) {
          !e.calls);
 }
 
+static void open_credentials(void) {
+  Fake clock = {0}, device = {0};
+  WifiNonceIo io = {&clock, reserve, ticks, cancel, 1};
+  WifiEntropyIo entropy = {&device, device_word, ticks, cancel, 1};
+  WifiConfig config = {.ssid_length = 3,
+                       .ssid = {'A', 'P', '!'},
+                       .security = WIFI_SECURITY_OPEN};
+  WifiAuthMaterial material;
+  WifiCredentialResult result;
+  assert(!wifi_inline_credentials(
+      &config, NULL, 0, NULL, NULL, &io, &entropy, &material, &result));
+  assert(result.device_nonce && !zero(material.nonce, 32));
+  assert(zero(material.pmk, 32) && zero(material.wep_key, 16));
+  WifiAuth auth;
+  assert(wifi_auth_from_credentials(&auth, &config, &material));
+  assert(!wifi_auth_ready(&auth) && !wifi_auth_action(&auth));
+  assert(wifi_auth_receive(
+             &auth, (uint8_t[99]){0}, 99, (uint8_t[6]){2}, (uint8_t[6]){4}) ==
+         WIFI_AUTH_ARGUMENT);
+  assert(!auth.sm && !auth.result.key_mask);
+  wifi_auth_clear(&auth);
+  uint8_t unused_key[32] = {1};
+  assert(wifi_inline_credentials(&config,
+                                 NULL,
+                                 0,
+                                 unused_key,
+                                 NULL,
+                                 &io,
+                                 &entropy,
+                                 &material,
+                                 &result) == WIFI_CREDENTIAL_ARGUMENT);
+  assert(zero(&material, sizeof(material)));
+  device = (Fake){.fail = 1};
+  assert(wifi_inline_credentials(
+             &config, NULL, 0, NULL, NULL, &io, &entropy, &material, &result) ==
+         WIFI_CREDENTIAL_ENTROPY);
+  assert(zero(&material, sizeof(material)));
+}
+
 // Exercise the production parser -> retained material -> config erasure ->
 // delayed auth handoff. Both startup and reload use this sequence. Changing the
 // synthetic key between attempts also detects accidental reuse of the old key.
@@ -392,6 +431,7 @@ int main(int argc, char **argv) {
   plaintext();
   device_credentials();
   wep_credential_lifetime();
+  open_credentials();
   uint8_t p[WIFI_AUTH_FILE_SIZE];
   fixture(p);
   WifiConfig c = {.ssid_length = 3};

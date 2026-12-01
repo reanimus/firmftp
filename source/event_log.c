@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE 1
 #endif

@@ -6,6 +6,21 @@ transfer logic. `source/arm11/sdio_native.c` binds it to the ARM11 radio control
 
 ## Ownership and hardware boundary
 
+The native adapter uses the common retail 3DS-family radio binding without an
+MCU-model whitelist. Controller, SDIO identity, chip ID and BMI target/profile
+checks determine whether initialization may proceed; an unrecognized radio is
+still rejected before firmware upload. The legacy `SDIO_UNSUPPORTED_MODEL`
+enum value remains reserved to preserve diagnostic numbering.
+
+The pinned libn3ds GPIO/controller definitions below describe this binding; the
+pinned Android3DS reference targets New 3DS XL and supplies the reset/FIFO/bootstrap
+sequence used here. This is a source-based compatibility basis, not hardware
+validation of every model or support for arbitrary future register layouts.
+Original 3DS XL has established hardware coverage; New 3DS XL has an initial
+operation and verified FTP download pass. Other retail models remain unverified. Keep the scope
+of that coverage in [release guidance](RELEASE.md), rather than
+using it to prevent hardware discovery.
+
 ARM11 core 0 owns TMIO2 at physical `0x10122000`. The native adapter does not
 reinitialize ARM9's SD controllers or call the donor's global `TMIO_init()`.
 The pinned `TMIO_C2_MAP=0` mapping is compile-time checked. Radio IRQs are masked;

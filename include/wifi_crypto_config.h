@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 // WPA2 SHA-1/AES and CTR_DRBG with a native ARM9 entropy callback; no TLS/OS.
 #define MBEDTLS_SHA1_C

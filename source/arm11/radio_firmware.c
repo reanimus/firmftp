@@ -1,13 +1,14 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "types.h"
 #include "fs.h"
 #include "radio.h"
 #include "ftp_memory.h"
 #include "nwm.h"
 #include "platform.h"
+#include "wifi_auth.h"
 #include "drivers/pxi.h"
 #include "ipc_handler.h"
-#include "arm11/allocator/fcram.h"
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -160,7 +161,7 @@ static uint32_t load_nand(RadioFirmware *out,
     error = NWM_NCCH;
     goto cleanup;
   }
-  module = fcramMemAlign(module_size, 32);
+  module = aligned_alloc(32, module_size);
   if (!module) {
     error = NWM_MEMORY;
     goto cleanup;
@@ -213,7 +214,7 @@ static uint32_t load_nand(RadioFirmware *out,
   }
   progress("FW CODE UNPACK");
   if (compressed) {
-    code_buffer = fcramMemAlign(NWM_CODE_MAX, 32);
+    code_buffer = aligned_alloc(32, NWM_CODE_MAX);
     if (!code_buffer) {
       error = NWM_MEMORY;
       goto cleanup;
@@ -258,12 +259,14 @@ cleanup:
     }
   }
   if (module) {
-    memset(module, 0, module_size);
-    fcramFree(module);
+    // Standard free lets optimizers discard a plain memset. Preserve explicit
+    // erasure of private NAND input before returning it to the shared heap.
+    wifi_secret_clear(module, module_size);
+    free(module);
   }
   if (code_buffer) {
-    memset(code_buffer, 0, NWM_CODE_MAX);
-    fcramFree(code_buffer);
+    wifi_secret_clear(code_buffer, NWM_CODE_MAX);
+    free(code_buffer);
   }
   memset(&nand_content, 0, sizeof(nand_content));
   if (error) {

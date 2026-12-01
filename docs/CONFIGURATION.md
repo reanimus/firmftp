@@ -57,6 +57,19 @@ to `ssid` for arbitrary SSID bytes; never specify both. `allow_log_write` remain
 an alias for `log_file`; specifying both is invalid. File log size/count settings
 are optional, so existing unified INIs receive the new rotation defaults.
 
+## Hidden networks
+
+Hidden networks need no extra INI setting: enter the exact SSID and credentials
+normally, or leave `ssid` empty to use the console's saved connections. Discovery
+sends directed probes for configured names, then validates the returned SSID and
+security before association. It never guesses an SSID from an anonymous beacon.
+Configured names are sent over the air in probe requests, but are not logged.
+
+The INI supports one explicit SSID, not a list. System Settings has three slots;
+the reader also understands their WPS-related secondary records. Discovery covers
+all enabled saved records before applying security/signal/failure priority.
+Hidden-network support has host coverage and still needs hardware validation.
+
 ## Wi-Fi security modes
 
 To change the existing SD configuration using local prompts, run from the
@@ -109,9 +122,12 @@ key; a wrong WEP key may associate and then time out obtaining an IP address.
 
 Omit `ssid` (and `scan_ssid_hex`), or leave the chosen representation empty, to
 read the console's saved Wi-Fi connections from NAND. No extra setting is needed.
-The strongest scanned compatible network wins; equal signal strength prefers
-saved-slot order. Each network carries its own cached WPA key and DHCP/static
-address, netmask and gateway. Enabled WPA/WPA2-Personal AES/TKIP and WEP records are supported;
+Unfailed compatible profiles rank WPA2, then WPA, then WEP, then Open; signal strength
+breaks ties within each tier, followed by saved-slot order. Failed connection
+attempts demote that profile below unfailed profiles; failed profiles rotate
+oldest-first until one reaches service. Each network carries its own credentials
+and DHCP/static address, netmask and gateway. Open is supported only via saved
+profiles, not as an explicit INI `wifi_security` value. Enabled WPA/WPA2-Personal AES/TKIP, WEP and Open records are supported;
 unsupported/invalid records are skipped, never downgraded. No supported records
 or an unreadable save causes a visible error. Valid profiles whose APs are absent
 continue scanning until a network appears or the operator exits.
@@ -178,9 +194,10 @@ also when exporting the entire SD. No other volume or virtual filesystem is expo
 ## Reload and compatibility
 
 Network recovery reloads INI Wi-Fi/FTP settings and relocks writes. Saved profiles
-are cached privately during rescans; each scan reselects the strongest available
-compatible network and its IP settings. Switching to an explicit SSID clears that
-cache. A full radio restart reloads the saved profiles. Logging allocation,
+and their failure order are cached privately during rescans; each scan applies
+the security/failure priority and selects the paired IP settings. Switching to an
+explicit SSID clears that cache. A full radio restart preserves the cache and
+retry order. Logging allocation,
 filter and rotation limits are selected once at boot. Restart to change logging.
 Older payloads may reject new INI keys or require the fixed sd:/ftp/ root; restore
 the matching private INI before rollback. The migration tool preserves old files

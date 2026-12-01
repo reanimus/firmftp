@@ -43,6 +43,10 @@ SECTIONS
 	. = ALIGN(0x1000);
 	__text_pages__ = (. - __start__) / 0x1000;
 
+	/* Keep AXI writable state immediately after code. Constants have their own
+	   FIRM section in ARM-mapped DSP RAM; the last DSP page remains a guard. */
+	__axi_data_start__ = .;
+	. = 0x1FF00000;
 	__rodata_start__ = .;
 	.rodata :
 	{
@@ -65,6 +69,8 @@ SECTIONS
 	. = ALIGN(0x1000);
 	__rodata_pages__ = (. - __rodata_start__) / 0x1000;
 
+	ASSERT(. <= 0x1FF7F000, "DSP constants exceed usable RAM")
+	. = __axi_data_start__;
 	__data_start__ = .;
 	.data :
 	{
@@ -162,6 +168,18 @@ SECTIONS
     } :NONE
     ASSERT(__ftp_work_end <= 0x20200000, "FTP FCRAM arena overflow")
 
+    /* Newlib owns all remaining baseline FCRAM (126 MiB). Keep every allocation
+       within ARM9 IPC's shared range on both console families. No bytes are
+       loaded from FIRM or cleared during startup. Set both fake_heap bounds
+       after MMU setup and before constructors or any other malloc user. */
+    .newlib_heap 0x20200000 (NOLOAD) : ALIGN(32) {
+        __newlib_heap_start = .;
+        . += 0x7E00000;
+        __newlib_heap_end = .;
+    } :NONE
+    ASSERT(__newlib_heap_start >= __ftp_work_end, "FCRAM arenas overlap")
+    ASSERT(__newlib_heap_end == 0x28000000, "Unexpected newlib heap bounds")
+
 	/* ==================
 	   ==== Metadata ====
 	   ================== */
@@ -203,4 +221,6 @@ SECTIONS
 	.debug_macinfo  0 : { *(.debug_macinfo) }
 }
 
-ASSERT(__end__ <= 0x1FFEF000, "M0 image exceeds reserved CPU RAM budget")
+/* Keep the final AXI page for donor fallback vectors and secondary-core
+   temporary stacks, even though newlib no longer uses the AXI remainder. */
+ASSERT(__end__ <= 0x1FFFF000, "ARM11 image overlaps reserved AXI page")

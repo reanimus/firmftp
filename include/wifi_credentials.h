@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include "radio.h"
 #include "wifi_auth.h"
@@ -119,6 +119,8 @@ WifiCredentialError wifi_device_credentials(
 // bytes; WPA takes exactly one passphrase or 32-byte PMK. Inputs and output
 // must not overlap. The output owns a copy, so inputs may be erased on return.
 // Same on-device entropy, erasure, cancellation and derivation requirements.
+/** Open profiles accept no key inputs; still obtain fresh device entropy for
+ * TCP/IP. WPA and WEP retain their exact credential requirements. */
 WifiCredentialError wifi_inline_credentials(
     const WifiConfig *wifi_config,
     const uint8_t *psk,

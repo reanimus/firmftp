@@ -51,6 +51,11 @@ python3 tools/dependencies.py --verify-source
 
 This reconstructs and checks every selected file against the actual pinned
 submodules and patches, even when a verified generated copy already exists.
+The ARM11 source selection excludes the donor `fcram.cpp`: ordinary and aligned
+FCRAM allocations use newlib. The VRAM allocator remains compiled. The platform
+patch disables donor heap wrappers when project-owned aligned-allocation guards
+are enabled, while retaining donor stack guards and panic diagnostics.
+
 Current file hashes and patch membership are defined by
 `libraries/dependencies.json`.
 

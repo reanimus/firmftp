@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "wifi_session.h"
 #include "net_ip.h"
 #include <string.h>
@@ -277,9 +277,10 @@ static WifiSessionError drain_auth(WifiSession *connection) {
 }
 
 static WifiSessionError create_data_stream(WifiSession *connection) {
-  // Native NWM's validated 64-byte best-effort stream layout; see
-  // docs/M3-NETWORK.md. WEP needs this too, despite having no EAPOL handshake.
-  uint8_t stream[64] = {0};
+  // CREATE_PSTREAM ends with user priority at byte 62. Native NWM and Calico
+  // omit the C struct's final padding byte on the wire; see docs/RADIO.md.
+  // WEP/Open need this stream too, despite having no EAPOL handshake.
+  uint8_t stream[63] = {0};
   p32(stream + 8, 5000);
   stream[61] = 0xff;
   return command(connection, 5, stream, sizeof(stream));
@@ -363,7 +364,10 @@ static WifiSessionError flush_ip(WifiSession *connection) {
 }
 
 static WifiSessionError ip_service(WifiSession *connection) {
-  if (!wifi_auth_ready(connection->auth)) {
+  // Open association authorizes data, not a fictional installed WPA key.
+  bool open = connection->config->security == WIFI_SECURITY_OPEN;
+  if (open ? !connection->result.associated
+           : !wifi_auth_ready(connection->auth)) {
     return WIFI_AUTH_FAILED;
   }
   stage(connection,
@@ -475,7 +479,8 @@ static WifiSessionError run(WifiSession *connection) {
                                             : WIFI_NO_WPA2_AES_AP;
   }
   bool wep = connection->config->security == WIFI_SECURITY_WEP;
-  if (!wep && connection->auth &&
+  bool open = connection->config->security == WIFI_SECURITY_OPEN;
+  if (!wep && !open && connection->auth &&
       (!wifi_auth_set_ap(connection->auth,
                          connection->ap_rsn,
                          connection->ap_rsn_bytes,
@@ -489,18 +494,19 @@ static WifiSessionError run(WifiSession *connection) {
   const uint8_t performance = 2, zero = 0;
   TRY(command(connection, 0x12, &performance, 1));
   // NWM APP-IE: u16 type, u16 length, IE, one spare byte. Explicitly clear
-  // the previous IE for WEP, including a saved-profile change during recovery.
+  // the previous IE for WEP/Open, including a saved-profile change during
+  // recovery.
   uint8_t appie[29] = {3, 0};
   size_t ie_size = wifi_security_ie(connection->config->security, appie + 4);
   p16(appie + 2, (uint16_t)ie_size);
   TRY(command(connection, 0x3f, appie, ie_size + 5));
-  if (wep) {
+  if (wep || open) {
     // Retain the established best-effort stream before CONNECT/IP traffic.
     TRY(create_data_stream(connection));
     // Native NWM installs keys before CONNECT only for shared-key auth, which
     // needs them to encrypt its challenge. Open-system auth installs after
     // association instead; see docs/WEP-NATIVE-ORDER.md.
-    if (connection->config->wep_shared_auth) {
+    if (wep && connection->config->wep_shared_auth) {
       TRY(drain_auth(connection));
     }
   }
@@ -508,8 +514,9 @@ static WifiSessionError run(WifiSession *connection) {
   ssid[2] = connection->config->ssid_length;
   memcpy(ssid + 3, connection->config->ssid, connection->config->ssid_length);
   TRY(command(connection, 0x0a, ssid, sizeof(ssid)));
-  // Retain passive discovery policy; CONNECT_PROFILE_MATCH_DONE uses the
-  // already verified BSS. M3-001 observed association/EAPOL with this tuple.
+  // Disable active discovery during association. CONNECT_PROFILE_MATCH_DONE
+  // uses the already verified BSS, including one found by a directed probe.
+  // Keep the established association tuple; background scanning stays off.
   uint8_t params[20] = {0};
   p16(params, 0xffff);
   p16(params + 2, 0xffff);
@@ -527,7 +534,9 @@ static WifiSessionError run(WifiSession *connection) {
   uint8_t connect[52] = {1, 1, 1, 4, 0, 4, 0, 0};
   // Retain NWM host-auth=1: WPA negotiation runs in the host supplicant.
   // Calico documents the same WEP/TKIP/AES cipher numbering and WEP lengths.
-  connect[3] = connect[5] = wep ? 2
+  // Calico's pinned Ar6kWmiCipherType_None is 1 (not zero).
+  connect[3] = connect[5] = open  ? 1
+                            : wep ? 2
                             : wifi_security_tkip(connection->config->security)
                                 ? 3
                                 : 4;
@@ -556,7 +565,7 @@ static WifiSessionError run(WifiSession *connection) {
     stage(connection, WIFI_KEY_INSTALL);
     TRY(drain_auth(connection));
   }
-  if (!wep) {
+  if (!wep && !open) {
     stage(connection, WIFI_EAPOL_WAIT);
     start = now(connection);
     while (!connection_result->eapol_m1) {
@@ -593,6 +602,8 @@ WifiSessionError wifi_session_run(WifiSession *connection,
       (unsigned)connection->config->security >= WIFI_SECURITY_COUNT ||
       (connection->auth &&
        connection->auth->security != connection->config->security) ||
+      (connection->config->security == WIFI_SECURITY_OPEN &&
+       !connection->auth) ||
       (connection->config->security == WIFI_SECURITY_WEP &&
        (!connection->auth || connection->config->wep_key_index > 3 ||
         (connection->config->wep_key_size != 5 &&

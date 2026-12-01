@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #ifdef __3DS__
 #define FTP_WORK __attribute__((section(".ftp_work"), aligned(32)))

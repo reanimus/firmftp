@@ -55,12 +55,60 @@ behavior in small steps:
 
 ## Saved-network usability
 
-Each scan selects the strongest compatible configured network, with saved-slot
-order breaking ties. There is no failure-aware candidate rotation: a strongest
-profile with wrong credentials can be selected again on every scan. If improving
-multi-profile behavior, add bounded per-profile retry/cooldown selection while
-preserving each profile's paired IP settings and no silent security downgrade.
-Hidden AP discovery and broader profile-format support are separate features.
+Security-first selection and failed-profile rotation are implemented with host
+coverage; multi-profile fallback and saved open-network connectivity still need
+hardware confirmation. Hidden saved WPA2 startup and short-outage recovery have
+scoped hardware passes. Investigate the radio assertion seen during a
+visible-to-hidden recovery without assuming either successful check resolves it.
+Investigate the separate missed-loss case (short hidden-to-visible restart,
+healthy polling, no disconnect event). A monitor capture confirmed AP station
+deletion and a sub-second beacon interruption while the console remained
+associated. Any repeat must first establish bidirectional capture reception;
+no captured notification is not proof none was sent. A post-authentication idle keepalive
+candidate was withdrawn after DHCP/IP reception failed; establish the firmware
+behavior before trying another keepalive command or timing change.
+The host-generated [idle ARP announcement](NETWORK.md#idle-uplink-announcement)
+passed one scoped hidden-to-visible recovery check with fresh DHCP/download.
+Assess repeatability; the triggering wireless exchange remains unverified because
+the USB monitor missed the test AP even during a calibration transfer.
+A capture-helper change that preserves the monitor interface passed two
+consecutive passive capture/download checks with live preview, direct traffic
+in both directions, no truncation and no kernel drops. The guarded
+visible-to-hidden check failed recovery: wireless authentication/association
+succeeded, but the capture showed repeated AP EAPOL message 1 without message 2,
+then deauthentication. Matching console diagnostics show message 1 received,
+message 2 submitted to the radio, then a target-error indication with no
+supplicant error. Investigate reconnect transmit/stream state against the pinned
+native/reference sequence; the underlying trigger is not established. Source
+review found and corrected a 64-byte versus 63-byte CREATE_PSTREAM wire-format
+mismatch. Controlled checks after three completed rekeys at 30-second intervals
+show a pass with the old body and both a pass and the same target error with
+the corrected body. Matching console logs confirm the count and command length;
+the failing capture again lacks message 2. The correction does not eliminate
+the failure. Investigate retained reconnect transmit/stream state and timing;
+do not infer a failure-rate change from these few trials. See
+[radio evidence](RADIO.md). Preserve the terminal stop on target errors.
+Debug builds now have a compile-time gated metadata recorder for stream events,
+command submission and first-fault status. A guarded failure preserved identical
+first-fault records through automatic, L+R and exit snapshots: CREATE and M2
+mailbox writes completed before a fresh status read detected the target error,
+with credits available. The rescan stream bitmap remained set without observed
+timeouts. The native NWM bitmap guard confirms that the transport should retain implicit
+stream state across connections. A host-tested correction suppresses duplicate
+CREATE and recreates after a valid timeout. Two guarded checks passed with
+complete captured handshakes, verified downloads and no radio restart. The
+expanded recorder directly confirmed one initial CREATE and none on reconnect,
+with no timeout events or lost history. Both successes included an AP_NOT_FOUND
+scan, unlike the instrumented failing baseline. Repeatability and the cause of
+the assertion remain unestablished; a timing-matched comparison would strengthen
+causal evidence. Release omits the recorder. See the
+[instrumentation contract](RADIO.md#diagnostic-transport-recorder).
+Do not run further AP transitions until the same capture demonstrates test-AP
+beacons and direct traffic in both directions. Capture-process readiness alone
+is insufficient; preserve complete authentication/EAPOL diagnostics for failures.
+Other hidden security modes and explicit profiles remain unverified.
+Multiple explicit INI networks and broader
+saved-profile formats remain optional extensions. See [selection policy](SYSTEM-NETWORKS.md#profile-decoding-and-selection).
 
 ## Dependency and toolchain assessment
 

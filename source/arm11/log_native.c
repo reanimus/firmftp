@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "types.h"
 #include "fs.h"
 #include "drivers/pxi.h"
@@ -13,12 +13,15 @@
 #include "log_native.h"
 #include "build_id.h"
 #include "ftp.h"
-#include "arm11/allocator/fcram.h"
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
 FTP_WORK EventLog runtime_log;
-static FTP_WORK LogFile file;
+// Process-lifetime newlib/FCRAM allocation: the debug FIFO is too large for
+// the fixed IPC workspace. Only the separate aligned batch reaches ARM9.
+// Never release this object while an asynchronous file operation owns it.
+static LogFile *file;
 static FTP_WORK char boot_history[LOG_SCROLLBACK_MIN];
 static PrintConsole top;
 static bool configured;
@@ -197,7 +200,7 @@ static void timeout(void *ctx) {
 }
 
 bool log_native_storage_busy(void) {
-  return configured && file.pending;
+  return configured && file->pending;
 }
 
 void log_native_init(bool (*pump)(void)) {
@@ -213,10 +216,10 @@ void log_native_init(bool (*pump)(void)) {
 static bool drain(void *ctx) {
   (void)ctx;
   uint32_t start = ms();
-  uint64_t before = file.cursor;
+  uint64_t before = file->cursor;
   // No application callbacks here: they could recursively emit or reuse the
   // FTP buffer whose result is latched by storage_yield. One bounded SD batch.
-  while (file.cursor == before && !file.failed && !file.finished) {
+  while (file->cursor == before && !file->failed && !file->finished) {
     uint32_t now = ms();
     if ((uint32_t)(now - start) >= 5000) {
       // A full log FIFO must not panic over a legitimate long FTP/rotation
@@ -224,12 +227,12 @@ static bool drain(void *ctx) {
       // its in-flight buffers remain owned and are drained by normal ticks.
       return false;
     }
-    if (!file.pending && !ftp_native_storage_yield()) {
+    if (!file->pending && !ftp_native_storage_yield()) {
       continue;
     }
-    log_file_tick(&file, now, true);
+    log_file_tick(file, now, true);
   }
-  return !file.failed && !file.finished;
+  return !file->failed && !file->finished;
 }
 
 void log_native_configure(LogLevel display_level,
@@ -241,23 +244,26 @@ void log_native_configure(LogLevel display_level,
   if (configured) {
     return;
   }
-  char *history = fcramAlloc(bytes);
+  char *history = malloc(bytes);
   if (!history) {
     platform_fault("LOG_SCROLLBACK_ALLOC");
+  }
+  file = malloc(sizeof(*file));
+  if (!file) {
+    platform_fault("LOG_FILE_ALLOC");
   }
   event_log_levels(&runtime_log, display_level, file_level);
   // Replay boot entries using the file threshold before screen filtering can
   // discard them. Configuration is now known; the boot ring is bounded.
   const LogIo io = {NULL, begin, poll, timeout, RES_FR_EXIST, drain};
-  log_file_init(&file, &runtime_log, &io, enabled, ms());
+  log_file_init(file, &runtime_log, &io, enabled, ms());
   if (!event_log_resize(&runtime_log, history, bytes)) {
     platform_fault("LOG_SCROLLBACK_SIZE");
   }
   configured = true;
   last_sequence = UINT64_MAX;
   last_rows = runtime_log.rows_added;
-  if (!log_file_rotate_config(
-          &file, file_bytes, keep_files, FIRMFTP_BUILD_ID)) {
+  if (!log_file_rotate_config(file, file_bytes, keep_files, FIRMFTP_BUILD_ID)) {
     platform_fault("LOG_ROTATION_CONFIG");
   }
   event_log(&runtime_log,
@@ -272,7 +278,7 @@ void log_native_configure(LogLevel display_level,
 
 void log_native_poll(void) {
   if (configured && service) {
-    log_file_tick(&file, ms(), false);
+    log_file_tick(file, ms(), false);
   }
 }
 
@@ -293,7 +299,7 @@ static bool no_begin(
 void log_native_pause(void) {
   service = false;
   // Poll the outstanding owner only. Never submit another logger operation.
-  while (configured && file.pending) {
+  while (configured && file->pending) {
     // tick normally may schedule a successor: suppress begin until drained.
     if (pump_ui) {
       (void)pump_ui();
@@ -301,39 +307,39 @@ void log_native_pause(void) {
     uint32_t now = ms();
     // log_file_tick enforces the outstanding operation's response budget.
     // The engine's begin hook is temporarily withheld below.
-    file.io.begin = no_begin;
-    log_file_tick(&file, now, false);
-    file.io.begin = begin;
+    file->io.begin = no_begin;
+    log_file_tick(file, now, false);
+    file->io.begin = begin;
   }
 }
 
 void log_native_flush(bool finish) {
   log_native_pause();
-  if (!configured || !file.enabled || file.finished) {
+  if (!configured || !file->enabled || file->finished) {
     return;
   }
   if (finish) {
-    log_file_finish(&file);
+    log_file_finish(file);
   }
   uint32_t start = ms();
   uint32_t previous_poll = start;
   bool expired = false;
-  while (!file.finished && (file.pending || !file.opened || file.dirty ||
-                            file.cursor < file.queued || finish)) {
+  while (!file->finished && (file->pending || !file->opened || file->dirty ||
+                             file->cursor < file->queued || finish)) {
     if (pump_ui) {
       (void)pump_ui();
     }
     uint32_t now = ms();
     // Rotation deletion has its own ten-minute ceiling. Keep the ordinary
     // flush/close budgets without charging this legitimate chain traversal.
-    if (file.pending && file.op == LOG_REMOVE) {
+    if (file->pending && file->op == LOG_REMOVE) {
       start += now - previous_poll;
     }
     previous_poll = now;
     if (!expired && (uint32_t)(now - start) >= 30000) {
       expired = true;
-      file.failed = true;
-      file.closing = true;
+      file->failed = true;
+      file->closing = true;
       event_log(&runtime_log,
                 LOG_ERROR,
                 "log file",
@@ -342,7 +348,7 @@ void log_native_flush(bool finish) {
     if ((uint32_t)(now - start) >= 35000) {
       timeout(NULL);
     }
-    log_file_tick(&file, now, true);
+    log_file_tick(file, now, true);
     log_native_tick(0);
   }
   if (finish) {
@@ -418,10 +424,10 @@ void log_native_tick(uint32_t keys) {
   ee_printf("\x1b[1;1HDisplay %-5s | File %-5s %-6s | %-7s                 ",
             event_log_level_name(runtime_log.level),
             event_log_level_name(runtime_log.file_level),
-            !configured || !file.enabled ? "off"
-            : file.failed                ? "FAILED"
-            : file.finished              ? "closed"
-                                         : "on",
+            !configured || !file->enabled ? "off"
+            : file->failed                ? "FAILED"
+            : file->finished              ? "closed"
+                                          : "on",
             scroll ? "history" : "live");
   ee_printf(
       "\x1b[2;1HUp/down: hold to scroll  Left: page back  Right: live        "

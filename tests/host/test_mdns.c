@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "net_ip.h"
 #include "ftp.h"
 #include "ip_fixtures.h"

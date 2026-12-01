@@ -1,8 +1,9 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "net_ip.h"
 #include "ip_fixtures.h"
 #include "lwip/netif.h"
 #include "lwip/udp.h"
+#include "lwip/mem.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -441,6 +442,106 @@ static void static_tests(void) {
   clean();
 }
 
+static void expect_idle_announcement(void) {
+  size_t size;
+  const uint8_t *packet = net_ip_tx_peek(&size);
+  assert(packet && size == 42);
+  assert(!memcmp(packet, (uint8_t[]){255, 255, 255, 255, 255, 255}, 6));
+  assert(!memcmp(packet + 6, mac, 6));
+  assert(!memcmp(packet + 12, (uint8_t[]){8, 6, 0, 1, 8, 0, 6, 4, 0, 1}, 10));
+  assert(!memcmp(packet + 22, mac, 6));
+  assert(!memcmp(packet + 28, net_ip_result()->lease, 4));
+  assert(!memcmp(packet + 32, (uint8_t[6]){0}, 6));
+  assert(!memcmp(packet + 38, net_ip_result()->lease, 4));
+}
+
+static void idle_announcements(bool manual) {
+  if (manual) {
+    static_start(false);  // No gateway is required.
+  } else {
+    exchange(false);
+  }
+  // Allow ACD's second announcement to finish before measuring idle time.
+  for (unsigned i = 0; i < 30; ++i) {
+    now += 100;
+    net_ip_tick(now);
+    drain();
+  }
+  uint8_t arp[60];
+  size_t bytes = ipt_arp(arp, mac, false);
+  net_ip_input(arp, bytes);
+  drain();  // Ordinary outgoing traffic starts a fresh idle interval.
+  assert(!net_ip_result()->idle_announcements_queued);
+  now += 9999;
+  net_ip_tick(now);
+  assert(!net_ip_result()->idle_announcements_queued);
+  ++now;
+  net_ip_tick(now);
+  expect_idle_announcement();
+  assert(net_ip_result()->idle_announcements_queued == 1);
+  // Pending output, even just one frame, suppresses additional announcements.
+  now += 30000;
+  net_ip_tick(now);
+  expect_idle_announcement();
+  assert(net_ip_result()->tx_depth == 1 &&
+         net_ip_result()->idle_announcements_queued == 1);
+  drain();
+  now += 9000;
+  net_ip_tick(now);
+  net_ip_input(arp, bytes);
+  drain();
+  now += 9999;
+  net_ip_tick(now);
+  assert(net_ip_result()->idle_announcements_queued == 1);
+  ++now;
+  net_ip_tick(now);
+  expect_idle_announcement();
+  drain();
+  // Receive-only broadcasts cannot indefinitely suppress uplink traffic.
+  memset(arp + 38, 0, 4);  // An unrelated ARP target: no reply is sent.
+  for (unsigned i = 0; i < 10; ++i) {
+    now += 1000;
+    net_ip_tick(now);
+    net_ip_input(arp, bytes);
+  }
+  expect_idle_announcement();
+  drain();
+  assert(net_ip_result()->idle_announcements_queued == 3 &&
+         net_ip_result()->ready);
+  // Exhaust the real lwIP heap, including fragments too small for a pbuf.
+  // Failure must remain best-effort and rate-limited, without losing readiness.
+  void *allocations[1024];
+  size_t allocation_count = 0;
+  for (size_t size = 1024; size >= 16; size /= 2) {
+    void *allocation;
+    while ((allocation = mem_malloc(size))) {
+      assert(allocation_count < 1024);
+      allocations[allocation_count++] = allocation;
+    }
+  }
+  now += 10000;
+  net_ip_tick(now);
+  assert(net_ip_result()->idle_announcements_failed == 1 &&
+         net_ip_result()->ready && !net_ip_result()->tx_depth);
+  for (unsigned i = 0; i < 100; ++i) {
+    net_ip_tick(++now);
+  }
+  assert(net_ip_result()->idle_announcements_failed == 1);
+  while (allocation_count) {
+    mem_free(allocations[--allocation_count]);
+  }
+  now += 9900;
+  net_ip_tick(now);
+  expect_idle_announcement();
+  assert(net_ip_result()->idle_announcements_queued == 4);
+  // Stop discards the pending announcement; no later tick can send it.
+  clean();
+  now += 20000;
+  net_ip_tick(now);
+  assert(!net_ip_result()->tx_depth &&
+         net_ip_result()->idle_announcements_queued == 4);
+}
+
 static void fuzz(void) {
   now += 10000;
   assert(net_ip_start(mac, 123, now, NULL));
@@ -492,6 +593,8 @@ static void invalid_lease(void) {
     drain();
   }
   assert(!net_ip_result()->ready && !net_ip_result()->lease_obtained);
+  assert(!net_ip_result()->idle_announcements_queued &&
+         !net_ip_result()->idle_announcements_failed);
   clean();
 }
 
@@ -508,6 +611,11 @@ int main(void) {
   now += 10000;
   exchange(true);
   static_tests();
+  // Cross the monotonic 32-bit wrap during the idle interval, then reconnect
+  // with a different addressing mode and fresh counters/timing.
+  now = UINT32_MAX - 25000;
+  idle_announcements(false);
+  idle_announcements(true);
   exchange(false);
   traffic();
   invalid_lease();

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "wifi_session.h"
 #include "net_ip.h"
 #include <string.h>
@@ -188,26 +188,29 @@ void wifi_observe_scan(void *ctx, const uint8_t *p, size_t n) {
   ++connection->result.bss_matches;
   WifiSecurity security = connection->config->security;
   bool wep = security == WIFI_SECURITY_WEP;
+  bool open = security == WIFI_SECURITY_OPEN;
+  bool protected_ie = !wep && !open;
   bool wpa1 = wifi_security_wpa1(security);
   const uint8_t *selected_ie = wpa1 ? wpa : rsn;
   size_t selected_size = wpa1 ? wpa_n : rsn_n;
   WifiRsn parsed = {0};
-  if ((unsigned)security >= WIFI_SECURITY_COUNT || !(le16(p + 26) & 16) ||
-      (wep ? (rsn || wpa) : !selected_ie)) {
+  if ((unsigned)security >= WIFI_SECURITY_COUNT ||
+      (!!(le16(p + 26) & 16) == open) ||
+      (!protected_ie ? (rsn || wpa) : !selected_ie)) {
     ++connection->result.unsupported_security;
     return;
   }
-  if (!wep && !security_ie_parse(selected_ie + (wpa1 ? 4 : 0),
-                                 selected_size - (wpa1 ? 4 : 0),
-                                 wpa1,
-                                 &parsed)) {
+  if (protected_ie && !security_ie_parse(selected_ie + (wpa1 ? 4 : 0),
+                                         selected_size - (wpa1 ? 4 : 0),
+                                         wpa1,
+                                         &parsed)) {
     ++connection->result.malformed_rsn;
     return;
   }
   bool cipher_matches = wifi_security_tkip(security)
                             ? parsed.tkip_group && parsed.tkip_pairwise
                             : parsed.ccmp_group && parsed.ccmp_pairwise;
-  if ((!wep && (!cipher_matches || !parsed.psk || parsed.mfpr)) ||
+  if ((protected_ie && (!cipher_matches || !parsed.psk || parsed.mfpr)) ||
       !frequency(le16(p)) || (p[6] & 1) || !nonzero(p + 6, 6)) {
     ++connection->result.unsupported_security;
     return;
@@ -222,14 +225,14 @@ void wifi_observe_scan(void *ctx, const uint8_t *p, size_t n) {
     connection->result.selected_rssi = rssi;
     connection->result.rsn_capabilities = parsed.capabilities;
     connection->ap_rsn_bytes = 0;
-    if (!wep) {
+    if (protected_ie) {
       connection->ap_rsn[0] = wpa1 ? 221 : 48;
       connection->ap_rsn[1] = (uint8_t)selected_size;
       memcpy(connection->ap_rsn + 2, selected_ie, selected_size);
       connection->ap_rsn_bytes = (uint16_t)(selected_size + 2);
     }
     connection->ap_rsnxe_bytes = 0;
-    if (!wep && !wpa1 && rsnxe) {
+    if (protected_ie && !wpa1 && rsnxe) {
       connection->ap_rsnxe[0] = 244;
       connection->ap_rsnxe[1] = (uint8_t)rsnxe_n;
       memcpy(connection->ap_rsnxe + 2, rsnxe, rsnxe_n);
@@ -428,7 +431,9 @@ WifiSessionError wifi_decode_data(WifiSession *connection,
   if (connection_result->ethertype != 0x888e) {
     if (connection->ip_enabled && net_ip_result()->started &&
         !net_ip_result()->stopped && connection->auth &&
-        connection->auth->result.key_mask == 3 &&
+        (connection->auth->result.key_mask == 3 ||
+         (connection->config->security == WIFI_SECURITY_OPEN &&
+          connection_result->associated)) &&
         !connection->tkip_mic_failure &&
         (connection_result->ethertype == 0x800 ||
          connection_result->ethertype == 0x806)) {
@@ -444,9 +449,10 @@ WifiSessionError wifi_decode_data(WifiSession *connection,
     }
     return WIFI_OK;
   }
-  if (connection->config->security == WIFI_SECURITY_WEP) {
+  if (connection->config->security == WIFI_SECURITY_WEP ||
+      connection->config->security == WIFI_SECURITY_OPEN) {
     ++connection_result->ignored_data;
-    return WIFI_OK;  // Static WEP never starts a WPA/EAPOL exchange.
+    return WIFI_OK;  // WEP/Open never start a WPA/EAPOL exchange.
   }
   ++connection_result->eapol_frames;
   if (!connection_result->associated ||

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 // Format/decryption-counter references: GodMode9 f3b9ec7 (nand.c, ncch.c,
 // tmd.c, codelzss.c). See docs/FIRMWARE.md for provenance and trust
 // limitations.

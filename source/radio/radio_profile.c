@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "radio.h"
 #include "tinycrypt/sha256.h"
 #include <limits.h>

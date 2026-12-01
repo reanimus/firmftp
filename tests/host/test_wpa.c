@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: GPL-3.0-only
  * Exercise the actual pinned upstream supplicant, not a model replacement. */
 #include "ff_wpa_build.h"
 #include "includes.h"

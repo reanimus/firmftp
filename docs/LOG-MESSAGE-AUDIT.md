@@ -225,7 +225,7 @@ filtered. Application names appear once below even if called at multiple sites.
 | S65 | `HTC SETUP` | DEBUG |  [names](../source/radio/radio.c) |
 | S66 | `WMI READY WAIT` | DEBUG |  [names](../source/radio/radio.c) |
 | S67 | `CHANNEL QUERY` | DEBUG |  [names](../source/radio/radio.c) |
-| S68 | `PASSIVE SCAN` | DEBUG |  [names](../source/radio/radio.c) |
+| S68 | `SCAN` | DEBUG |  [names](../source/radio/radio.c) |
 | S69 | `SCAN COMPLETE` | DEBUG |  [names](../source/radio/radio.c) |
 | S70 | `WPA2 AP SELECT` | DEBUG |  [names](../source/security/wifi_session.c) |
 | S71 | `ASSOC CONFIG` | DEBUG |  [names](../source/security/wifi_session.c) |
@@ -307,7 +307,7 @@ these snapshot formats. BEGIN/END markers and INFO totals appear above.
 | D43 | DEBUG | `bad_pmk_test=%u ram_key_substituted=%u expected_auth_rejection=%u` | [source](../source/arm11/main.c) |
 | D44 | DEBUG | `absent_ap_test=%u ram_ssid_substituted=%u known_ap_matches=%lu expected_ap_absence=%u auth_input_skipped=%u` | [source](../source/arm11/main.c) |
 | D45 | DEBUG | `connection_attempted=%u error=%u %s stage=%u %s elapsed_ticks=%lu` | [source](../source/arm11/main.c) |
-| D46 | DEBUG | `wifi_profile=nwm-host-auth1-cipher4-match8-passive` | [source](../source/arm11/main.c) |
+| D46 | DEBUG | `wifi_profile=nwm-host-auth1-configured-cipher-match8-directed` | [source](../source/arm11/main.c) |
 | D47 | DEBUG | `mac_seen=%u profile_known=%u selected=%u mhz=%u rssi=%d rsn_caps=%04x compatible=%u` | [source](../source/arm11/main.c) |
 | D48 | DEBUG | `bss_matches=%lu eligible_events=%lu malformed_rsn=%lu unsupported_security=%lu` | [source](../source/arm11/main.c) |
 | D49 | DEBUG | `associated=%u eapol_m1=%u disconnect_submitted=%u control_frames=%lu data_frames=%lu ignored_data=%lu eapol_frames=%lu` | [source](../source/arm11/main.c) |
@@ -328,7 +328,7 @@ these snapshot formats. BEGIN/END markers and INFO totals appear above.
 | D64 | DEBUG | `group_updates=%lu last_ticks=%lu max_ticks=%lu` | [source](../source/arm11/main.c) |
 | D65 | DEBUG | `keys_ready=%u key_mask=%u m4_submitted=%lu keys_submitted=%lu sync_submitted=%lu` | [source](../source/arm11/main.c) |
 | D66 | DEBUG | `ip_started=%u dhcp_lease=%u dhcp_state=%u dhcp_before_stop=%u dhcp_states_seen=%04x ip_stopped=%u address_cleared=%u` | [source](../source/arm11/main.c) |
-| D67 | DEBUG | `ip_rx_frames=%lu rx_bytes=%lu rx_dropped=%lu tx_queued=%lu tx_submitted=%lu tx_bytes=%lu tx_discarded=%lu tx_full=%lu tx_depth=%u tx_high=%u` | [source](../source/arm11/main.c) |
+| D67 | DEBUG | `ip_rx_frames=%lu rx_bytes=%lu rx_dropped=%lu tx_queued=%lu tx_submitted=%lu tx_bytes=%lu tx_discarded=%lu tx_full=%lu tx_depth=%u tx_high=%u idle_arp_queued=%lu idle_arp_failed=%lu` | [source](../source/arm11/main.c) |
 | D68 | DEBUG | `arp_received=%lu icmp_received=%lu udp_received=%lu mem_used=%lu mem_high=%lu pbuf_used=%lu pbuf_high=%lu udp_used=%lu timeouts_used=%lu` | [source](../source/arm11/main.c) |
 | D69 | DEBUG | `ftp_sessions=%lu logins=%lu login_failures=%lu commands=%lu malformed=%lu transfers=%lu aborts=%lu fs_errors=%lu stopped=%u` | [source](../source/arm11/main.c) |
 | D70 | DEBUG | `ftp_read=%llu queued=%llu acked=%llu max_fs_ms=%lu skipped_entries=%lu` | [source](../source/arm11/main.c) |
@@ -358,6 +358,7 @@ These have **no severity**, bypass `log_level`, and do not go to the event file.
 | Bottom retry | Disconnected, offline/recovery pending and writes locked. |
 | Bottom service-end report | SD/root checks, radio/chip/stage/security/transport counters, selected frequency, firmware I/O, WPA2/DHCP or frame checks, GTK counters and closed lease. The displayed IP is private. |
 | Fatal stop | FAIL STOP, build/stage/reason and photograph instruction; terminal, no recursive SD logging. |
+| Debug heap guards | Invalid heap pointer, corrupted metadata/size, heap underflow/overflow, or backing outside reserved FCRAM. Uses the panic path below; no event level/file record. See [heap guards](../source/arm11/heap_guard.c). |
 | libn3ds panic/assert/exception | CPU/type, build/stage, assertion/message, registers/stack, ARM9 cleanup and power controls. Separate sensitive dump, no event level or file record. |
 
 Sources: [main](../source/arm11/main.c), [viewer](../source/arm11/log_native.c),
@@ -466,12 +467,12 @@ recoverable AP-not-found path.
 
 | Message | Level | Trigger |
 | --- | --- | --- |
-| `network: Connecting with WPA2/AES`, `WPA1/TKIP`, `WPA1/AES`, `WPA2/TKIP`, or `WEP` | INFO | Each initialized connection attempt; no SSID/key |
+| `network: Connecting with WPA2/AES`, `WPA1/TKIP`, `WPA1/AES`, `WPA2/TKIP`, `WEP`, or `Open` | INFO | Each initialized connection attempt; no SSID/key |
 | `network: TKIP integrity failure; disconnected for 60 seconds before retrying` | WARN | Valid firmware MIC-error event and recoverable teardown |
 
 Developer stage names now use `AP SELECT` and `WPA KEYS VERIFIED` for both WPA
 versions. The legacy no-compatible-AP enum retains its numeric value; its readable
-error is now `NO_COMPATIBLE_AP`. WEP bypasses the WPA/EAPOL stages.
+error is now `NO_COMPATIBLE_AP`. WEP and saved Open profiles bypass the WPA/EAPOL stages.
 
 
 ### WEP target statistics
@@ -487,6 +488,23 @@ normal display responsiveness are unchanged. `wifi_profile` now says
 `configured-cipher` instead of incorrectly labeling every mode `cipher4`.
 
 ## Known diagnostic-label limitations
+
+Debug builds add `radio trace` at DEBUG, emitted by
+`source/radio/radio_trace_log.c` within detailed diagnostics:
+
+| Template family | Meaning |
+| --- | --- |
+| `v1 frozen=... records=... overwritten=... ordinary_tx=... stream_timeouts=... malformed_timeouts=... observed_streams=... last_tx_begin=... last_tx_end=...` | Retention, traffic/timeout counts and latest recorded control/auth submission sequence |
+| `status_valid=... +... ms status=... lookahead_valid=... pending=... reads=... rx=+... ms cached=... header=... cached_reads=... mailbox=... padded=... completed=...` | Last actual target status, lookahead provenance and mailbox progress |
+| `boundary/record #... +... ms gen=... phase=... <kind> id=... bytes=... ep=... result=... value=... credit=... debt=.../...` | Reconnect boundary or chronological metadata record |
+
+The [radio guide](RADIO.md#diagnostic-transport-recorder) defines all fields and
+limits. Recorded terminal failure also triggers existing detailed diagnostics
+with reason `radio failure`, without overriding filters. This is not periodic
+output. Release has neither the new messages nor the recorder storage. Existing
+DEBUG counters and manual-snapshot semantics are unchanged.
+
+### Historical field names
 
 Some DEBUG fields and the service-end screen retain historical names such as
 `WPA2_FTP`, `WPA2_TCP_MEMORY`, `WPA2/AES` and `nonce_reserved`/`nonce_slot`. They

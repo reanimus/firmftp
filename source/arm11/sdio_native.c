@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "sdio.h"
 #include "sdio_tmio_regs.h"
 #include "platform.h"
@@ -7,7 +7,6 @@
 #include "drivers/tmio_config.h"
 #include "arm11/drivers/gpio.h"
 #include "arm11/drivers/interrupt.h"
-#include "arm11/drivers/mcu.h"
 #include <string.h>
 
 static_assert(TMIO1_REGS_BASE == 0x10122000u, "SDIO owns physical TMIO2 only");
@@ -132,11 +131,9 @@ SdioError sdio_session_native(SdioResult *result,
                               SdioContinuation run,
                               void *task) {
   memset(result, 0, sizeof(*result));
-  // Only the operator's MCU model 1 (Old 3DS XL) is validated SDIO target.
-  // Other variants stop before any radio or host register writes.
-  if (MCU_getSystemModel() != 1) {
-    return result->error = SDIO_UNSUPPORTED_MODEL;
-  }
+  // Retail 3DS models share this controller/GPIO binding. Let enumeration
+  // validate the hardware; SDIO identity, chip ID and BMI target checks still
+  // reject an unknown radio before upload. Test coverage is in docs/RELEASE.md.
   IRQ_disable(IRQ_TMIO2);
   IRQ_disable(IRQ_TMIO2_IRQ);
   Context ctx = {pump, notify};

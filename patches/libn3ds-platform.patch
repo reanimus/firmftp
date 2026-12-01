@@ -137,23 +137,6 @@ diff --git a/kernel/source/kevent.c b/kernel/source/kevent.c
  }
  
  void signalEvent(KHandle const kevent, bool reschedule)
-diff --git a/source/arm11/allocator/fcram.cpp b/source/arm11/allocator/fcram.cpp
---- a/source/arm11/allocator/fcram.cpp
-+++ b/source/arm11/allocator/fcram.cpp
-@@ -22,7 +22,12 @@
- 
- 	// N2DS and N3DS have twice as much FCRAM.
- 	const bool isLgr2 = !!(getCfg11Regs()->socinfo & SOCINFO_LGR2);
--	auto blk = MemBlock::Create((u8*)FCRAM_BASE, (isLgr2 ? FCRAM_SIZE + FCRAM_EXT_SIZE : FCRAM_SIZE));
-+        // firmftp reserves the first 2 MiB for fixed networking/FTP workspaces.
-+        // Match arm11.ld; never let a later allocator client overlap that
-+        // arena.
-+        auto blk = MemBlock::Create(
-+            (u8 *)(FCRAM_BASE + 0x200000),
-+            (isLgr2 ? FCRAM_SIZE + FCRAM_EXT_SIZE : FCRAM_SIZE) - 0x200000);
- 	if (!blk)
- 		return false;
- 
 diff --git a/source/arm11/console.c b/source/arm11/console.c
 --- a/source/arm11/console.c
 +++ b/source/arm11/console.c
@@ -472,6 +455,22 @@ diff --git a/source/arm11/debug.c b/source/arm11/debug.c
  }
  // ---------------------------------------------------------------- //
  
+@@ -320,6 +409,8 @@
+ }
+ 
+ 
++// firmftp supplies aligned-allocation guards in source/arm11/heap_guard.c.
++#ifndef FIRMFTP_HEAP_GUARDS
+ // Add "-Wl,-wrap=malloc,-wrap=calloc,-wrap=free" to LDFLAGS to enable the heap check.
+ static const u32 __heap_chk_guard[4] = {0x8B98ADAA, 0xE98855D2, 0x3C482F85, 0x0F872B4C};
+ 
+@@ -384,4 +475,5 @@
+ 
+ 	__real_free(ptr8 - guardSize);
+ }
++#endif // FIRMFTP_HEAP_GUARDS
+ #endif
+\ No newline at end of file
 diff --git a/source/arm11/drivers/gfx.c b/source/arm11/drivers/gfx.c
 --- a/source/arm11/drivers/gfx.c
 +++ b/source/arm11/drivers/gfx.c
@@ -600,6 +599,20 @@ diff --git a/source/arm11/drivers/mmu.c b/source/arm11/drivers/mmu.c
  #include "mem_map.h"
  #include "fb_assert.h"
  #include "arm11/drivers/scu.h"
+@@ -202,11 +203,11 @@
+ 		mmuMapPages((u32)__start__, (u32)__start__, (u32)__text_pages__,
+ 		            g_mmuTables->l2DspAxi, true, PERM_PRIV_RO_USR_NA, 0, false,
+ 		            L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
+-		// rodata.
++		// Read-only DSP constants; override the writable DSP mapping above.
+ 		mmuMapPages((u32)__rodata_start__, (u32)__rodata_start__, (u32)__rodata_pages__,
+ 		            g_mmuTables->l2DspAxi, true, PERM_PRIV_RO_USR_NA, 0, true,
+ 		            L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
+-		// data, bss and heap.
++		// AXI data/BSS and reserved high vectors. Newlib heap is in FCRAM.
+ 		mmuMapPages((u32)__data_start__, (u32)__data_start__, dataPages,
+ 		            g_mmuTables->l2DspAxi, true, PERM_PRIV_RW_USR_NA, 0, true,
+ 		            L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
 @@ -229,7 +230,9 @@
  		syncFlag = true;
  		__sev();
@@ -704,10 +717,15 @@ diff --git a/source/arm11/ipc_handler.c b/source/arm11/ipc_handler.c
 diff --git a/source/arm11/start.s b/source/arm11/start.s
 --- a/source/arm11/start.s
 +++ b/source/arm11/start.s
-@@ -114,11 +114,13 @@
- 	ldr r1, =fake_heap_end
- 	str r0, [r1]
- 	blx __libc_init_array       @ Initialize ctors and dtors
+@@ -109,17 +109,16 @@
+ 	sub r2, r1, r0
+ 	mov r1, #0
+ 	blx clear32
+-	@ Setup newlib heap
+-	ldr r0, =A11_HEAP_END
+-	ldr r1, =fake_heap_end
+-	str r0, [r1]
+-	blx __libc_init_array       @ Initialize ctors and dtors
 +	blx platform_clock_init          @ Bound early clock-switch wait independently of IRQs
  	blx PDN_core123Init
  _start_skip_bss_init_array:
@@ -716,8 +734,11 @@ diff --git a/source/arm11/start.s b/source/arm11/start.s
  	mcr p15, 0, r2, c15, c12, 0 @ Write Performance Monitor Control Register
 +	blx platform_clock_init           @ Per-core clock before MMU-table synchronization
  	blx setupMmu
++	@ Heap and constructors require mapped FCRAM; synchronize all cores here.
++	blx platform_runtime_init
  	cpsie a
  	blx __systemInit
+ 
 diff --git a/source/arm11/system.c b/source/arm11/system.c
 --- a/source/arm11/system.c
 +++ b/source/arm11/system.c

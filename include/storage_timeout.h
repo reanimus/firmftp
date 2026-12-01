@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 
 // Response budgets, not SD-controller deadlines. See docs/STORAGE-TIMEOUTS.md.

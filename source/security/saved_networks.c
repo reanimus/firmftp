@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "saved_networks.h"
 #include <string.h>
 
@@ -81,6 +81,7 @@ SystemSaveError saved_networks_parse(const uint8_t *config,
         continue;
       }
       uint8_t security_type = network[0x25];
+      bool open = security_type == 0;
       bool wep = security_type >= 1 && security_type <= 3;
       static const uint8_t wep_sizes[] = {5, 13, 16};
       uint8_t key_size = wep ? wep_sizes[security_type - 1] : 32;
@@ -96,13 +97,17 @@ SystemSaveError saved_networks_parse(const uint8_t *config,
       // with zero padding. Type determines length; never treat binary keys as
       // NUL-terminated text (the evidence key starts with a zero byte).
       if (network[0] != 1 || network[1] != 1 || network[2] != record ||
-          security_type < 1 || security_type > 7 || !network[0x24] ||
-          network[0x24] > 32 || (wep ? padding_bits != 0 : !key_bits)) {
+          security_type > 7 || !network[0x24] || network[0x24] > 32 ||
+          (wep ? padding_bits != 0 : (!open && !key_bits))) {
         ++out->skipped;
         continue;
       }
       SavedNetwork *destination = &out->networks[out->count++];
-      if (wep) {
+      if (open) {
+        // Stale key/passphrase bytes have no meaning for an open profile.
+        // Do not retain them or synthesize credentials.
+        destination->wifi.security = WIFI_SECURITY_OPEN;
+      } else if (wep) {
         destination->wifi.security = WIFI_SECURITY_WEP;
         destination->wifi.wep_key_size = key_size;
         // No saved auth/key-slot fields are established. Use the documented
@@ -129,6 +134,80 @@ SystemSaveError saved_networks_parse(const uint8_t *config,
   return out->count ? SYSTEM_SAVE_OK : SYSTEM_SAVE_PROFILES;
 }
 
+// Rank protocols, not enum values or cipher names. AES/TKIP within the same
+// WPA generation share a tier; the configured cipher must still match exactly.
+static unsigned security_priority(WifiSecurity security) {
+  switch (security) {
+    case WIFI_SECURITY_WPA2_AES:
+    case WIFI_SECURITY_WPA2_TKIP:
+      return 0;
+    case WIFI_SECURITY_WPA_AES:
+    case WIFI_SECURITY_WPA_TKIP:
+      return 1;
+    case WIFI_SECURITY_WEP:
+      return 2;
+    case WIFI_SECURITY_OPEN:
+      return 3;
+    default:
+      return 4;
+  }
+}
+
+static bool prefer_candidate(const SavedNetworks *saved,
+                             unsigned candidate,
+                             int16_t strength,
+                             int16_t selected_strength) {
+  unsigned selected = saved->selected;
+  if (selected >= saved->count) {
+    return true;
+  }
+  unsigned candidate_failure = saved->failure_order[candidate];
+  unsigned selected_failure = saved->failure_order[selected];
+  if (candidate_failure != selected_failure) {
+    // Unfailed first, otherwise least recently failed. Unlike a security-only
+    // failed tier, this lets every visible failed profile get another attempt.
+    return candidate_failure < selected_failure;
+  }
+  unsigned candidate_priority =
+      security_priority(saved->networks[candidate].wifi.security);
+  unsigned selected_priority =
+      security_priority(saved->networks[selected].wifi.security);
+  if (candidate_priority != selected_priority) {
+    return candidate_priority < selected_priority;
+  }
+  return strength > selected_strength ||
+         (strength == selected_strength && candidate < selected);
+}
+
+void saved_networks_result(SavedNetworks *saved,
+                           WifiSessionError error,
+                           bool served) {
+  if (!saved || saved->count > SAVED_NETWORK_MAX ||
+      saved->selected >= saved->count) {
+    return;
+  }
+  bool failed = error == WIFI_ASSOC_TIMEOUT || error == WIFI_DISCONNECTED ||
+                error == WIFI_EAPOL_TIMEOUT || error == WIFI_AUTH_TIMEOUT ||
+                error == WIFI_AUTH_FAILED || error == WIFI_GROUP_TIMEOUT ||
+                error == WIFI_DHCP_TIMEOUT || error == NET_IP_CONFLICT ||
+                error == NET_IP_TIMEOUT || error == NET_IP_LOST ||
+                error == WIFI_TKIP_MIC_FAILURE;
+  if (!served && !failed) {
+    return;
+  }
+  unsigned previous = saved->failure_order[saved->selected];
+  unsigned newest = 0;
+  for (unsigned i = 0; i < saved->count; ++i) {
+    if (previous && saved->failure_order[i] > previous) {
+      --saved->failure_order[i];
+    }
+    if (i != saved->selected && saved->failure_order[i] > newest) {
+      newest = saved->failure_order[i];
+    }
+  }
+  saved->failure_order[saved->selected] = served ? 0 : (uint8_t)(newest + 1);
+}
+
 void saved_networks_observe(SavedNetworks *saved,
                             WifiSession *connection,
                             const uint8_t *packet,
@@ -144,23 +223,24 @@ void saved_networks_observe(SavedNetworks *saved,
   const WifiConfig *original = connection->config;
   int16_t incoming_strength = size >= 8 ? (int16_t)le16(packet + 6) : 0;
   for (unsigned i = 0; i < saved->count; ++i) {
-    // The production observer replaces a selection only for a stronger AP.
-    // Clear a tied later slot temporarily so slot order breaks RSSI ties too.
     bool selected = connection->result.selected;
     int16_t strength = connection->result.selected_rssi;
-    if (size >= 8 && selected && i < saved->selected &&
-        incoming_strength == strength) {
-      connection->result.selected = false;
-    }
+    bool preferred =
+        !selected || prefer_candidate(saved, i, incoming_strength, strength);
+    // Keep all validation/counters in the production observer. Temporarily
+    // control its RSSI-only replacement gate, without copying a whole session
+    // onto the native stack. Rejected candidates cannot change AP metadata.
+    connection->result.selected = !preferred;
+    connection->result.selected_rssi = INT16_MAX;
     connection->config = &saved->networks[i].wifi;
     uint32_t eligible = connection->result.eligible_events;
     wifi_observe_scan(connection, packet, size);
-    if (connection->result.eligible_events != eligible &&
-        (!selected || incoming_strength > strength ||
-         (i < saved->selected && incoming_strength == strength))) {
+    if (preferred && connection->result.eligible_events != eligible) {
       saved->selected = i;
+    } else {
+      connection->result.selected = selected;
+      connection->result.selected_rssi = strength;
     }
-    connection->result.selected |= selected;
   }
   connection->config = original;
 }

@@ -3,7 +3,10 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+static void *test_history_malloc(size_t size);
+#define malloc test_history_malloc
 #include "../../source/arm11/log_native.c"
+#undef malloc
 #include "ftp.h"
 
 static uint32_t clock_ms;
@@ -29,7 +32,11 @@ static unsigned ftp_jobs;
 static unsigned draws;
 static PrintConsole bottom, *selected = &bottom;
 static char allocated_history[LOG_SCROLLBACK_MIN];
-void *fcramAlloc(size_t n) {
+static LogFile allocated_file;
+static void *test_history_malloc(size_t n) {
+  if (n == sizeof(allocated_file)) {
+    return &allocated_file;
+  }
   assert(n == sizeof(allocated_history));
   return allocated_history;
 }
@@ -180,7 +187,12 @@ int main(void) {
   assert(ftp_native_load(&c, NULL));
   log_native_init(ui);
   assert(selected == &bottom);
-  log_native_configure(LOG_DEBUG, LOG_DEBUG, true, LOG_SCROLLBACK_MIN, 4096, 8);
+  // Exercise tiny-file rotation with the release FIFO. For the multi-MiB
+  // diagnostic FIFO use the normal 1 MiB files: hundreds of 4 KiB rotations
+  // deliberately exceed the unchanged 30-second shutdown drain budget.
+  size_t rotation_bytes = LOG_QUEUE > 65536 ? LOG_FILE_DEFAULT_BYTES : 4096;
+  log_native_configure(
+      LOG_DEBUG, LOG_DEBUG, true, LOG_SCROLLBACK_MIN, rotation_bytes, 8);
   log_native_resume();
   event_log(&runtime_log, LOG_INFO, "test", "boot message");
   log_native_poll();
@@ -223,7 +235,7 @@ int main(void) {
   uint64_t seq = runtime_log.next, rows = runtime_log.rows_added;
   unsigned old_draws = draws;
   size_t old_scroll = scroll, old_used = runtime_log.used;
-  uint64_t queued = file.queued;
+  uint64_t queued = file->queued;
   for (unsigned i = 0; i < 200; ++i) {
     event_log(&runtime_log, LOG_DEBUG, "file only", "detail %u", i);
   }
@@ -231,7 +243,7 @@ int main(void) {
   log_native_tick(0);
   assert(runtime_log.next == seq && runtime_log.rows_added == rows &&
          runtime_log.used == old_used);
-  assert(draws == old_draws && scroll == old_scroll && file.queued > queued);
+  assert(draws == old_draws && scroll == old_scroll && file->queued > queued);
   log_native_tick(KEY_DRIGHT);
   // Single-row motion, including within wrapped entries and new-tail anchoring.
   event_log(&runtime_log, LOG_INFO, "test", "%0200u", 1u);
@@ -327,12 +339,12 @@ int main(void) {
   // file bytes, and return that exact result later through FTP's normal poll.
   log_native_pause();
   assert(ftp->begin(ftp->fs_ctx, FTP_STAT, "/sample"));
-  static char huge[100001];
+  static char huge[LOG_QUEUE + 36001];
   memset(huge, 'q', sizeof(huge) - 1);
   event_log(&runtime_log, LOG_ERROR, "test", "%s", huge);
   assert(ftp->poll(ftp->fs_ctx, &out) && out.error == FTP_UPLOAD_MISSING);
   log_native_flush(true);
-  assert(file.finished && !file.failed && !pending &&
+  assert(file->finished && !file->failed && !pending &&
          checks > LOG_FILE_MAX_COUNT);
   // A foreign file is checked and closed, never scheduled for deletion.
   files[31] = true;

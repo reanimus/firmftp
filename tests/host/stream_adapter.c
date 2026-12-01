@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 // Host-only byte-pipe adapter around the actual portable stream state machine.
 // Real lwIP TCP is exercised separately by test_tcp.c; this is not a
 // replacement server implementation and is never part of a native source search

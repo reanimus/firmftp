@@ -17,13 +17,13 @@ and orderly deferred QUIT. See the [protocol decision and client evidence](FTP.m
 | --- | --- |
 | ARM9 image | AHB load/entry 0x08000040; end <=0x080F0000 |
 | ARM9 stacks | System DTCM 0xFFF00000–0xFFF03C00; IRQ to 0xFFF04000; exception in ITCM mirror |
-| ARM11 image | AXI load 0x1FF89000; entry 0x1FF89034; end <=0x1FFEF000 |
+| ARM11 code / writable state | AXI load 0x1FF89000; entry 0x1FF89034; code/data/BSS end <=0x1FFFF000; last 4 KiB reserved for donor vectors/stacks |
 | ARM11 stacks | Core 0 0x1FF80000–0x1FF82000; core 1 0x1FF82000–0x1FF84000 |
 | MMU tables | Donor tables from 0x1FF84000, below image |
-| ARM11 heap | After BSS to 0x20000000; small bounded runtime allocations |
+| ARM11 newlib heap | `.newlib_heap`, NOLOAD FCRAM 0x20200000–0x28000000; 126 MiB shared by ordinary/aligned allocations, initialized before constructors |
 | FTP/network workspace | `.ftp_work`, NOLOAD FCRAM 0x20000000–0x20200000 reserved; linker/ELF checked |
-| Screen history | One configured allocation from remaining FCRAM; 1650 bytes–8 MiB |
-| DSP RAM | ARM-mapped data at 0x1FF00000, 508 KiB usable plus final 4 KiB guard; available, currently unused |
+| Screen history / NAND extraction buffers | Standard malloc/aligned_alloc/free from the same newlib heap; screen history 1650 bytes–8 MiB, NAND IPC buffers aligned to 32 bytes |
+| DSP RAM | Read-only constants/unwind tables loaded at 0x1FF00000; 508 KiB usable plus final 4 KiB guard; mapped read-only and non-executable for occupied pages |
 | Exception output | ARM11 exception stack 0x18400000–0x18500000 in VRAM; donor fallback vectors |
 | Display | GFX interrupts and VRAM framebuffers; libn3ds Linux 6x10 bitmap, bottom status and top logs |
 | ARM11 time | Independent private timer, /256 downcounter, accumulated monotonic uptime |
@@ -35,14 +35,86 @@ Startup explicitly zeros/cleans the FTP workspace once. Reconnect must not clear
 persistent allocator metadata, lwIP timer nodes or logging history. Application
 configuration/authentication/session state, aligned configuration IPC buffers,
 lwIP interface/TX buffers and the memory-test stream also use this arena to keep
-the mDNS-enabled debug image within the unchanged AXI limit. The IPC buffers
-retain their complete 32-byte cache-line ownership; all moves remain within the
-already mapped/coherent FCRAM range. No new FIRM section or MMU mapping is added. The donor FCRAM
-allocator excludes the reserved first 2 MiB. Startup already maps DSP banks for ARM
-access; the MMU marks usable DSP pages cached writable and execute-never. A future
-DSP section must preserve the guard and account for initialization/cache attributes.
-The operator notes that Luma accepts DSP RAM FIRM segments. No new mapping is needed
-for data; this build keeps its two original CPU load segments.
+AXI available for code and small native state. The IPC buffers retain their
+complete 32-byte cache-line ownership within the existing FCRAM mapping.
+Debug-only radio tracing adds a 256 KiB metadata ring and bounded summary inside
+the existing transport object in this arena. The same ARM11 application owner
+captures it; there are no IRQ/ARM9 accesses or new radio I/O. The native file
+logger state is a process-lifetime newlib/FCRAM allocation, with a 3 MiB debug
+FIFO (64 KiB in release). Its separate cache-aligned IPC batch remains in the
+fixed workspace; the heap queue is never passed to ARM9 directly. Terminal transport
+failures freeze it before cleanup. Release omits its code and storage through
+`FIRMFTP_RADIO_TRACE=0`; see [recorder semantics](RADIO.md#diagnostic-transport-recorder).
+The radio transport also retains production implicit best-effort stream state
+across rescans, independently of trace storage. Valid target timeout events clear
+it; full bootstrap resets it. Data submission ensures a stream exists and reserves
+setup plus payload credits without recursively polling RX. See
+[stream lifetime](RADIO.md#implicit-best-effort-stream-lifetime).
+
+The FIRM has three load sections: ARM9 AHB, ARM11 AXI, and ARM11 DSP constants.
+`arm11/arm11.ld` places `.rodata` and optional ARM unwind tables in DSP, while
+`.text`, `.data`, constructors and `.bss` remain in AXI. The build extracts two
+separate ARM11 binaries and verifies each against its ELF load segments. DSP
+pages containing constants become read-only/execute-never through the existing
+MMU rodata mapping; unused DSP pages retain donor writable/execute-never mapping.
+The last DSP page remains unmapped as the stack guard. The last AXI page is
+excluded from the image, preserving donor fallback vectors and temporary
+secondary-core stacks. Debug retains `-O2`, ARM mode, hard-float ABI, stack
+protection, no-inline diagnostics and stack-usage output without per-module
+`-Os` overrides. Release retains optimization/LTO.
+
+Startup maps DSP banks before C code, clears AXI BSS, starts the independent
+timer and performs donor core setup, then installs/enables MMU/cache mappings.
+Only then does core 0 set newlib's `fake_heap_start`/`fake_heap_end` to the linker
+reservation and call `__libc_init_array`. Other cores wait with an independent
+two-second deadline and memory barriers for constructor completion before their
+system/kernel initialization. No malloc, allocator metadata or constructors may
+run before this handoff. Chainloading supplies initialized physical FCRAM, as
+already required by the fixed FTP workspace; this does not reset the DRAM
+controller. The NOLOAD heap need not be zeroed: malloc returns uninitialized
+memory, while calloc still clears its allocation.
+
+The first 2 MiB remain reserved for `.ftp_work`; newlib owns all remaining
+baseline FCRAM, from 0x20200000 to 0x28000000. Ordinary `malloc`/`calloc` and
+32-byte `aligned_alloc` calls use this one heap, including screen history and
+NAND extraction/save buffers. IPC allocations are rounded to complete cache lines
+by their callers; configuration parsing retains existing per-allocation limits.
+Private NAND buffers use compiler-resistant clearing before standard free.
+The shared upper bound applies on both original and New models: the extra New
+3DS FCRAM remains unused so heap buffers always stay within ARM9's accepted IPC
+range. The allocator does not eagerly touch or clear all 126 MiB.
+
+The donor FCRAM allocator is excluded from the ARM11 source list, removing its
+separate pool and bookkeeping. The graphics-specific VRAM allocator remains,
+with its small metadata allocations coming from newlib. Linker assertions and
+ELF checks reject overlapping, loaded or misplaced heap/workspace reservations.
+Current native builds require the full unified heap; older two-section bundles
+and the earlier three-section/1 MiB heap layout remain verifiable for rollback.
+
+Debug builds wrap malloc, calloc, aligned_alloc, realloc and free in
+`source/arm11/heap_guard.c`. They retain normal alignment, place red zones before
+and after each user's buffer, and checksum private size/base metadata. Free and
+realloc check the header and allocation bounds before reading the trailing guard
+or releasing the original base. Arithmetic overflow/invalid alignment fail;
+failed realloc leaves the old allocation owned by its caller. These are bounded
+corruption diagnostics, not a substitute for memory safety or a security boundary.
+The donor AXI-sized heap wrappers are disabled; stack guards and panic diagnostics
+remain enabled. Release uses newlib directly without wrapper metadata/red zones.
+
+DSP constants are ARM11-only: never pass a DSP pointer directly in an ARM9 IPC
+buffer descriptor. The configuration filename is kept in writable AXI data;
+other active filesystem paths and buffers use stack/FCRAM storage. Keep IPC
+range validation restricted to the shared AXI/FCRAM ranges below. Additional
+writable globals, scratch memory or executable code could use spare DSP RAM,
+but would require explicit placement, initialization and MMU/ownership review.
+DSP constant placement and the unified FCRAM newlib heap have scoped
+HARDWARE_PASS coverage in debug and release on New 3DS XL: cold launch, NAND
+firmware loading, byte-verified FTP download, display/scrolling, START shutdown
+and normal boot afterward. Debug coverage also includes aligned allocation
+guards and the L+R snapshot; release uses newlib directly. Original-model
+hardware coverage of this layout/allocator remains pending. These smoke checks
+do not establish whole-heap or cache/pressure behavior or resolve the separate
+radio-recovery issue.
 
 Donor MMU/cache/interrupt/vector ownership remains intact. PXI passes aligned
 ARM11-visible RAM buffers with existing clean/flush/invalidate handling. ARM9
@@ -76,7 +148,8 @@ retain five seconds. Low-level hardware waits are unchanged. See
   never expand allowed channels.
 - Security: pinned upstream supplicant state machine; bounded native OS/driver,
   crypto and RNG adapters. Explicit WPA/WPA2 cipher policies and static WEP keys;
-  no silent security downgrade. WPA1/TKIP, WPA1/AES and explicit WEP-128 have
+  no silent security downgrade. Saved type-0 Open profiles explicitly authorize
+  unencrypted association without a supplicant/key transaction. WPA1/TKIP, WPA1/AES and explicit WEP-128 have
   scoped hardware passes; other combinations remain unverified. See
   [release evidence](RELEASE.md#supported-configurations).
 - IP: lwIP 2.2.1, NO_SYS=1 raw API, IPv4 DHCP or static settings, ARP/ACD/ICMP/TCP,
@@ -161,7 +234,7 @@ all drained. A failed native close still stops recovery. The portable
 `recovery_owners_drained()` policy and native adapter failure latch are covered
 by separate host regressions.
 The 44,608-byte firmware input buffer now uses the existing reserved FCRAM arena;
-ARM11 stack/heap guards and the two FIRM segment destinations are unchanged.
+ARM11 stack guards and the dedicated workspace bounds remain unchanged.
 
 `FtpConfig.root` stores at most 111 ASCII characters plus NUL. Every root component
 is checked as an existing directory and against enumerated long names; FatFs stat
@@ -316,9 +389,16 @@ that save; AES key-database bytes still remain on ARM9. All temporary save data
 is wiped before freeing (maximum 4 MiB + 32 KiB), while up to six minimal private
 profiles remain in `.ftp_work` for rescans. No NAND volume reaches FTP.
 
-The scan observer reuses the existing RSN filter for each configured profile.
+The application lends a bounded scan plan containing its explicit SSID or saved
+profile pointers. Radio discovery deduplicates names and probes them in batches
+of at most five, on the firmware's allowed channels. Only validated beacons and
+directed responses reach the scan observer, which applies the existing security
+filter for each configured profile. All batches finish before selection; profile
+credentials and paired addressing remain owned by the application throughout.
 After scanning, selection copies the chosen SSID and its paired DHCP/static
-settings and obtains fresh device entropy using its cached PMK. Strongest RSSI
-wins, ties prefer slot order. An INI SSID bypasses the reader and clears the saved
+settings and obtains fresh device entropy using its cached PMK. Unfailed profiles
+rank WPA2, WPA, WEP, Open, then signal strength and slot order. Failed joins move to a
+bounded oldest-first retry tier; reaching service restores normal priority. The
+cache and retry order survive clean radio restarts. An INI SSID bypasses the reader and clears the saved
 profile cache. See [saved system networks](SYSTEM-NETWORKS.md) for supported save
 layouts, validation/trust limits and evidence.

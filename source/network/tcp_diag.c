@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "tcp_diag.h"
 #include "ftp_memory.h"
 #include "wifi_auth.h"

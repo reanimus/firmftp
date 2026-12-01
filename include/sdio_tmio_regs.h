@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: GPL-3.0-only
  * Register facts from libn3ds ccbb6a9 include/drivers/tmio.h and Calico
  * 81b75e3 include/calico/dev/tmio_regs.h. Local names keep host tests portable.
  * No registers outside the radio controller are accepted by the native adapter.

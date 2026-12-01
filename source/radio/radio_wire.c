@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "radio.h"
 #include <string.h>
 
@@ -316,15 +316,14 @@ RadioError radio_decode_wmi(RadioTransport *transport,
     case 0x000e:
       return channel_list(radio_result, p, n);
     case 0x1004:
-      if (!radio_result->wmi_ready ||
-          radio_result->stage != RADIO_PASSIVE_SCAN ||
+      if (!radio_result->wmi_ready || radio_result->stage != RADIO_SCAN ||
           radio_result->scan_done) {
         return RADIO_WMI_FORMAT;
       }
       return bss(transport, p, n);
     case 0x100a:
-      if (radio_result->stage != RADIO_PASSIVE_SCAN ||
-          radio_result->scan_done || n != 4) {
+      if (radio_result->stage != RADIO_SCAN || radio_result->scan_done ||
+          n != 4) {
         return RADIO_WMI_FORMAT;
       }
       radio_result->scan_status = read_le32(p);

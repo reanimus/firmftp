@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "wifi_credentials.h"
 #include "wifi_auth.h"
 #include <string.h>
@@ -221,7 +221,12 @@ WifiCredentialError wifi_inline_credentials(
     return credential_result->error = WIFI_CREDENTIAL_ARGUMENT;
   }
   bool wep = wifi_config->security == WIFI_SECURITY_WEP;
-  if (wep) {
+  bool open = wifi_config->security == WIFI_SECURITY_OPEN;
+  if (open) {
+    if (psk || pn || pmk || wep_key) {
+      return credential_result->error = WIFI_CREDENTIAL_ARGUMENT;
+    }
+  } else if (wep) {
     if (!wep_key || psk || pn || pmk || wifi_config->wep_key_index > 3 ||
         (wifi_config->wep_key_size != 5 && wifi_config->wep_key_size != 13 &&
          wifi_config->wep_key_size != 16)) {
@@ -248,12 +253,14 @@ WifiCredentialError wifi_inline_credentials(
       goto failed;
     }
     credential_result->passphrase_derived = true;
-  } else {
+  } else if (!open) {
     if (psk || pn) {
       return credential_result->error = WIFI_CREDENTIAL_ARGUMENT;
     }
     memcpy(out->pmk, pmk, 32);
   }
+  // Open profiles still require fresh device entropy for TCP/IP seeding.
+  // Their zero PMK is not a security credential and is never sent to the radio.
   if (wifi_entropy_nonce(entropy_io, out->nonce, &credential_result->entropy)) {
     credential_result->error = WIFI_CREDENTIAL_ENTROPY;
     goto failed;

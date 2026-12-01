@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #define NO_SYS 1
 #define SYS_LIGHTWEIGHT_PROT 0

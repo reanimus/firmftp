@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "tcp_diag.h"
 #include "net_ip.h"
 #include "net_lwip_hooks.h"

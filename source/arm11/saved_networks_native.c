@@ -1,10 +1,10 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "types.h"
 #include "saved_networks.h"
 #include "nwm.h"
 #include "ftp_memory.h"
 #include "wifi_auth.h"
-#include "arm11/allocator/fcram.h"
+#include <stdlib.h>
 #include <string.h>
 
 static FTP_WORK NwmContent save_info;
@@ -40,7 +40,7 @@ uint32_t saved_networks_load_native(const char *key_path,
   }
   size_t aligned_size = (save_info.size + 31u) & ~31u;
   allocation_size = aligned_size * 2 + SYSTEM_CONFIG_SIZE;
-  allocation = fcramMemAlign(allocation_size, 32);
+  allocation = aligned_alloc(32, allocation_size);
   if (!allocation) {
     error = NWM_MEMORY;
     goto done;
@@ -71,7 +71,7 @@ done:;
   }
   if (allocation) {
     wifi_secret_clear(allocation, allocation_size);
-    fcramFree(allocation);
+    free(allocation);
   }
   wifi_secret_clear(&save_info, sizeof(save_info));
   wifi_secret_clear(save_key_path, sizeof(save_key_path));

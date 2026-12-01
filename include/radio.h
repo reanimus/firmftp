@@ -1,13 +1,14 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include "wifi_security.h"
 #include "sdio.h"
+#include "radio_trace.h"
 
 // All calls run synchronously in ARM11 application context. The owner retains
 // the link, immutable firmware and this workspace for the complete call.
 // No interrupts, DMA, allocation, filesystem calls, or raw packet logging.
 // RX/TX storage is reused only after the synchronous SDIO operation returns.
-// See docs/M2-RADIO.md for the pinned wire/register sources and experiments.
+// See docs/RADIO.md for the pinned wire/register sources and scan policy.
 #define RADIO_PACKET_MAX 2048u
 #define RADIO_ENDPOINTS \
   8u /* Host table bound; target READY may advertise more. */
@@ -63,7 +64,7 @@ typedef enum {
   RADIO_HTC_SETUP,
   RADIO_WMI_READY,
   RADIO_CHANNEL_QUERY,
-  RADIO_PASSIVE_SCAN,
+  RADIO_SCAN,
   RADIO_SCAN_COMPLETE,
   RADIO_STAGE_COUNT
 } RadioStage;
@@ -171,8 +172,20 @@ typedef struct {
   bool wep_shared_auth;
   bool plaintext_credentials; /* Legacy wifi_auth=passphrase; otherwise legacy
                                  auth file. */
-  uint8_t ssid[32], ssid_length; /* Only compared locally; never logged. */
+  uint8_t ssid[32], ssid_length; /* Private; directed probes transmit configured
+                                    SSIDs. Never logged. */
 } WifiConfig;
+
+// Native NWM has discovery slots 1..5; slot 0 belongs to association. Up to
+// six saved profiles are scanned in bounded batches, deduplicating SSID bytes.
+enum {
+  RADIO_SCAN_NETWORK_MAX = 6,
+  RADIO_SCAN_PROBE_SLOTS = 5
+};
+typedef struct {
+  unsigned count;
+  const WifiConfig *networks[RADIO_SCAN_NETWORK_MAX];
+} RadioScanPlan;
 
 typedef struct {
   uint8_t bssid[6]; /* Private, retained only to deduplicate this scan. */
@@ -249,10 +262,11 @@ typedef struct {
   RadioAp aps[RADIO_AP_MAX];
 } RadioResult;
 
-typedef struct {
+typedef struct RadioTransport {
   const SdioLink *link;
   const RadioProfile *profile;
   const WifiConfig *config;
+  const RadioScanPlan *scan_plan;
   void (*stage_changed)(RadioStage);
   RadioResult result;
   uint32_t started;
@@ -271,6 +285,13 @@ typedef struct {
   bool recovering;     /* Only while old data is discarded before a fresh
                           association. */
   uint32_t recovery_discarded;
+  // Submitted implicit best-effort stream, retained across clean rescans.
+  // Cleared only by a validated timeout event or full transport initialization;
+  // this is host protocol state, not a firmware acknowledgment.
+  bool best_effort_stream;
+#if FIRMFTP_RADIO_TRACE
+  RadioTrace trace;
+#endif
 } RadioTransport;
 
 const RadioProfile *radio_profile(void);
@@ -296,6 +317,10 @@ RadioError radio_run(RadioTransport *transport,
                      const RadioFirmware *firmware,
                      const WifiConfig *config,
                      void (*notify)(RadioStage));
+// scan_plan and its profiles are borrowed through the synchronous scan. NULL
+// or an empty plan retains passive diagnostic discovery. Nonempty plans probe
+// only those exact SSIDs, on the firmware's permitted channels; all batches
+// must complete before selection/association. No observer may mutate the plan.
 RadioError radio_run_observed(RadioTransport *transport,
                               const SdioLink *link,
                               const SdioResult *probe_result,
@@ -304,10 +329,15 @@ RadioError radio_run_observed(RadioTransport *transport,
                               const WifiConfig *config,
                               void (*notify)(RadioStage),
                               void (*observe)(void *, const uint8_t *, size_t),
-                              void *ctx);
+                              void *ctx,
+                              const RadioScanPlan *scan_plan);
 // Borrowed live transport, still inside the SDIO continuation.
 // CREDIT means nothing submitted; caller must pump RX and retry
 // within its deadline. RX timeout means no frame; other errors terminate.
+// The native 63-byte implicit BE CREATE tuple is idempotent for this transport.
+// Data TX restores an expired BE stream before payload submission, reserving
+// credits for both writes. SYNC markers never create streams. Payloads must not
+// borrow the transport's private TX scratch, which setup commands overwrite.
 RadioError radio_control_try(RadioTransport *transport,
                              uint16_t command,
                              const uint8_t *p,
@@ -329,13 +359,14 @@ RadioError radio_receive(RadioTransport *transport,
 bool radio_begin_service(RadioTransport *transport, uint32_t ms);
 // Drained FTP/IP/auth owners only; retains live HTC credits/endpoints/firmware.
 // Disconnect, delete volatile key slots 0..3, restore allowed channel list and
-// passive scan. Never renews a finite diagnostic deadline. On error only
-// AP absence may rescan; timeout may reset through SDIO, other errors
+// configured scan plan. Never renews a finite diagnostic deadline. On error
+// only AP absence may rescan; timeout may reset through SDIO, other errors
 // terminate.
 RadioError radio_rescan(RadioTransport *transport,
                         const WifiConfig *config,
                         void (*observe)(void *, const uint8_t *, size_t),
-                        void *ctx);
+                        void *ctx,
+                        const RadioScanPlan *scan_plan);
 unsigned wifi_parse_optional_config(const char *data,
                                     size_t size,
                                     WifiConfig *out);

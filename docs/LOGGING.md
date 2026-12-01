@@ -48,6 +48,13 @@ does not cause otherwise filtered detail to be generated. Snapshots append best 
 if the file queue fills, their optional tail is dropped with a marker when possible.
 Ordinary logs retain backpressure. No separate A-button save file exists.
 
+Debug builds additionally retain a bounded [radio metadata recorder](RADIO.md#diagnostic-transport-recorder).
+Its `radio trace` DEBUG records precede other details on a recorded terminal
+radio failure, manual snapshot or exit. Automatic failure/exit output respects
+the display and file filters; L+R retains the explicit override described above.
+Release compiles this recorder and its buffer out with `FIRMFTP_RADIO_TRACE=0`;
+existing error reporting and other diagnostic counters remain available.
+
 Addresses and validated FTP paths are logged; credentials, PASS arguments and file
 contents are not. Sanitize addresses/private filenames before sharing. Exception
 stack dumps are separate and can contain credentials or data, as accepted by the
@@ -114,8 +121,14 @@ namespace to restore logging. Do not deliberately cut power to test this.
 
 ## Flush, synchronization and ownership
 
-A separate fixed 64 KiB FIFO feeds 1024-byte writes; file bytes do not depend on
-screen eviction. Small batches become eligible within two seconds, and dirty files
+A separate fixed-size FIFO feeds 1024-byte writes: 64 KiB in release, 3 MiB in
+diagnostic builds to accommodate the expanded radio recorder's text output.
+Native logger state is allocated from the FCRAM heap for the application lifetime;
+only the separate aligned IPC batch is shared with ARM9. File bytes do not depend
+on screen eviction. A complete 8,192-record radio snapshot fits in an otherwise
+empty debug FIFO with headroom for ordinary diagnostics. Existing queued data or
+repeated snapshots can still cause best-effort truncation; shutdown deadlines
+and rotation limits are unchanged. Small batches become eligible within two seconds, and dirty files
 sync every five seconds when storage is available. ERROR records bypass both timers:
 all queued bytes through that error are written and synchronized at the next safe
 filesystem opportunity, including when they cross a rotation boundary.

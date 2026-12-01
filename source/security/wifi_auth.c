@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: GPL-3.0-only
  * Platform adapter only. WPA replay/MIC/key-data/rekey decisions are upstream.
  */
 #include "ff_wpa_build.h"
@@ -420,7 +420,8 @@ WifiAuthError wifi_auth_receive(WifiAuth *auth,
   if (!auth || !p || !mac || !ap || !auth->result.initialized) {
     return WIFI_AUTH_ARGUMENT;
   }
-  if (auth->security == WIFI_SECURITY_WEP) {
+  if (auth->security == WIFI_SECURITY_WEP ||
+      auth->security == WIFI_SECURITY_OPEN) {
     return WIFI_AUTH_ARGUMENT;
   }
   if (auth->failed) {

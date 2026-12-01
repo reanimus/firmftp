@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "sdio.h"
 #include "sdio_tmio_regs.h"
 #include <assert.h>

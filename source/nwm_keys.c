@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 // GodMode9 AesKeyInfo layout; see docs/FIRMWARE.md for the pinned source.
 #include "nwm.h"
 #include <string.h>

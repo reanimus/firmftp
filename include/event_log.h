@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -12,7 +12,14 @@
 #define LOG_SCROLLBACK_DEFAULT (192u * 1024u)
 #define LOG_SCROLLBACK_MAX (8u * 1024u * 1024u)
 #define LOG_BATCH 1024u
+// A full debug radio snapshot can exceed 2 MiB after text formatting. Keep
+// enough FIFO space for it plus ordinary diagnostics without blocking on SD.
+// All translation units must use the build's common radio-trace setting.
+#if defined(FIRMFTP_RADIO_TRACE) && FIRMFTP_RADIO_TRACE
+#define LOG_QUEUE (3u * 1024u * 1024u)
+#else
 #define LOG_QUEUE (64u * 1024u)
+#endif
 #define LOG_FILE_DEFAULT_BYTES (1024u * 1024u)
 #define LOG_FILE_MIN_BYTES 4096u
 #define LOG_FILE_MAX_BYTES (16u * 1024u * 1024u)

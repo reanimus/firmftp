@@ -26,7 +26,9 @@ DEFINES		:=	-D__ARM11__ -D__3DS__ -DMBEDTLS_CONFIG_FILE=\"wifi_crypto_config.h\"
 ASSETS		:=
 
 ifneq ($(strip $(NO_DEBUG)),)
-	DEFINES += -DNDEBUG
+	DEFINES += -DNDEBUG -DFIRMFTP_RADIO_TRACE=0
+else
+	DEFINES += -DFIRMFTP_RADIO_TRACE=1 -DFIRMFTP_HEAP_GUARDS=1
 endif
 
 #---------------------------------------------------------------------------------
@@ -49,7 +51,7 @@ ifeq ($(strip $(NO_DEBUG)),)
 	CFLAGS	:=	$(subst -flto,,$(CFLAGS)) -fstack-protector-strong -fno-inline -fstack-usage
 	CXXFLAGS	:=	$(subst -flto,,$(CXXFLAGS)) -fstack-protector-strong -fno-inline -fstack-usage
 	ASFLAGS	:=	$(subst -flto,,$(ASFLAGS))
-	LDFLAGS	:=	$(subst -flto,,$(LDFLAGS)) -fstack-protector-strong -fno-inline -Wl,-wrap=malloc,-wrap=calloc,-wrap=free
+	LDFLAGS	:=	$(subst -flto,,$(LDFLAGS)) -fstack-protector-strong -fno-inline -Wl,-wrap=malloc,-wrap=calloc,-wrap=aligned_alloc,-wrap=realloc,-wrap=free
 endif
 
 LIBS	:=	-lm
@@ -79,6 +81,9 @@ export DEPSDIR	:=	$(CURDIR)/$(BUILD)
 
 CFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 CPPFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
+# Newlib owns FCRAM. Retain the separate VRAM allocator used by graphics, but
+# never link the donor FCRAM pool or its global constructor into this image.
+CPPFILES := $(filter-out fcram.cpp,$(CPPFILES))
 SFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
 ASSETFILES	:=	$(foreach dir,$(ASSETS),$(notdir $(wildcard $(dir)/*.png)))
 DMA330FILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.dma330)))
@@ -131,7 +136,7 @@ endif
 #---------------------------------------------------------------------------------
 clean:
 	@echo clean ...
-	@rm -fr $(BUILD) $(OUTPUT)11.bin $(OUTPUT)11.elf
+	@rm -fr $(BUILD) $(OUTPUT)11.bin $(OUTPUT)11.dsp.bin $(OUTPUT)11.elf
 
 #---------------------------------------------------------------------------------
 else
@@ -139,8 +144,14 @@ else
 #---------------------------------------------------------------------------------
 # main targets
 #---------------------------------------------------------------------------------
-$(OUTPUT)11.bin	:	$(OUTPUT)11.elf
-	@$(OBJCOPY) -O binary $< $@
+# Produce separate images, never a flat binary spanning DSP and AXI addresses.
+# Make the DSP side artifact an explicit prerequisite so deleting it is repaired.
+$(OUTPUT)11.bin : $(OUTPUT)11.elf $(OUTPUT)11.dsp.bin
+	@$(OBJCOPY) -O binary -R .rodata -R .ARM.extab -R ARM.exidx $< $@
+	@echo built ... $(notdir $@)
+
+$(OUTPUT)11.dsp.bin : $(OUTPUT)11.elf
+	@$(OBJCOPY) -O binary -j .rodata -j .ARM.extab -j ARM.exidx $< $@
 	@echo built ... $(notdir $@)
 
 $(OFILES_SOURCES) : $(HFILES)

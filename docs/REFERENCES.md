@@ -29,7 +29,12 @@ prepared, hash-verified copies without modifying the submodules. Upstream notice
 
 ## Linked and adapted components
 
-The project remains GPL-3.0-or-later. Native startup, storage and display derive
+Project-owned code is licensed under GPL-3.0-only; see [LICENSE.txt](../LICENSE.txt).
+Third-party components retain their original license grants, including any
+"or later" permissions. The GodMode9-derived NAND adapter is GPL-3.0-only,
+so the combined program is not offered under future GPL versions.
+
+Native startup, storage and display derive
 from open_agb_firm/libn3ds; FatFs remains the pinned nested source. Its existing
 origin-directory stat configuration is enabled for sdmc:/ metadata. Local changes
 add bounded hardware/IPC waits, asynchronous owner handling, panic cleanup,
@@ -37,8 +42,16 @@ allocator reservation and console newline handling. File management enables the
 pinned FatFs sharing locks (68 slots), adds ARM9 ancestor checks and serialized
 replacement/typed-removal IPC. FatFs f_rename/f_unlink check exact-object sharing;
 ancestor/self-descendant constraints are enforced by our wrapper. The actual
-FatFs RAM-disk tests cover aliases, locks, replacement and rollback. The libn3ds Linux 6x10 font
-is included from the dependency; its original notices remain with that source.
+FatFs RAM-disk tests cover aliases, locks, replacement and rollback.
+
+The Linux 6x10 bitmap font is retained as supplied by pinned libn3ds, without a
+replacement or BDF conversion. Its header credits Linux;
+Linux's [`lib/fonts/font_6x10.c`](https://github.com/torvalds/linux/blob/master/lib/fonts/font_6x10.c)
+carries a GPL-2.0 identifier. The project's decision to retain the glyph data
+rests on the US copyright distinction between typeface designs and software
+that generates them; see [Copyright Office Compendium §906.4](https://www.copyright.gov/comp3/chap900/ch900-visual-art.pdf).
+This is the project's US-law rationale, not a relicensing of upstream code or a
+claim about other jurisdictions. Preserve the existing source attribution.
 
 Pinned lwIP supplies the raw IPv4 stack and its BSD-3-Clause
 [mDNS responder](https://github.com/lwip-tcpip/lwip/tree/77dcd25a72509eb83f72b033d219b1d40cd8eb95/src/apps/mdns).
@@ -68,7 +81,12 @@ calibration. [Firmware preparation](FIRMWARE.md) records local extraction proven
   helper sequence, calibration, HTC/WMI and firmware digest provenance.
 - [Network](NETWORK.md) records frame/key/entropy/IP integration.
 - [Architecture](ARCHITECTURE.md) describes current ownership and memory. Existing
-  libn3ds mapDspRam and MMU setup already expose 508 KiB DSP data RAM plus a guard.
+  libn3ds `source/arm11/start.s` (`mapDspRam`),
+  `source/arm11/drivers/mmu.c` and `include/mem_map.h` supply the DSP bank mapping,
+  page protections, 508 KiB usable range and guard/vector reservations. The pinned
+  `ctr_firm_builder` accepts up to four sections; this build uses three. The pinned
+  devkitARM newlib `_sbrk_r` honors explicit `fake_heap_start`/`fake_heap_end` bounds;
+  startup supplies the reserved FCRAM heap before constructors.
 - The actual pinned FatFs host RAM-disk test proves stat-origin behavior and the
   difference between SFN stat and enumerated long names; it does not prove hardware.
 - Entropy uses the existing ARM9 PRNG register reader, conditioned with SHA-256 and

@@ -42,12 +42,47 @@ and clears stale addresses/queues. It does not promise DHCP release delivery.
 Recoverable failures rescan until cancellation; individual operations keep finite
 deadlines. [Architecture](ARCHITECTURE.md) describes the lifecycle and ownership.
 
+### Idle uplink announcement
+
+After ten seconds without a submitted Ethernet frame, a ready interface with an
+empty TX queue asks pinned lwIP's `etharp_gratuitous()` to queue one broadcast ARP
+request for its own IPv4 address. This ordinary uplink packet gives an AP that
+forgot the station during a brief restart an opportunity to reject its stale
+association. It uses the existing frame conversion, encryption, key barriers,
+credit handling and submission path; firmware idle keepalive remains disabled.
+
+DHCP/static address checking must finish first. Normal transmitted traffic
+postpones the announcement; receive-only broadcast traffic does not. Pending
+output suppresses it, and allocation failures are retried no sooner than ten
+seconds later. Start/readiness/address changes reset the interval; stop discards
+pending output. Monotonic unsigned elapsed time handles the 32-bit timer wrap.
+No additional timers, sockets, persistent packets or queues are allocated.
+
+This is best effort, not a link-loss detector: no gateway or reply is required,
+and silence or allocation failure never expires service or clears IP readiness.
+Recovery still requires the existing radio/IP failure evidence. DEBUG snapshots
+include `idle_arp_queued` and `idle_arp_failed`; queued does not establish radio
+transmission or AP receipt. There are no periodic console messages.
+
+Host coverage checks the actual lwIP frame, DHCP and gateway-free static modes,
+idle timing, queued output, receive-only traffic, exhausted heap, stop/restart and
+clock wrap. A scoped New 3DS XL/Pi hidden-to-visible restart passed association,
+DHCP and a fresh FTP download/hash check. Console diagnostics confirmed a
+disconnect/rescan without a full radio restart, a later group-key update and
+clean shutdown teardown. Ethernet capture confirmed idle ARP
+announcements before restart and at approximately ten-second intervals after
+recovery. The USB monitor did not establish test-AP reception despite a known
+transfer, so the triggering wireless exchange remains unverified. This does not
+resolve the separate visible-to-hidden target assertion or establish repeatability.
+
 ## Authentication and entropy
 
 [Upstream wpa_supplicant](WPA-SUPPLICANT.md) owns WPA key negotiation. IP cannot
 start merely because association or the upstream completed state was reported:
 queued key operations and required barriers must complete. WEP uses its separate
-firmware-authentication path and retained credential material.
+firmware-authentication path and retained credential material. Explicitly saved
+Open profiles require no keys/handshake; association permits IP traffic, and
+unsolicited EAPOL is ignored. They still obtain fresh device entropy for TCP/IP.
 
 ARM9 reads the console PRNG register through bounded IPC. SHA-256 conditioning and
 CTR_DRBG provide fresh per-attempt material; there is no clock-only seed or host

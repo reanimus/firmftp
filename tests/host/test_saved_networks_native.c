@@ -1,9 +1,15 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+static void *test_aligned_alloc(size_t alignment, size_t size);
+static void test_heap_free(void *pointer);
+#define aligned_alloc test_aligned_alloc
+#define free test_heap_free
 #include "../../source/arm11/saved_networks_native.c"
+#undef aligned_alloc
+#undef free
 
 static unsigned opens, reads, closes, parses;
 static bool fail_open, fail_read, fail_close, fail_parse, fail_allocate;
@@ -12,8 +18,8 @@ static void *live_allocation;
 void wifi_secret_clear(void *buffer, size_t bytes) {
   memset(buffer, 0, bytes);
 }
-void *fcramMemAlign(size_t size, size_t alignment) {
-  assert(alignment == 32 && !live_allocation);
+static void *test_aligned_alloc(size_t alignment, size_t size) {
+  assert(alignment == 32 && size % alignment == 0 && !live_allocation);
   if (fail_allocate) {
     return NULL;
   }
@@ -22,7 +28,7 @@ void *fcramMemAlign(size_t size, size_t alignment) {
   memset(live_allocation, 0xa5, size);
   return live_allocation;
 }
-void fcramFree(void *pointer) {
+static void test_heap_free(void *pointer) {
   assert(pointer == live_allocation);
   for (size_t i = 0; i < live_size; ++i) {
     assert(!((uint8_t *)pointer)[i]);

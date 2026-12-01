@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -8,12 +8,13 @@
 // context. All callbacks and result storage outlive the call. No ISR,
 // allocation or DMA. service() keeps UI/time alive and returns true for local
 // cancellation. Register offsets refer ONLY to the dedicated radio TMIO
-// controller. See docs/M1-SDIO.md for provenance, write inventory and timing
+// controller. See docs/SDIO.md for provenance, write inventory and timing
 // hypotheses.
 typedef enum {
   SDIO_OK,
   SDIO_BAD_INTERFACE,
-  SDIO_UNSUPPORTED_MODEL,
+  SDIO_UNSUPPORTED_MODEL,  // Legacy result value; preserve diagnostic
+                           // numbering.
   SDIO_NO_CONTROLLER,
   SDIO_CANCELLED,
   SDIO_PROBE_TIMEOUT,
@@ -199,7 +200,8 @@ bool sdio_cmd53_arg(bool write,
                     size_t bytes,
                     uint32_t *argument);
 
-// Native wrapper checks MCU model before any radio/controller mutation.
+// Native wrapper binds the retail 3DS radio controller without an MCU-model
+// whitelist. Enumeration and bootstrap validate controller/card/chip identity.
 SdioError sdio_probe_native(SdioResult *result,
                             bool (*pump)(void),
                             void (*notify)(SdioStage));

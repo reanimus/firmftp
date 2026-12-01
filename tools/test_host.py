@@ -25,11 +25,13 @@ for layer in ("config", "log", "sdio", "panic", "wifi_config"):
                     "-fno-omit-frame-pointer","-Iinclude",source,"tests/host/test_"+layer+".c",
                     "-o",str(out/("test-"+layer))],check=True)
     subprocess.run([str(out/("test-"+layer))],check=True)
-subprocess.run([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                "-fno-omit-frame-pointer","-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/tinycrypt/lib/include",
-                *[str(p) for p in sorted((ROOT/'source/radio').glob('*.c'))],
-                       "source/nwm.c","source/nwm_keys.c","libraries/tinycrypt/lib/source/sha256.c","libraries/tinycrypt/lib/source/utils.c","tests/host/test_radio.c","-o",str(out/'test-radio')],check=True)
-subprocess.run([str(out/'test-radio')],check=True)
+for trace_enabled in (0, 1):
+    radio_target = out / ("test-radio-trace" if trace_enabled else "test-radio")
+    subprocess.run([cc,"-DFIRMFTP_RADIO_TRACE="+str(trace_enabled),"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
+                    "-fno-omit-frame-pointer","-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/tinycrypt/lib/include",
+                    *[str(p) for p in sorted((ROOT/'source/radio').glob('*.c'))],
+                           "source/event_log.c","source/nwm.c","source/nwm_keys.c","libraries/tinycrypt/lib/source/sha256.c","libraries/tinycrypt/lib/source/utils.c","tests/host/test_radio.c","-o",str(radio_target)],check=True)
+    subprocess.run([str(radio_target)],check=True)
 subprocess.run([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined",
                 "-fno-sanitize-recover=all","-Iinclude","-Ilibraries/tinycrypt/lib/include",
                 "source/nwm.c","source/nwm_keys.c","libraries/tinycrypt/lib/source/sha256.c","libraries/tinycrypt/lib/source/utils.c",
@@ -52,12 +54,17 @@ subprocess.run([*native_flags,'-D__ARM9__','-Wno-int-to-pointer-cast','-Wno-unus
                 '-o',str(out/'test-ipc-validate')],check=True)
 subprocess.run([str(out/'test-ipc-validate')],check=True)
 for name,cpu,sources in (
+    ('heap-guard','__ARM11__',['tests/host/test_heap_guard.c']),
+    ('runtime-native','__ARM11__',['tests/host/test_runtime_native.c']),
+    ('sdio-native','__ARM11__',['tests/host/test_sdio_native.c']),
     ('saved-networks-native','__ARM11__',['tests/host/test_saved_networks_native.c','source/nwm_keys.c']),
     ('nand-disk','__ARM9__',['tests/host/test_nand_disk.c']),
     ('nwm-loader','__ARM11__',['tests/host/test_nwm_loader.c','source/nwm.c','source/nwm_keys.c',
         'source/radio/radio_profile.c','source/radio/firmware_extract.c',
         'libraries/tinycrypt/lib/source/sha256.c','libraries/tinycrypt/lib/source/utils.c'])):
-    subprocess.run([*native_flags,'-D'+cpu,*sources,'-o',str(out/('test-'+name))],check=True)
+    shim_folder = {'sdio-native': 'sdio_native_shims', 'runtime-native': 'runtime_native_shims'}.get(name)
+    shim_flags = ['-Itests/host/' + shim_folder] if shim_folder else []
+    subprocess.run([cc,*shim_flags,*native_flags[1:],'-D'+cpu,*sources,'-o',str(out/('test-'+name))],check=True)
     subprocess.run([str(out/('test-'+name))],check=True)
 
 subprocess.run([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
@@ -127,6 +134,12 @@ subprocess.run([cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-
                 "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
                 "source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-short-enums')],check=True)
 subprocess.run([str(out/'test-log-native-short-enums')],check=True)
+subprocess.run([cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-int-cast",
+                "-fsanitize=address,undefined","-fno-sanitize-recover=all","-DFIRMFTP_RADIO_TRACE=1","-D__ARM11__",
+                "-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
+                "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
+                "source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-debug')],check=True)
+subprocess.run([str(out/'test-log-native-debug')],check=True)
 subprocess.run([*common,'source/ftp/ftp.c' ,'source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                 'tests/host/ftp_posix.c','-o',str(out/'ftp-posix')],check=True)
 subprocess.run([cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",

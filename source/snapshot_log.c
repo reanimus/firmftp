@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 #include "snapshot_log.h"
 
 uint32_t snapshot_log_complete(const SnapshotLogIo *log_io,

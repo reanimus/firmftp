@@ -1,9 +1,15 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-only */
 // Actual ARM11 loader with bounded host filesystem/PXI adapters. These do not
 // simulate the AES peripheral or constitute evidence of physical NAND access.
 #include <assert.h>
 #include <stdlib.h>
+static void *test_aligned_alloc(size_t alignment, size_t size);
+static void test_heap_free(void *pointer);
+#define aligned_alloc test_aligned_alloc
+#define free test_heap_free
 #include "../../source/arm11/radio_firmware.c"
+#undef aligned_alloc
+#undef free
 
 static uint8_t module_fixture[0xe000];
 static void *allocation[2];
@@ -58,7 +64,12 @@ static void prepare(void) {
       progress_count = 0;
   pending = cancelling = false;
 }
-void *fcramMemAlign(size_t size, size_t alignment) {
+void wifi_secret_clear(void *buffer, size_t bytes) {
+  memset(buffer, 0, bytes);
+}
+
+static void *test_aligned_alloc(size_t alignment, size_t size) {
+  assert(alignment == 32 && size % alignment == 0);
   void *p = NULL;
   assert(!posix_memalign(&p, alignment, size));
   for (unsigned i = 0; i < 2; ++i) {
@@ -70,7 +81,7 @@ void *fcramMemAlign(size_t size, size_t alignment) {
   }
   abort();
 }
-void fcramFree(void *p) {
+static void test_heap_free(void *p) {
   assert(!pending);
   for (unsigned i = 0; i < 2; ++i) {
     if (allocation[i] == p) {

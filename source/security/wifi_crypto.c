@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
+/* SPDX-License-Identifier: GPL-3.0-only
  * Compatibility adapters: all cryptographic constructions are upstream. */
 #include "ff_wpa_build.h"
 #pragma GCC diagnostic push
