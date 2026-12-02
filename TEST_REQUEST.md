@@ -2,7 +2,8 @@
 
 No active hardware test request.
 
-The expanded recorder retained the complete guarded reconnect sequence through
-L+R and exit without eviction or file truncation. Current scope and remaining
-uncertainty are described in [radio behavior](docs/RADIO.md). Completed requests
-and raw evidence remain under ignored `local/` paths.
+The fixed image completed the requested 30 alternating visibility transitions
+with verified downloads, Pi logs and final console-log collection. Packet recording
+was not used. Current evidence and limits are summarized in [radio behavior](docs/RADIO.md)
+and [release coverage](docs/RELEASE.md). Completed requests and raw records remain
+under ignored `local/` paths.

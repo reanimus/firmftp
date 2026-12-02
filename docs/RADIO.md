@@ -179,16 +179,40 @@ No private firmware or disassembly is distributed.
 cover duplicate suppression across rescan, timeout handling during normal RX and
 rescan, malformed/other-class notifications, data-triggered recreation, combined
 credit reservation, failed CREATE/data writes, SYNC behavior and full bootstrap
-reset. Two guarded New 3DS XL visible-to-hidden checks are **HARDWARE_PASS**:
-three pre-transition rekeys, two rescans (one AP_NOT_FOUND), no full radio restart,
-a complete captured four-way handshake, byte-verified FTP download, subsequent
-rekeys and clean shutdown. The operator confirmed full power-off launches. The
-expanded recorder retained the entire later check: one initial CREATE, no stream
-timeouts, and no CREATE on reconnect. Thus duplicate suppression is directly
-observed on hardware. This addresses a source-confirmed lifecycle difference;
-these few successes do not prove elimination of the intermittent target error.
-Both successful checks included an AP_NOT_FOUND scan unlike the instrumented
-failing baseline, so they are not timing-matched causal comparisons.
+reset. Guarded New 3DS XL visible-to-hidden checks have scoped
+**HARDWARE_PASS** coverage: three pre-transition rekeys, two rescans (one
+AP_NOT_FOUND), no full radio restart, a complete captured four-way handshake,
+byte-verified FTP download, subsequent rekeys and clean shutdown. Full power-off
+launches are confirmed for the fixed-image checks. Complete traces directly
+confirm one initial CREATE, no stream timeout and no CREATE on reconnect.
+
+A controlled branch comparison retained identical diagnostics, allocator/layout,
+dependencies and native 63-byte command encoding. Restoring repeated explicit
+CREATE submission and disabling data-triggered recreation reproduced the target
+error: duplicate CREATE, completed M2 mailbox write, then target error 23 about
+one millisecond later. The wireless capture showed repeated M1 without M2.
+The fixed image completed M1–M4 and the verified download without another CREATE
+or target fault. Both runs had two rescans including AP_NOT_FOUND, so that scan
+alone does not explain the successful fixed run. Both retained their complete
+traces and logged clean shutdown.
+
+This supports the lifecycle correction but is only one controlled pair, not an
+estimate of failure probability or proof of elimination. Conditioning included
+three rekeys in each run, but the control's first update began before FTP readiness
+while all three fixed-run updates began afterward. Further comparisons should
+account for that startup timing rather than calling these runs fully time matched.
+
+A subsequent one-boot smoke test on the same New 3DS XL/Pi WPA2-AES setup
+completed 30 alternating visibility transitions (15 each direction) without packet
+recording. All 91 payload downloads matched size and SHA-256, with no download
+retries. Pi observations and the full console boot log were retained; the console
+log contained no error-level records, target error or diagnostic truncation and
+included shutdown. Earlier monitor-limited runs also recovered successfully, but
+were stopped because the USB monitor ceased receiving sufficient uplink traffic.
+Treat the lifecycle correction as effective for this tested scenario. These
+correlated transitions do not establish a general failure probability or coverage
+of other hardware/security modes. Keep wireless capture for focused debugging;
+routine recovery smoke tests may use verified FTP transfers and Pi/console logs.
 
 ## Scanning and parser rules
 
@@ -314,8 +338,9 @@ The reconnect-boundary record survives ring eviction. Its `value` is the observe
 stream bitmap: successful host CREATE submissions set a bit and valid four-byte
 `0x1007` timeout events clear it. This is diagnostic belief, not firmware
 acknowledgment, and never controls traffic or SYNC behavior. Invalid timeout
-length/class is counted without changing the existing event policy. It remains
-unknown whether stream lifetime is involved in the hardware failure.
+length/class is counted without changing the existing event policy. The controlled
+comparison above supports a stream-lifetime contribution to the hardware failure;
+the target firmware assertion itself is not decoded.
 
 `radio trace` DEBUG output appears first in the existing detailed snapshot on a
 terminal recorded failure, L+R, or exit. Automatic output respects both sink
@@ -324,10 +349,14 @@ effort and can be truncated if the bounded file queue is already occupied. Debug
 uses a 3 MiB file FIFO allocated from the FCRAM heap; a compile-time size check
 and host export test cover a complete recorder plus ordinary diagnostic headroom.
 Release retains the 64 KiB FIFO and no radio recorder. The expanded capacities
-have scoped hardware coverage: complete 2,540- and 2,576-record snapshots reached
-the file log without eviction/truncation, with clean shutdown. Full 8,192-record
-export into the FIFO is host-tested; full-capacity SD export and worst-case
-shutdown latency remain unverified. Display scrollback remains
+have scoped hardware coverage: complete histories up to 3,329 records reached
+the file log without eviction/truncation, with clean shutdown. A frozen
+1,021-record failure history remained identical through automatic, L+R and exit
+snapshots. Full 8,192-record export is host-tested and reached the SD log in both
+manual and exit snapshots during the 30-transition smoke test, without diagnostic
+truncation. Each text snapshot was approximately 1.17 MB. Formatting and draining
+these snapshots can take several seconds; worst-case shutdown latency remains
+unmeasured. Display scrollback remains
 independently bounded by its INI setting. A full radio bootstrap
 starts a new recorder/time epoch; rescans retain it. No raw packets, SSIDs, MACs,
 keys, replay counters, nonces, MICs or target RAM are retained.

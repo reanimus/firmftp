@@ -45,12 +45,20 @@ assertion and service stopped safely. Correcting CREATE_PSTREAM to its native
 63-byte body does not eliminate this failure: with three prior group rekeys at
 30-second intervals, the original body passed and the corrected body both passed
 and failed. Matching console/wireless evidence confirms the same target-error
-pattern and clean teardown. The later implicit-stream lifetime correction has two guarded recovery passes,
-with all four handshake messages captured, verified downloads and no full radio
-restart. The expanded recorder confirms CREATE suppression across reconnect
-without eviction or file-output truncation in one check. Repeatability and the target-error cause remain unestablished; these
-checks do not establish an effect of command length on failure probability. A separate
-hidden-to-visible restart left polling alive but no disconnect event and no AP
+pattern and clean teardown. The implicit-stream lifetime correction has scoped
+guarded recovery passes with complete four-way handshakes, verified downloads,
+no full radio restart and directly observed CREATE suppression. A controlled
+comparison with identical diagnostics/layout reproduced duplicate CREATE and the
+target error only in the control; the fixed image recovered. Both had two rescans
+including AP_NOT_FOUND, with complete retained traces and clean shutdown logs.
+A subsequent one-boot smoke test completed 30 alternating visible/hidden
+transitions, 91 hash-verified downloads and no download retries. The retained full
+console log contained no errors or target fault and included shutdown. This
+supports the fix on the tested New 3DS XL/Pi WPA2-AES setup; it is not a general
+failure-rate bound. Packet recording is reserved for focused debugging because
+the USB monitor has shown reception gaps during longer runs.
+These checks do not establish an effect of command length on failure probability.
+A separate hidden-to-visible restart left polling alive but no disconnect event and no AP
 association; START still shut down cleanly. A post-authentication idle keepalive
 candidate failed startup with completed WPA authentication but no DHCP/IP
 reception and was withdrawn. Reverting to the previous payload restored service
