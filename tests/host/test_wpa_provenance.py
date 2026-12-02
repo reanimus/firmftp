@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[2]
 class WpaProvenance(unittest.TestCase):
     def test_pinned_snapshot_and_native_patch(self):
         manifest=json.loads((ROOT/'libraries/wpa_supplicant.upstream.json').read_text())
-        self.assertEqual(manifest['commit'],'9c6ac75f731cf64f7b91af95325caa1a49f9676e')
+        self.assertEqual(manifest['commit'],'4c3c58ba96d2f7984e236d0bb25a08d3464e4243')
         self.assertEqual(set(manifest['local_changes']),{'src/utils/includes.h'})
         for name,expected in manifest['files'].items():
             data=(ROOT/'libraries/wpa_supplicant'/name).read_bytes()

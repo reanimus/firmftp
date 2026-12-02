@@ -6,13 +6,15 @@ WPA authentication uses upstream wpa_supplicant with bounded native adapters.
 ## Imported implementation
 
 Pinned upstream hostap/wpa_supplicant commit
-[`9c6ac75f731cf64f7b91af95325caa1a49f9676e`](https://git.w1.fi/cgit/hostap/commit/?id=9c6ac75f731cf64f7b91af95325caa1a49f9676e)
+[`4c3c58ba96d2f7984e236d0bb25a08d3464e4243`](https://git.w1.fi/cgit/hostap/commit/?id=4c3c58ba96d2f7984e236d0bb25a08d3464e4243)
 BSD-3-Clause. `libraries/wpa_supplicant.upstream.json` records original
 file hashes, the local header hash, and provenance of two exact OS helper functions.
 `patches/wpa_supplicant-native-includes.patch` excludes socket headers on bare metal.
 No upstream authentication algorithm or state-machine edits. Wrappers select the
 compiled units; normal builds use only the vendored snapshot and never fetch.
-The upstream `os_unix.c` copy is provenance-only, not compiled.
+The upstream `os_unix.c` copy is provenance-only, not compiled. The entire
+existing source selection uses this development snapshot; it is not labeled as a
+numbered upstream release. Feature selection and native adapters are unchanged.
 
 Linked upstream components own four-way/group-key exchange, EAPOL replay/MIC/key
 data processing, AP RSN/RSNXE comparison, key-reinstallation protections,
@@ -99,8 +101,8 @@ claim unavailable internal MIC/replay counters. Crash stack dumps remain sensiti
 no special edits to upstream crypto are made to hide stacks.
 ARM9 cleanup and local shutdown behavior are retained.
 
-Debug GCC stack-usage output was inspected: largest new upstream handshake frames
-are 1008 bytes (group), 984 (M3), 968 (M1). Existing RX 1576 and IP-TX 1552 frames can
+Debug GCC stack-usage output was inspected: largest upstream handshake frames
+are 1008 bytes (group), 992 (M3), 968 (M1). Existing RX 1576 and IP-TX 1552 frames can
 nest through bounded transport polling; pending-auth RX is queued, preventing
 recursive entry into upstream. The existing 8 KiB ARM11 core0 stack is retained.
 These static frame sizes are not a measured hardware stack high-water result.
@@ -199,3 +201,11 @@ explicit AP-policy selection, WEP association/DHCP and failed key submission,
 and native/host INI parity. The credential regression follows actual
 INI parsing, preparation, config erasure and delayed key submission. WPA2/TKIP,
 other WEP configurations and legacy rekey remain pending.
+
+The current pin has scoped New 3DS XL debug/release hardware passes for cold NAND
+firmware/saved-WPA2 startup and short AP-outage recovery with hash-verified
+downloads; debug additionally checked group-key renewal. Exit cleanup was logged
+clean and homebrew FTPd was reachable afterward. Release recovered an initial
+association disconnect through normal retry; its cause was not established.
+These checks do not extend earlier legacy-mode coverage to this pin or establish
+long-duration reliability.

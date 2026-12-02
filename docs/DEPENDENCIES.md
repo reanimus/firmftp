@@ -18,7 +18,7 @@ recursively and builds the two pinned host tools from their checkouts.
 | `upstream/libn3ds/libraries/fatfs` | `1cb54bc00235c93b33c76b0de4267bc10015562d` | Donor's existing nested submodule |
 | `upstream/lwip` | `a33328d0ee94ad4d4656dcf80cc60b83cba941e2` | TCP/IP stack |
 | `upstream/mbedtls` | `82e69999f91126589a28b70dd75b69fbcabe2711` | Official Mbed TLS 3.6.8, selected SHA-1/SHA-256/AES/CTR_DRBG sources |
-| `upstream/wpa_supplicant` | `9c6ac75f731cf64f7b91af95325caa1a49f9676e` | Hostap security state machine and helpers |
+| `upstream/wpa_supplicant` | `4c3c58ba96d2f7984e236d0bb25a08d3464e4243` | Hostap security state machine and helpers |
 | `upstream/ctr_firm_builder` | `3dd773dfe331962d073876b26ddcd38b3e79294e` | CI FIRM packaging tool |
 | `upstream/dma330as` | `61a8748b67eabc74b76af93af9bb3fcf83d5667e` | CI DMA microcode assembler |
 
@@ -27,6 +27,13 @@ version. The entire existing source selection advances together, including
 non-security fixes. Upstream handles mDNS removal timers; our patch retains
 queued truncated-query cleanup. A separate two-line patch corrects the IPv4
 short-packet statistics macro. Enabled protocols and pool sizes are unchanged.
+
+The supplicant pin is a forward development snapshot, not a numbered release.
+All 266 previously selected files advance together, including non-security
+changes and PTK-buffer forced erasure. The native-include patch, extracted OS
+helpers, adapters and enabled feature set are unchanged. See the
+[assessment](DEPENDENCY-ASSESSMENT.md#wpa_supplicant-full-selected-snapshot-upgraded)
+for release ancestry and validation scope.
 
 Mbed TLS has its own pinned `framework` submodule. Recursive initialization
 fetches it, but none of its files are selected or linked by firmftp. References

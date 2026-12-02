@@ -1651,7 +1651,7 @@ static void log_diagnostics(const char *reason, bool force) {
     ok = append_log(
         "credential_error=%u %s filesystem_error=%lu nonce_reserved=%u "
         "nonce_slot=%u passphrase_derived=%u\n"
-        "supplicant=hostap-9c6ac75f731c state=%d error=%u %s completed=%u "
+        "supplicant=hostap-4c3c58ba96d2 state=%d error=%u %s completed=%u "
         "ignored_eapol=%lu\n"
         "auth_heap_used=%lu auth_heap_high=%lu queued_keys=%lu queued_tx=%lu "
         "m2_submitted=%lu\n"

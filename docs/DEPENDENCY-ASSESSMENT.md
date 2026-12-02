@@ -2,7 +2,11 @@
 
 Assessment: 2026-12-01, against the pins in [Dependencies](DEPENDENCIES.md).
 Status: `SOURCE_REVIEWED`, `HOST_TESTED` and `BUILD_VERIFIED` for both native
-variants, with a scoped release `HARDWARE_PASS` on New 3DS XL. lwIP now uses the reviewed upstream snapshot in full for the existing
+variants, with a scoped release `HARDWARE_PASS` on New 3DS XL for the earlier
+lwIP/Mbed TLS upgrade. The subsequent FatFs/supplicant debug and release smokes also
+have scoped `HARDWARE_PASS` results for cold NAND startup, short-outage recovery
+and verified reads, with logged clean teardown and homebrew FTPd reachable
+afterward. The debug run additionally checked group-key renewal. lwIP now uses the reviewed upstream snapshot in full for the existing
 selected file set. Mbed TLS is upgraded to 3.6.8, including SHA-256, and
 TinyCrypt is removed from the build and submodule selection. This covers the
 selected-source diffs to named snapshots, not a complete security audit or later
@@ -14,8 +18,8 @@ upstream changes.
 | --- | --- | --- |
 | TinyCrypt (retired) | Upstream ended maintenance. SHA-256 callers now use Mbed TLS; TinyCrypt is no longer linked. | No outstanding TinyCrypt migration. Existing immutable bundles retain their original sources/notices. |
 | Mbed TLS | Updated to 3.6.8, with 26 selected source/header/license files and shared SHA-256 lifecycle/erasure adapters. ARM9 is hash-only. | Cold NAND startup, saved networking, read-only FTP and shutdown smoke passed. Plan the longer-term migration before the 3.6 support endpoint. |
-| lwIP | Updated to the reviewed 2.2.2-dev snapshot, including security and ordinary fixes. Configuration and selected files are unchanged. | Host/native checks and a scoped release smoke cover integration. Preserve retained-query cleanup and the IPv4 statistics correction; hardware renewal/recovery is not covered by this smoke. |
-| wpa_supplicant | Full-graph review confirms a development pin on a different line from the 2.12/2.12.1 tags. Relevant PMKSA checks are present; newer PTK-buffer erasure hardening applies. | A full forward snapshot update is feasible: the reviewed head compiles with the existing adapter and passes the supplicant host suite. Update source selection/pins and verify native builds before deployment. |
+| lwIP | Updated to the reviewed 2.2.2-dev snapshot, including security and ordinary fixes. Configuration and selected files are unchanged. | Host/native checks and a scoped release smoke cover integration. Preserve retained-query cleanup and the IPv4 statistics correction; the later supplicant debug/release smokes cover short AP recovery, but not DHCP lease renewal. |
+| wpa_supplicant | The entire existing source selection now uses the reviewed forward development snapshot, including PTK-buffer forced erasure. Feature selection and native adapters are unchanged. | Host/native checks and New 3DS XL debug/release smokes cover cold saved-NAND WPA2 startup, short-outage recovery and verified downloads; debug also checked group-key renewal. Legacy-mode hardware checks remain unrun for this pin. |
 | libn3ds | The only later upstream change is optional QTMRAM support. Its changed files preprocess identically with our feature selection. | Keep the platform pin; no applicable fix found in this delta. |
 | FatFs | The fork remains at R0.16 patch 1. Official patch 2 and the corrected validation order for cached cluster shifts are now integrated. The old failures reproduce on host fakes. | Preserve the permanent malformed-geometry regressions and existing fork optimizations. No full tree replacement is needed for these fixes. |
 | Toolchain / CI | Dependency and container identities are pinned, but the native CI runner uses `ubuntu-latest`; formatting uses `ubuntu-24.04`. Local and CI container digests differ. | Decide whether to pin the runner and align or explicitly document the two environments. Do not silently upgrade the operator's Python 3.9 floor. |
@@ -211,13 +215,11 @@ plan a separate provider migration before its upstream support endpoint.
 
 ## Remaining dependency review
 
-The following findings are `SOURCE_REVIEWED`, with isolated `HOST_TESTED`
-candidates where stated. The FatFs mount fixes are integrated through two
-reproducible patches; the wpa_supplicant candidates remain isolated and its pin
-is unchanged. The hardware pass above covers the committed lwIP/Mbed TLS
-upgrade, not the later FatFs changes or supplicant candidates. The integrated
-FatFs fixes pass the full host suite and both native builds; hardware has not
-been rerun for those changes.
+The following findings are `SOURCE_REVIEWED`. The FatFs mount fixes are
+integrated through two reproducible patches, and the full selected supplicant
+snapshot is upgraded. The earlier release smoke covers lwIP/Mbed TLS; subsequent
+debug/release smokes cover the combined FatFs/supplicant update as described below.
+Hardware coverage must not be inferred from host tests or compilation.
 
 ### libn3ds: no applicable update required
 
@@ -271,37 +273,60 @@ cluster sizes, rejects any write on failed mounts, and verifies read/write/sync
 on a valid volume before and after rejected mounts. No malformed-media hardware
 test is needed.
 
-### wpa_supplicant: ancestry resolved, full update is feasible
+### wpa_supplicant: full selected snapshot upgraded
 
-The complete upstream graph identifies our `9c6ac75f731c` pin as a development
-commit. `hostap_2_11` is its ancestor, but `hostap_2_12` and the advertised
-`hostap_2_12_1` tag are on diverged histories: neither tag contains our pin and
-our pin does not contain either tag. Thus a release-tag checkout would not be a
-simple forward update. Keep the exact commit identity rather than assigning a
-release number based on chronology.
+The pin advances from `9c6ac75f731c` to
+[`4c3c58ba96d2f7984e236d0bb25a08d3464e4243`](https://git.w1.fi/cgit/hostap/commit/?id=4c3c58ba96d2f7984e236d0bb25a08d3464e4243).
+Both are development commits descended from `hostap_2_11`. The complete upstream
+graph places `hostap_2_12` and the advertised `hostap_2_12_1` tag on diverged
+histories: neither contains the new pin, and the pin contains neither tag.
+Use the exact commit identity rather than assigning a release number based on
+chronology.
 
-Comparison against upstream
-`4c3c58ba96d2f7984e236d0bb25a08d3464e4243` finds changes in seven of the nineteen
-compiled upstream C files. Much of the delta concerns unsupported PQC, encrypted
-association, MLO/security profiles, management-frame keys or disabled PMKSA
-caching. It also changes helper signatures. A complete upgrade is possible. An isolated copy of the entire existing source
-selection at that head, with the current native-include patch and adapter,
-compiles and passes the supplicant host suite (including 20,000 malformed
-inputs) without adapter changes. The helper signature changes are internal to
-the selected upstream files for our current use. This supports a full forward
-snapshot update, subject to native build/layout and hardware checks. The
-production pin has not yet changed. The delta includes this applicable
-hardening improvement:
+All 266 files in the existing selection now come from that snapshot; 44 changed,
+including seven of the nineteen compiled upstream C files. The gitlink,
+inventories, original hashes, helper provenance and diagnostic label advance
+together. The sole native-include patch and the two extracted OS helpers are
+unchanged. Reconstruction verifies the full selection against pinned upstream.
+The upgrade includes ordinary changes as well as fixes; it does not import the
+upstream daemon or enable unsupported protocols.
 
-[`c34fb28e19cbdb4a97fb1d676c9ea5fe4f097678`](https://git.w1.fi/cgit/hostap/commit/?id=c34fb28e19cbdb4a97fb1d676c9ea5fe4f097678)
-replaces ordinary `os_memset` with `forced_memzero` for the two temporary PTK
-derivation buffers. This prevents dead-store elimination of their erasure.
-It is hardening of sensitive stack-data lifetime, not a demonstrated key leak or
-a requirement to move cryptography off the stack. An isolated backport passes
-our actual supplicant handshake/group-key vectors, malformed-input tests and
-20,000-input fuzz set with the current Mbed TLS backend under ASan/UBSan. This
-establishes compatibility, not native compiler erasure or hardware coverage;
-check optimized output when integrating.
+Much of the delta concerns disabled PQC, encrypted association, MLO/security
+profiles, management-frame keys and PMKSA caching. Changed helper signatures are
+internal to the selected upstream files for our current use. Existing native
+adapters compile unchanged. Tests exercise independent four-way/group-key
+vectors, key-reinstallation protection, invalid MIC/replay/truncation, bounded
+queues/heap/timers/RNG and 20,000 malformed inputs under ASan/UBSan.
+
+The update includes
+[`c34fb28e19cbdb4a97fb1d676c9ea5fe4f097678`](https://git.w1.fi/cgit/hostap/commit/?id=c34fb28e19cbdb4a97fb1d676c9ea5fe4f097678),
+which replaces ordinary `os_memset` with `forced_memzero` for both temporary PTK
+derivation buffers. This hardens sensitive stack-data lifetime against dead-store
+elimination; it is not a demonstrated key leak or a requirement to move
+cryptography off the stack. Crash stack dumps must still be treated as sensitive.
+
+The full host suite passes, including C ASan/UBSan regressions and 237 Python
+tests. Both native variants pass FIRM/layout validation. Debug compiler frame reports
+show M3 growing from 984 to 992 bytes, with group exchange (1008), M1 (968) and
+PTK derivation (384) unchanged. These are individual frames, not whole-stack
+bounds. Optimized release disassembly retains the volatile-indirect zeroing calls
+for the 160-byte temporary PTK buffer and 76-byte derivation input. This confirms
+these stores survive this compiler/configuration; it is not a universal erasure
+proof.
+
+A scoped debug smoke on New 3DS XL passed operator-confirmed cold launch, NAND
+NWM v11264 and saved WPA2/DHCP startup, mDNS and verified FTP downloads. Pi logs
+confirm three completed group-key renewals after the latest association and a new
+pairwise exchange after an eight-second AP outage; a subsequent download matched.
+Console logs confirm the new supplicant pin, clean recovery and exit cleanup,
+and no error-level messages. Homebrew FTPd was reachable afterward. This also
+exercises ordinary FatFs mounting/reads and diagnostic log writes, not upload or
+malformed-media behavior. A release smoke additionally passed cold NAND startup,
+verified reads before/after a short AP outage and clean teardown, with homebrew
+FTPd reachable afterward. Its initial association disconnected during EAPOL wait;
+a clean automatic retry reached service readiness. The cause was not established.
+Legacy security, other models and long-duration reliability remain outside these
+smokes; group-key renewal was specifically checked in debug.
 
 The [upstream advisory index](https://w1.fi/security/) was also checked through
 2026-5. The pin already contains the fixes named by 2026-3 (SAE H2E), 2026-4

@@ -24,7 +24,7 @@ prepared, hash-verified copies without modifying the submodules. Upstream notice
 | godmode9_reference | [f3b9ec7a50b8](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2) | GPL-3.0; adapted AES register sequence, licenses/godmode9.txt |
 | lwip | [a33328d0ee94](https://github.com/lwip-tcpip/lwip/tree/a33328d0ee94ad4d4656dcf80cc60b83cba941e2) | BSD-3-Clause; licenses/lwip.txt |
 | ftpd_reference | [ac23689a0e65](https://github.com/mtheall/ftpd/tree/ac23689a0e65a7b8b7015fbeda380be36070a4f9) | GPL-3.0; reference only, no source copied or linked |
-| wpa_supplicant | [9c6ac75f731c](https://git.w1.fi/hostap.git) | BSD-3-Clause; licenses/wpa_supplicant.txt |
+| wpa_supplicant | [4c3c58ba96d2](https://git.w1.fi/hostap.git) | BSD-3-Clause; licenses/wpa_supplicant.txt |
 
 ## Linked and adapted components
 

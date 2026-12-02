@@ -323,7 +323,7 @@ these snapshot formats. BEGIN/END markers and INFO totals appear above.
 | D58 | DEBUG | `rx_polls=%lu rx_poll_ticks=%lu rx_poll_max_ticks=%lu rx_poll_timeouts=%lu` | [source](../source/arm11/main.c) |
 | D59 | DEBUG | `device_nonce=%u entropy_error=%u %s entropy_words=%lu entropy_ticks=%lu plaintext_config=%u` | [source](../source/arm11/main.c) |
 | D60 | DEBUG | `credential_error=%u %s filesystem_error=%lu nonce_reserved=%u nonce_slot=%u passphrase_derived=%u` | [source](../source/arm11/main.c) |
-| D61 | DEBUG | `supplicant=hostap-9c6ac75f731c state=%d error=%u %s completed=%u ignored_eapol=%lu` | [source](../source/arm11/main.c) |
+| D61 | DEBUG | `supplicant=hostap-4c3c58ba96d2 state=%d error=%u %s completed=%u ignored_eapol=%lu` | [source](../source/arm11/main.c) |
 | D62 | DEBUG | `auth_heap_used=%lu auth_heap_high=%lu queued_keys=%lu queued_tx=%lu m2_submitted=%lu` | [source](../source/arm11/main.c) |
 | D63 | DEBUG | `eapol_tx_frames=%lu eapol_tx_body_bytes=%lu group_key_submitted=%lu group_reply_submitted=%lu` | [source](../source/arm11/main.c) |
 | D64 | DEBUG | `group_updates=%lu last_ticks=%lu max_ticks=%lu` | [source](../source/arm11/main.c) |

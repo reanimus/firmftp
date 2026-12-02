@@ -1,5 +1,5 @@
 /* Imported unchanged functions from hostap src/utils/os_unix.c,
- * commit 9c6ac75f731cf64f7b91af95325caa1a49f9676e.
+ * commit 4c3c58ba96d2f7984e236d0bb25a08d3464e4243.
  * Copyright (c) 2005-2019, Jouni Malinen <j@w1.fi>
  * BSD-3-Clause; see licenses/wpa_supplicant.txt. */
 #include "ff_wpa_build.h"

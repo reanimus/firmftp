@@ -103,10 +103,14 @@ The remaining source comparison is complete at the recorded upstream heads:
 libn3ds adds only unused QTMRAM support, and hostap release ancestry is resolved.
 The official FatFs patch 2 and validation before the fork's cluster-shift
 calculation are integrated with permanent geometry regressions. Supplicant
-PTK-buffer forced erasure is included in the reviewed newer snapshot. An
-isolated full snapshot passes the supplicant host suite without adapter
-changes; a production upgrade still needs inventory/pin updates and native
-validation. Keep the FatFs fork's enabled optimizations without replacing its
+PTK-buffer forced erasure is included in the integrated full selected snapshot,
+with unchanged native adapters and feature selection. New 3DS XL debug/release
+smokes passed cold saved-NAND WPA2 startup, short-outage recovery and verified
+reads, with logged clean teardown and FTPd reachable afterward; debug additionally
+checked group-key renewal. Release recovered an initial association disconnect
+through its normal retry path. Legacy-mode hardware checks for this pin remain
+unrun. Keep
+the FatFs fork's enabled optimizations without replacing its
 tree absent a separate reason. These scoped checks are not an exhaustive audit.
 The configured Python floor remains 3.9; any increase must account for the
 operator's host and container/CI versions. CI runner/toolchain pin consistency is
