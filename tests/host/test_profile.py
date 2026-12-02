@@ -8,10 +8,6 @@ from build import ROOT, public_config
 from profile_header import generate
 
 class ProfileTests(unittest.TestCase):
-    def test_vendored_sha_sources_are_pinned_and_unmodified(self):
-        index=json.loads((ROOT/'libraries/tinycrypt.upstream.json').read_text())
-        for name,want in index['files'].items():
-            self.assertEqual(hashlib.sha256((ROOT/'libraries/tinycrypt'/name).read_bytes()).hexdigest(),want)
     def test_public_configuration_cannot_package_private_settings(self):
         for file,schema in (('legacy/scan.ini','m2-v1'),('legacy/wifi.ini','m3-preflight-v1')):
             cfg=(ROOT/'config'/file).read_text(); public_config(cfg,schema)

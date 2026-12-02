@@ -8,7 +8,7 @@
 #include "ff_wpa_port.h"
 #include "mbedtls/sha1.h"
 #include "mbedtls/aes.h"
-#include "tinycrypt/sha256.h"
+#include "digest.h"
 #pragma GCC diagnostic pop
 int sha1_vector(size_t n, const u8 *p[], const size_t len[], u8 *out) {
   if (!ff_wpa_crypto_step()) {
@@ -28,13 +28,13 @@ int sha1_vector(size_t n, const u8 *p[], const size_t len[], u8 *out) {
 }
 
 int sha256_vector(size_t n, const u8 *p[], const size_t len[], u8 *out) {
-  struct tc_sha256_state_struct h;
-  int ok = tc_sha256_init(&h);
+  Sha256Context h;
+  int ok = sha256_start(&h);
   for (size_t i = 0; ok && i < n; ++i) {
-    ok = tc_sha256_update(&h, p[i], len[i]);
+    ok = sha256_update(&h, p[i], len[i]);
   }
   if (ok) {
-    ok = tc_sha256_final(out, &h);
+    ok = sha256_finish(out, &h);
   }
   forced_memzero(&h, sizeof(h));
   return ok ? 0 : -1;

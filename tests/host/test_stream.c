@@ -12,9 +12,8 @@ static void put(uint8_t *p, uint32_t v) {
 }
 
 static void hash(const uint8_t *p, size_t n, uint8_t out[32]) {
-  struct tc_sha256_state_struct s;
-  assert(tc_sha256_init(&s) && tc_sha256_update(&s, p, n) &&
-         tc_sha256_final(out, &s));
+  Sha256Context s;
+  assert(sha256_start(&s) && sha256_update(&s, p, n) && sha256_finish(out, &s));
 }
 
 static size_t drain(TestStream *s, uint8_t *out) {
@@ -94,17 +93,17 @@ static void valid(void) {
   }
   // Multiple nonaligned/one-byte blocks share the aggregate hash.
   init(&s, 0);
-  struct tc_sha256_state_struct total;
-  assert(tc_sha256_init(&total));
+  Sha256Context total;
+  assert(sha256_start(&total));
   unsigned sizes[] = {1, 513, 4096, 7}, bytes = 0;
   for (unsigned i = 0; i < 4; ++i) {
     size_t n = request(p, i, sizes[i]);
-    tc_sha256_update(&total, p + 48, sizes[i]);
+    sha256_update(&total, p + 48, sizes[i]);
     bytes += sizes[i];
     feed(&s, p, n, 43, i);
     assert(drain(&s, NULL) == n);
   }
-  tc_sha256_final(digest, &total);
+  sha256_finish(digest, &total);
   memcpy(p, "FFM3END1", 8);
   put(p + 8, 4);
   put(p + 12, bytes);

@@ -120,7 +120,18 @@ still require inspection; they are not automatically replaced.
 
 Exclusive publication uses macOS `renamex_np(RENAME_EXCL)` or Linux
 `renameat2(RENAME_NOREPLACE)`; Windows uses its non-replacing `os.rename` behavior.
-An unavailable exclusive rename fails closed. Directory sync is attempted on
+An unavailable exclusive rename fails closed by default. macOS's FAT32 driver
+can reject this operation. For an offline SD card that no other tool is modifying,
+add `--checked-rename` to the checkout helper: only an unsupported-operation error
+permits a fallback. It takes a nonblocking advisory lock, checks the destination
+(including dangling symlinks), then uses ordinary rename. The persistent empty
+`.firmftp-deploy.lock` file is never deleted; process exit releases the lock, so
+an interruption does not leave a stale lock blocking retry. Nonempty/symlink lock
+files are preserved and refused. This serializes cooperating helper invocations,
+but cannot prevent an unrelated writer creating the destination between check and
+rename. Do not edit or copy files to the card concurrently in this mode.
+
+Directory sync is attempted on
 POSIX hosts; filesystems reporting it unsupported still receive synced file data.
 Host tests cover process interruption, short I/O, sync/readback/publication
 failures, concurrent destination creation and retry without premature pruning.

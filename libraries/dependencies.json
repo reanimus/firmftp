@@ -43,19 +43,13 @@
       "dependency": "lwip",
       "inventory": "libraries/lwip.upstream.json",
       "patches": {
-        "patches/lwip-mdns.patch": "bfa167f80a98f79741bc88690af6c65fa57599d821e0fbe049918b56fd22492d"
+        "patches/lwip-mdns.patch": "f4467b39b6e09fb952f152310c557df51d8e12cfb406719c86a5e4017c0fef03",
+        "patches/lwip-ip4-stats.patch": "724e33a7ea996e64a43e83e592fabed72ecf1243526aae320444762c0cf14aa1"
       },
       "patched_files": {
-        "src/apps/mdns/mdns.c": "06de77558357e30324fa9bea3cab9fb54445bf09a702f4834eba96b7b58ba22e"
+        "src/apps/mdns/mdns.c": "001fb5fb55ab4f7046b0741e94a9bebd94ce5928ff55a2b0acb8529efe880b73",
+        "src/core/ipv4/ip4.c": "bfed5baf5f35b2264495b6d15e686acf78ea4ed521fa69cee0b0be0ffbc2bcfb"
       }
-    },
-    {
-      "name": "tinycrypt",
-      "upstream": "upstream/tinycrypt",
-      "dependency": "tinycrypt",
-      "inventory": "libraries/tinycrypt.upstream.json",
-      "patches": {},
-      "patched_files": {}
     },
     {
       "name": "mbedtls-sha1",

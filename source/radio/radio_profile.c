@@ -1,24 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "radio.h"
-#include "tinycrypt/sha256.h"
+#include "digest.h"
 #include <limits.h>
 #include <string.h>
 #include "firmware_profile.h"
 
-_Static_assert(UINT_MAX == UINT32_MAX,
-               "TinyCrypt SHA-256 requires 32-bit unsigned int");
 const RadioProfile *radio_profile(void) {
   return &firmware_profile;
 }
 
 bool radio_sha256(const void *data, size_t size, uint8_t digest[32]) {
-  struct tc_sha256_state_struct state;
-  if (!data || !digest || size > UINT_MAX) {
-    return false;
-  }
-  return tc_sha256_init(&state) == 1 &&
-         tc_sha256_update(&state, data, (unsigned)size) == 1 &&
-         tc_sha256_final(digest, &state) == 1;
+  return data && digest && size <= UINT_MAX && sha256_hash(data, size, digest);
 }
 
 bool radio_firmware_size_valid(const RadioProfile *profile,

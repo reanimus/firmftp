@@ -1,27 +1,9 @@
-diff --git a/src/apps/mdns/mdns.c b/src/apps/mdns/mdns.c
 --- a/src/apps/mdns/mdns.c
 +++ b/src/apps/mdns/mdns.c
-@@ -2439,6 +2439,42 @@
+@@ -2459,6 +2459,25 @@
+   sys_untimeout(mdns_send_unicast_msg_delayed_ipv6, netif);
+ #endif
  
-   sys_untimeout(mdns_probe_and_announce, netif);
- 
-+  /* firmftp removes/reuses its netif on every reconnect. Cancel every timer
-+   * borrowing it before freeing the host, including response rate limits. */
-+#if LWIP_IPV4
-+  sys_untimeout(mdns_multicast_timeout_reset_ipv4, netif);
-+  sys_untimeout(mdns_multicast_probe_timeout_reset_ipv4, netif);
-+  sys_untimeout(mdns_multicast_timeout_25ttl_reset_ipv4, netif);
-+  sys_untimeout(mdns_send_multicast_msg_delayed_ipv4, netif);
-+  sys_untimeout(mdns_send_unicast_msg_delayed_ipv4, netif);
-+#endif
-+#if LWIP_IPV6
-+  sys_untimeout(mdns_multicast_timeout_reset_ipv6, netif);
-+  sys_untimeout(mdns_multicast_probe_timeout_reset_ipv6, netif);
-+  sys_untimeout(mdns_multicast_timeout_25ttl_reset_ipv6, netif);
-+  sys_untimeout(mdns_send_multicast_msg_delayed_ipv6, netif);
-+  sys_untimeout(mdns_send_unicast_msg_delayed_ipv6, netif);
-+#endif
-+
 +  /* Truncated questions own both a timeout and a bounded chain of pbufs.
 +   * Interface indices can be reused, so waiting for expiry is not safe. */
 +  struct mdns_packet **pending = &pending_tc_questions;

@@ -13,9 +13,12 @@ cross-CPU progress protocol is not currently planned.
 
 ## Review coverage
 
-The scoped review candidates below have host regressions. They do not establish
-new hardware coverage or replace the separate maintainability and dependency
-follow-up work. Reproduce new findings before changing behavior.
+The scoped review candidates below have host regressions. A combined release
+smoke on New 3DS also confirmed cold launch with NAND firmware/saved networking,
+DHCP, a hash-verified FTP download and logged clean service teardown. Homebrew
+FTPd was reachable afterward. This does not exercise the injected failure cases
+below or replace the separate maintainability and dependency follow-up work.
+Reproduce new findings before changing behavior.
 
 | Area | Investigation / desired coverage |
 | --- | --- |
@@ -87,11 +90,18 @@ See [selection policy](SYSTEM-NETWORKS.md#profile-decoding-and-selection).
 
 ## Dependency and toolchain assessment
 
-Pins are reproducible; currency and security impact still need a separate audit.
-Compare upstream changes/advisories with the **selected files and enabled code**,
-verify hostap release-tag ancestry, and assess the SHA-256 provider's maintenance
-status. Do not infer exposure from an upstream version number or repin blindly.
-Dependency pinning alone does not establish current security status.
+The [assessment and migration plan](DEPENDENCY-ASSESSMENT.md) compare selected
+lwIP and Mbed TLS sources with named upstream snapshots. lwIP is updated to the
+reviewed snapshot, including ordinary fixes and packet/handshake checks, with
+focused host regressions and a reduced mDNS patch. A scoped release cold-start smoke on New 3DS XL
+passed NAND firmware/saved-network loading, DHCP, mDNS, a verified download,
+shutdown and normal boot; upload/recovery and other modes were not retested. Mbed TLS is now at 3.6.8 and supplies SHA-256
+in place of TinyCrypt, including the ARM9 hash-only configuration. Plan the
+longer-term crypto-provider migration before the 3.6 support endpoint; the
+current upgrade does not extend upstream maintenance.
+Hostap release-tag ancestry and complete platform/FatFs upstream comparison remain
+open. Do not infer exposure from a version number or repin blindly; these scoped
+checks are not an exhaustive security audit.
 The configured Python floor remains 3.9; any increase must account for the
 operator's host and container/CI versions. CI runner/toolchain pin consistency is
 also follow-up work, not an automatic local package upgrade.

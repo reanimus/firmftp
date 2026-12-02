@@ -4,9 +4,6 @@
 [submodule "lwip"]
 	path = upstream/lwip
 	url = https://github.com/lwip-tcpip/lwip
-[submodule "tinycrypt"]
-	path = upstream/tinycrypt
-	url = https://github.com/intel/tinycrypt
 [submodule "wpa_supplicant"]
 	path = upstream/wpa_supplicant
 	url = https://w1.fi/hostap.git

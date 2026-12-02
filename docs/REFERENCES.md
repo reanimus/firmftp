@@ -19,11 +19,10 @@ prepared, hash-verified copies without modifying the submodules. Upstream notice
 | calico_reference | [81b75e314d57](https://github.com/devkitPro/calico/tree/81b75e314d57ed1784545e28554e567f26f572f1) | ZPL-2.1; licenses/calico.txt |
 | android3ds_reference | [3227b806deb5](https://github.com/Octoblimp/Android-Eclair-3DS/tree/3227b806deb5bd1a3ba1a03fb4fc94a5bab23162) | Repository Apache-2.0; referenced Linux portions GPL-2.0; no Linux source imported |
 | linux_cis_reference | [7071ec29fd3e](https://github.com/torvalds/linux/tree/7071ec29fd3ebd55d00a70cb6482e98d4702c5f2) | GPL-2.0-or-later; no code copied or linked |
-| tinycrypt | [cf24c907a61c](https://github.com/intel/tinycrypt/tree/cf24c907a61c01bc2c4e1ee0ae24457c27a840a2) | BSD-3-Clause; licenses/tinycrypt.txt |
-| mbedtls_sha1 | [e185d7fd8549](https://github.com/Mbed-TLS/mbedtls/tree/e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df) (official 3.6.5; selected files identical to original Android3DS import) | Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained |
+| mbedtls_sha1 | [82e69999f911](https://github.com/Mbed-TLS/mbedtls/tree/82e69999f91126589a28b70dd75b69fbcabe2711) (official 3.6.8; original import provenance retained) | Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained |
 | hostap_reference | [d945ddd36808](https://git.w1.fi/cgit/hostap) | BSD-3-Clause reference; no source copied or linked |
 | godmode9_reference | [f3b9ec7a50b8](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2) | GPL-3.0; adapted AES register sequence, licenses/godmode9.txt |
-| lwip | [77dcd25a7250](https://github.com/lwip-tcpip/lwip/tree/77dcd25a72509eb83f72b033d219b1d40cd8eb95) | BSD-3-Clause; licenses/lwip.txt |
+| lwip | [a33328d0ee94](https://github.com/lwip-tcpip/lwip/tree/a33328d0ee94ad4d4656dcf80cc60b83cba941e2) | BSD-3-Clause; licenses/lwip.txt |
 | ftpd_reference | [ac23689a0e65](https://github.com/mtheall/ftpd/tree/ac23689a0e65a7b8b7015fbeda380be36070a4f9) | GPL-3.0; reference only, no source copied or linked |
 | wpa_supplicant | [9c6ac75f731c](https://git.w1.fi/hostap.git) | BSD-3-Clause; licenses/wpa_supplicant.txt |
 
@@ -54,14 +53,14 @@ This is the project's US-law rationale, not a relicensing of upstream code or a
 claim about other jurisdictions. Preserve the existing source attribution.
 
 Pinned lwIP supplies the raw IPv4 stack and its BSD-3-Clause
-[mDNS responder](https://github.com/lwip-tcpip/lwip/tree/77dcd25a72509eb83f72b033d219b1d40cd8eb95/src/apps/mdns).
+[mDNS responder](https://github.com/lwip-tcpip/lwip/tree/a33328d0ee94ad4d4656dcf80cc60b83cba941e2/src/apps/mdns).
 The selected app sources and headers remain at that revision; the local
 `patches/lwip-mdns.patch` cancels pending response timers and retained truncated
 queries before freeing a removed interface. The ftpd mDNS implementation was
 reviewed as a behavior reference; none of its responder code was copied. Pinned wpa_supplicant supplies the actual
 WPA/RSN state machine and reviewed cryptographic processing; bounded native glue
 adapts timers, heap, RNG and NWM keys. MbedTLS supplies selected AES/SHA/CTR_DRBG
-primitives; TinyCrypt supplies SHA-256 for firmware integrity. See
+primitives, including SHA-256 for firmware and SAVE integrity. See
 [the supplicant port](WPA-SUPPLICANT.md) for linked files and excluded modes.
 The compiler/newlib/libgcc are external toolchain components with their own notices.
 

@@ -19,10 +19,10 @@ include $(TOPDIR)/../libraries/libn3ds/libn3ds9.mk
 #---------------------------------------------------------------------------------
 #TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
-SOURCES		+=	../source ../source/arm9 ../libraries/tinycrypt/lib/source
+SOURCES		+=	../source ../source/arm9 ../libraries/mbedtls-sha1/library
 DATA		:=
-INCLUDES	+=	../include ../build/generated ../libraries/tinycrypt/lib/include
-DEFINES		:=	-D__ARM9__ -D__3DS__ 
+INCLUDES	+=	../include ../build/generated ../libraries/mbedtls-sha1/include
+DEFINES		:=	-D__ARM9__ -D__3DS__ -DMBEDTLS_CONFIG_FILE=\"wifi_crypto_config.h\"
 
 ifneq ($(strip $(NO_DEBUG)),)
 	DEFINES += -DNDEBUG

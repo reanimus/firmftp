@@ -49,7 +49,7 @@ int main(void) {
             subprocess.run([
                 os.environ.get('HOST_CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
                 '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
-                '-I' + str(ROOT / 'include'), '-I' + str(ROOT / 'libraries/tinycrypt/lib/include'),
+                '-I' + str(ROOT / 'include'), '-I' + str(ROOT / 'libraries/mbedtls-sha1/include'), '-DMBEDTLS_CONFIG_FILE="wifi_crypto_config.h"',
                 str(c), '-o', str(exe),
             ], check=True)
             subprocess.run([str(exe)], check=True)

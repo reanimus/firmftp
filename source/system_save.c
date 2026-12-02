@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "system_save.h"
 #include "nwm.h"
-#include "tinycrypt/sha256.h"
+#include "digest.h"
 #include <string.h>
 
 // Read-only implementation of the documented DISA/DPFS/IVFC and SAVE layouts.
@@ -175,16 +175,16 @@ static bool verified_read(SavePartition *partition,
       if (bytes > view->block_size) {
         bytes = view->block_size;
       }
-      struct tc_sha256_state_struct state;
+      Sha256Context state;
       static const uint8_t zero[64] = {0};
-      bool ok = tc_sha256_init(&state) &&
-                tc_sha256_update(&state, view->bytes + start, bytes);
+      bool ok = sha256_start(&state) &&
+                sha256_update(&state, view->bytes + start, bytes);
       for (size_t padding = view->block_size - bytes; ok && padding;) {
         size_t chunk = padding < sizeof(zero) ? padding : sizeof(zero);
-        ok = tc_sha256_update(&state, zero, chunk);
+        ok = sha256_update(&state, zero, chunk);
         padding -= chunk;
       }
-      ok = ok && tc_sha256_final(hash, &state);
+      ok = ok && sha256_finish(hash, &state);
       if (!ok || memcmp(hash, expected, 32)) {
         partition->error = SYSTEM_SAVE_HASH;
         return false;

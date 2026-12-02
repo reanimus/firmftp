@@ -13,10 +13,6 @@ void wifi_secret_clear(void *p, size_t n) {
   forced_memzero(p, n);
 }
 
-void mbedtls_platform_zeroize(void *p, size_t n) {
-  forced_memzero(p, n);
-}
-
 bool wifi_equal(const void *a, const void *b, size_t n) {
   return os_memcmp_const(a, b, n) == 0;
 }

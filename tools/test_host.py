@@ -16,7 +16,17 @@ def host_commands(cc, out):
     Keep per-target language modes, include ordering and feature flags here.
     Native bindings and portable tests intentionally have different requirements.
     """
+    crypto_flags = ["-Ilibraries/mbedtls-sha1/include",
+                    '-DMBEDTLS_CONFIG_FILE="wifi_crypto_config.h"']
+    digest_sources = ["source/digest.c", "libraries/mbedtls-sha1/library/sha256.c"]
     commands = []
+    for cpu in ('__ARM9__', '__ARM11__'):
+        target = out / ('test-digest-' + cpu.strip('_').lower())
+        commands.append([cc, '-std=c11', '-g', '-Wall', '-Wextra', '-Werror',
+                         '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+                         '-Iinclude', *crypto_flags, '-D' + cpu, *digest_sources,
+                         'tests/host/test_digest.c', '-o', str(target)])
+        commands.append([str(target)])
     for layer in ("config", "log", "sdio", "panic", "wifi_config"):
         source={"sdio":"source/sdio/sdio.c","wifi_config":"source/radio/wifi_config.c",
                 "config":"source/legacy_config.c","log":"source/snapshot_log.c",
@@ -28,34 +38,33 @@ def host_commands(cc, out):
     for trace_enabled in (0, 1):
         radio_target = out / ("test-radio-trace" if trace_enabled else "test-radio")
         commands.append([cc,"-DFIRMFTP_RADIO_TRACE="+str(trace_enabled),"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                        "-fno-omit-frame-pointer","-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/tinycrypt/lib/include",
+                        "-fno-omit-frame-pointer","-Iinclude","-Itests/host","-Ibuild/generated",*crypto_flags,
                         *[str(p) for p in sorted((ROOT/'source/radio').glob('*.c'))],
-                               "source/event_log.c","source/nwm.c","source/nwm_keys.c","libraries/tinycrypt/lib/source/sha256.c","libraries/tinycrypt/lib/source/utils.c","tests/host/test_radio.c","-o",str(radio_target)])
+                               "source/event_log.c","source/nwm.c","source/nwm_keys.c",*digest_sources,"tests/host/test_radio.c","-o",str(radio_target)])
         commands.append([str(radio_target)])
     commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined",
-                    "-fno-sanitize-recover=all","-Iinclude","-Ilibraries/tinycrypt/lib/include",
-                    "source/nwm.c","source/nwm_keys.c","libraries/tinycrypt/lib/source/sha256.c","libraries/tinycrypt/lib/source/utils.c",
+                    "-fno-sanitize-recover=all","-Iinclude",*crypto_flags,
+                    "source/nwm.c","source/nwm_keys.c",*digest_sources,
                     "tests/host/test_nwm.c","-o",str(out/'test-nwm')])
     commands.append([str(out/'test-nwm')])
 
     commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined",
-                    "-fno-sanitize-recover=all","-Iinclude","-Ilibraries/tinycrypt/lib/include",
-                    "source/system_save.c","source/nwm.c","libraries/tinycrypt/lib/source/sha256.c",
-                    "libraries/tinycrypt/lib/source/utils.c","tests/host/test_system_save.c",
+                    "-fno-sanitize-recover=all","-Iinclude",*crypto_flags,
+                    "source/system_save.c","source/nwm.c",*digest_sources,"tests/host/test_system_save.c",
                     "-o",str(out/'test-system-save')])
     commands.append([str(out/'test-system-save')])
 
     native_flags=[cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-int-cast",
                   "-fsanitize=address,undefined","-fno-sanitize-recover=all","-Iinclude","-Ibuild/generated",
                   "-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
-                  "-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/tinycrypt/lib/include"]
+                  "-Ilibraries/libn3ds/source/arm9/fatfs",*crypto_flags]
     commands.append([*native_flags,'-D__ARM9__','-Wno-int-to-pointer-cast','-Wno-unused-parameter',
                     'tests/host/test_ipc_validate.c','source/arm9/ipc_validate.c',
                     '-o',str(out/'test-ipc-validate')])
     commands.append([str(out/'test-ipc-validate')])
     commands.append([*native_flags, '-D__ARM9__', '-Wno-int-to-pointer-cast',
                     'tests/host/test_nwm_dispatch.c', 'source/nwm.c', 'source/nwm_keys.c',
-                    'libraries/tinycrypt/lib/source/sha256.c', 'libraries/tinycrypt/lib/source/utils.c',
+                    *digest_sources,
                     '-o', str(out/'test-nwm-dispatch')])
     commands.append([str(out/'test-nwm-dispatch')])
 
@@ -67,7 +76,7 @@ def host_commands(cc, out):
         ('nand-disk','__ARM9__',['tests/host/test_nand_disk.c']),
         ('nwm-loader','__ARM11__',['tests/host/test_nwm_loader.c','source/nwm.c','source/nwm_keys.c',
             'source/radio/radio_profile.c','source/radio/firmware_extract.c',
-            'libraries/tinycrypt/lib/source/sha256.c','libraries/tinycrypt/lib/source/utils.c'])):
+            *digest_sources])):
         shim_folder = {'sdio-native': 'sdio_native_shims', 'runtime-native': 'runtime_native_shims'}.get(name)
         shim_flags = ['-Itests/host/' + shim_folder] if shim_folder else []
         commands.append([cc,*shim_flags,*native_flags[1:],'-D'+cpu,*sources,'-o',str(out/('test-'+name))])
@@ -87,7 +96,7 @@ def host_commands(cc, out):
     security=["source/security/wifi_crypto.c","source/security/wifi_auth.c","source/security/wifi_unwrap.c",
               "libraries/mbedtls-sha1/library/sha1.c","libraries/mbedtls-sha1/library/aes.c","libraries/mbedtls-sha1/library/ctr_drbg.c"]
     security += [str(p) for folder in ("source/wpa_upstream","source/wpa_port") for p in sorted((ROOT/folder).glob("*.c"))]
-    security += ["libraries/tinycrypt/lib/source/sha256.c","libraries/tinycrypt/lib/source/utils.c"]
+    security += digest_sources
     ftp=[str(p) for p in sorted((ROOT/"source/ftp").glob("*.c"))]
     network=[*ftp,*[str(p) for p in sorted((ROOT/'source/network').glob('*.c'))],
              *[str(p) for p in sorted((ROOT/'libraries/lwip/src/core').glob('*.c'))],
@@ -95,8 +104,8 @@ def host_commands(cc, out):
              *[str(p) for p in sorted((ROOT/'libraries/lwip/src/apps/mdns').glob('*.c'))],
              'libraries/lwip/src/netif/ethernet.c','tests/host/lwip_platform.c']
     common=[cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-            "-fno-omit-frame-pointer","-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/mbedtls-sha1/include",
-            "-Ilibraries/tinycrypt/lib/include","-Ilibraries/lwip/src/include","-Ilibraries/wpa_supplicant/src","-Ilibraries/wpa_supplicant/src/utils", "-Wno-unused-parameter",'-DMBEDTLS_CONFIG_FILE="wifi_crypto_config.h"']
+            "-fno-omit-frame-pointer","-Iinclude","-Itests/host","-Ibuild/generated",
+            *crypto_flags,"-Ilibraries/lwip/src/include","-Ilibraries/wpa_supplicant/src","-Ilibraries/wpa_supplicant/src/utils", "-Wno-unused-parameter"]
     for layer, sources in (
         ('ftp_time',['source/ftp/ftp_time.c']),
         ('preflight',['source/security/saved_networks.c',"source/radio/wifi_config.c","source/radio/radio_wire.c","source/security/wifi_wire.c","source/security/wifi_session.c","source/security/wifi_negative.c",*network]),
@@ -183,8 +192,7 @@ def host_commands(cc, out):
                     "tests/host/test_file_management_fs.c","libraries/libn3ds/libraries/fatfs/source/ff.c",
                     "libraries/libn3ds/libraries/fatfs/source/ffunicode.c","-o",str(out/'test-file-management-fs')])
     commands.append([str(out/'test-file-management-fs')])
-    commands.append([*common,'source/network/test_stream.c','libraries/tinycrypt/lib/source/sha256.c',
-                    'libraries/tinycrypt/lib/source/utils.c','tests/host/stream_adapter.c',
+    commands.append([*common,'source/network/test_stream.c',*digest_sources,'tests/host/stream_adapter.c',
                     '-o',str(out/'stream-adapter')])
     return commands
 

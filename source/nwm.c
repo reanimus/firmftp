@@ -3,7 +3,7 @@
 // tmd.c, codelzss.c). See docs/FIRMWARE.md for provenance and trust
 // limitations.
 #include "nwm.h"
-#include "tinycrypt/sha256.h"
+#include "digest.h"
 #include <limits.h>
 #include <string.h>
 
@@ -28,10 +28,7 @@ static bool hash_matches(const void *data,
   return nwm_hash(data, size, hash) && !memcmp(hash, expected, 32);
 }
 bool nwm_hash(const void *data, size_t size, uint8_t hash[32]) {
-  struct tc_sha256_state_struct state;
-  return data && hash && size <= UINT_MAX && tc_sha256_init(&state) &&
-         tc_sha256_update(&state, data, (unsigned)size) &&
-         tc_sha256_final(hash, &state);
+  return data && hash && size <= UINT_MAX && sha256_hash(data, size, hash);
 }
 void nwm_add_counter(uint8_t counter[16], uint32_t blocks) {
   for (unsigned i = 16; i && blocks;) {

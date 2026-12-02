@@ -82,7 +82,9 @@ the current [reconnection lifecycle](ARCHITECTURE.md).
 
 ## Cryptography, randomness and diagnostics
 
-Unmodified MbedTLS 3.6.5 provides SHA-1/AES-128/CTR_DRBG; TinyCrypt provides SHA-256.
+Unmodified Mbed TLS 3.6.8 provides SHA-1/SHA-256/AES-128/CTR_DRBG.
+The shared digest adapter owns SHA-256 lifecycle and compiler-resistant context
+erasure; ARM9 uses the same hash backend without compiling Wi-Fi crypto.
 Existing bounded device entropy acquisition produces 32 fresh bytes used as a
 private supplicant DRBG seed. The seed callback is one-shot and clears its input.
 No timer seed, fixed native nonce, or host pool fallback. A public RNG interface

@@ -40,10 +40,9 @@ Primary code references are pinned:
   This is the author's reverse-engineering specification,
   not a hardware result for this payload. It corroborates the helper's EEPROM
   read role, tag/varint compression, and type4 heartbeat requirement.
-- [TinyCrypt cf24c90](https://github.com/intel/tinycrypt/tree/cf24c907a61c01bc2c4e1ee0ae24457c27a840a2):
-  unmodified SHA-256, utility source and three headers, BSD-3-Clause.
-  Exact file hashes are checked on the host. No target hardware SHA wait is added.
-  This is firmware integrity checking, not authentication/entropy support.
+- [Mbed TLS 3.6.8](https://github.com/Mbed-TLS/mbedtls/tree/82e69999f91126589a28b70dd75b69fbcabe2711):
+  unmodified SHA-256 through the shared digest adapter verifies firmware hashes.
+  Exact selected-file hashes are checked on the host; no hardware SHA wait is added.
 
 ## Allowed writes and bootstrap sequence
 

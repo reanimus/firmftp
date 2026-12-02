@@ -1,0 +1,13 @@
+--- a/src/core/ipv4/ip4.c
++++ b/src/core/ipv4/ip4.c
+@@ -477,8 +477,8 @@
+ 
+   if (p->len < IP_HLEN) {
+     pbuf_free(p);
+-    IP6_STATS_INC(ip.lenerr);
+-    IP6_STATS_INC(ip.drop);
++    IP_STATS_INC(ip.lenerr);
++    IP_STATS_INC(ip.drop);
+     return ERR_OK;
+   }
+ 

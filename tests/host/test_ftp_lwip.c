@@ -293,6 +293,37 @@ static struct tcp_pcb *peer_pcb(unsigned peer) {
   return NULL;
 }
 
+// Completing a handshake must not notify FTP until the ACK's sequence is
+// acceptable. Cover empty/data-bearing ACKs and receive-window wraparound.
+static void handshake_sequence_validation(void) {
+  unsigned baseline = connections;
+  for (unsigned test = 0; test < 2; ++test) {
+    Peer *peer = &peers[7];
+    *peer = (Peer){.local = 2121,
+                   .remote = (uint16_t)(56000 + test),
+                   .seq = test ? UINT32_MAX - 100 : 1000,
+                   .hold = true};
+    send_packet(peer, TCP_SYN, NULL, 0);
+    drain();
+    assert(peer_pcb(7) && peer_pcb(7)->state == SYN_RCVD);
+    uint32_t valid_sequence = peer->seq;
+    peer->seq += TCP_WND + 1;
+    send_packet(peer, TCP_ACK, test ? "x" : NULL, test);
+    tick(1);
+    assert(connections == baseline + test && !peer->n);
+    assert(peer_pcb(7) && peer_pcb(7)->state == SYN_RCVD);
+    peer->seq = valid_sequence;
+    peer->hold = false;
+    send_packet(peer, TCP_ACK, NULL, 0);
+    tick(2);
+    assert(connections == baseline + test + 1);
+    assert(strstr((char *)peer->data, "220"));
+    send_packet(peer, TCP_RST | TCP_ACK, NULL, 0);
+    tick(2);
+    assert(!peer_pcb(7));
+  }
+}
+
 static void retained_control_at_session_limit(bool reset_one) {
   struct tcp_pcb *controls[2] = {peer_pcb(0), peer_pcb(1)};
   tcpwnd_size_t send_buffers[2];
@@ -429,6 +460,8 @@ int main(int argc, char **argv) {
       {.fs_ctx = &disks[0], .begin = begin, .poll = poll, .upload = upload},
       {.fs_ctx = &disks[1], .begin = begin, .poll = poll, .upload = upload}};
   assert(ftp_server_start(now, &cfg, io));
+  handshake_sequence_validation();
+  unsigned handshake_connections = connections;
   accept_allocation_failure(2121);
   connect_peer(0, 2121);
   connect_peer(1, 2121);
@@ -438,7 +471,8 @@ int main(int argc, char **argv) {
          strstr((char *)peers[2].data, "421"));
   retained_control_at_session_limit(false);
   retained_control_at_session_limit(true);
-  assert(connections == 3);  // Two initial controls and one replacement.
+  // Two initial controls and one replacement after the handshake regressions.
+  assert(connections == handshake_connections + 3);
   unsigned established_controls = connections;
   command(0, "USER user\r\nPASS password\r\nTYPE I\r\n");
   command(1, "USER user\r\nPASS password\r\nTYPE I\r\n");

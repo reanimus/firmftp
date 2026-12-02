@@ -13,6 +13,7 @@
 | [Firmware loading](FIRMWARE.md) | NAND loading and optional SD overrides |
 | [Build and testing](TESTING.md) | Reproducible builds, deployment and test procedures |
 | [Dependencies](DEPENDENCIES.md) | Pinned sources, local patches and offline preparation |
+| [Dependency assessment](DEPENDENCY-ASSESSMENT.md) | Enabled-code advisory assessment and upgrade priorities |
 | [C/C++ coding style](CODING_STYLE.md) | Formatting and maintainability conventions |
 | [Architecture](ARCHITECTURE.md) | CPU/memory ownership, interfaces and recovery |
 | [SDIO](SDIO.md) | Host controller, enumeration and bus transitions |

@@ -23,6 +23,7 @@ void test_stream_clear(TestStream *stream) {
     return;
   }
   TestStreamResult r = stream->result;
+  sha256_clear(&stream->total);
   memset(stream, 0, sizeof(*stream));
   stream->result = r;
 }
@@ -30,7 +31,7 @@ void test_stream_clear(TestStream *stream) {
 void test_stream_init(TestStream *stream, uint32_t minimum_ms) {
   memset(stream, 0, sizeof(*stream));
   stream->result.minimum_ms = minimum_ms;
-  if (minimum_ms > TEST_STREAM_MIN_MS || !tc_sha256_init(&stream->total)) {
+  if (minimum_ms > TEST_STREAM_MIN_MS || !sha256_start(&stream->total)) {
     stream->result.error = TEST_STREAM_CRYPTO;
     return;
   }
@@ -75,8 +76,7 @@ static void header(TestStream *stream, uint32_t now) {
       error(stream, TEST_STREAM_EARLY);
       return;
     }
-    struct tc_sha256_state_struct copy = stream->total;
-    if (!tc_sha256_final(stream_result->digest, &copy)) {
+    if (!sha256_snapshot(stream_result->digest, &stream->total)) {
       error(stream, TEST_STREAM_CRYPTO);
       return;
     }
@@ -113,17 +113,17 @@ static void header(TestStream *stream, uint32_t now) {
 static void block(TestStream *stream) {
   TestStreamResult *stream_result = &stream->result;
   uint8_t hash[32];
-  struct tc_sha256_state_struct state;
+  Sha256Context state;
   for (uint32_t i = 0; i < stream->wanted; ++i) {
     if (stream->block[i] != test_stream_pattern(stream_result->blocks, i)) {
       error(stream, TEST_STREAM_PATTERN);
       return;
     }
   }
-  if (!tc_sha256_init(&state) ||
-      !tc_sha256_update(&state, stream->block, stream->wanted) ||
-      !tc_sha256_final(hash, &state) ||
-      !tc_sha256_update(&stream->total, stream->block, stream->wanted)) {
+  if (!sha256_start(&state) ||
+      !sha256_update(&state, stream->block, stream->wanted) ||
+      !sha256_finish(hash, &state) ||
+      !sha256_update(&stream->total, stream->block, stream->wanted)) {
     error(stream, TEST_STREAM_CRYPTO);
     return;
   }

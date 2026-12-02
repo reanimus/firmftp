@@ -4,6 +4,9 @@
 #include "lwip/netif.h"
 #include "lwip/udp.h"
 #include "lwip/mem.h"
+#include "lwip/dhcp.h"
+#include "lwip/prot/dhcp.h"
+#include "lwip/stats.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -272,7 +275,64 @@ static void exchange(bool conflict) {
   assert(!net_ip_result()->pbuf_used && net_ip_result()->udp_used == 1);
 }
 
+// A valid outer Ethernet header does not guarantee a complete protocol body.
+// Check explicit rejection counters: short reads can stay inside pool storage
+// and therefore need not trigger ASan even though they exceed packet length.
+static void truncated_protocol_headers(void) {
+  uint8_t frame[60] = {0};
+  memcpy(frame, mac, 6);
+  memcpy(frame + 6, ipt_server_mac, 6);
+  frame[12] = 8;
+  frame[13] = 6;
+  for (unsigned body = 1; body < 28; ++body) {
+    unsigned errors = lwip_stats.etharp.lenerr;
+    net_ip_input(frame, 14 + body);
+    assert(lwip_stats.etharp.lenerr == errors + 1);
+  }
+  frame[13] = 0;
+  frame[14] = 0x45;
+  for (unsigned body = 1; body < 20; ++body) {
+    unsigned errors = lwip_stats.ip.lenerr;
+    net_ip_input(frame, 14 + body);
+    assert(lwip_stats.ip.lenerr == errors + 1);
+  }
+  assert(net_ip_result()->ready && !net_ip_result()->pbuf_used);
+}
+
+static void renewal_address_change(void) {
+  exchange(false);
+  struct dhcp *client = netif_dhcp_data(netif_default);
+  assert(client->flags & DHCP_FLAG_EXTERNAL_MEM);
+  uint8_t reply[600], transaction[4];
+  const uint8_t next_address[4] = {192, 0, 2, 43};
+  for (unsigned pass = 0; pass < 2; ++pass) {
+    assert(dhcp_renew(netif_default) == ERR_OK);
+    uint32_t xid = lwip_htonl(client->xid);
+    memcpy(transaction, &xid, sizeof(transaction));
+    drain();
+    size_t size = ipt_reply(reply, mac, transaction, 5);
+    memcpy(reply + 58, next_address, 4);  // BOOTP yiaddr; UDP checksum is zero.
+    net_ip_input(reply, size);
+    if (!pass) {
+      assert(client->state == DHCP_STATE_CHECKING);
+      assert(!net_ip_result()->ready);
+      assert(memcmp(&netif_ip4_addr(netif_default)->addr, next_address, 4));
+      for (unsigned i = 0; i < 750 && !net_ip_result()->ready; ++i) {
+        now += 20;
+        net_ip_tick(now);
+        drain();
+      }
+    }
+    // Renewing the already checked address must not restart ACD.
+    assert(client->state == DHCP_STATE_BOUND && net_ip_result()->ready);
+    assert(!memcmp(net_ip_result()->lease, next_address, 4));
+    assert(!memcmp(&client->acd.ipaddr.addr, next_address, 4));
+  }
+  clean();
+}
+
 static void traffic(void) {
+  truncated_protocol_headers();
   uint8_t arp[60];
   size_t bytes = ipt_arp(arp, mac, false), n;
   net_ip_input(arp, bytes);
@@ -619,6 +679,7 @@ int main(void) {
   exchange(false);
   traffic();
   invalid_lease();
+  renewal_address_change();
   fuzz();
   puts(
       "lwIP host: DHCP wire exchange, wraparound timers, ACD conflict, "

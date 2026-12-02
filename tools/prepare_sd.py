@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Copy a verified diagnostic bundle to an explicitly selected, backed-up SD card.
-New files are synced and verified under unique temporary names before exclusive
-rename. Existing files are never replaced. After verified copying, prune only superseded
+New files are synced and verified under unique temporary names before publication.
+Exclusive rename is the default; --checked-rename permits a serialized fallback
+for offline cards. Existing files are preserved. After verified copying, prune only superseded
 firmftp payloads listed by exact filename/size/hash in this bundle's history,
 including earlier milestones and rollback builds. Keep the current payload and
 all unrecognized files. Host bundle archives remain available for rollback.
@@ -16,6 +17,7 @@ import os
 import re
 from pathlib import Path
 import sys
+import stat
 import tempfile
 from wifi_config import parse, ssid_setting
 
@@ -65,6 +67,43 @@ def rename_exclusive(source, target):
         raise OSError(error, os.strerror(error), str(target))
 
 
+def rename_checked(source, target):
+    """Opt-in fallback for an offline card lacking exclusive rename support.
+
+    The persistent empty lock file serializes cooperating deployments and is
+    never removed (unlinking a locked inode would break that serialization).
+    Process exit releases the advisory lock. Other tools must not write this
+    directory: the OS still cannot atomically combine the check and rename.
+    """
+    if os.name != 'posix':
+        raise OSError(errno.ENOTSUP, 'Checked rename requires POSIX locking')
+    import fcntl
+    lock = target.parent / '.firmftp-deploy.lock'
+    descriptor = os.open(lock, os.O_RDONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or info.st_size:
+            raise ValueError('Unrecognized deployment lock file: ' + str(lock))
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # lstat catches dangling symlinks as well as regular files/directories.
+        try:
+            target.lstat()
+        except FileNotFoundError:
+            os.rename(source, target)
+        else:
+            raise FileExistsError(errno.EEXIST, 'Destination appeared during deployment', str(target))
+    finally:
+        os.close(descriptor)
+
+
+def publish_file(source, target, checked_rename):
+    try:
+        rename_exclusive(source, target)
+    except OSError as error:
+        if not checked_rename or error.errno != errno.ENOTSUP:
+            raise
+        rename_checked(source, target)
+
 def sync_directory(path):
     """Sync publication metadata where supported; retain real I/O failures.
 
@@ -84,9 +123,12 @@ def sync_directory(path):
         os.close(descriptor)
 
 
-def install_file(target, data):
+def install_file(target, data, *, checked_rename=False):
     """Stage/sync/read back new bytes, then publish with an exclusive rename.
 
+    checked_rename explicitly permits a non-atomic destination check followed
+    by rename when the filesystem lacks exclusive rename. No other tool may
+    write the destination directory while using that fallback.
     Existing identical files are idempotent; different contents are preserved.
     Only this invocation's unique temporary inode is eligible for cleanup. A
     killed process may leave a .tmp file; later attempts ignore it and use a new
@@ -115,7 +157,7 @@ def install_file(target, data):
             os.fsync(stream.fileno())
         if not same_file(staged, data):
             raise ValueError('SD staged readback mismatch: ' + str(target))
-        rename_exclusive(staged, target)
+        publish_file(staged, target, checked_rename)
         sync_directory(target.parent)
     finally:
         if descriptor is not None:
@@ -180,7 +222,7 @@ def legacy_wifi_from_scan(root, *, plaintext=False):
             (ssid_setting(ssid) if plaintext else b'scan_ssid_hex='+ssid.hex().encode())+b'\n'+
             (b'wifi_auth=passphrase\n' if plaintext else b''))
 
-def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False, keep_old=False, from_m2_config=False):
+def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False, keep_old=False, from_m2_config=False, checked_rename=False):
     # The caller must select a real card with its existing Luma payload directory.
     if sd_root.is_symlink(): raise ValueError("SD root must not be a symlink")
     root=sd_root.resolve(strict=True)
@@ -254,7 +296,7 @@ def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False
     export=directory(root,export_value)
     for target,data in actions:
         target.parent.mkdir(parents=True,exist_ok=True)
-        install_file(target, data)
+        install_file(target, data, checked_rename=checked_rename)
         print(str(target))
     export.mkdir(parents=True,exist_ok=True)
     # No old payload is removed unless every current file survived readback.
@@ -281,6 +323,7 @@ def main():
     ap.add_argument('--reuse-config',action='store_true',help='Preserve existing SD configuration without prompting; payload validates it at launch')
     ap.add_argument('--from-m2-config',action='store_true',help='Create M3 config from the existing private M2 selection/log setting, preserving the M2 file')
     ap.add_argument('--keep-old',action='store_true',help='Keep all older firmftp payloads, including earlier milestones and rollback builds')
+    ap.add_argument('--checked-rename', action='store_true', help='Allow locked check-then-rename if exclusive rename is unsupported; no other tool may write the mounted SD during deployment')
     args=ap.parse_args()
     try:
         ssid=None
@@ -288,7 +331,7 @@ def main():
             if not sys.stdin.isatty(): raise ValueError('--prompt-ssid requires a local terminal')
             ssid=getpass.getpass('Known AP SSID (hidden; saved only on the SD): ').encode('utf-8')
         prepare(args.bundle,args.sd_root,args.enable_logs,ssid,reuse_config=args.reuse_config,
-                keep_old=args.keep_old,from_m2_config=args.from_m2_config)
+                keep_old=args.keep_old,from_m2_config=args.from_m2_config,checked_rename=args.checked_rename)
     except (OSError,ValueError,KeyError) as e: ap.exit(1,str(e)+"\n")
 
 if __name__=="__main__": main()

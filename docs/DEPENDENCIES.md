@@ -16,34 +16,45 @@ recursively and builds the two pinned host tools from their checkouts.
 | --- | --- | --- |
 | `upstream/libn3ds` | `ccbb6a94d60bea2e6a1901263251636b192bad3f` | Native platform foundation |
 | `upstream/libn3ds/libraries/fatfs` | `1cb54bc00235c93b33c76b0de4267bc10015562d` | Donor's existing nested submodule |
-| `upstream/lwip` | `77dcd25a72509eb83f72b033d219b1d40cd8eb95` | TCP/IP stack |
-| `upstream/tinycrypt` | `cf24c907a61c01bc2c4e1ee0ae24457c27a840a2` | SHA-256 and utilities |
-| `upstream/mbedtls` | `e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df` | Official Mbed TLS 3.6.5, selected SHA-1/AES/CTR_DRBG sources |
+| `upstream/lwip` | `a33328d0ee94ad4d4656dcf80cc60b83cba941e2` | TCP/IP stack |
+| `upstream/mbedtls` | `82e69999f91126589a28b70dd75b69fbcabe2711` | Official Mbed TLS 3.6.8, selected SHA-1/SHA-256/AES/CTR_DRBG sources |
 | `upstream/wpa_supplicant` | `9c6ac75f731cf64f7b91af95325caa1a49f9676e` | Hostap security state machine and helpers |
 | `upstream/ctr_firm_builder` | `3dd773dfe331962d073876b26ddcd38b3e79294e` | CI FIRM packaging tool |
 | `upstream/dma330as` | `61a8748b67eabc74b76af93af9bb3fcf83d5667e` | CI DMA microcode assembler |
 
+lwIP is pinned to a reviewed 2.2.2 development snapshot, not a released 2.2.2
+version. The entire existing source selection advances together, including
+non-security fixes. Upstream handles mDNS removal timers; our patch retains
+queued truncated-query cleanup. A separate two-line patch corrects the IPv4
+short-packet statistics macro. Enabled protocols and pool sizes are unchanged.
+
 Mbed TLS has its own pinned `framework` submodule. Recursive initialization
 fetches it, but none of its files are selected or linked by firmftp. References
 such as Calico, Android-Eclair-3DS and open_agb_firm remain provenance records;
-they are not extra runtime dependency checkouts. The official Mbed TLS source
-matches all 22 files originally imported through Android-Eclair-3DS byte-for-byte.
-Original provenance remains recorded alongside that verification.
+they are not extra runtime dependency checkouts. The original 3.6.5 subset was
+verified against the official release; its Android-Eclair-3DS provenance remains
+recorded. The current selection uses 26
+unmodified files from official 3.6.8, including SHA-256 and two constant-time
+helper headers. ARM9 enables SHA-256 only; ARM11 also enables SHA-1/AES/CTR_DRBG.
+`source/digest.c` supplies shared hashing/erasure adapters without a supplicant
+dependency on ARM9. The historical `mbedtls-sha1` directory name is retained.
+TinyCrypt is no longer selected or linked.
 
 ## Clean upstream trees and local patches
 
 Submodules stay at upstream commits. Local platform/security changes remain in
-`patches/libn3ds-platform.patch`, `patches/lwip-mdns.patch` and
+`patches/libn3ds-platform.patch`, `patches/lwip-mdns.patch`,
+`patches/lwip-ip4-stats.patch` and
 `patches/wpa_supplicant-native-includes.patch` in the
 main repository. `libraries/dependencies.json` records their hashes and expected
 patched-file hashes; `libraries/*.upstream.json` records original selected files.
 
 `tools/dependencies.py` copies only those selected files into ignored
-`libraries/libn3ds`, `libraries/lwip`, `libraries/tinycrypt`,
+`libraries/libn3ds`, `libraries/lwip`,
 `libraries/mbedtls-sha1` and `libraries/wpa_supplicant`, then applies the patches.
-All generated files must match the recorded hashes before compilation. This
-preserves the previous compiled file set: checking out full upstream trees does
-not silently enable additional source files or algorithms.
+All generated files must match the recorded hashes before compilation. The
+selected inventory and CPU configuration determine compiled algorithms; checking
+out full upstream trees does not silently enable additional features.
 
 ```sh
 python3 tools/dependencies.py --verify-source
@@ -58,6 +69,9 @@ are enabled, while retaining donor stack guards and panic diagnostics.
 
 Current file hashes and patch membership are defined by
 `libraries/dependencies.json`.
+
+The [dependency assessment](DEPENDENCY-ASSESSMENT.md) separates reproducibility
+from maintenance status and advisory applicability to the enabled code.
 
 Wrong revisions, modified tracked upstream files, unexpected generated files,
 changed patch hashes and altered generated sources fail visibly. The tool never

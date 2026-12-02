@@ -187,9 +187,7 @@ static void data(const uint8_t *p, size_t n, unsigned chunk) {
   }
 }
 
-static void block(unsigned seq,
-                  unsigned size,
-                  struct tc_sha256_state_struct *total) {
+static void block(unsigned seq, unsigned size, Sha256Context *total) {
   uint8_t buf[4144];
   memcpy(buf, "FFM3BLK1", 8);
   putle(buf + 8, seq);
@@ -197,11 +195,11 @@ static void block(unsigned seq,
   for (unsigned i = 0; i < size; ++i) {
     buf[48 + i] = test_stream_pattern(seq, i);
   }
-  struct tc_sha256_state_struct h;
-  tc_sha256_init(&h);
-  tc_sha256_update(&h, buf + 48, size);
-  tc_sha256_final(buf + 16, &h);
-  tc_sha256_update(total, buf + 48, size);
+  Sha256Context h;
+  sha256_start(&h);
+  sha256_update(&h, buf + 48, size);
+  sha256_finish(buf + 16, &h);
+  sha256_update(total, buf + 48, size);
   received_size = 0;
   data(buf, 48 + size, seq & 1 ? 431 : 899);
   assert(received_size == 48 + size && !memcmp(received_bytes, "FFM3ACK1", 8) &&
@@ -213,8 +211,8 @@ static void block(unsigned seq,
 static void success(void) {
   start(true);
   uint32_t t = now;
-  struct tc_sha256_state_struct total;
-  tc_sha256_init(&total);
+  Sha256Context total;
+  sha256_start(&total);
   unsigned bytes = 0;
   for (unsigned i = 0; i < 32; ++i) {
     unsigned size = i % 3 == 0 ? 1 : (i % 3 == 1 ? 4096 : 513);
@@ -231,7 +229,7 @@ static void success(void) {
   memcpy(final, "FFM3END1", 8);
   putle(final + 8, 32);
   putle(final + 12, bytes);
-  tc_sha256_final(final + 16, &total);
+  sha256_finish(final + 16, &total);
   received_size = 0;
   data(final, 48, 7);
   assert(received_size == 48 && !memcmp(received_bytes, "FFM3DONE", 8) &&
@@ -310,7 +308,7 @@ static void backpressure_busy(void) {
   send_packet(TCP_ACK, NULL, 0);
   drain(false);
   uint8_t buf[4144];
-  struct tc_sha256_state_struct hash;
+  Sha256Context hash;
   for (unsigned seq = 0; seq < 2; ++seq) {
     memcpy(buf, "FFM3BLK1", 8);
     putle(buf + 8, seq);
@@ -318,9 +316,9 @@ static void backpressure_busy(void) {
     for (unsigned i = 0; i < 4096; ++i) {
       buf[48 + i] = test_stream_pattern(seq, i);
     }
-    tc_sha256_init(&hash);
-    tc_sha256_update(&hash, buf + 48, 4096);
-    tc_sha256_final(buf + 16, &hash);
+    sha256_start(&hash);
+    sha256_update(&hash, buf + 48, 4096);
+    sha256_finish(buf + 16, &hash);
     for (size_t at = 0; at < sizeof(buf);) {
       size_t n = sizeof(buf) - at;
       if (n > 899) {

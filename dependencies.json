@@ -67,24 +67,18 @@
     "license": "GPL-2.0-or-later; no code copied or linked",
     "use": "M1-002 source review of zero-length and 0xff CIS link semantics, checked against pinned Calico"
   },
-  "tinycrypt": {
-    "url": "https://github.com/intel/tinycrypt",
-    "commit": "cf24c907a61c01bc2c4e1ee0ae24457c27a840a2",
-    "license": "BSD-3-Clause; licenses/tinycrypt.txt",
-    "use": "Unmodified SHA-256 and utilities only; exact file hashes in libraries/tinycrypt.upstream.json. No other cryptographic algorithms linked."
-  },
   "mbedtls_sha1": {
     "url": "https://github.com/Mbed-TLS/mbedtls",
-    "commit": "e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df",
-    "version": "3.6.5",
+    "commit": "82e69999f91126589a28b70dd75b69fbcabe2711",
+    "version": "3.6.8",
     "license": "Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained",
-    "use": "Unmodified portable SHA-1, AES-128 and CTR_DRBG plus prerequisite headers; exact hashes in libraries/mbedtls-sha1.upstream.json. Crypto backend for upstream supplicant, bounded device entropy and private DRBG. No TLS/PSA/assembly/OS runtime. All 22 selected files verified identical to official v3.6.5; no crypto changes.",
+    "use": "Unmodified SHA-1/SHA-256, AES-128 and CTR_DRBG; exact source hashes in libraries/mbedtls-sha1.upstream.json. ARM9 selects SHA-256 only; ARM11 also provides supplicant crypto and native-entropy-seeded DRBG. No TLS/PSA/OS runtime.",
     "imported_from": {
       "url": "https://github.com/Octoblimp/Android-Eclair-3DS",
       "commit": "3227b806deb5bd1a3ba1a03fb4fc94a5bab23162",
       "path": "third_party/telco_https/mbedtls-3.6.5"
     },
-    "tag": "mbedtls-3.6.5"
+    "tag": "mbedtls-3.6.8"
   },
   "hostap_reference": {
     "url": "https://git.w1.fi/cgit/hostap",
@@ -102,12 +96,10 @@
   },
   "lwip": {
     "url": "https://github.com/lwip-tcpip/lwip",
-    "commit": "77dcd25a72509eb83f72b033d219b1d40cd8eb95",
-    "tag": "STABLE-2_2_1_RELEASE",
-    "tag_object": "009c2256469004009488b3385ba269461e8eb616",
-    "version": "2.2.1",
+    "commit": "a33328d0ee94ad4d4656dcf80cc60b83cba941e2",
+    "version": "2.2.2-dev",
     "license": "BSD-3-Clause; licenses/lwip.txt",
-    "use": "Unmodified core/IPv4/Ethernet and headers; exact hashes in libraries/lwip.upstream.json. NO_SYS=1 raw API IPv4/UDP/DHCP/ARP/ACD/ICMP/TCP. IPv6, sockets, netconn and upstream apps disabled."
+    "use": "Selected core/IPv4/Ethernet, mDNS and headers; original hashes in libraries/lwip.upstream.json, local mDNS retained-question cleanup and IPv4 statistics patches. NO_SYS=1 raw API IPv4/UDP/DHCP/ARP/ACD/ICMP/TCP/IGMP and mDNS/DNS-SD responder. IPv6, sockets, netconn, DNS resolver and mDNS service search disabled."
   },
   "ftpd_reference": {
     "url": "https://github.com/mtheall/ftpd",

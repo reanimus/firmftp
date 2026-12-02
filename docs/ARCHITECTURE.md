@@ -152,7 +152,7 @@ retain five seconds. Low-level hardware waits are unchanged. See
   unencrypted association without a supplicant/key transaction. WPA1/TKIP, WPA1/AES and explicit WEP-128 have
   scoped hardware passes; other combinations remain unverified. See
   [release evidence](RELEASE.md#supported-configurations).
-- IP: lwIP 2.2.1, NO_SYS=1 raw API, IPv4 DHCP or static settings, ARP/ACD/ICMP/TCP,
+- IP: lwIP 2.2.2-dev (pinned snapshot), NO_SYS=1 raw API, IPv4 DHCP or static settings, ARP/ACD/ICMP/TCP,
   IGMP and the upstream mDNS/DNS-SD responder. No sockets/netconn. FTP listener
   ownership controls discovery; stopping or changing address removes the
   registration and its pending timers/packets. One global UDP PCB remains

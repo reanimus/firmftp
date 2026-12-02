@@ -8,7 +8,7 @@ def dependency_inventory():
     profiles = json.loads((ROOT / 'config/firmware-profiles.json').read_text())
     lines = ['| Component | Pinned revision | Use / license |',
              '| --- | --- | --- |']
-    for name in ('open_agb_firm', 'libn3ds', 'fatfs', 'tinycrypt',
+    for name in ('open_agb_firm', 'libn3ds', 'fatfs',
                  'mbedtls_sha1', 'lwip', 'wpa_supplicant', 'godmode9_reference'):
         entry = dependencies[name]
         lines.append(f"| {name} | `{entry['commit']}` | {entry['use']} {entry['license']} |")

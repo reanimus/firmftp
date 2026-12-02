@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "tinycrypt/sha256.h"
+#include "digest.h"
 #define TEST_STREAM_BLOCK 4096u
 #define TEST_STREAM_HEADER 48u
 #define TEST_STREAM_MIN_MS 600000u
@@ -46,7 +46,7 @@ typedef struct {
   uint32_t output_at;
   uint32_t output_size;
   bool final;
-  struct tc_sha256_state_struct total;
+  Sha256Context total;
 } TestStream;
 
 // One application owner, no I/O/heap. feed returns bytes consumed; zero means

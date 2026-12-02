@@ -134,6 +134,65 @@ class SdStagingTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 sd.sync_directory(self.root)
 
+    def test_checked_fallback_requires_opt_in_and_unsupported_error(self):
+        for error, enabled in ((errno.ENOTSUP, False), (errno.EIO, True),
+                               (errno.EEXIST, True)):
+            with mock.patch.object(sd, 'rename_exclusive', side_effect=OSError(error, 'injected')), \
+                 mock.patch.object(sd, 'rename_checked') as fallback:
+                with self.assertRaises(OSError):
+                    sd.install_file(self.target, self.data, checked_rename=enabled)
+                fallback.assert_not_called()
+            self.assertFalse(self.target.exists())
+        with mock.patch.object(sd, 'rename_exclusive', side_effect=OSError(errno.ENOTSUP, 'unsupported')):
+            sd.install_file(self.target, self.data, checked_rename=True)
+        self.assertEqual(self.target.read_bytes(), self.data)
+        self.assertEqual((self.root / '.firmftp-deploy.lock').read_bytes(), b'')
+        self.assertEqual(self.staging(), [])
+
+    def test_checked_rename_preserves_arriving_destination_and_symlink(self):
+        source = self.root / 'verified.tmp'
+        source.write_bytes(self.data)
+        self.target.write_bytes(b'concurrent')
+        with self.assertRaises(FileExistsError):
+            sd.rename_checked(source, self.target)
+        self.assertEqual(self.target.read_bytes(), b'concurrent')
+        self.target.unlink()
+        self.target.symlink_to(self.root / 'missing')
+        with self.assertRaises(FileExistsError):
+            sd.rename_checked(source, self.target)
+        self.assertTrue(self.target.is_symlink())
+        self.assertEqual(source.read_bytes(), self.data)
+
+    def test_checked_rename_refuses_busy_or_unrecognized_lock(self):
+        import fcntl
+        lock = self.root / '.firmftp-deploy.lock'
+        source = self.root / 'verified.tmp'
+        source.write_bytes(self.data)
+        with lock.open('wb') as owner:
+            fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaises(BlockingIOError):
+                sd.rename_checked(source, self.target)
+        self.assertFalse(self.target.exists())
+        lock.write_bytes(b'user data')
+        with self.assertRaises(ValueError):
+            sd.rename_checked(source, self.target)
+        self.assertEqual(lock.read_bytes(), b'user data')
+        lock.unlink()
+        lock.symlink_to(source)
+        with self.assertRaises(OSError):
+            sd.rename_checked(source, self.target)
+        self.assertEqual(source.read_bytes(), self.data)
+
+    def test_checked_lock_releases_after_process_exit(self):
+        lock = self.root / '.firmftp-deploy.lock'
+        script = "import os,fcntl,sys; f=open(sys.argv[1],'wb'); fcntl.flock(f,fcntl.LOCK_EX); os._exit(73)"
+        result = subprocess.run([sys.executable, '-c', script, str(lock)])
+        self.assertEqual(result.returncode, 73)
+        source = self.root / 'verified.tmp'
+        source.write_bytes(self.data)
+        sd.rename_checked(source, self.target)
+        self.assertEqual(self.target.read_bytes(), self.data)
+
     def test_process_interruption_never_leaves_partial_final_name(self):
         # A child exits without finally blocks, once during writing and once
         # after verification. Neither leftover may block or be deleted by retry.
