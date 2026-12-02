@@ -10,6 +10,8 @@ typedef struct {
   FtpConfig c;
   FtpOp op;
   unsigned delay;
+  unsigned jobs_started;
+  unsigned jobs_completed;
   unsigned opened;
   unsigned closed;
   unsigned read_count;
@@ -82,6 +84,7 @@ static bool begin(void *v, FtpOp op, const char *path) {
   assert(!s->op);
   assert(path[0] == '/');
   s->op = op;
+  ++s->jobs_started;
   s->delay = 2;
   return true;
 }
@@ -142,6 +145,7 @@ static bool poll(void *v, FtpFsResult *r) {
     ++s->closed;
   }
   s->op = FTP_FS_NONE;
+  ++s->jobs_completed;
   return true;
 }
 
@@ -781,6 +785,134 @@ static void listing_tests(void) {
   ticks(&s, 10);
 }
 
+// Hold accepted jobs across ABOR so cancellation is tested before the backend
+// publishes completion, rather than accidentally after an ordinary reply.
+static void metadata_abort_tests(void) {
+  const char *commands[] = {"SIZE /file\r\n",
+                            "MDTM /file\r\n",
+                            "MLST /file\r\n",
+                            "CWD /directory\r\n",
+                            "RNFR /file\r\n"};
+  for (unsigned index = 0; index < sizeof(commands) / sizeof(commands[0]);
+       ++index) {
+    Fake fake;
+    init(&fake);
+    fake.c.writes = fake.c.unlocked = true;
+    fake.f.io.manage = manage;
+    fake.directory = index == 3;
+    line(&fake, commands[index]);
+    assert(fake.op == FTP_STAT && fake.f.storage_pending);
+    fake.delay = 100;
+    line(&fake, "ABOR\r\n");
+    assert(fake.f.storage_pending && fake.op == FTP_STAT);
+    assert(fake.jobs_started == 1 && fake.jobs_completed == 0);
+    assert(!strstr(fake.wire, "226 Abort complete"));
+    fake.delay = 0;
+    ticks(&fake, 10);
+    assert(fake.jobs_completed == 1 && !fake.f.storage_pending);
+    assert(fake.f.state == FTP_IDLE && !strcmp(fake.f.cwd, "/"));
+    assert(!fake.f.rename_ready && !fake.f.rename_pending);
+    assert(strstr(fake.wire, "426 Transfer aborted\r\n226 Abort complete"));
+    assert(!strstr(fake.wire, "213 ") && !strstr(fake.wire, "250 ") &&
+           !strstr(fake.wire, "350 "));
+    line(&fake, "NOOP\r\n");
+    assert(strstr(fake.wire, "200 OK"));
+  }
+}
+
+static void management_abort_boundary_tests(void) {
+  const char *commands[] = {"MKD /new\r\n",
+                            "DELE /file\r\n",
+                            "RMD /directory\r\n",
+                            "RNTO /destination\r\n"};
+  const FtpOp operations[] = {FTP_MKDIR, FTP_DELETE, FTP_RMDIR, FTP_RENAME};
+  // Before acceptance, ABOR cancels without submitting a mutation. After
+  // acceptance, it must report that commit is in progress and drain that job
+  // exactly once, including its eventual filesystem failure.
+  for (unsigned index = 0; index < sizeof(commands) / sizeof(commands[0]);
+       ++index) {
+    for (unsigned scenario = 0; scenario < 3; ++scenario) {
+      Fake fake;
+      init(&fake);
+      fake.c.writes = fake.c.unlocked = true;
+      fake.f.io.manage = manage;
+      if (operations[index] == FTP_RENAME) {
+        line(&fake, "RNFR /file\r\n");
+        ticks(&fake, 10);
+        assert(fake.f.rename_ready);
+      }
+      fake.n = 0;
+      fake.wire[0] = 0;
+      unsigned started = fake.jobs_started;
+      unsigned completed = fake.jobs_completed;
+      fake.shared_storage_busy = scenario == 0;
+      fake.fail = scenario == 2 ? (int)operations[index] : 0;
+      line(&fake, commands[index]);
+      if (scenario == 0) {
+        assert(!fake.f.storage_pending && fake.jobs_started == started);
+      } else {
+        assert(fake.f.storage_pending && fake.op == operations[index]);
+        fake.delay = 100;
+      }
+      line(&fake, "ABOR\r\n");
+      if (scenario == 0) {
+        fake.shared_storage_busy = false;
+        ticks(&fake, 10);
+        assert(fake.jobs_started == started &&
+               fake.jobs_completed == completed);
+        assert(strstr(fake.wire, "226 Abort complete"));
+        assert(!strstr(fake.wire, "Commit already in progress"));
+      } else {
+        assert(fake.f.storage_pending && fake.op == operations[index]);
+        assert(fake.jobs_started == started + 1 &&
+               fake.jobs_completed == completed);
+        assert(strstr(fake.wire, "225 Commit already in progress"));
+        assert(!strstr(fake.wire, "226 Abort complete"));
+        fake.delay = 0;
+        ticks(&fake, 10);
+        assert(fake.jobs_started == started + 1 &&
+               fake.jobs_completed == completed + 1);
+        assert(fake.f.result.fs_errors == (scenario == 2));
+        const char *success = index == 0 ? "257 " : "250 ";
+        if (scenario == 2) {
+          assert(strstr(fake.wire, "451 Filesystem failure") &&
+                 !strstr(fake.wire, success));
+        } else {
+          assert(strstr(fake.wire, success));
+        }
+      }
+      assert(!fake.f.storage_pending && fake.f.state == FTP_IDLE);
+      line(&fake, "NOOP\r\n");
+      assert(strstr(fake.wire, "200 OK"));
+    }
+  }
+}
+
+static void abort_close_failure_test(void) {
+  Fake fake;
+  init(&fake);
+  ftp_connected(&fake.f);
+  line(&fake, "RETR /file\r\n");
+  for (unsigned attempt = 0; attempt < 20 && fake.op != FTP_READ; ++attempt) {
+    ticks(&fake, 1);
+  }
+  assert(fake.op == FTP_READ && fake.opened == 1);
+  fake.delay = 100;
+  line(&fake, "ABOR\r\n");
+  assert(fake.op == FTP_READ && fake.f.storage_pending && !fake.closed);
+  fake.fail = FTP_CLOSE;
+  fake.delay = 0;
+  ticks(&fake, 20);
+  assert(fake.closed == 1 && !fake.f.file && !fake.f.storage_pending);
+  assert(!fake.f.connected && !fake.f.passive_port && !fake.data_n);
+  assert(fake.f.result.fs_errors == 1 && fake.f.result.io_errors == 1);
+  assert(strstr(fake.wire, "451 Filesystem failure"));
+  assert(!strstr(fake.wire, "226 Abort complete") &&
+         !strstr(fake.wire, "226 Transfer complete"));
+  line(&fake, "NOOP\r\n");
+  assert(strstr(fake.wire, "200 OK"));
+}
+
 static void error_reply_tests(void) {
   const int errors[] = {FTP_UPLOAD_MISSING, FTP_FS_DENIED, FTP_FS_BUSY, 1};
   const char *codes[] = {"550 Filesystem failure",
@@ -823,6 +955,9 @@ int main(int argc, char **argv) {
   ascii_downloads();
   listing_tests();
   error_reply_tests();
+  metadata_abort_tests();
+  management_abort_boundary_tests();
+  abort_close_failure_test();
   paths();
   config();
   management_tests();

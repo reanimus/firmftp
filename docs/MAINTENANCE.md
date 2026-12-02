@@ -18,7 +18,7 @@ behavior and define the expected outcome before changing code.
 
 | Area | Investigation / desired coverage |
 | --- | --- |
-| FTP cancellation/completion | ABOR during metadata/management jobs; close failure during ABOR; control loss after publication but before 226; missing seek adapter and download resume. Distinguish a published file from successful protocol completion. |
+| FTP cancellation/completion | MFMT cancellation and upload-close failure during ABOR; control loss after publication but before 226; missing seek adapter and download resume. Host regressions now cover read-metadata cancellation, management acceptance boundaries and download-close failure during ABOR. Distinguish a published file from successful protocol completion. |
 | FTP resource pressure | Retained control pbufs at the configured session limit, idle 421 handling, over-ACK/error cleanup and unsuccessful close retries. Null-PCB accepts and unread-input FIN handling are already fixed/tested. |
 | Security framing/actions | Non-Key, short or oversized EAPOL during serving; key index/algorithm/length validation; timer dispatch while native actions are queued; explicit stage predicates instead of enum-order assumptions. Existing supplicant vector/queue/error tests remain the starting point. |
 | Native lifecycle | Input priority, reload while storage is owned, accounting across attempt-history eviction, and saved-profile credential lifetime through scan/material/auth. Test the application handoff, not only isolated parsers. |
