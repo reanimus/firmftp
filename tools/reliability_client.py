@@ -10,18 +10,14 @@ automation is assumed. A short host run is not a native 30-minute pass.
 import argparse
 import concurrent.futures
 import ftplib
-import getpass
 import hashlib
 import io
 import ipaddress
-import json
-import os
 from pathlib import Path
+from client_support import private_input, prompt_credentials, report_file, save_report, run_cli
 import re
-import sys
 import time
 import uuid
-import warnings
 from ftp_ascii_client import check as ascii_check
 from ftp_interop_client import check as binary_check
 
@@ -249,34 +245,22 @@ def main():
         parser.error('Supply the expected displayed build ID')
     if args.report.exists() or args.report.is_symlink() or any(p.is_symlink() for p in args.report.parents):
         parser.error('Choose a fresh report path without symlinks')
-    if not sys.stdin.isatty():
-        parser.error('Run interactively in a local terminal')
-    with warnings.catch_warnings():
-        warnings.simplefilter('error', getpass.GetPassWarning)
-        host = str(ipaddress.IPv4Address(getpass.getpass('Console IPv4 (hidden): ')))
-        user = getpass.getpass('FTP username (hidden): ')
-        password = getpass.getpass('FTP password (hidden): ')
-    input('Check displayed build ' + args.build_id + '. Close other FTP clients, press X to unlock, then Return: ')
-    def recover():
-        print('Partial upload is open. Briefly restart the serving AP now. Keep the console powered on.', flush=True)
-        observed = input('After seeing network loss/seeking and then FTP ready / locked, type yes (no prolonged outage): ')
-        if observed.strip().lower() != 'yes':
-            raise RuntimeError('Network loss and recovery not confirmed')
-        return getpass.getpass('Current console IPv4 (hidden; blank if unchanged): ').strip()
-    def unlock():
-        input('Recovery lock check passed. Press X again; confirm writes unlocked, then Return: ')
-    def before_recovery():
-        input('Mixed soak finished. Return when ready to restart the AP promptly; no transfer is open yet: ')
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    with args.report.open('x') as out:
+    with report_file(args.report) as output:
+        host, user, password = prompt_credentials()
+        input('Check displayed build ' + args.build_id + '. Close other FTP clients, press X to unlock, then Return: ')
+        def recover():
+            print('Partial upload is open. Briefly restart the serving AP now. Keep the console powered on.', flush=True)
+            observed = input('After seeing network loss/seeking and then FTP ready / locked, type yes (no prolonged outage): ')
+            if observed.strip().lower() != 'yes':
+                raise RuntimeError('Network loss and recovery not confirmed')
+            return private_input('Current console IPv4 (hidden; blank if unchanged): ').strip()
+        def unlock():
+            input('Recovery lock check passed. Press X again; confirm writes unlocked, then Return: ')
+        def before_recovery():
+            input('Mixed soak finished. Return when ready to restart the AP promptly; no transfer is open yet: ')
         def checkpoint(report):
             report['expected_build_id'] = args.build_id
-            out.seek(0)
-            json.dump(report, out, indent=2)
-            out.write('\n')
-            out.truncate()
-            out.flush()
-            os.fsync(out.fileno())
+            save_report(output, report)
         result = check(host, args.port, user, password, seconds=args.seconds, workers=args.workers,
                        upload_mode=args.upload_mode, recover=recover if args.recover else None,
                        unlock=unlock, checkpoint=checkpoint, before_recovery=before_recovery)
@@ -285,7 +269,4 @@ def main():
 
 
 if __name__ == '__main__':
-    try:
-        raise SystemExit(main())
-    except (OSError, ValueError, getpass.GetPassWarning, EOFError, KeyboardInterrupt):
-        raise SystemExit('Client setup/report I/O interrupted or failed; no private details printed. Use START safely.')
+    raise SystemExit(run_cli(main))

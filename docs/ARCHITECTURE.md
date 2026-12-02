@@ -231,6 +231,23 @@ outputs own complete 32-byte cache lines, including the scalar configuration
 and firmware file handles/counts; start alignment alone is insufficient. `volatile` is not used
 as a substitute for inter-CPU coherency.
 
+`include/ipc_arguments.h` describes the existing 32-bit PXI word format: send
+buffer descriptors, receive descriptors, then scalar parameters. Each descriptor
+is an address and byte count. Counts and scalar offsets derive from the existing
+command encoding in libn3ds's `ipc_handler.h`; no command IDs or wire layouts are
+changed. The helpers do not allocate, touch caches or validate pointers. FTP
+storage, logging and private NAND request construction use them; older senders
+remain wire compatible. Argument words are copied by PXI at submission, while referenced
+buffers retain their existing lifetime and cache-line ownership.
+
+`source/arm9/ipc_dispatch.c` owns dispatch behind a small donor `IPC_handleCmd`
+forwarder. PXI still queues work for ARM9 application context and publishes the
+reply. The dispatcher validates structure, invalidates send buffers, validates
+path contents, executes one operation, then flushes receive buffers even if the
+operation returns an error. Host checks use the actual forwarder/dispatcher and
+literal wire vectors to exercise parameter ordering and failed-operation cache
+handoff. They do not establish physical cache coherence.
+
 ARM9 validates the complete IPC command code (including descriptor/scalar counts)
 before cache maintenance. Descriptor ranges must stay within ARM11 AXI RAM
 `0x1ff80000–0x20000000` or baseline FCRAM `0x20000000–0x28000000`, with no endpoint

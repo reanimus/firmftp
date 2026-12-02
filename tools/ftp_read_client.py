@@ -8,18 +8,16 @@ import concurrent.futures
 import ftplib
 import getpass
 import hashlib
-import ipaddress
 import platform
 import json
 import re
 import shutil
 import socket
 import subprocess
-import sys
 import time
 from pathlib import Path
+from client_support import prompt_credentials, report_file, save_report, run_cli
 from urllib.parse import quote
-import warnings
 
 class CheckFailed(Exception):pass
 
@@ -171,18 +169,15 @@ def check(host,port,user,password,m,timeout=1800,test_id="FTP-READ-001"):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--manifest',type=Path,required=True);p.add_argument('--report',type=Path,required=True);p.add_argument('--port',type=int,default=2121);p.add_argument('--test-id',default='FTP-READ-001',choices=('FTP-READ-001','M4-001','M4-002','M4-003','M4-004','M4-005'));a=p.parse_args()
     try:
+        if not 1 <= a.port <= 65535:raise ValueError('Invalid port')
         m=read_manifest(a.manifest)
         if a.report.exists() or a.report.is_symlink() or not a.report.parent.is_dir():raise ValueError('Report must be a new file inside an existing directory')
-        if not sys.stdin.isatty():raise ValueError('Use a local terminal for private prompts')
-        with warnings.catch_warnings():
-            warnings.simplefilter('error',getpass.GetPassWarning)
-            host=str(ipaddress.IPv4Address(getpass.getpass('Console IPv4 (hidden, omitted from report): ')))
-            user=getpass.getpass('FTP username (hidden): ');password=getpass.getpass('FTP password (hidden): ')
-        if any(ord(c)<32 or ord(c)>126 for c in user+password) or ':' in user:raise ValueError('Invalid credential input')
-        print('Checking read-only FTP, concurrency and 32 MiB integrity; leave the console serving until completion.',flush=True)
-        report=check(host,a.port,user,password,m,test_id=a.test_id)
-        with a.report.open('x') as f:json.dump(report,f,indent=2);f.write('\n')
+        with report_file(a.report, create_parents=False) as output:
+            host, user, password = prompt_credentials()
+            print('Checking read-only FTP, concurrency and 32 MiB integrity; leave the console serving until completion.',flush=True)
+            report=check(host,a.port,user,password,m,test_id=a.test_id)
+            save_report(output, report)
         print(report['result']+'. Report saved. Logging is automatic when enabled. Press B, then START for safe shutdown.')
         if report['result']!='PASS':raise SystemExit(1)
     except (OSError,ValueError,getpass.GetPassWarning):p.exit(1,'Client setup failed; check paths, manifest and private input. No secrets printed.\n')
-if __name__=='__main__':main()
+if __name__=='__main__':raise SystemExit(run_cli(main))

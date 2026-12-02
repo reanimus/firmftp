@@ -1423,96 +1423,143 @@ diff --git a/source/arm9/fs.c b/source/arm9/fs.c
 diff --git a/source/arm9/ipc_handler.c b/source/arm9/ipc_handler.c
 --- a/source/arm9/ipc_handler.c
 +++ b/source/arm9/ipc_handler.c
-@@ -23,16 +23,33 @@
- #include "drivers/prng.h"
- #include "drivers/lgy_common.h"
- #include "debug.h"
-+#include "nwm_native.h"
-+#include "ipc_validate.h"
+@@ -16,131 +16,11 @@
+  *   along with this program.  If not, see <http://www.gnu.org/licenses/>.
+  */
  
+-#include "types.h"
+ #include "ipc_handler.h"
+-#include "drivers/cache.h"
+-#include "fs.h"
+-#include "drivers/prng.h"
+-#include "drivers/lgy_common.h"
+-#include "debug.h"
++#include "ipc_dispatch.h"
  
- 
+-
+-
 -u32 IPC_handleCmd(u8 cmdId, u32 sendBufs, u32 recvBufs, const u32 *const buf)
 -{
-+extern u32 firmftp_set_clock(u32 address);
-+
-+u32 IPC_handleCmd(u32 command, const u32 *const buf) {
-+  // Validate shared ranges before cache maintenance or pointer dereferences.
-+  if (!firmftp_ipc_valid(command, buf)) {
-+    return RES_INVALID_ARG;
-+  }
-+  const u32 cmdId = IPC_CMD_ID_MASK(command);
-+  const u32 sendBufs = IPC_CMD_SEND_BUFS_MASK(command);
-+  const u32 recvBufs = IPC_CMD_RECV_BUFS_MASK(command);
- 	for(u32 i = 0; i < sendBufs; i++)
- 	{
+-	for(u32 i = 0; i < sendBufs; i++)
+-	{
 -		const IpcBuffer *const sendBuf = (IpcBuffer*)&buf[i * sizeof(IpcBuffer) / 4];
 -		if(sendBuf->ptr && sendBuf->size) invalidateDCacheRange(sendBuf->ptr, sendBuf->size);
-+    const void *pointer = (const void *)(uintptr_t)buf[2 * i];
-+    if (pointer && buf[2 * i + 1]) {
-+      invalidateDCacheRange(pointer, buf[2 * i + 1]);
-+    }
- 	}
-+
-+  // Inspect path contents only after acquiring the input cache lines.
-+  if (!firmftp_ipc_paths_valid(command, buf)) {
-+    return RES_INVALID_ARG;
-+  }
- 
- 	u32 result = 0;
- 	switch(cmdId)
-@@ -92,8 +109,38 @@
- 		case IPC_CMD_ID_MASK(IPC_CMD9_FRENAME):
- 			result = fRename((const char *const)buf[0], (const char *const)buf[2]);
- 			break;
-+    case IPC_CMD_ID_MASK(IPC_CMD9_FREMOVE):
-+      result = fRemove((const char *)buf[0], buf[2] != 0);
-+      break;
-+    case IPC_CMD_ID_MASK(IPC_CMD9_FREPLACE):
-+      result = fReplace(
-+          (const char *)buf[0], (const char *)buf[2], (const char *)buf[4]);
-+      break;
- 		case IPC_CMD_ID_MASK(IPC_CMD9_FUNLINK):
- 			result = fUnlink((const char *const)buf[0]);
-+      break;
-+
-+    case IPC_CMD_ID_MASK(IPC_CMD9_FUPLOAD_OPEN):
-+      result = fOpenUpload((FHandle *)buf[2], (const char *)buf[0], buf[4]);
-+      break;
-+    case IPC_CMD_ID_MASK(IPC_CMD9_FTRUNCATE):
-+      result = fTruncate(buf[0]);
-+      break;
-+    case IPC_CMD_ID_MASK(IPC_CMD9_FUTIME):
-+      result = fUtime((const char *)buf[0], buf[2]);
-+      break;
-+    case IPC_CMD_ID_MASK(IPC_CMD9_FCLOCK):
-+      result = firmftp_set_clock(buf[0]);
-+      break;
-+
-+    case IPC_CMD_ID_MASK(IPC_CMD9_NWM):
-+      result = nwm_native_command((const void *)buf[0],
-+                                  buf[1],
-+                                  (void *)buf[2],
-+                                  buf[3],
-+                                  buf[4],
-+                                  buf[5],
-+                                  buf[6]);
- 			break;
- 
- 		// PRNG API.
-@@ -138,8 +185,10 @@
- 
- 	for(u32 i = sendBufs; i < sendBufs + recvBufs; i++)
- 	{
+-	}
+-
+-	u32 result = 0;
+-	switch(cmdId)
+-	{
+-		// Filesystem API.
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FMOUNT):
+-			result = fMount(buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FUNMOUNT):
+-			result = fUnmount(buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FGETFREE):
+-			result = fGetFree(buf[2], (u64*)buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FOPEN):
+-			result = fOpen((FHandle*)buf[2], (const char *const)buf[0], buf[4]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FREAD):
+-			result = fRead(buf[4], (void *const)buf[0], buf[1], (u32 *const)buf[2]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FWRITE):
+-			result = fWrite(buf[4], (const void *const)buf[0], buf[1], (u32 *const)buf[2]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FSYNC):
+-			result = fSync(buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FLSEEK):
+-			result = fLseek(buf[0], buf[1]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FTELL):
+-			result = fTell(buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FSIZE):
+-			result = fSize(buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FCLOSE):
+-			result = fClose(buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FSTAT):
+-			result = fStat((const char *const)buf[0], (FILINFO *const)buf[2]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FCHDIR):
+-			result = fChdir((const char *const)buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FOPEN_DIR):
+-			result = fOpenDir((DHandle *const)buf[2], (const char *const)buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FREAD_DIR):
+-			result = fReadDir(buf[4], (FILINFO *const)buf[0], buf[5], (u32 *const)buf[2]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FCLOSE_DIR):
+-			result = fCloseDir(buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FMKDIR):
+-			result = fMkdir((const char *const)buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FRENAME):
+-			result = fRename((const char *const)buf[0], (const char *const)buf[2]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_FUNLINK):
+-			result = fUnlink((const char *const)buf[0]);
+-			break;
+-
+-		// PRNG API.
+-		case IPC_CMD_ID_MASK(IPC_CMD9_PRNG_GET_SEED):
+-			*(u32*)buf[0] = PRNG_GetSeed();
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_PRNG_GET_RAND0):
+-			*(u32*)buf[0] = PRNG_GetRand0();
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_PRNG_GET_RAND1):
+-			*(u32*)buf[0] = PRNG_GetRand1();
+-			break;
+-
+-#ifdef LIBN3DS_LEGACY
+-		// open_agb_firm specific API.
+-		case IPC_CMD_ID_MASK(IPC_CMD9_PREPARE_GBA):
+-			result = LGY_prepareGbaMode(buf[2], buf[3], (const char *const)buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_SET_GBA_RTC):
+-			result = LGY_setGbaRtc(*((GbaRtc*)buf));
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_GET_GBA_RTC):
+-			result = LGY_getGbaRtc((GbaRtc*)buf[0]);
+-			break;
+-		case IPC_CMD_ID_MASK(IPC_CMD9_BACKUP_GBA_SAVE):
+-			result = LGY_backupGbaSave();
+-			break;
+-#endif
+-
+-		// Miscellaneous API.
+-		/*case IPC_CMD_ID_MASK(IPC_CMD9_TEST):
+-			{
+-				// Test code goes here.
+-			}
+-			break;*/
+-		case IPC_CMD_ID_MASK(IPC_CMD9_PREPARE_POWER):
+-			fsDeinit();
+-			break;
+-		default:
+-			panic();
+-	}
+-
+-	for(u32 i = sendBufs; i < sendBufs + recvBufs; i++)
+-	{
 -		const IpcBuffer *const recvBuf = (IpcBuffer*)&buf[i * sizeof(IpcBuffer) / 4];
 -		if(recvBuf->ptr && recvBuf->size) flushDCacheRange(recvBuf->ptr, recvBuf->size);
-+          const void *pointer = (const void *)(uintptr_t)buf[2 * i];
-+          if (pointer && buf[2 * i + 1]) {
-+            flushDCacheRange(pointer, buf[2 * i + 1]);
-+          }
- 	}
- 
- 	return result;
+-	}
+-
+-	return result;
++// PXI queues commands for ARM9 application context; firmftp owns validation,
++// cache handoff and dispatch. Keep this donor entry point as an adapter only.
++u32 IPC_handleCmd(u32 command, const u32 *const arguments) {
++  return firmftp_ipc_dispatch(command, arguments);
+ }
 diff --git a/source/arm9/system.c b/source/arm9/system.c
 --- a/source/arm9/system.c
 +++ b/source/arm9/system.c

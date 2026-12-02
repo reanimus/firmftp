@@ -13,6 +13,17 @@ import zipfile
 from build import ROOT, FIRM_NAME, sha, source_files, source_identity
 from verify_firm import verify
 
+# Standalone bundle tools and their local imports; no dependency on a checkout.
+BUNDLE_TOOLS = (
+    'client_support.py', 'configure_wifi.py', 'setup_ftp.py', 'ftp_read_client.py',
+    'ftp_fixtures.py', 'ftp_client.py', 'file_management_client.py',
+    'compatibility_client.py', 'compatibility_extras_client.py',
+    'upload_resume_client.py', 'ftp_interop_client.py', 'ftp_listing_client.py',
+    'ftp_ascii_client.py', 'reliability_client.py', 'ftp_capture.py',
+    'export_root.py', 'firmftp_config.py', 'prepare_sd.py', 'setup_auth.py',
+    'wifi_config.py', 'memory_client.py', 'firmware.py',
+)
+
 def checked_manifest(mode):
     out=ROOT/"build"/mode
     m=json.loads((out/"verified.json").read_text())
@@ -66,14 +77,9 @@ def package(mode):
     # Keep setup-guide links valid as well as providing the installable SD layout.
     for name in ('firmftp.ini', 'firmftp.ini.defaults', 'firmware-profiles.json'):
         files['config/'+name]=(ROOT/'config'/name).read_bytes()
-    for helper in ('configure_wifi.py','setup_ftp.py','ftp_read_client.py','ftp_fixtures.py','ftp_client.py','file_management_client.py','compatibility_client.py','compatibility_extras_client.py','upload_resume_client.py','ftp_interop_client.py','ftp_listing_client.py','ftp_ascii_client.py','reliability_client.py','ftp_capture.py','export_root.py','firmftp_config.py'):
+    for helper in BUNDLE_TOOLS:
         files[helper]=(ROOT/'tools'/helper).read_bytes()
-    files['prepare_sd.py']=(ROOT/'tools/prepare_sd.py').read_bytes()
-    files['setup_auth.py']=(ROOT/'tools/setup_auth.py').read_bytes()
-    files['wifi_config.py']=(ROOT/'tools/wifi_config.py').read_bytes()
-    files['memory_client.py']=(ROOT/'tools/memory_client.py').read_bytes()
     files['payload-history.json']=(ROOT/'config/payload-history.json').read_bytes()
-    files['firmware.py']=(ROOT/'tools/firmware.py').read_bytes()
     files['firmware-profiles.json']=(ROOT/'config/firmware-profiles.json').read_bytes()
     files['dependencies.json']=(ROOT/'dependencies.json').read_bytes()
     files['host-tests.json']=(ROOT/'build/host/verified.json').read_bytes()

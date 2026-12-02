@@ -118,8 +118,8 @@ class CaptureTests(unittest.TestCase):
         recorder = FailureAtExit()
         args = ['ftp_client.py', 'run', '--readback-only', '--manifest', 'unused',
                 '--report', str(report), '--capture', str(self.dest)]
-        with patch.object(ftp_client.sys, 'argv', args), \
-             patch.object(ftp_client.sys.stdin, 'isatty', return_value=True), \
+        with patch('sys.argv', args), \
+             patch('sys.stdin.isatty', return_value=True), \
              patch.object(ftp_client, 'read_manifest', return_value={}), \
              patch.object(ftp_client.getpass, 'getpass', side_effect=['192.0.2.2', 'private', 'secret']), \
              patch.object(ftp_client, 'check', return_value={'result': 'PASS'}) as check, \

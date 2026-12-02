@@ -313,6 +313,34 @@ cleanup. A clean data FIN is an ordinary EOF; FTP cannot infer whether a sender
 intended more bytes. FAT rename is not a guarantee of power-loss atomicity.
 Never remove mounted media or deliberately interrupt writes.
 
+## Core dispatch and completion boundaries
+
+The private handlers in `source/ftp/ftp.c` share the same session owner and
+application-thread execution. `dispatch_command` consumes REST/RNFR tokens and
+normalizes the command first, handles QUIT/NOOP/ABOR before the busy gate, then
+runs public commands and the login gate before authenticated command handlers.
+Path confinement, write unlock and passive-listener requirements remain in the
+handlers that schedule work; storage is submitted later by `ftp_tick`.
+
+`complete_storage_job` retires an accepted job once and accounts handle/byte
+ownership before examining the current state. Cancellation may already have
+changed that state, but cannot discard a completed OPEN or WRITE. Expected
+missing-file and temporary-name collisions remain bounded upload retries;
+other failures go through common error/cleanup handling. Successful completions
+then route to upload, metadata or download/listing handlers. These handlers
+borrow the shared result buffer only for that call. They do not poll recursively,
+allocate new owners or move TCP acknowledgement and final-reply decisions out of
+`ftp_tick`. Direct/staged sync, close and publication still precede success.
+
+Named constants retain the existing login/collision limits and idle, passive,
+transfer-progress and upload-checkpoint intervals. Host tests cover dispatch
+ordering, token consumption, short I/O, failure replies and cancellation while
+storage remains accepted. Debug and release cold-launch smokes on New 3DS XL
+also passed binary/ASCII integrity, direct upload resume, Unicode filenames,
+metadata/listings and file management, with clean logged teardown. Staged mode,
+cancellation and injected storage failures were not retested on hardware for
+this refactor.
+
 ## Implementation references
 
 [source/ftp](../source/ftp/), [lwIP adapter](../source/ftp/ftp_lwip.c), and

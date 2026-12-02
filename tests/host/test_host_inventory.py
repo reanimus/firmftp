@@ -76,7 +76,11 @@ class HostInventoryTests(unittest.TestCase):
     def test_broken_build_contract(self):
         commands = copy.deepcopy(self.commands)
         commands[0].remove('-fsanitize=address,undefined')
-        with self.assertRaisesRegex(ValueError, 'Missing required sanitizers'):
+        with self.assertRaisesRegex(ValueError, 'Missing required sanitizer diagnostics'):
+            self.validate(commands)
+        commands = copy.deepcopy(self.commands)
+        commands[0].remove('-fno-omit-frame-pointer')
+        with self.assertRaisesRegex(ValueError, 'Missing required sanitizer diagnostics'):
             self.validate(commands)
         with self.assertRaisesRegex(ValueError, 'Duplicate or misplaced'):
             self.validate(self.commands + [self.commands[0]])

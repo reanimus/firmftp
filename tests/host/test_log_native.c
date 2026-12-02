@@ -14,6 +14,10 @@ static bool pending;
 static bool log_owner;
 static u32 command;
 static bool corrupt_probe;
+static bool short_probe;
+static bool defer_completion;
+static u32 failed_command;
+static u32 injected_error;
 static bool checking, files[LOG_FILE_MAX_COUNT];
 static unsigned active_slot;
 static unsigned checks;
@@ -103,8 +107,12 @@ bool PXI_beginCmd(u32 cmd, const u32 *args, u32 words) {
   command = cmd;
   log_owner = cmd != IPC_CMD9_FSTAT;
   if (log_owner) {
+    // Independent literal wire checks: do not decode with the production
+    // helpers, which could otherwise hide a sender/receiver layout mismatch.
     if (cmd == IPC_CMD9_FOPEN) {
-      assert(args[0] == (u32)path && args[2] == (u32)handle);
+      assert(words == 5 && args[0] == (u32)path && args[1] == 112 &&
+             args[2] == (u32)handle && args[3] == 32);
+      assert(args[4] == FA_READ || args[4] == (FA_WRITE | FA_CREATE_NEW));
       handle[0] = 32;
       checking = args[4] == FA_READ;
       active_slot = slot_of(path);
@@ -115,24 +123,29 @@ bool PXI_beginCmd(u32 cmd, const u32 *args, u32 words) {
         files[active_slot] = true;
       }
     } else if (cmd == IPC_CMD9_FWRITE) {
-      assert(args[0] == (u32)batch && args[2] == (u32)count && args[4] == 32);
+      assert(words == 5 && args[0] == (u32)batch && args[2] == (u32)count &&
+             args[3] == 32 && args[4] == 32);
       assert(args[1] <= sizeof(batch));
       written = args[1];
       ++log_writes;
     } else if (cmd == IPC_CMD9_FREAD) {
-      assert(args[0] == (u32)batch && args[1] == sizeof(LOG_FILE_MAGIC) - 1 &&
-             args[2] == (u32)count && args[4] == 32);
+      assert(words == 5 && args[0] == (u32)batch &&
+             args[1] == sizeof(LOG_FILE_MAGIC) - 1 && args[2] == (u32)count &&
+             args[3] == 32 && args[4] == 32);
     } else if (cmd == IPC_CMD9_FUNLINK) {
+      assert(words == 2 && args[0] == (u32)path && args[1] == 112);
       unsigned s = slot_of(path);
       assert(files[s]);
       files[s] = false;
     } else if (cmd == IPC_CMD9_FRENAME) {
+      assert(words == 4 && args[0] == (u32)path && args[1] == 112 &&
+             args[2] == (u32)rename_path && args[3] == 112);
       unsigned a = slot_of(path), b = slot_of(rename_path);
       assert(files[a] && !files[b] && b == a + 1);
       files[b] = true;
       files[a] = false;
     } else {
-      assert((cmd == IPC_CMD9_FSYNC || cmd == IPC_CMD9_FCLOSE) &&
+      assert(words == 1 && (cmd == IPC_CMD9_FSYNC || cmd == IPC_CMD9_FCLOSE) &&
              args[0] == 32);
     }
   } else {
@@ -143,12 +156,19 @@ bool PXI_beginCmd(u32 cmd, const u32 *args, u32 words) {
 
 bool PXI_pollCmd(u32 *result) {
   assert(pending);
+  if (defer_completion) {
+    defer_completion = false;
+    return false;
+  }
   pending = false;
   *result = log_owner
                 ? (command == IPC_CMD9_FOPEN && checking && !files[active_slot]
                        ? RES_FR_NO_FILE
                        : 0)
                 : RES_FR_NO_FILE;
+  if (command == failed_command) {
+    *result = injected_error;
+  }
   if (command == IPC_CMD9_FWRITE) {
     count[0] = (u32)written;
   }
@@ -157,7 +177,7 @@ bool PXI_pollCmd(u32 *result) {
     if (corrupt_probe) {
       batch[0] = '!';
     }
-    count[0] = sizeof(LOG_FILE_MAGIC) - 1;
+    count[0] = sizeof(LOG_FILE_MAGIC) - (short_probe ? 2 : 1);
   }
   return true;
 }
@@ -177,6 +197,55 @@ __asm__(
 static bool ui(void) {
   ++clock_ms;
   return false;
+}
+
+static void test_probe_failures(void) {
+  // Rotation must finish the close even after a short read, bad header or I/O
+  // error. A pending PXI reply must not become a completed logical CHECK.
+  const struct {
+    u32 command;
+    u32 error;
+    bool short_read;
+    bool corrupt;
+    int expected_error;
+    size_t expected_present;
+  } cases[] = {
+      {IPC_CMD9_FOPEN, RES_FR_DENIED, false, false, RES_FR_DENIED, 0},
+      {IPC_CMD9_FREAD, RES_FR_DISK_ERR, false, false, RES_FR_DISK_ERR, 0},
+      {0, 0, true, false, -4, 0},
+      {0, 0, false, true, -4, 0},
+      {IPC_CMD9_FCLOSE, RES_FR_DISK_ERR, false, false, RES_FR_DISK_ERR, 1},
+      {IPC_CMD9_FCLOSE, RES_FR_DISK_ERR, true, false, RES_FR_DISK_ERR, 0},
+      {0, 0, false, false, 0, 1},
+  };
+  for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    failed_command = cases[i].command;
+    injected_error = cases[i].error;
+    short_probe = cases[i].short_read;
+    corrupt_probe = cases[i].corrupt;
+    files[31] = true;
+    assert(begin(NULL, LOG_CHECK, 31, NULL, 0));
+    const u32 expected_commands[] = {
+        IPC_CMD9_FOPEN, IPC_CMD9_FREAD, IPC_CMD9_FCLOSE};
+    unsigned steps = failed_command == IPC_CMD9_FOPEN ? 1 : 3;
+    int error = -99;
+    size_t bytes = 99;
+    for (unsigned step = 0; step < steps; ++step) {
+      assert(pending && command == expected_commands[step]);
+      defer_completion = true;
+      assert(!poll(NULL, &error, &bytes));
+      assert(pending && command == expected_commands[step] && error == -99 &&
+             bytes == 99);
+      bool finished = poll(NULL, &error, &bytes);
+      assert(finished == (step + 1 == steps));
+    }
+    assert(!pending && files[31] && error == cases[i].expected_error &&
+           bytes == cases[i].expected_present);
+  }
+  failed_command = 0;
+  injected_error = 0;
+  short_probe = false;
+  corrupt_probe = false;
 }
 
 int main(void) {
@@ -356,6 +425,7 @@ int main(void) {
   assert(!poll(NULL, &error, &bytes) && pending);
   assert(poll(NULL, &error, &bytes) && error == -4 && !pending);
   assert(files[31]);
+  test_probe_failures();
   puts(
       "Native log: actual shared PXI contention, stable IPC buffers, periodic "
       "progress, reload preservation, screen selection/scroll and close PASS");

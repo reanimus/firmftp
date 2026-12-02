@@ -15,13 +15,12 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+from client_support import private_input, prompt_credentials, report_file, save_report, run_cli
 import re
 import secrets
 import socket
 import struct
-import sys
 import time
-import warnings
 from prepare_sd import safe_path
 from ftp_fixtures import BLOCK
 from ftp_read_client import CheckFailed
@@ -260,28 +259,26 @@ def main():
             m=prepare(a.sd_root,a.host_dir,a.export_root);print('Prepared '+a.export_root+m['directory']+'/; set allow_writes=1 in sd:/3ds/firmftp/firmftp.ini. Credentials are preserved.');return
         if a.readback_only and (a.recover or a.soak_seconds):raise ValueError('Incompatible readback options')
         if a.capture_interface and not a.capture:raise ValueError('Capture interface needs --capture')
+        if not 1 <= a.port <= 65535:raise ValueError('Invalid port')
         m=read_manifest(a.manifest)
         if a.report.exists() or a.report.is_symlink() or not a.report.parent.is_dir():raise ValueError('Use a new report')
-        if not sys.stdin.isatty():raise ValueError('Use a local terminal')
-        with warnings.catch_warnings():
-            warnings.simplefilter('error',getpass.GetPassWarning)
-            host=str(ipaddress.IPv4Address(getpass.getpass('Console IPv4 (hidden): ')))
-            user=getpass.getpass('FTP username (hidden): ');password=getpass.getpass('FTP password (hidden): ')
-        print('Wait for FTP SERVING with Writes: LOCKED. '+('Keep writes locked for this readback.' if a.readback_only else 'Do not press X yet.'),flush=True)
-        def unlock():input('Locked upload refused. Press X on the console; confirm Writes: ON, then press Enter here. ')
-        def recover():
-            input('Partial upload is open. Interrupt the configured AP/network until the console shows SEEKING NETWORK or RADIO RESCAN, then restore it. Wait for FTP SERVING / LOCKED and press Enter here. Never power off the console. ')
-            return getpass.getpass('Current console IPv4 (hidden; blank if unchanged): ')
-        capture=nullcontext()
-        if a.capture:
-            from ftp_capture import Capture
-            capture=Capture(host,a.capture,a.capture_interface)
-        # Save client results even if capture shutdown fails; neither failed
-        # capture nor failed transfer may become a successful command exit.
-        with capture:
-            report=check(host,a.port,user,password,m,unlock,soak_seconds=a.soak_seconds,recover=recover if a.recover else None,readback_only=a.readback_only)
-            with a.report.open('x') as f:json.dump(report,f,indent=2);f.write('\n')
+        with report_file(a.report, create_parents=False) as output:
+            host, user, password = prompt_credentials()
+            print('Wait for FTP SERVING with Writes: LOCKED. '+('Keep writes locked for this readback.' if a.readback_only else 'Do not press X yet.'),flush=True)
+            def unlock():input('Locked upload refused. Press X on the console; confirm Writes: ON, then press Enter here. ')
+            def recover():
+                input('Partial upload is open. Interrupt the configured AP/network until the console shows SEEKING NETWORK or RADIO RESCAN, then restore it. Wait for FTP SERVING / LOCKED and press Enter here. Never power off the console. ')
+                return private_input('Current console IPv4 (hidden; blank if unchanged): ')
+            capture=nullcontext()
+            if a.capture:
+                from ftp_capture import Capture
+                capture=Capture(host,a.capture,a.capture_interface)
+            # Save client results even if capture shutdown fails; neither failed
+            # capture nor failed transfer may become a successful command exit.
+            with capture:
+                report=check(host,a.port,user,password,m,unlock,soak_seconds=a.soak_seconds,recover=recover if a.recover else None,readback_only=a.readback_only)
+                save_report(output, report)
         print(report['result']+'. Logging is automatic when enabled. Press B to stop service, then START for safe shutdown.')
         if report['result']!='PASS':raise SystemExit(1)
     except (OSError,ValueError,getpass.GetPassWarning):p.exit(1,'Setup failed; check explicit destinations, manifest and private input. No secrets printed.\n')
-if __name__=='__main__':main()
+if __name__=='__main__':raise SystemExit(run_cli(main))

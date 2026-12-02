@@ -6,6 +6,9 @@ and original selected-file hashes. See [dependency preparation](DEPENDENCIES.md)
 changes are defined by [the current recipe](../libraries/dependencies.json)
 and reproduced by [libn3ds-platform.patch](../patches/libn3ds-platform.patch); builds compile the
 prepared, hash-verified copies without modifying the submodules. Upstream notices and [licenses](../licenses/) are retained.
+The owned ARM9 dispatcher in `source/arm9/ipc_dispatch.c` is adapted from the
+pinned libn3ds `source/arm9/ipc_handler.c` and retains its original notice. The
+platform patch leaves a forwarding entry point in that donor file.
 
 | Component/reference | Pinned revision | License |
 | --- | --- | --- |

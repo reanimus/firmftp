@@ -2,12 +2,11 @@
 """Check MFMT and long UTF-8 paths inside one new disposable FTP directory."""
 import argparse
 import ftplib
-import getpass
 import hashlib
 import io
-import json
 import re
 from pathlib import Path
+from client_support import prompt_credentials, report_file, save_report, run_cli
 import time
 import uuid
 
@@ -81,12 +80,14 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--port',type=int,default=2121);p.add_argument('--report',type=Path,required=True)
     a=p.parse_args()
+    if not 1 <= a.port <= 65535:
+        p.error('Port must be 1..65535')
     if a.report.exists():p.error('Choose a fresh report destination')
-    host=input('Console IPv4 (not recorded): ').strip();user=input('FTP username: ');password=getpass.getpass('FTP password: ')
-    input('Press X to unlock writes on the console, then Return: ')
-    result=check(host,a.port,user,password)
-    a.report.parent.mkdir(parents=True,exist_ok=True)
-    with a.report.open('x') as out:json.dump(result,out,indent=2);out.write('\n')
+    with report_file(a.report) as output:
+        host, user, password = prompt_credentials()
+        input('Press X to unlock writes on the console, then Return: ')
+        result = check(host, a.port, user, password)
+        save_report(output, result)
     detail=''
     if result['result']=='FAIL':
         detail=' at '+result['failed_stage']
@@ -95,4 +96,4 @@ def main():
     print(result['result']+detail+'; report saved. Use START for safe shutdown.')
     return 0 if result['result']=='PASS' else 1
 
-if __name__=='__main__':raise SystemExit(main())
+if __name__=='__main__':raise SystemExit(run_cli(main))

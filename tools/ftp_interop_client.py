@@ -2,12 +2,11 @@
 """Check FTP control compatibility in a unique disposable directory (local X unlock required)."""
 import argparse
 import ftplib
-import getpass
 import hashlib
 import io
-import json
 import re
 from pathlib import Path
+from client_support import prompt_credentials, report_file, save_report, run_cli
 import time
 import uuid
 
@@ -154,18 +153,14 @@ def main():
         parser.error('Port must be 1..65535')
     if args.report.exists() or args.report.is_symlink():
         parser.error('Choose a fresh report path')
-    host = input('Console IPv4 (not recorded): ').strip()
-    user = input('FTP username: ')
-    password = getpass.getpass('FTP password: ')
-    input('Press X to unlock writes on the console, then Return: ')
-    result = check(host, args.port, user, password)
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    with args.report.open('x') as out:
-        json.dump(result, out, indent=2)
-        out.write('\n')
+    with report_file(args.report) as output:
+        host, user, password = prompt_credentials()
+        input('Press X to unlock writes on the console, then Return: ')
+        result = check(host, args.port, user, password)
+        save_report(output, result)
     print(result['result'] + '; report saved. Use START for safe shutdown.')
     return 0 if result['result'] == 'PASS' else 1
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(run_cli(main))

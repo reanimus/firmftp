@@ -1153,6 +1153,97 @@ static void error_reply_tests(void) {
   }
 }
 
+// Public commands may bypass login, but none except session control may bypass
+// an outstanding operation. Run through the real input parser, not handlers.
+static void command_gate_order_tests(void) {
+  static const struct {
+    const char *command;
+    const char *unauthenticated_reply;
+  } cases[] = {
+      {"USER user\r\n", "331 "},
+      {"PASS private-password\r\n", "530 "},
+      {"FEAT\r\n", "211-"},
+      {"SYST\r\n", "215 "},
+      {"AUTH TLS\r\n", "502 "},
+      {"TYPE A\r\n", "530 "},
+      {"OPTS MLST Size;\r\n", "530 "},
+      {"REST 9\r\n", "530 "},
+      {"EPSV\r\n", "530 "},
+      {"MFMT bad /file\r\n", "530 "},
+      {"MKD /new\r\n", "530 "},
+      {"UNKNOWN\r\n", "530 "},
+  };
+  for (unsigned index = 0; index < sizeof(cases) / sizeof(*cases); ++index) {
+    Fake fake;
+    init(&fake);
+    line(&fake, "USER wrong\r\n");
+    assert(!fake.f.result.authenticated);
+    fake.n = 0;
+    fake.wire[0] = 0;
+    line(&fake, cases[index].command);
+    assert(!strncmp(fake.wire, cases[index].unauthenticated_reply, 4));
+    assert(!fake.jobs_started && !fake.f.restart);
+
+    init(&fake);
+    line(&fake, "SIZE /file\r\n");
+    assert(fake.f.storage_pending && fake.op == FTP_STAT);
+    fake.delay = 1000;
+    unsigned jobs = fake.jobs_started;
+    uint16_t passive_port = fake.f.passive_port;
+    unsigned facts = fake.f.facts;
+    line(&fake, cases[index].command);
+    assert(!strcmp(fake.wire, "450 Operation in progress\r\n"));
+    assert(fake.jobs_started == jobs && !fake.jobs_completed);
+    assert(fake.f.storage_pending && fake.op == FTP_STAT);
+    assert(fake.f.result.authenticated && fake.f.binary && !fake.f.restart);
+    assert(fake.f.passive_port == passive_port && fake.f.facts == facts);
+    // NOOP is handled before the busy gate and must leave the accepted job
+    // live.
+    line(&fake, "NOOP\r\n");
+    assert(strstr(fake.wire, "200 OK\r\n") && fake.f.storage_pending);
+    fake.delay = 0;
+    ticks(&fake, 10);
+    assert(fake.jobs_completed == 1 && fake.f.state == FTP_IDLE);
+  }
+}
+
+static void command_token_consumption_tests(void) {
+  const char *intervening[] = {"NOOP\r\n",
+                               "FEAT\r\n",
+                               "OPTS UTF8 ON\r\n",
+                               "TYPE I\r\n",
+                               "EPSV\r\n",
+                               "MFMT bad /file\r\n",
+                               "USER user\r\n",
+                               "NO0P\r\n"};
+  for (unsigned index = 0; index < sizeof(intervening) / sizeof(*intervening);
+       ++index) {
+    Fake fake;
+    init(&fake);
+    line(&fake, "REST 9\r\n");
+    assert(fake.f.restart == 9);
+    line(&fake, intervening[index]);
+    assert(!fake.f.restart);
+
+    init(&fake);
+    fake.c.writes = fake.c.unlocked = true;
+    fake.f.io.manage = manage;
+    fake.f.io.set_time = set_time;
+    line(&fake, "RNFR /file\r\n");
+    ticks(&fake, 10);
+    assert(fake.f.rename_ready);
+    unsigned completed = fake.jobs_completed;
+    line(&fake, intervening[index]);
+    assert(!fake.f.rename_ready && !fake.f.rename_pending);
+    fake.n = 0;
+    fake.wire[0] = 0;
+    line(&fake, "RNTO /other\r\n");
+    assert(
+        !strncmp(fake.wire, fake.f.result.authenticated ? "503 " : "530 ", 4));
+    assert(fake.jobs_completed == completed && !fake.f.storage_pending);
+  }
+}
+
 int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "--parse-public-fixture")) {
     uint8_t data[513];
@@ -1162,6 +1253,8 @@ int main(int argc, char **argv) {
     return 0;
   }
   assert(argc == 1);
+  command_gate_order_tests();
+  command_token_consumption_tests();
   ascii_downloads();
   listing_tests();
   error_reply_tests();

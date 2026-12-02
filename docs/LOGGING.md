@@ -140,7 +140,11 @@ all queued bytes through that error are written and synchronized at the next saf
 filesystem opportunity, including when they cross a rotation boundary.
 
 One ARM9/PXI filesystem owner serializes FTP and logger jobs. Probe open/read/close
-steps retain ownership until complete. Rotation deletion has a ten-minute response
+steps retain ownership until complete. After a successful open, even a failed read
+or invalid header must finish close before returning the probe result. A close
+error takes precedence over the read/header result and prevents rotation.
+The native adapter uses the shared IPC word helpers; cache-line buffers and the
+single outstanding command remain owned until completion. Rotation deletion has a ten-minute response
 budget; other logger operations retain five seconds. See
 [storage timeouts](STORAGE-TIMEOUTS.md). An ownership/timeout failure is terminal
 because reusing buffers

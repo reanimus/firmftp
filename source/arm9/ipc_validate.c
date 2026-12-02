@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "ipc_validate.h"
-#include "ipc_handler.h"
+#include "ipc_arguments.h"
 #include "fs.h"
 #include "nwm.h"
 #include <string.h>
@@ -40,10 +40,12 @@ enum {
   kPathCapacity = 2048
 };
 
-static bool output_fits(const uint32_t *buffer,
+static bool output_fits(const uint32_t *arguments,
+                        unsigned buffer,
                         uint32_t bytes,
                         uint32_t alignment) {
-  return buffer[1] >= bytes && !(buffer[0] & (alignment - 1));
+  return ipc_buffer_size(arguments, buffer) >= bytes &&
+         !(ipc_buffer_address(arguments, buffer) & (alignment - 1));
 }
 
 bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
@@ -90,48 +92,52 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
   unsigned buffers =
       IPC_CMD_SEND_BUFS_MASK(command) + IPC_CMD_RECV_BUFS_MASK(command);
   for (unsigned i = 0; i < buffers; ++i) {
-    uint32_t address = arguments[2 * i], bytes = arguments[2 * i + 1];
+    uint32_t address = ipc_buffer_address(arguments, i),
+             bytes = ipc_buffer_size(arguments, i);
     if (!(address == 0 && bytes == 0) && !shared_range(address, bytes)) {
       return false;
     }
   }
   for (unsigned i = 0; i < path_count(command); ++i) {
-    uint32_t bytes = arguments[2 * i + 1];
+    uint32_t bytes = ipc_buffer_size(arguments, i);
     if (!bytes || bytes > kPathCapacity) {
       return false;
     }
   }
   switch (command) {
     case IPC_CMD9_FGETFREE:
-      return arguments[2] < FS_MAX_DRIVES &&
-             output_fits(arguments, sizeof(u64), 8);
+      return ipc_parameter(arguments, command, 0) < FS_MAX_DRIVES &&
+             output_fits(arguments, 0, sizeof(u64), 8);
     case IPC_CMD9_FMOUNT:
     case IPC_CMD9_FUNMOUNT:
-      return arguments[0] < FS_MAX_DRIVES;
+      return ipc_parameter(arguments, command, 0) < FS_MAX_DRIVES;
     case IPC_CMD9_FOPEN:
     case IPC_CMD9_FOPEN_DIR:
     case IPC_CMD9_FUPLOAD_OPEN:
     case IPC_CMD9_FREAD:
     case IPC_CMD9_FWRITE:
-      return output_fits(arguments + 2, sizeof(u32), 4);
+      return output_fits(arguments, 1, sizeof(u32), 4);
     case IPC_CMD9_FSTAT:
-      return output_fits(arguments + 2, sizeof(FILINFO), _Alignof(FILINFO));
+      return output_fits(arguments, 1, sizeof(FILINFO), _Alignof(FILINFO));
     case IPC_CMD9_FREAD_DIR:
       // Division avoids count*sizeof(FILINFO) overflow before the comparison.
-      return arguments[5] <= arguments[1] / sizeof(FILINFO) &&
-             !(arguments[0] & (_Alignof(FILINFO) - 1)) &&
-             output_fits(arguments + 2, sizeof(u32), 4);
+      return ipc_parameter(arguments, command, 1) <=
+                 ipc_buffer_size(arguments, 0) / sizeof(FILINFO) &&
+             !(ipc_buffer_address(arguments, 0) & (_Alignof(FILINFO) - 1)) &&
+             output_fits(arguments, 1, sizeof(u32), 4);
     case IPC_CMD9_FCLOCK:
-      return !(arguments[0] & 31) && arguments[0] >= 0x20000000u &&
-             arguments[0] <= 0x201fffe0u;
+      return !(ipc_parameter(arguments, command, 0) & 31) &&
+             ipc_parameter(arguments, command, 0) >= 0x20000000u &&
+             ipc_parameter(arguments, command, 0) <= 0x201fffe0u;
     case IPC_CMD9_PRNG_GET_SEED:
     case IPC_CMD9_PRNG_GET_RAND0:
     case IPC_CMD9_PRNG_GET_RAND1:
-      return output_fits(arguments, sizeof(u32), 4);
+      return output_fits(arguments, 0, sizeof(u32), 4);
     case IPC_CMD9_NWM:
       // Preserve the loader's stricter operation-specific validation. Empty
       // descriptors are intentional for READ input and CLOSE input/output.
-      return arguments[1] <= NWM_IO_MAX && arguments[3] <= NWM_IO_MAX;
+      return ipc_buffer_size(arguments, 0) <= NWM_IO_MAX &&
+             ipc_buffer_size(arguments, 1) <= NWM_IO_MAX;
     default:
       return true;
   }
@@ -144,8 +150,9 @@ bool firmftp_ipc_string_valid(const char *text, uint32_t capacity) {
 
 bool firmftp_ipc_paths_valid(uint32_t command, const uint32_t *arguments) {
   for (unsigned i = 0; i < path_count(command); ++i) {
-    if (!firmftp_ipc_string_valid((const char *)(uintptr_t)arguments[2 * i],
-                                  arguments[2 * i + 1])) {
+    if (!firmftp_ipc_string_valid(
+            (const char *)(uintptr_t)ipc_buffer_address(arguments, i),
+            ipc_buffer_size(arguments, i))) {
       return false;
     }
   }

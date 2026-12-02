@@ -2,7 +2,7 @@
 #include "types.h"
 #include "fs.h"
 #include "drivers/pxi.h"
-#include "ipc_handler.h"
+#include "ipc_arguments.h"
 #include "arm11/console.h"
 #include "arm11/fmt.h"
 #include "arm11/drivers/hid.h"
@@ -38,7 +38,16 @@ static uint32_t repeat_time;
 static bool repeating;
 static FTP_WORK char view[LOG_ROWS][LOG_COLUMNS + 1];
 static FTP_WORK alignas(32) char path[112], rename_path[112];
-static unsigned probe_step;
+// A rotation probe owns its file handle until CLOSE completes, including when
+// READ fails or the header belongs to another application. Only then may the
+// rotation engine decide whether this path is safe to rename/remove.
+typedef enum {
+  LOG_PROBE_IDLE,
+  LOG_PROBE_OPEN_PENDING,
+  LOG_PROBE_READ_PENDING,
+  LOG_PROBE_CLOSE_PENDING,
+} LogProbeState;
+static LogProbeState probe_state;
 static int probe_error;
 static bool probe_present;
 static void log_path(char *out, size_t n, unsigned slot) {
@@ -64,59 +73,49 @@ static uint32_t ms(void) {
 static bool begin(
     void *ctx, LogOp op, unsigned slot, const char *data, size_t n) {
   (void)ctx;
-  u32 args[5] = {0}, cmd = 0, words = 0;
+  // FOPEN/FWRITE have the largest argument layout used here. PXI copies these
+  // words; the separate aligned path/batch/output buffers live until poll.
+  uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_FWRITE)] = {0};
+  uint32_t command = 0;
   if (slot >= LOG_FILE_MAX_COUNT) {
     platform_fault("LOG_SLOT");
   }
   switch (op) {
     case LOG_OPEN:
       log_path(path, sizeof(path), slot);
-      cmd = IPC_CMD9_FOPEN;
-      args[0] = (u32)path;
-      args[1] = sizeof(path);
-      args[2] = (u32)&handle;
-      args[3] = 32;
-      args[4] = FA_WRITE | FA_CREATE_NEW;
-      words = 5;
+      command = IPC_CMD9_FOPEN;
+      ipc_set_buffer(arguments, 0, path, sizeof(path));
+      ipc_set_buffer(arguments, 1, handle, sizeof(handle));
+      ipc_set_parameter(arguments, command, 0, FA_WRITE | FA_CREATE_NEW);
       break;
     case LOG_HEADER_WRITE:
     case LOG_WRITE:
       memcpy(batch, data, n);
       count[0] = 0;
-      cmd = IPC_CMD9_FWRITE;
-      args[0] = (u32)batch;
-      args[1] = n;
-      args[2] = (u32)&count;
-      args[3] = 32;
-      args[4] = handle[0];
-      words = 5;
+      command = IPC_CMD9_FWRITE;
+      ipc_set_buffer(arguments, 0, batch, n);
+      ipc_set_buffer(arguments, 1, count, sizeof(count));
+      ipc_set_parameter(arguments, command, 0, handle[0]);
       break;
     case LOG_SYNC:
-      cmd = IPC_CMD9_FSYNC;
-      args[0] = handle[0];
-      words = 1;
+      command = IPC_CMD9_FSYNC;
+      ipc_set_parameter(arguments, command, 0, handle[0]);
       break;
     case LOG_CLOSE:
-      cmd = IPC_CMD9_FCLOSE;
-      args[0] = handle[0];
-      words = 1;
+      command = IPC_CMD9_FCLOSE;
+      ipc_set_parameter(arguments, command, 0, handle[0]);
       break;
     case LOG_CHECK:
       log_path(path, sizeof(path), slot);
-      cmd = IPC_CMD9_FOPEN;
-      args[0] = (u32)path;
-      args[1] = sizeof(path);
-      args[2] = (u32)handle;
-      args[3] = 32;
-      args[4] = FA_READ;
-      words = 5;
+      command = IPC_CMD9_FOPEN;
+      ipc_set_buffer(arguments, 0, path, sizeof(path));
+      ipc_set_buffer(arguments, 1, handle, sizeof(handle));
+      ipc_set_parameter(arguments, command, 0, FA_READ);
       break;
     case LOG_REMOVE:
       log_path(path, sizeof(path), slot);
-      cmd = IPC_CMD9_FUNLINK;
-      args[0] = (u32)path;
-      args[1] = sizeof(path);
-      words = 2;
+      command = IPC_CMD9_FUNLINK;
+      ipc_set_buffer(arguments, 0, path, sizeof(path));
       break;
     case LOG_RENAME:
       if (slot + 1 >= LOG_FILE_MAX_COUNT) {
@@ -124,17 +123,14 @@ static bool begin(
       }
       log_path(path, sizeof(path), slot);
       log_path(rename_path, sizeof(rename_path), slot + 1);
-      cmd = IPC_CMD9_FRENAME;
-      args[0] = (u32)path;
-      args[1] = sizeof(path);
-      args[2] = (u32)rename_path;
-      args[3] = sizeof(rename_path);
-      words = 4;
+      command = IPC_CMD9_FRENAME;
+      ipc_set_buffer(arguments, 0, path, sizeof(path));
+      ipc_set_buffer(arguments, 1, rename_path, sizeof(rename_path));
       break;
   }
-  bool accepted = PXI_beginCmd(cmd, args, words);
+  bool accepted = PXI_beginCmd(command, arguments, FIRMFTP_IPC_WORDS(command));
   if (accepted && op == LOG_CHECK) {
-    probe_step = 1;
+    probe_state = LOG_PROBE_OPEN_PENDING;
     probe_error = 0;
     probe_present = false;
   }
@@ -147,28 +143,31 @@ static bool poll(void *ctx, int *error, size_t *bytes) {
   if (!PXI_pollCmd(&result)) {
     return false;
   }
-  if (probe_step == 1) {
+  if (probe_state == LOG_PROBE_OPEN_PENDING) {
     if (result == RES_FR_NO_FILE) {
-      probe_step = 0;
+      probe_state = LOG_PROBE_IDLE;
       *error = 0;
       *bytes = 0;
       return true;
     }
     if (result) {
-      probe_step = 0;
+      probe_state = LOG_PROBE_IDLE;
       *error = (int)result;
       *bytes = 0;
       return true;
     }
-    u32 args[] = {
-        (u32)batch, sizeof(LOG_FILE_MAGIC) - 1, (u32)count, 32, handle[0]};
-    if (!PXI_beginCmd(IPC_CMD9_FREAD, args, 5)) {
+    uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_FREAD)] = {0};
+    ipc_set_buffer(arguments, 0, batch, sizeof(LOG_FILE_MAGIC) - 1);
+    ipc_set_buffer(arguments, 1, count, sizeof(count));
+    ipc_set_parameter(arguments, IPC_CMD9_FREAD, 0, handle[0]);
+    if (!PXI_beginCmd(
+            IPC_CMD9_FREAD, arguments, FIRMFTP_IPC_WORDS(IPC_CMD9_FREAD))) {
       platform_fault("LOG_PROBE_OWNER");
     }
-    probe_step = 3;
+    probe_state = LOG_PROBE_READ_PENDING;
     return false;
   }
-  if (probe_step == 3) {
+  if (probe_state == LOG_PROBE_READ_PENDING) {
     probe_error =
         result ? (int)result
         : count[0] != sizeof(LOG_FILE_MAGIC) - 1 ||
@@ -176,15 +175,17 @@ static bool poll(void *ctx, int *error, size_t *bytes) {
             ? -4
             : 0;
     probe_present = !probe_error;
-    u32 h = handle[0];
-    if (!PXI_beginCmd(IPC_CMD9_FCLOSE, &h, 1)) {
+    uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_FCLOSE)] = {0};
+    ipc_set_parameter(arguments, IPC_CMD9_FCLOSE, 0, handle[0]);
+    if (!PXI_beginCmd(
+            IPC_CMD9_FCLOSE, arguments, FIRMFTP_IPC_WORDS(IPC_CMD9_FCLOSE))) {
       platform_fault("LOG_PROBE_OWNER");
     }
-    probe_step = 5;
+    probe_state = LOG_PROBE_CLOSE_PENDING;
     return false;
   }
-  if (probe_step == 5) {
-    probe_step = 0;
+  if (probe_state == LOG_PROBE_CLOSE_PENDING) {
+    probe_state = LOG_PROBE_IDLE;
     *error = result ? (int)result : probe_error;
     *bytes = probe_present ? 1 : 0;
     return true;

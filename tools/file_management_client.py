@@ -2,11 +2,10 @@
 """Focused FTP management test. Mutations stay in one newly created directory."""
 import argparse
 import ftplib
-import getpass
 import hashlib
 import io
-import json
 from pathlib import Path
+from client_support import prompt_credentials, report_file, save_report, run_cli
 import time
 import uuid
 
@@ -108,12 +107,14 @@ def main():
     p.add_argument('--port',type=int,default=2121)
     p.add_argument('--report',type=Path,required=True)
     args=p.parse_args()
-    host=input('Console IPv4 address (not recorded): ').strip()
-    user=input('FTP username: ');password=getpass.getpass('FTP password: ')
-    def unlock():input('Locked checks passed. Press X on the console to unlock writes, then Return: ')
-    report=check(host,args.port,user,password,unlock)
-    args.report.parent.mkdir(parents=True,exist_ok=True)
-    args.report.write_text(json.dumps(report,indent=2)+'\n')
+    if not 1 <= args.port <= 65535:
+        p.error('Port must be 1..65535')
+    with report_file(args.report) as output:
+        host, user, password = prompt_credentials()
+        def unlock():
+            input('Locked checks passed. Press X on the console to unlock writes, then Return: ')
+        report = check(host, args.port, user, password, unlock)
+        save_report(output, report)
     print(report['result']+'; result saved. Use START for safe shutdown.')
     return 0 if report['result']=='PASS' else 1
-if __name__=='__main__':raise SystemExit(main())
+if __name__=='__main__':raise SystemExit(run_cli(main))

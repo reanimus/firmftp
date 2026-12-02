@@ -7,7 +7,7 @@
 #include "platform.h"
 #include "wifi_auth.h"
 #include "drivers/pxi.h"
-#include "ipc_handler.h"
+#include "ipc_arguments.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -85,14 +85,13 @@ uint32_t nwm_request_native(const void *input,
                             uint32_t offset,
                             unsigned section,
                             bool (*cancel)(void)) {
-  const u32 arguments[] = {(u32)input,
-                           input_size,
-                           (u32)output,
-                           output_size,
-                           operation,
-                           offset,
-                           section};
-  if (!PXI_beginCmd(IPC_CMD9_NWM, arguments, 7)) {
+  uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_NWM)] = {0};
+  ipc_set_buffer(arguments, 0, input, input_size);
+  ipc_set_buffer(arguments, 1, output, output_size);
+  ipc_set_parameter(arguments, IPC_CMD9_NWM, 0, operation);
+  ipc_set_parameter(arguments, IPC_CMD9_NWM, 1, offset);
+  ipc_set_parameter(arguments, IPC_CMD9_NWM, 2, section);
+  if (!PXI_beginCmd(IPC_CMD9_NWM, arguments, FIRMFTP_IPC_WORDS(IPC_CMD9_NWM))) {
     platform_fault("NWM_IPC_OWNER");
   }
   u32 result = 0;

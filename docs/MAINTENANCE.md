@@ -61,14 +61,36 @@ behavior in small steps:
    of revised status labels were not retested.
 2. The host-test command inventory now checks every C entry file and standalone
    build/run variant, with explicit Python helper exemptions and a read-only
-   `--list` view. Further work: normalize sanitizer/compiler flags where target
-   differences allow, and share client prompting/report-writing helpers and
-   consistent exclusive report creation without losing each client's safety
-   checks.
-3. Reduce duplicated IPC layout constants/positional contracts. Consider moving
-   project filesystem policy out of the donor patch into owned code while
-   retaining its real FatFs tests. Split large FTP dispatch/completion functions
-   and name protocol deadlines/constants as their behavior is touched.
+   `--list` view. Compiler diagnostics, sanitizers and frame pointers now share
+   one baseline while language modes and native exceptions remain explicit.
+   FTP client entry points share hidden prompts and exclusive, private report
+   reservations before network work, with synced results/checkpoints. Host tests
+   cover collisions, symlinks, interruption, report I/O failures and bundled
+   helper imports; protocol and unlock/recovery checks stay in their clients.
+3. Shared IPC word helpers now derive descriptor/scalar offsets and counts from
+   existing command encodings. FTP storage and NAND senders, validation and ARM9
+   dispatch use them. Dispatch lives in owned `source/arm9/ipc_dispatch.c`; the
+   donor entry point forwards to it without moving cache work or filesystem
+   execution. Host wire-vector/cache-order tests supplement the native storage
+   and loader checks. Debug/release New 3DS XL cold-launch smokes passed NAND
+   firmware/saved-network loading and native FTP storage operations, with clean
+   logged teardown and homebrew FTPd reachable afterward.
+   The log adapter also uses the shared word helpers and named probe states;
+   host checks cover literal request layouts, delayed replies, short reads and
+   open/read/close errors without bypassing close before rotation. This later
+   logging cleanup has no new hardware coverage yet.
+   Remaining work: migrate older configuration/clock/entropy senders as they are
+   touched, and consider moving filesystem policy out of the donor patch while
+   retaining real FatFs tests. FTP command dispatch and storage completion now
+   use focused private handlers with explicit shared ordering/accounting gates;
+   existing protocol deadlines and retry limits have names. Host regressions
+   cover handler ordering and token consumption alongside the existing protocol,
+   cancellation and storage-failure suite. Debug/release hardware checks passed
+   binary/ASCII integrity, direct upload resume, Unicode paths, metadata/listings
+   and create/rename/delete operations. Staged mode, cancellation and injected
+   failures remain covered by host tests rather than these hardware smokes.
+   Further decomposition of the tick scheduler should retain its single-owner
+   submission, cancellation draining and ACK/final-reply ordering.
 4. SD deployment now stages, syncs and verifies new files before exclusive
    publication. Host interruption/failure tests cover retry and preservation of
    old payloads; see [deployment behavior](TESTING.md#sd-deployment). Abandoned

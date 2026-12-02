@@ -3,7 +3,7 @@
 #include "fs.h"
 #include "drivers/pxi.h"
 #include "drivers/cache.h"
-#include "ipc_handler.h"
+#include "ipc_arguments.h"
 #include "ftp.h"
 #include "ftp_time.h"
 #include "clock_native.h"
@@ -72,76 +72,74 @@ static bool begin(void *ctx, FtpOp op, const char *path) {
            (int)strlen(config.root) - 4,
            config.root + 3,
            !strcmp(path, "/") && strlen(config.root) > 4 ? "" : path);
-  u32 command = 0, arguments[6] = {0}, argument_count = 0;
+  u32 command = 0;
+  uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_FREAD_DIR)] = {0};
   switch (op) {
     case FTP_STAT:
       command = IPC_CMD9_FSTAT;
-      arguments[0] = (u32)storage_slot->path;
-      arguments[1] = sizeof(storage_slot->path);
-      arguments[2] = (u32)&storage_slot->info;
-      arguments[3] = sizeof(storage_slot->info);
-      argument_count = 4;
+      ipc_set_buffer(
+          arguments, 0, storage_slot->path, sizeof(storage_slot->path));
+      ipc_set_buffer(
+          arguments, 1, &storage_slot->info, sizeof(storage_slot->info));
       break;
     case FTP_OPEN:
     case FTP_SOURCE_OPEN:
     case FTP_DIROPEN:
       command = op != FTP_DIROPEN ? IPC_CMD9_FOPEN : IPC_CMD9_FOPEN_DIR;
-      arguments[0] = (u32)storage_slot->path;
-      arguments[1] = sizeof(storage_slot->path);
-      arguments[2] = (u32)&storage_slot->handle;
-      arguments[3] = 32;
-      arguments[4] = FA_READ | FA_OPEN_EXISTING;
-      argument_count = op != FTP_DIROPEN ? 5 : 4;
+      ipc_set_buffer(
+          arguments, 0, storage_slot->path, sizeof(storage_slot->path));
+      ipc_set_buffer(arguments, 1, &storage_slot->handle, 32);
+      if (op != FTP_DIROPEN) {
+        ipc_set_parameter(arguments, command, 0, FA_READ | FA_OPEN_EXISTING);
+      }
       break;
     case FTP_READ:
     case FTP_SOURCE_READ:
       command = IPC_CMD9_FREAD;
-      arguments[0] = (u32)storage_slot->data;
-      arguments[1] = sizeof(storage_slot->data);
-      arguments[2] = (u32)&storage_slot->count;
-      arguments[3] = 32;
-      arguments[4] =
-          op == FTP_SOURCE_READ ? storage_slot->source : storage_slot->file;
-      argument_count = 5;
+      ipc_set_buffer(
+          arguments, 0, storage_slot->data, sizeof(storage_slot->data));
+      ipc_set_buffer(arguments, 1, &storage_slot->count, 32);
+      ipc_set_parameter(
+          arguments,
+          command,
+          0,
+          op == FTP_SOURCE_READ ? storage_slot->source : storage_slot->file);
       break;
     case FTP_DIRNEXT:
       command = IPC_CMD9_FREAD_DIR;
-      arguments[0] = (u32)&storage_slot->info;
-      arguments[1] = sizeof(storage_slot->info);
-      arguments[2] = (u32)&storage_slot->count;
-      arguments[3] = 32;
-      arguments[4] = storage_slot->dir;
-      arguments[5] = 1;
-      argument_count = 6;
+      ipc_set_buffer(
+          arguments, 0, &storage_slot->info, sizeof(storage_slot->info));
+      ipc_set_buffer(arguments, 1, &storage_slot->count, 32);
+      ipc_set_parameter(arguments, command, 0, storage_slot->dir);
+      ipc_set_parameter(arguments, command, 1, 1);
       break;
     case FTP_UPLOAD_TRUNCATE:
       command = IPC_CMD9_FTRUNCATE;
-      arguments[0] = storage_slot->file;
-      argument_count = 1;
+      ipc_set_parameter(arguments, command, 0, storage_slot->file);
       break;
     case FTP_UPLOAD_SYNC:
       command = IPC_CMD9_FSYNC;
-      arguments[0] = storage_slot->file;
-      argument_count = 1;
+      ipc_set_parameter(arguments, command, 0, storage_slot->file);
       break;
     case FTP_CLOSE:
     case FTP_SOURCE_CLOSE:
       command = IPC_CMD9_FCLOSE;
-      arguments[0] =
-          op == FTP_SOURCE_CLOSE ? storage_slot->source : storage_slot->file;
-      argument_count = 1;
+      ipc_set_parameter(
+          arguments,
+          command,
+          0,
+          op == FTP_SOURCE_CLOSE ? storage_slot->source : storage_slot->file);
       break;
     case FTP_DIRCLOSE:
       command = IPC_CMD9_FCLOSE_DIR;
-      arguments[0] = storage_slot->dir;
-      argument_count = 1;
+      ipc_set_parameter(arguments, command, 0, storage_slot->dir);
       break;
     default:
       platform_fault("FTP_FS_OP");
   }
   storage_slot->op = op;
   storage_slot->count = 0;
-  if (!PXI_beginCmd(command, arguments, argument_count)) {
+  if (!PXI_beginCmd(command, arguments, FIRMFTP_IPC_WORDS(command))) {
     return false;
   }
   owner = storage_slot;
@@ -153,8 +151,11 @@ static bool seek(void *ctx, uint32_t offset) {
   if (owner) {
     return false;
   }
-  u32 args[] = {storage_slot->file, offset};
-  if (!PXI_beginCmd(IPC_CMD9_FLSEEK, args, 2)) {
+  uint32_t args[FIRMFTP_IPC_WORDS(IPC_CMD9_FLSEEK)] = {0};
+  ipc_set_parameter(args, IPC_CMD9_FLSEEK, 0, storage_slot->file);
+  ipc_set_parameter(args, IPC_CMD9_FLSEEK, 1, offset);
+  if (!PXI_beginCmd(
+          IPC_CMD9_FLSEEK, args, FIRMFTP_IPC_WORDS(IPC_CMD9_FLSEEK))) {
     return false;
   }
   storage_slot->op = FTP_SEEK;
@@ -193,51 +194,44 @@ static bool upload(void *ctx,
            (int)strlen(config.root) - 4,
            config.root + 3,
            temp);
-  u32 cmd = 0, args[6] = {0}, n = 0;
+  u32 cmd = 0;
+  uint32_t args[FIRMFTP_IPC_WORDS(IPC_CMD9_FREPLACE)] = {0};
   switch (op) {
     case FTP_UPLOAD_CREATE:
       cmd = IPC_CMD9_FOPEN;
-      args[0] = (u32)storage_slot->temporary;
-      args[1] = sizeof(storage_slot->temporary);
-      args[2] = (u32)&storage_slot->handle;
-      args[3] = 32;
-      args[4] = FA_WRITE | FA_CREATE_NEW;
-      n = 5;
+      ipc_set_buffer(
+          args, 0, storage_slot->temporary, sizeof(storage_slot->temporary));
+      ipc_set_buffer(args, 1, &storage_slot->handle, 32);
+      ipc_set_parameter(args, cmd, 0, FA_WRITE | FA_CREATE_NEW);
       break;
     case FTP_UPLOAD_WRITE:
       memcpy(storage_slot->data, data, bytes);
       cmd = IPC_CMD9_FWRITE;
-      args[0] = (u32)storage_slot->data;
-      args[1] = bytes;
-      args[2] = (u32)&storage_slot->count;
-      args[3] = 32;
-      args[4] = storage_slot->file;
-      n = 5;
+      ipc_set_buffer(args, 0, storage_slot->data, bytes);
+      ipc_set_buffer(args, 1, &storage_slot->count, 32);
+      ipc_set_parameter(args, cmd, 0, storage_slot->file);
       break;
     case FTP_UPLOAD_PUBLISH:
       strcpy(storage_slot->backup, storage_slot->temporary);
       strrchr(storage_slot->backup, '/')[1] = 'B';
       cmd = IPC_CMD9_FREPLACE;
-      args[0] = (u32)storage_slot->temporary;
-      args[1] = sizeof(storage_slot->temporary);
-      args[2] = (u32)storage_slot->path;
-      args[3] = sizeof(storage_slot->path);
-      args[4] = (u32)storage_slot->backup;
-      args[5] = sizeof(storage_slot->backup);
-      n = 6;
+      ipc_set_buffer(
+          args, 0, storage_slot->temporary, sizeof(storage_slot->temporary));
+      ipc_set_buffer(args, 1, storage_slot->path, sizeof(storage_slot->path));
+      ipc_set_buffer(
+          args, 2, storage_slot->backup, sizeof(storage_slot->backup));
       break;
     case FTP_UPLOAD_DROP:
       cmd = IPC_CMD9_FUNLINK;
-      args[0] = (u32)storage_slot->temporary;
-      args[1] = sizeof(storage_slot->temporary);
-      n = 2;
+      ipc_set_buffer(
+          args, 0, storage_slot->temporary, sizeof(storage_slot->temporary));
       break;
     default:
       platform_fault("FTP_UPLOAD_OP");
   }
   storage_slot->op = op;
   storage_slot->count = 0;
-  if (!PXI_beginCmd(cmd, args, n)) {
+  if (!PXI_beginCmd(cmd, args, FIRMFTP_IPC_WORDS(cmd))) {
     return false;
   }
   owner = storage_slot;
@@ -268,26 +262,24 @@ static bool manage(void *ctx, FtpOp op, const char *from, const char *to) {
            (int)strlen(config.root) - 4,
            config.root + 3,
            to);
-  u32 args[4] = {(u32)storage_slot->path, sizeof(storage_slot->path), 0, 0},
-      cmd, n;
+  uint32_t args[FIRMFTP_IPC_WORDS(IPC_CMD9_FRENAME)] = {0};
+  ipc_set_buffer(args, 0, storage_slot->path, sizeof(storage_slot->path));
+  u32 cmd;
   if (op == FTP_MKDIR) {
     cmd = IPC_CMD9_FMKDIR;
-    n = 2;
   } else if (op == FTP_DELETE || op == FTP_RMDIR) {
     cmd = IPC_CMD9_FREMOVE;
-    args[2] = op == FTP_RMDIR;
-    n = 3;
+    ipc_set_parameter(args, cmd, 0, op == FTP_RMDIR);
   } else if (op == FTP_RENAME) {
     cmd = IPC_CMD9_FRENAME;
-    args[2] = (u32)storage_slot->temporary;
-    args[3] = sizeof(storage_slot->temporary);
-    n = 4;
+    ipc_set_buffer(
+        args, 1, storage_slot->temporary, sizeof(storage_slot->temporary));
   } else {
     platform_fault("FTP_MANAGE_OP");
     return false;
   }
   storage_slot->op = op;
-  if (!PXI_beginCmd(cmd, args, n)) {
+  if (!PXI_beginCmd(cmd, args, FIRMFTP_IPC_WORDS(cmd))) {
     return false;
   }
   owner = storage_slot;
@@ -310,12 +302,13 @@ static bool open_upload(void *ctx, const char *path, uint32_t offset) {
            (int)strlen(config.root) - 4,
            config.root + 3,
            path);
-  u32 args[] = {(u32)storage_slot->path,
-                sizeof(storage_slot->path),
-                (u32)&storage_slot->handle,
-                32,
-                offset};
-  if (!PXI_beginCmd(IPC_CMD9_FUPLOAD_OPEN, args, 5)) {
+  uint32_t args[FIRMFTP_IPC_WORDS(IPC_CMD9_FUPLOAD_OPEN)] = {0};
+  ipc_set_buffer(args, 0, storage_slot->path, sizeof(storage_slot->path));
+  ipc_set_buffer(args, 1, &storage_slot->handle, 32);
+  ipc_set_parameter(args, IPC_CMD9_FUPLOAD_OPEN, 0, offset);
+  if (!PXI_beginCmd(IPC_CMD9_FUPLOAD_OPEN,
+                    args,
+                    FIRMFTP_IPC_WORDS(IPC_CMD9_FUPLOAD_OPEN))) {
     return false;
   }
   storage_slot->op = FTP_DIRECT_OPEN;
@@ -340,8 +333,11 @@ static bool set_time(void *ctx, const char *path, uint32_t timestamp) {
            (int)strlen(config.root) - 4,
            config.root + 3,
            path);
-  u32 args[] = {(u32)storage_slot->path, sizeof(storage_slot->path), timestamp};
-  if (!PXI_beginCmd(IPC_CMD9_FUTIME, args, 3)) {
+  uint32_t args[FIRMFTP_IPC_WORDS(IPC_CMD9_FUTIME)] = {0};
+  ipc_set_buffer(args, 0, storage_slot->path, sizeof(storage_slot->path));
+  ipc_set_parameter(args, IPC_CMD9_FUTIME, 0, timestamp);
+  if (!PXI_beginCmd(
+          IPC_CMD9_FUTIME, args, FIRMFTP_IPC_WORDS(IPC_CMD9_FUTIME))) {
     return false;
   }
   storage_slot->op = FTP_SET_TIME;

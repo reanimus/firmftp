@@ -84,6 +84,11 @@ FCRAM allocations use newlib. The VRAM allocator remains compiled. The platform
 patch disables donor heap wrappers when project-owned aligned-allocation guards
 are enabled, while retaining donor stack guards and panic diagnostics.
 
+The ARM9 IPC dispatcher now lives in owned `source/arm9/ipc_dispatch.c`, with
+its upstream notice retained. The platform patch keeps only the forwarding
+`IPC_handleCmd` entry point in the donor dispatcher file; command definitions,
+PXI queuing and the FatFs integration remain in the patch.
+
 Current file hashes and patch membership are defined by
 `libraries/dependencies.json`.
 

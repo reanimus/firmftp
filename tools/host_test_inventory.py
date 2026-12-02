@@ -57,8 +57,9 @@ def validate_commands(root, out, compiler, commands):
         target = absolute(command[-1])
         if target.parent != out or target in targets:
             raise ValueError(f'Duplicate or misplaced host build target: {target}')
-        if not {'-fsanitize=address,undefined', '-fno-sanitize-recover=all'} <= set(command):
-            raise ValueError(f'Missing required sanitizers: {target.name}')
+        if not {'-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+                '-fno-omit-frame-pointer'} <= set(command):
+            raise ValueError(f'Missing required sanitizer diagnostics: {target.name}')
         sources = set()
         for argument in command[1:-2]:
             if argument.endswith('.c'):

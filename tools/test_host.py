@@ -16,46 +16,47 @@ def host_commands(cc, out):
     Keep per-target language modes, include ordering and feature flags here.
     Native bindings and portable tests intentionally have different requirements.
     """
+    # Baseline diagnostics/sanitizers apply to every C target. Language mode,
+    # native warning exceptions and ordered includes remain target-specific.
+    shared_flags = [cc, '-g', '-Wall', '-Wextra', '-Werror',
+                    '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+                    '-fno-omit-frame-pointer']
+    c11_flags = [*shared_flags, '-std=c11']
+    c2x_flags = [*shared_flags, '-std=c2x']
     crypto_flags = ["-Ilibraries/mbedtls-sha1/include",
                     '-DMBEDTLS_CONFIG_FILE="wifi_crypto_config.h"']
     digest_sources = ["source/digest.c", "libraries/mbedtls-sha1/library/sha256.c"]
     commands = []
     for cpu in ('__ARM9__', '__ARM11__'):
         target = out / ('test-digest-' + cpu.strip('_').lower())
-        commands.append([cc, '-std=c11', '-g', '-Wall', '-Wextra', '-Werror',
-                         '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
-                         '-Iinclude', *crypto_flags, '-D' + cpu, *digest_sources,
+        commands.append([*c11_flags, '-Iinclude', *crypto_flags, '-D' + cpu, *digest_sources,
                          'tests/host/test_digest.c', '-o', str(target)])
         commands.append([str(target)])
     for layer in ("config", "log", "sdio", "panic", "wifi_config"):
         source={"sdio":"source/sdio/sdio.c","wifi_config":"source/radio/wifi_config.c",
                 "config":"source/legacy_config.c","log":"source/snapshot_log.c",
                 "panic":"source/platform_panic.c"}[layer]
-        commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                        "-fno-omit-frame-pointer","-Iinclude",source,"tests/host/test_"+layer+".c",
+        commands.append([*c11_flags,"-Iinclude",source,"tests/host/test_"+layer+".c",
                         "-o",str(out/("test-"+layer))])
         commands.append([str(out/("test-"+layer))])
     for trace_enabled in (0, 1):
         radio_target = out / ("test-radio-trace" if trace_enabled else "test-radio")
-        commands.append([cc,"-DFIRMFTP_RADIO_TRACE="+str(trace_enabled),"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                        "-fno-omit-frame-pointer","-Iinclude","-Itests/host","-Ibuild/generated",*crypto_flags,
+        commands.append([*c11_flags,"-DFIRMFTP_RADIO_TRACE="+str(trace_enabled),"-Iinclude","-Itests/host","-Ibuild/generated",*crypto_flags,
                         *[str(p) for p in sorted((ROOT/'source/radio').glob('*.c'))],
                                "source/event_log.c","source/nwm.c","source/nwm_keys.c",*digest_sources,"tests/host/test_radio.c","-o",str(radio_target)])
         commands.append([str(radio_target)])
-    commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined",
-                    "-fno-sanitize-recover=all","-Iinclude",*crypto_flags,
+    commands.append([*c11_flags,"-Iinclude",*crypto_flags,
                     "source/nwm.c","source/nwm_keys.c",*digest_sources,
                     "tests/host/test_nwm.c","-o",str(out/'test-nwm')])
     commands.append([str(out/'test-nwm')])
 
-    commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined",
-                    "-fno-sanitize-recover=all","-Iinclude",*crypto_flags,
+    commands.append([*c11_flags,"-Iinclude",*crypto_flags,
                     "source/system_save.c","source/nwm.c",*digest_sources,"tests/host/test_system_save.c",
                     "-o",str(out/'test-system-save')])
     commands.append([str(out/'test-system-save')])
 
-    native_flags=[cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-int-cast",
-                  "-fsanitize=address,undefined","-fno-sanitize-recover=all","-Iinclude","-Ibuild/generated",
+    native_flags=[*c2x_flags,"-Wno-pointer-to-int-cast",
+                  "-Iinclude","-Ibuild/generated",
                   "-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                   "-Ilibraries/libn3ds/source/arm9/fatfs",*crypto_flags]
     commands.append([*native_flags,'-D__ARM9__','-Wno-int-to-pointer-cast','-Wno-unused-parameter',
@@ -82,15 +83,12 @@ def host_commands(cc, out):
         commands.append([cc,*shim_flags,*native_flags[1:],'-D'+cpu,*sources,'-o',str(out/('test-'+name))])
         commands.append([str(out/('test-'+name))])
 
-    commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                    "-Iinclude","source/firmftp_config.c","source/network/net_config.c","source/nwm_keys.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c",
+    commands.append([*c11_flags,"-Iinclude","source/firmftp_config.c","source/network/net_config.c","source/nwm_keys.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c",
                     "tests/host/test_firmftp_config.c","-o",str(out/'test-firmftp-config')])
     commands.append([str(out/'test-firmftp-config')])
-    commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                    "-Iinclude","tests/host/test_event_log.c","-o",str(out/'test-event-log')])
+    commands.append([*c11_flags,"-Iinclude","tests/host/test_event_log.c","-o",str(out/'test-event-log')])
     commands.append([str(out/'test-event-log')])
-    commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                    "-fshort-enums","-DLOG_TEST_SHORT_ENUMS","-Iinclude","tests/host/test_event_log.c",
+    commands.append([*c11_flags,"-fshort-enums","-DLOG_TEST_SHORT_ENUMS","-Iinclude","tests/host/test_event_log.c",
                     "-o",str(out/'test-event-log-short-enums')])
     commands.append([str(out/'test-event-log-short-enums')])
     security=["source/security/wifi_crypto.c","source/security/wifi_auth.c","source/security/wifi_unwrap.c",
@@ -103,8 +101,7 @@ def host_commands(cc, out):
              *[str(p) for p in sorted((ROOT/'libraries/lwip/src/core/ipv4').glob('*.c'))],
              *[str(p) for p in sorted((ROOT/'libraries/lwip/src/apps/mdns').glob('*.c'))],
              'libraries/lwip/src/netif/ethernet.c','tests/host/lwip_platform.c']
-    common=[cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-            "-fno-omit-frame-pointer","-Iinclude","-Itests/host","-Ibuild/generated",
+    common=[*c11_flags,"-Iinclude","-Itests/host","-Ibuild/generated",
             *crypto_flags,"-Ilibraries/lwip/src/include","-Ilibraries/wpa_supplicant/src","-Ilibraries/wpa_supplicant/src/utils", "-Wno-unused-parameter"]
     for layer, sources in (
         ('ftp_time',['source/ftp/ftp_time.c']),
@@ -165,48 +162,44 @@ def host_commands(cc, out):
     commands.append([*common,'source/ftp/ftp.c','source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                     'tests/host/test_upload.c','-o',str(out/'test-upload')])
     commands.append([str(out/'test-upload')])
-    commands.append([cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-int-cast",
-                    "-fsanitize=address,undefined","-fno-sanitize-recover=all","-D__ARM11__",
+    commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
+                    "-D__ARM11__",
                     "-Iinclude","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_ftp_storage.c",
                     "source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-ftp-storage')])
     commands.append([str(out/'test-ftp-storage')])
-    commands.append([cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-int-cast",
-                    "-fsanitize=address,undefined","-fno-sanitize-recover=all","-D__ARM11__",
+    commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
+                    "-D__ARM11__",
                     "-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
                     "source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native')])
     commands.append([str(out/'test-log-native')])
-    commands.append([cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-int-cast",
-                    "-fsanitize=address,undefined","-fno-sanitize-recover=all","-fshort-enums","-D__ARM11__",
+    commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
+                    "-fshort-enums","-D__ARM11__",
                     "-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
                     "source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-short-enums')])
     commands.append([str(out/'test-log-native-short-enums')])
-    commands.append([cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-Wno-pointer-to-int-cast",
-                    "-fsanitize=address,undefined","-fno-sanitize-recover=all","-DFIRMFTP_RADIO_TRACE=1","-D__ARM11__",
+    commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
+                    "-DFIRMFTP_RADIO_TRACE=1","-D__ARM11__",
                     "-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
                     "source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-debug')])
     commands.append([str(out/'test-log-native-debug')])
     commands.append([*common,'source/ftp/ftp.c' ,'source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                     'tests/host/ftp_posix.c','-o',str(out/'ftp-posix')])
-    commands.append([cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                    "-D__ARM9__","-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
+    commands.append([*c2x_flags,"-D__ARM9__","-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "tests/host/test_fs_handles.c","-o",str(out/'test-fs-handles')])
     commands.append([str(out/'test-fs-handles')])
-    commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                    "-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/libraries/fatfs/source",
+    commands.append([*c11_flags,"-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/libraries/fatfs/source",
                     "tests/host/test_fatfs_root.c","libraries/libn3ds/libraries/fatfs/source/ff.c",
                     "libraries/libn3ds/libraries/fatfs/source/ffunicode.c","-o",str(out/'test-fatfs-root')])
     commands.append([str(out/'test-fatfs-root')])
-    commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                    "-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/libraries/fatfs/source",
+    commands.append([*c11_flags,"-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/libraries/fatfs/source",
                     "tests/host/test_fatfs_geometry.c","libraries/libn3ds/libraries/fatfs/source/ff.c",
                     "libraries/libn3ds/libraries/fatfs/source/ffunicode.c","-o",str(out/'test-fatfs-geometry')])
     commands.append([str(out/'test-fatfs-geometry')])
-    commands.append([cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                    "-D__ARM9__","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
+    commands.append([*c2x_flags,"-D__ARM9__","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/libraries/fatfs/source",
                     "tests/host/test_file_management_fs.c","libraries/libn3ds/libraries/fatfs/source/ff.c",
                     "libraries/libn3ds/libraries/fatfs/source/ffunicode.c","-o",str(out/'test-file-management-fs')])

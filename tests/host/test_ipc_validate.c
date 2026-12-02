@@ -12,6 +12,18 @@
 #include <string.h>
 
 static unsigned storage_calls, invalidations, flushes, random_calls;
+static bool trace_enabled;
+static char cache_order[16];
+static unsigned cache_steps;
+static uint32_t dispatched[7];
+static Result operation_result;
+static void trace(char step) {
+  if (trace_enabled) {
+    assert(cache_steps + 1 < sizeof(cache_order));
+    cache_order[cache_steps++] = step;
+    cache_order[cache_steps] = 0;
+  }
+}
 Result fMount(FsDrive drive) {
   ++storage_calls;
   return RES_OK;
@@ -32,12 +44,14 @@ Result fRead(FHandle h, void *const buf, u32 size, u32 *const bytesRead) {
   ++storage_calls;
   return RES_OK;
 }
-Result fWrite(FHandle h,
-              const void *const buf,
-              u32 size,
-              u32 *const bytesWritten) {
+Result fWrite(FHandle handle, const void *buffer, u32 bytes, u32 *written) {
   ++storage_calls;
-  return RES_OK;
+  trace('W');
+  dispatched[0] = (uint32_t)(uintptr_t)buffer;
+  dispatched[1] = bytes;
+  dispatched[2] = (uint32_t)(uintptr_t)written;
+  dispatched[3] = handle;
+  return operation_result;
 }
 Result fSync(FHandle h) {
   ++storage_calls;
@@ -128,7 +142,15 @@ u32 nwm_native_command(const void *input,
                        u32 offset,
                        u32 section) {
   ++storage_calls;
-  return RES_OK;
+  trace('N');
+  dispatched[0] = (uint32_t)(uintptr_t)input;
+  dispatched[1] = input_size;
+  dispatched[2] = (uint32_t)(uintptr_t)output;
+  dispatched[3] = output_size;
+  dispatched[4] = operation;
+  dispatched[5] = offset;
+  dispatched[6] = section;
+  return operation_result;
 }
 u32 PRNG_GetSeed(void) {
   ++random_calls;
@@ -144,9 +166,11 @@ u32 PRNG_GetRand1(void) {
 }
 void invalidateDCacheRange(const void *pointer, size_t bytes) {
   ++invalidations;
+  trace('I');
 }
 void flushDCacheRange(const void *pointer, size_t bytes) {
   ++flushes;
+  trace('F');
 }
 _Noreturn void panic(void) {
   abort();
@@ -162,6 +186,7 @@ static bool checked_paths(uint32_t command, const uint32_t *arguments) {
   return firmftp_ipc_paths_valid(command, arguments);
 }
 #define firmftp_ipc_paths_valid checked_paths
+#include "../../source/arm9/ipc_dispatch.c"
 #include "../../libraries/libn3ds/source/arm9/ipc_handler.c"
 #undef firmftp_ipc_paths_valid
 
@@ -170,7 +195,49 @@ static void rejected(uint32_t command, const uint32_t *args) {
   assert(IPC_handleCmd(command, args) == RES_INVALID_ARG);
   assert(!storage_calls && !invalidations && !flushes && !random_calls);
 }
+// Independent literal word vectors pin the wire ABI. Receiver stubs verify
+// dispatch values and cache ordering without dereferencing console addresses.
+static void argument_layout(void) {
+  uint32_t words[FIRMFTP_IPC_WORDS(IPC_CMD9_NWM)] = {0};
+  const uint32_t expected[] = {
+      0x20000100, 512, 0x20001000, 1024, NWM_CRYPT, 0x1230, 2};
+  assert(FIRMFTP_IPC_WORDS(IPC_CMD9_NWM) == 7);
+  assert(FIRMFTP_IPC_WORDS(IPC_CMD9_FREAD_DIR) == 6);
+  assert(FIRMFTP_IPC_WORDS(IPC_CMD9_FREPLACE) == 6);
+  assert(FIRMFTP_IPC_WORDS(IPC_CMD9_PREPARE_POWER) == 0);
+  ipc_set_buffer(words, 0, (void *)(uintptr_t)expected[0], expected[1]);
+  ipc_set_buffer(words, 1, (void *)(uintptr_t)expected[2], expected[3]);
+  ipc_set_parameter(words, IPC_CMD9_NWM, 0, NWM_CRYPT);
+  ipc_set_parameter(words, IPC_CMD9_NWM, 1, 0x1230);
+  ipc_set_parameter(words, IPC_CMD9_NWM, 2, 2);
+  assert(!memcmp(words, expected, sizeof(expected)));
+  trace_enabled = true;
+  operation_result = RES_FR_DISK_ERR;
+  assert(IPC_handleCmd(IPC_CMD9_NWM, words) == RES_FR_DISK_ERR);
+  assert(!memcmp(dispatched, expected, sizeof(expected)));
+  assert(!strcmp(cache_order, "INF"));
+
+  // The same two descriptors precede the file handle for WRITE. Failed I/O
+  // must still publish the returned count before the transaction reply.
+  memset(words, 0, sizeof(words));
+  ipc_set_buffer(words, 0, (void *)(uintptr_t)0x20000100, 117);
+  ipc_set_buffer(words, 1, (void *)(uintptr_t)0x20001000, 32);
+  ipc_set_parameter(words, IPC_CMD9_FWRITE, 0, 42);
+  const uint32_t write_words[] = {0x20000100, 117, 0x20001000, 32, 42};
+  assert(FIRMFTP_IPC_WORDS(IPC_CMD9_FWRITE) == 5);
+  assert(!memcmp(words, write_words, sizeof(write_words)));
+  cache_steps = 0;
+  assert(IPC_handleCmd(IPC_CMD9_FWRITE, words) == RES_FR_DISK_ERR);
+  const uint32_t write_call[] = {0x20000100, 117, 0x20001000, 42};
+  assert(!memcmp(dispatched, write_call, sizeof(write_call)));
+  assert(!strcmp(cache_order, "IWF"));
+  operation_result = RES_OK;
+  trace_enabled = false;
+  storage_calls = invalidations = flushes = random_calls = 0;
+}
+
 int main(void) {
+  argument_layout();
   const uint32_t long_commands[] = {IPC_CMD9_FGETFREE,
                                     IPC_CMD9_FOPEN,
                                     IPC_CMD9_FLSEEK,

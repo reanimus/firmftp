@@ -2,11 +2,11 @@
 """Two-phase direct-upload test across a safe console shutdown and cold launch."""
 import argparse
 import ftplib
-import getpass
 import hashlib
 import io
 import json
 from pathlib import Path
+from client_support import prompt_credentials, report_file, save_report, run_cli
 import re
 import socket
 import struct
@@ -71,15 +71,17 @@ def main():
     p.add_argument('--resume-from',type=Path,help='Successful prepare report; omit for phase one')
     p.add_argument('--port',type=int,default=2121);p.add_argument('--report',type=Path,required=True)
     a=p.parse_args()
+    if not 1 <= a.port <= 65535:
+        p.error('Port must be 1..65535')
     if a.report.exists():p.error('Choose a fresh report destination')
     previous=json.loads(a.resume_from.read_text()) if a.resume_from else None
-    host=input('Console IPv4 (not recorded): ').strip();user=input('FTP username: ');password=getpass.getpass('FTP password: ')
-    input('With upload_mode=direct, press X for write unlock, then Return: ')
-    result=run(host,a.port,user,password,previous)
-    a.report.parent.mkdir(parents=True,exist_ok=True)
-    with a.report.open('x') as out:json.dump(result,out,indent=2);out.write('\n')
+    with report_file(a.report) as output:
+        host, user, password = prompt_credentials()
+        input('With upload_mode=direct, press X for write unlock, then Return: ')
+        result = run(host, a.port, user, password, previous)
+        save_report(output, result)
     print(result['result']+'; report saved. Use START for safe shutdown.')
     if result['result']=='PASS' and not previous:print('Cold-launch the same payload, then run --resume-from with this prepare report.')
     return 0 if result['result']=='PASS' else 1
 
-if __name__=='__main__':raise SystemExit(main())
+if __name__=='__main__':raise SystemExit(run_cli(main))

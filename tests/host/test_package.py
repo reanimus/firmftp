@@ -1,7 +1,9 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 import package
@@ -20,6 +22,18 @@ class PackageTests(unittest.TestCase):
     def test_missing_success_sentinel(self):
         (self.out/"verified.json").unlink()
         with self.assertRaises(FileNotFoundError): package.checked_manifest("debug")
+
+    def test_bundled_clients_run_without_checkout_imports(self):
+        tools = self.root / 'standalone'
+        tools.mkdir()
+        for name in package.BUNDLE_TOOLS:
+            (tools / name).write_bytes((ROOT / 'tools' / name).read_bytes())
+        env = dict(os.environ, PYTHONPATH='')
+        for script in sorted(tools.glob('*client.py')):
+            with self.subTest(script=script.name):
+                result = subprocess.run([sys.executable, str(script), '--help'],
+                                        cwd=tools, env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr.decode())
     def test_changed_source(self):
         with patch.object(package,"source_identity",return_value=("changed",{})),self.assertRaises(ValueError):
             package.checked_manifest("debug")

@@ -35,6 +35,7 @@ current subsystem guide rather than accumulating a chronological diary here.
 | Application network configuration | `source/arm11/app_network.c`, `include/app_network.h` | Private settings/cache/material owner, credential preparation and persistent scan plans; main retains configuration IPC and storage gates |
 | Application diagnostics | `source/arm11/app_diagnostics.c`, `include/app_diagnostics.h` | Borrowed counter view and subsystem snapshot formatting; ownership stays in main |
 | Platform/runtime | `source/platform.c`, `source/platform_panic.c`, `include/platform*.h` | Monotonic time, bounded hardware waits, IPC service and exception cleanup |
+| IPC wire contract/dispatch | `include/ipc_arguments.h`, `source/arm9/ipc_dispatch.c`, `source/arm9/ipc_validate.c` | Word-array layout helpers, validated application-context dispatch and cache handoff; donor PXI retains serialization |
 | ARM9 filesystem owner | `source/arm9/main.c`, `patches/libn3ds-platform.patch` | Application-context filesystem IPC; much of the native filesystem integration is in the platform patch |
 | SDIO | `source/sdio/sdio.c`, `source/arm11/sdio_native.c`, `include/sdio*.h` | Portable controller logic, native register access, enumeration and transfers |
 | Radio bootstrap/transport | `source/radio/`, `source/arm11/radio_firmware.c`, `include/radio.h` | Validated firmware profile, BMI/HTC/WMI, credits and scanning |

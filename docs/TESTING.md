@@ -54,7 +54,7 @@ The host runner validates its command inventory before compilation. Every
 variant must have a later execution command. The FTP and stream adapters are
 explicit Python-driven helpers; `lwip_platform.c` is shared support. Other C files
 require an explicit role instead of being silently skipped. The validator checks
-required sanitizers, duplicate targets and build-before-run ordering.
+required sanitizers and frame pointers, duplicate targets and build-before-run ordering.
 
 Use `python3 tools/test_host.py --list` to inspect the validated inventory without
 preparing dependencies, compiling, running tests or changing verification stamps.
@@ -191,6 +191,15 @@ keep test files within the unique directory created by the tool.
 | `tools/ftp_read_client.py` | Read-only fixture workflow; prepare the matching manifest first |
 | `tools/ftp_client.py` | Older comprehensive staged-upload/interruption checks; do not use its write workflow with direct mode |
 | `tools/memory_client.py` | Separate finite in-memory TCP diagnostic; requires `mode=memory`, not FTP mode |
+
+FTP client entry points share hidden terminal prompts and exclusive report
+creation. Use a new report path without symlinks: the file is reserved with private
+permissions before credentials, unlock prompts or network operations. Completed
+results and reliability checkpoints are flushed and synced. Interruption can
+leave an empty or partial report; retain it and choose a new path for a retry.
+Reports omit credentials and raw server/exception text. Each client retains its
+own disposable-file, upload-mode and unlock/recovery rules. The shared helper is
+included in standalone bundles.
 
 For the older staged client, prepare fresh SD/host fixtures before running. This
 example assumes full-SD export; use the actual configured root:
