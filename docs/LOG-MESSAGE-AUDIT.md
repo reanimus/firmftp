@@ -64,7 +64,7 @@ The level expression is shown exactly where a template has conditional severity.
 
 | ID | Level | Component | Exact template or alternatives | Trigger / source |
 | --- | --- | --- | --- | --- |
-| E01 | `level` | state | `%s (result %lu)` | Explicit level: progress DEBUG, failure ERROR, negative-test pass INFO. See state table. No substring classification. [source](../source/arm11/main.c) |
+| E01 | `level` | state | `%s (result %lu)` | Explicit level: progress DEBUG, failure ERROR. See state table. No substring classification. [source](../source/arm11/main.c) |
 | E02 | `INFO` | service | `Stopping service` | Once on B/START request. [source](../source/arm11/main.c) |
 | E03 | `unlocked?INFO:WARN` | FTP | `Local write unlock %s (%s uploads)` | X press while the FTP server is running and no stop/shutdown is latched; INFO on accepted unlock, WARN on refusal. [source](../source/arm11/main.c) |
 | E04 | `INFO` | network | `Scanning for Wi-Fi networks` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
@@ -72,10 +72,10 @@ The level expression is shown exactly where a template has conditional severity.
 | E06 | `INFO` | network | `Connecting to configured network` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E07 | `DEBUG` | recovery | `Attempt %llu ended: radio %s, scan %s, session %s; served %s, cleanup %s` | DEBUG per completed attempt; high-level outcome is a separate network message. [source](../source/arm11/main.c) |
 | E08 | `INFO` | network | `Starting Wi-Fi` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
-| E09 | `INFO` | FTP | `%s totals: uploads %llu, transfers %llu; written %llu B, synced %llu B, download ACKed %llu B` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/arm11/main.c) |
-| E10 | `DEBUG` | diagnostics | `BEGIN detailed diagnostics: %s` | Snapshot start: manual L+R bypasses filtering; exit respects configured thresholds. [source](../source/arm11/main.c) |
-| E11 | `WARN` (unreachable) | diagnostics | `Some diagnostic fields could not be formatted` | Dormant branch: append_log always returns true. Not an emitted warning in the current implementation. [source](../source/arm11/main.c) |
-| E12 | `DEBUG` | diagnostics | `END detailed diagnostics: %s` | Snapshot end; same manual/exit filtering behavior as BEGIN. [source](../source/arm11/main.c) |
+| E09 | `INFO` | FTP | `%s totals: uploads %llu, transfers %llu; written %llu B, synced %llu B, download ACKed %llu B` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/arm11/app_diagnostics.c) |
+| E10 | `DEBUG` | diagnostics | `BEGIN detailed diagnostics: %s` | Snapshot start: manual L+R bypasses filtering; exit respects configured thresholds. [source](../source/arm11/app_diagnostics.c) |
+| E11 | `WARN` | diagnostics | `Some diagnostic fields could not be formatted` | Firmware hashing failed while formatting a snapshot; remaining details are skipped, but the snapshot is closed normally. [source](../source/arm11/app_diagnostics.c) |
+| E12 | `DEBUG` | diagnostics | `END detailed diagnostics: %s` | Snapshot end; same manual/exit filtering behavior as BEGIN. [source](../source/arm11/app_diagnostics.c) |
 | E13 | `WARN` | logging | `FTP event queue full; %llu event(s) omitted` | Configuration details once at DEBUG; queue overflow WARN when omitted-event count increases. [source](../source/arm11/main.c) |
 | E14 | `INFO` | boot | `firmftp %s; console %s` | Once per boot. [source](../source/arm11/main.c) |
 | E15 | `INFO` | shutdown | `Shutting down` | Once on graceful shutdown. [source](../source/arm11/main.c) |
@@ -160,16 +160,14 @@ filtered. Application names appear once below even if called at multiple sites.
 | --- | --- | --- | --- |
 | S01 | `SEEKING NETWORK` | DEBUG | [source](../source/arm11/main.c) |
 | S02 | `RADIO RESTART WAIT` | DEBUG | [source](../source/arm11/main.c) |
-| S03 | `BAD KEY RAM TEST` | DEBUG | [source](../source/arm11/main.c) |
-| S04 | `RADIO RESCAN` | DEBUG | [source](../source/arm11/main.c) |
+| S04 | `RADIO RESCAN` | DEBUG | [source](../source/arm11/app_radio.c) |
 | S05 | `RECONNECT CONFIG` | DEBUG | [source](../source/arm11/main.c) |
-| S06 | `AUTH / DEVICE ENTROPY` | DEBUG | [source](../source/arm11/main.c) |
+| S06 | `AUTH / DEVICE ENTROPY` | DEBUG | [source](../source/arm11/app_network.c) |
 | S07 | `PXI` | DEBUG | [source](../source/arm11/main.c) |
 | S08 | `SD MOUNT` | DEBUG | [source](../source/arm11/main.c) |
 | S09 | `CONFIG READ` | DEBUG | [source](../source/arm11/main.c) |
 | S10 | `EXPORT ROOT` | DEBUG | [source](../source/arm11/main.c) |
 | S11 | `FTP CONFIG / ROOT` | DEBUG | [source](../source/arm11/main.c) |
-| S12 | `ABSENT AP RAM TEST` | DEBUG | [source](../source/arm11/main.c) |
 | S13 | `FW SOURCE` | DEBUG | [source](../source/arm11/main.c) |
 | S14 | `SD ROOT STATUS` | DEBUG | [source](../source/arm11/main.c) |
 | S15 | `DISPLAY OK` | DEBUG | [source](../source/arm11/main.c) |
@@ -183,18 +181,13 @@ filtered. Application names appear once below even if called at multiple sites.
 | S22 | `FAIL CONFIG` | ERROR | [source](../source/arm11/main.c) |
 | S23 | `FAIL EXPORT ROOT` | ERROR | [source](../source/arm11/main.c) |
 | S24 | `FAIL FTP CONFIG / ROOT` | ERROR | [source](../source/arm11/main.c) |
-| S25 | `FAIL AP TEST INPUT` | ERROR | [source](../source/arm11/main.c) |
 | S26 | `FAIL SD ROOT STATUS` | ERROR | [source](../source/arm11/main.c) |
 | S27 | `FAIL RECONNECT INPUT` | ERROR | [source](../source/arm11/main.c) |
 | S28 | `FAIL AUTH INPUT` | ERROR | [source](../source/arm11/main.c) |
 | S29 | `FAIL FW LOAD` | ERROR | [source](../source/arm11/main.c) |
 | S30 | `SERVICE STOPPED` | DEBUG | [source](../source/arm11/main.c) |
 | S31 | `RADIO SAFE STOP` | ERROR | [source](../source/arm11/main.c) |
-| S32 | `AP ABSENT CHECK PASSED` | INFO | [source](../source/arm11/main.c) |
-| S33 | `AP ABSENT CHECK FAILED` | ERROR | [source](../source/arm11/main.c) |
 | S34 | `RADIO SAFE STOP` | ERROR | [source](../source/arm11/main.c) |
-| S35 | `BAD KEY CHECK PASSED` | INFO | [source](../source/arm11/main.c) |
-| S36 | `BAD KEY CHECK FAILED` | ERROR | [source](../source/arm11/main.c) |
 | S37 | `NETWORK SAFE STOP` | ERROR | [source](../source/arm11/main.c) |
 | S38 | `TCP CHECK PASSED` | DEBUG | [source](../source/arm11/main.c) |
 | S39 | `RADIO HOST` | DEBUG |  [names](../source/sdio/sdio.c) |
@@ -228,7 +221,7 @@ filtered. Application names appear once below even if called at multiple sites.
 | S67 | `CHANNEL QUERY` | DEBUG |  [names](../source/radio/radio.c) |
 | S68 | `SCAN` | DEBUG |  [names](../source/radio/radio.c) |
 | S69 | `SCAN COMPLETE` | DEBUG |  [names](../source/radio/radio.c) |
-| S70 | `WPA2 AP SELECT` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S70 | `AP SELECT` | DEBUG |  [names](../source/security/wifi_session.c) |
 | S71 | `ASSOC CONFIG` | DEBUG |  [names](../source/security/wifi_session.c) |
 | S72 | `ASSOC WAIT` | DEBUG |  [names](../source/security/wifi_session.c) |
 | S73 | `EAPOL WAIT` | DEBUG |  [names](../source/security/wifi_session.c) |
@@ -236,7 +229,7 @@ filtered. Application names appear once below even if called at multiple sites.
 | S75 | `DISCONNECT` | DEBUG | Successful finite diagnostic completion; not normal FTP teardown. [names](../source/security/wifi_session.c) |
 | S76 | `EAPOL M2 TX` | DEBUG |  [names](../source/security/wifi_session.c) |
 | S77 | `EAPOL M3 WAIT` | DEBUG |  [names](../source/security/wifi_session.c) |
-| S78 | `WPA2 MIC VERIFIED` | DEBUG |  [names](../source/security/wifi_session.c) |
+| S78 | `WPA KEYS VERIFIED` | DEBUG |  [names](../source/security/wifi_session.c) |
 | S79 | `EAPOL M4 TX` | DEBUG | Defined legacy name; no current emitter. [names](../source/security/wifi_session.c) |
 | S80 | `KEY INSTALL` | DEBUG | Defined legacy name; no current emitter. [names](../source/security/wifi_session.c) |
 | S81 | `DHCP WAIT` | DEBUG |  [names](../source/security/wifi_session.c) |
@@ -263,88 +256,86 @@ these snapshot formats. BEGIN/END markers and INFO totals appear above.
 
 | ID | Level | Exact template after `details:` | Source |
 | --- | --- | --- | --- |
-| D01 | DEBUG | `Diagnostic counters at this checkpoint` | [source](../source/arm11/main.c) |
-| D02 | DEBUG | `build=%s` | [source](../source/arm11/main.c) |
-| D03 | DEBUG | `model=%s` | [source](../source/arm11/main.c) |
-| D04 | DEBUG | `network=%s` | [source](../source/arm11/main.c) |
-| D05 | DEBUG | `authentication=SEE_COUNTERS` | [source](../source/arm11/main.c) |
-| D06 | DEBUG | `ip=SEE_COUNTERS` | [source](../source/arm11/main.c) |
-| D07 | DEBUG | `ftp_writes=SEE_COUNTERS` | [source](../source/arm11/main.c) |
-| D08 | DEBUG | `firmware_profile=ar6014-nwm-11264` | [source](../source/arm11/main.c) |
-| D09 | DEBUG | `config_read_ok=%u export_root_ok_after=%u` | [source](../source/arm11/main.c) |
-| D10 | DEBUG | `input_edges=%lu` | [source](../source/arm11/main.c) |
-| D11 | DEBUG | `radio_error=%u %s stage=%u %s elapsed_ticks=%lu quiesced=%u` | [source](../source/arm11/main.c) |
-| D12 | DEBUG | `controller_revision=%04x ports=%04x ocr=%08lx rca=%04x` | [source](../source/arm11/main.c) |
-| D13 | DEBUG | `cccr=%02x sd_revision=%02x caps=%02x functions=%u io_enable=%02x io_ready=%02x irq_enable=%02x bus=%02x` | [source](../source/arm11/main.c) |
-| D14 | DEBUG | `vendor=%04x device=%04x identity_valid=%u common_cis=%06lx f0_max_block=%u` | [source](../source/arm11/main.c) |
-| D15 | DEBUG | `chip_id=%08lx chip_id_valid=%u` | [source](../source/arm11/main.c) |
-| D16 | DEBUG | `commands=%lu cmd52_read_bytes=%lu cmd52_write_bytes=%lu pio_read_bytes=%lu pio_write_bytes=%lu data_commands_ok=%lu` | [source](../source/arm11/main.c) |
-| D17 | DEBUG | `last_command=%04x arg=%08lx response=%08lx status=%08lx error_status=%08lx` | [source](../source/arm11/main.c) |
-| D18 | DEBUG | `sdio_cis_speed=%02x cis_max_hz=%lu data_clock_hz=%lu data_clock_reg=%04x data_clock_verified=%u bus_width=%u` | [source](../source/arm11/main.c) |
-| D19 | DEBUG | `sdio_width_attempted=%u width_verified=%u bus_before=%02x bus_after=%02x caps_before=%02x caps_after=%02x host_option=%04x` | [source](../source/arm11/main.c) |
-| D20 | DEBUG | `cis_headers=%u last_address=%06lx id=%02x length=%02x id_valid=%u length_valid=%u` | [source](../source/arm11/main.c) |
-| D21 | DEBUG | `cis_empty_tuples=%u first_empty_address=%06lx first_empty_id=%02x` | [source](../source/arm11/main.c) |
-| D22 | DEBUG | `function=%u interface=%02x extended=%02x cis=%06lx block_size=%u` | [source](../source/arm11/main.c) |
-| D23 | DEBUG | `bootstrap_attempted=%u firmware_io=%lu failed_blob=%u ssid_configured=%u` | [source](../source/arm11/main.c) |
-| D24 | DEBUG | `bootstrap_error=%u %s stage=%u %s elapsed_ticks=%lu ticks_per_ms=%lu` | [source](../source/arm11/main.c) |
-| D25 | DEBUG | `verified_blobs=%u expanded_bytes=%lu uploaded_payload_bytes=%lu` | [source](../source/arm11/main.c) |
-| D26 | DEBUG | `bmi_version=%08lx type=%lu commands=%lu last_cmd=%lu helper_result=%08lx` | [source](../source/arm11/main.c) |
-| D27 | DEBUG | `board_before=%lu board_after=%lu board_pointer=%08lx` | [source](../source/arm11/main.c) |
-| D28 | DEBUG | `htc_ready=%u wmi_ready=%u wmi_version=%08lx version12=%u version14=%u phy=%u` | [source](../source/arm11/main.c) |
-| D29 | DEBUG | `credit_total=%u available=%u size=%u returned=%lu control_ep=%u max_eps=%u` | [source](../source/arm11/main.c) |
-| D30 | DEBUG | `rx_packets=%lu tx_packets=%lu unknown_events=%lu last_event=%04x length=%u` | [source](../source/arm11/main.c) |
-| D31 | DEBUG | `host_status=%02x cpu_status=%02x error_status=%02x count_status=%02x lookahead_valid=%02x` | [source](../source/arm11/main.c) |
-| D32 | DEBUG | `scan_done=%u status=%lu channels=%u ap_count=%u target_count=%u bss_events=%u overflow=%u rejected_bss=%lu` | Per-scan rejected BSS count; no per-beacon message. [source](../source/arm11/main.c) |
-| D33 | DEBUG | `htc_check=%u %s lookahead=%08lx header_valid=%u header=%08lx control0=%02x control1=%02x` | [source](../source/arm11/main.c) |
-| D34 | DEBUG | `htc_payload_bytes=%u control_valid=%u control_id=%04x ready_valid=%u ready_credits=%u ready_credit_size=%u ready_endpoints=%u` | [source](../source/arm11/main.c) |
-| D35 | DEBUG | `htc_service_valid=%u service_id=%04x status=%u endpoint=%u maximum=%u` | [source](../source/arm11/main.c) |
-| D36 | DEBUG | `channel_check=%u %s header_valid=%u byte0=%02x count=%u payload_bytes=%u expected_bytes=%u` | [source](../source/arm11/main.c) |
-| D37 | DEBUG | `channel_entry_valid=%u index=%u frequency=%u` | [source](../source/arm11/main.c) |
-| D38 | DEBUG | `wmi_command_error_valid=%u command=%04x code=%u` | [source](../source/arm11/main.c) |
-| D39 | DEBUG | `firmware=%s bytes=%lu sha256=%s` | [source](../source/arm11/main.c) |
-| D40 | DEBUG | `endpoint=%u service=%04x maximum=%u debt=%u` | [source](../source/arm11/main.c) |
-| D41 | DEBUG | `channel_index=%u mhz=%u` | [source](../source/arm11/main.c) |
-| D42 | DEBUG | `ap_index=%u mhz=%u rssi=%d privacy_rsn_bits=%u target_match=%u` | [source](../source/arm11/main.c) |
-| D43 | DEBUG | `bad_pmk_test=%u ram_key_substituted=%u expected_auth_rejection=%u` | [source](../source/arm11/main.c) |
-| D44 | DEBUG | `absent_ap_test=%u ram_ssid_substituted=%u known_ap_matches=%lu expected_ap_absence=%u auth_input_skipped=%u` | [source](../source/arm11/main.c) |
-| D45 | DEBUG | `connection_attempted=%u error=%u %s stage=%u %s elapsed_ticks=%lu` | [source](../source/arm11/main.c) |
-| D46 | DEBUG | `wifi_profile=nwm-host-auth1-configured-cipher-match8-directed` | [source](../source/arm11/main.c) |
-| D47 | DEBUG | `mac_seen=%u profile_known=%u selected=%u mhz=%u rssi=%d rsn_caps=%04x compatible=%u` | [source](../source/arm11/main.c) |
-| D48 | DEBUG | `bss_matches=%lu eligible_events=%lu malformed_rsn=%lu unsupported_security=%lu` | [source](../source/arm11/main.c) |
-| D49 | DEBUG | `associated=%u eapol_m1=%u disconnect_submitted=%u control_frames=%lu data_frames=%lu ignored_data=%lu eapol_frames=%lu` | [source](../source/arm11/main.c) |
-| D50 | DEBUG | `wifi_last_command=%04x bytes=%u last_event=%04x bytes=%u transport_error=%u` | [source](../source/arm11/main.c) |
-| D51 | DEBUG | `command_error_valid=%u id=%04x code=%u disconnect_valid=%u reason=%u status=%u bytes=%u` | [source](../source/arm11/main.c) |
-| D52 | DEBUG | `disconnect_full=%u declared_assoc_bytes=%u available_tail_bytes=%u` | [source](../source/arm11/main.c) |
-| D53 | DEBUG | `assoc_bytes=%u beacon_ie_bytes=%u request_bytes=%u response_bytes=%u` | [source](../source/arm11/main.c) |
-| D54 | DEBUG | `data_ep=%u info=%02x bytes=%u ethertype=%04x eapol_version=%u descriptor=%u key_info=%04x key_length=%u key_data_bytes=%u` | [source](../source/arm11/main.c) |
-| D55 | DEBUG | `data_check=%u %s length_present=%u declared=%u available=%u llc_snap=%u snap_valid=%u snap_type=%04x padding=%u` | [source](../source/arm11/main.c) |
-| D56 | DEBUG | `padded_frames=%lu padding_bytes=%lu padded_arp_frames=%lu padded_ip_frames=%lu` | [source](../source/arm11/main.c) |
-| D57 | DEBUG | `unsupported_llc=%lu unsupported_oui=%lu ignored_check=%u ignored_declared=%u ignored_available=%u ignored_llc_snap=%u ignored_padding=%u` | [source](../source/arm11/main.c) |
-| D58 | DEBUG | `rx_polls=%lu rx_poll_ticks=%lu rx_poll_max_ticks=%lu rx_poll_timeouts=%lu` | [source](../source/arm11/main.c) |
-| D59 | DEBUG | `device_nonce=%u entropy_error=%u %s entropy_words=%lu entropy_ticks=%lu plaintext_config=%u` | [source](../source/arm11/main.c) |
-| D60 | DEBUG | `credential_error=%u %s filesystem_error=%lu nonce_reserved=%u nonce_slot=%u passphrase_derived=%u` | [source](../source/arm11/main.c) |
-| D61 | DEBUG | `supplicant=hostap-4c3c58ba96d2 state=%d error=%u %s completed=%u ignored_eapol=%lu` | [source](../source/arm11/main.c) |
-| D62 | DEBUG | `auth_heap_used=%lu auth_heap_high=%lu queued_keys=%lu queued_tx=%lu m2_submitted=%lu` | [source](../source/arm11/main.c) |
-| D63 | DEBUG | `eapol_tx_frames=%lu eapol_tx_body_bytes=%lu group_key_submitted=%lu group_reply_submitted=%lu` | [source](../source/arm11/main.c) |
-| D64 | DEBUG | `group_updates=%lu last_ticks=%lu max_ticks=%lu` | [source](../source/arm11/main.c) |
-| D65 | DEBUG | `keys_ready=%u key_mask=%u m4_submitted=%lu keys_submitted=%lu sync_submitted=%lu` | [source](../source/arm11/main.c) |
-| D66 | DEBUG | `ip_started=%u dhcp_lease=%u dhcp_state=%u dhcp_before_stop=%u dhcp_states_seen=%04x ip_stopped=%u address_cleared=%u` | [source](../source/arm11/main.c) |
-| D67 | DEBUG | `ip_rx_frames=%lu rx_bytes=%lu rx_dropped=%lu tx_queued=%lu tx_submitted=%lu tx_bytes=%lu tx_discarded=%lu tx_full=%lu tx_depth=%u tx_high=%u idle_arp_queued=%lu idle_arp_failed=%lu` | [source](../source/arm11/main.c) |
-| D68 | DEBUG | `arp_received=%lu icmp_received=%lu udp_received=%lu mem_used=%lu mem_high=%lu pbuf_used=%lu pbuf_high=%lu udp_used=%lu timeouts_used=%lu` | [source](../source/arm11/main.c) |
-| D69 | DEBUG | `ftp_sessions=%lu logins=%lu login_failures=%lu commands=%lu malformed=%lu transfers=%lu aborts=%lu fs_errors=%lu stopped=%u` | [source](../source/arm11/main.c) |
-| D70 | DEBUG | `ftp_read=%llu queued=%llu acked=%llu max_fs_ms=%lu skipped_entries=%lu` | [source](../source/arm11/main.c) |
-| D71 | DEBUG | `ftp_writes_configured=%u unlocked=%u uploads=%lu received=%llu written=%llu synced=%llu retained_temps=%lu` | [source](../source/arm11/main.c) |
-| D72 | DEBUG | `attempts=%llu recent=%u rescans=%llu restarts=%llu input_error=%lu` | [source](../source/arm11/main.c) |
-| D73 | DEBUG | `attempt_resource_highwater_scope=boot; ring/fs=attempt recovery_data_discarded=%lu` | [source](../source/arm11/main.c) |
-| D74 | DEBUG | `attempt_timing=%llu kind=%u started_ms=%llu ended_ms=%llu ready_ms=%llu wait_ms=%lu elapsed_ms=%llu` | [source](../source/arm11/main.c) |
-| D75 | DEBUG | `attempt=%llu radio=%u boot=%u session=%u served=%u clean=%u uploads=%lu written=%llu acked=%llu io_errors=%lu retained_temps=%lu` | [source](../source/arm11/main.c) |
-| D76 | DEBUG | `attempt_resources=%llu mem_high=%lu pbuf_high=%lu tcp_high=%lu segments_high=%lu auth_high=%lu rx_ring_high=%lu fs_max_ms=%lu` | [source](../source/arm11/main.c) |
-| D77 | DEBUG | `ftp_rx_buffer_high=%lu rx_refused=%lu rx_retries=%lu write_jobs=%lu write_ms=%llu` | [source](../source/arm11/main.c) |
-| D78 | DEBUG | `tcp_started=%u accepted=%u error=%u %s peer_fin=%u closing=%u done=%u stopped=%u secret_cleared=%u elapsed_ms=%lu` | [source](../source/arm11/main.c) |
-| D79 | DEBUG | `stream_error=%u %s blocks=%lu bytes=%lu elapsed_ms=%lu minimum_ms=%lu done=%u` | [source](../source/arm11/main.c) |
-| D80 | DEBUG | `tcp_received=%lu consumed=%lu queued=%lu acked=%lu refused=%lu busy=%lu pending=%u pending_high=%u` | [source](../source/arm11/main.c) |
-| D81 | DEBUG | `tcp_rx_segments=%lu pcbs_used=%lu pcbs_high=%lu listeners=%lu segments_used=%lu segments_high=%lu` | [source](../source/arm11/main.c) |
-| D82 | DEBUG | `stream_sha256=%s` | [source](../source/arm11/main.c) |
+| D01 | DEBUG | `Diagnostic counters at this checkpoint` | [source](../source/arm11/app_diagnostics.c) |
+| D02 | DEBUG | `build=%s` | [source](../source/arm11/app_diagnostics.c) |
+| D03 | DEBUG | `model=%s` | [source](../source/arm11/app_diagnostics.c) |
+| D04 | DEBUG | `network=%s` | [source](../source/arm11/app_diagnostics.c) |
+| D05 | DEBUG | `authentication=SEE_COUNTERS` | [source](../source/arm11/app_diagnostics.c) |
+| D06 | DEBUG | `ip=SEE_COUNTERS` | [source](../source/arm11/app_diagnostics.c) |
+| D07 | DEBUG | `ftp_writes=SEE_COUNTERS` | [source](../source/arm11/app_diagnostics.c) |
+| D08 | DEBUG | `firmware_profile=ar6014-nwm-11264` | [source](../source/arm11/app_diagnostics.c) |
+| D09 | DEBUG | `config_read_ok=%u export_root_ok_after=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D10 | DEBUG | `input_edges=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D11 | DEBUG | `radio_error=%u %s stage=%u %s elapsed_ticks=%lu quiesced=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D12 | DEBUG | `controller_revision=%04x ports=%04x ocr=%08lx rca=%04x` | [source](../source/arm11/app_diagnostics.c) |
+| D13 | DEBUG | `cccr=%02x sd_revision=%02x caps=%02x functions=%u io_enable=%02x io_ready=%02x irq_enable=%02x bus=%02x` | [source](../source/arm11/app_diagnostics.c) |
+| D14 | DEBUG | `vendor=%04x device=%04x identity_valid=%u common_cis=%06lx f0_max_block=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D15 | DEBUG | `chip_id=%08lx chip_id_valid=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D16 | DEBUG | `commands=%lu cmd52_read_bytes=%lu cmd52_write_bytes=%lu pio_read_bytes=%lu pio_write_bytes=%lu data_commands_ok=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D17 | DEBUG | `last_command=%04x arg=%08lx response=%08lx status=%08lx error_status=%08lx` | [source](../source/arm11/app_diagnostics.c) |
+| D18 | DEBUG | `sdio_cis_speed=%02x cis_max_hz=%lu data_clock_hz=%lu data_clock_reg=%04x data_clock_verified=%u bus_width=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D19 | DEBUG | `sdio_width_attempted=%u width_verified=%u bus_before=%02x bus_after=%02x caps_before=%02x caps_after=%02x host_option=%04x` | [source](../source/arm11/app_diagnostics.c) |
+| D20 | DEBUG | `cis_headers=%u last_address=%06lx id=%02x length=%02x id_valid=%u length_valid=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D21 | DEBUG | `cis_empty_tuples=%u first_empty_address=%06lx first_empty_id=%02x` | [source](../source/arm11/app_diagnostics.c) |
+| D22 | DEBUG | `function=%u interface=%02x extended=%02x cis=%06lx block_size=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D23 | DEBUG | `bootstrap_attempted=%u firmware_io=%lu failed_blob=%u ssid_configured=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D24 | DEBUG | `bootstrap_error=%u %s stage=%u %s elapsed_ticks=%lu ticks_per_ms=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D25 | DEBUG | `verified_blobs=%u expanded_bytes=%lu uploaded_payload_bytes=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D26 | DEBUG | `bmi_version=%08lx type=%lu commands=%lu last_cmd=%lu helper_result=%08lx` | [source](../source/arm11/app_diagnostics.c) |
+| D27 | DEBUG | `board_before=%lu board_after=%lu board_pointer=%08lx` | [source](../source/arm11/app_diagnostics.c) |
+| D28 | DEBUG | `htc_ready=%u wmi_ready=%u wmi_version=%08lx version12=%u version14=%u phy=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D29 | DEBUG | `credit_total=%u available=%u size=%u returned=%lu control_ep=%u max_eps=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D30 | DEBUG | `rx_packets=%lu tx_packets=%lu unknown_events=%lu last_event=%04x length=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D31 | DEBUG | `host_status=%02x cpu_status=%02x error_status=%02x count_status=%02x lookahead_valid=%02x` | [source](../source/arm11/app_diagnostics.c) |
+| D32 | DEBUG | `scan_done=%u status=%lu channels=%u ap_count=%u target_count=%u bss_events=%u overflow=%u rejected_bss=%lu` | Per-scan rejected BSS count; no per-beacon message. [source](../source/arm11/app_diagnostics.c) |
+| D33 | DEBUG | `htc_check=%u %s lookahead=%08lx header_valid=%u header=%08lx control0=%02x control1=%02x` | [source](../source/arm11/app_diagnostics.c) |
+| D34 | DEBUG | `htc_payload_bytes=%u control_valid=%u control_id=%04x ready_valid=%u ready_credits=%u ready_credit_size=%u ready_endpoints=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D35 | DEBUG | `htc_service_valid=%u service_id=%04x status=%u endpoint=%u maximum=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D36 | DEBUG | `channel_check=%u %s header_valid=%u byte0=%02x count=%u payload_bytes=%u expected_bytes=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D37 | DEBUG | `channel_entry_valid=%u index=%u frequency=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D38 | DEBUG | `wmi_command_error_valid=%u command=%04x code=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D39 | DEBUG | `firmware=%s bytes=%lu sha256=%s` | [source](../source/arm11/app_diagnostics.c) |
+| D40 | DEBUG | `endpoint=%u service=%04x maximum=%u debt=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D41 | DEBUG | `channel_index=%u mhz=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D42 | DEBUG | `ap_index=%u mhz=%u rssi=%d privacy_rsn_bits=%u target_match=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D45 | DEBUG | `connection_attempted=%u error=%u %s stage=%u %s elapsed_ticks=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D46 | DEBUG | `wifi_profile=nwm-host-auth1-configured-cipher-match8-directed` | [source](../source/arm11/app_diagnostics.c) |
+| D47 | DEBUG | `mac_seen=%u profile_known=%u selected=%u mhz=%u rssi=%d rsn_caps=%04x compatible=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D48 | DEBUG | `bss_matches=%lu eligible_events=%lu malformed_rsn=%lu unsupported_security=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D49 | DEBUG | `associated=%u eapol_m1=%u disconnect_submitted=%u control_frames=%lu data_frames=%lu ignored_data=%lu eapol_frames=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D50 | DEBUG | `wifi_last_command=%04x bytes=%u last_event=%04x bytes=%u transport_error=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D51 | DEBUG | `command_error_valid=%u id=%04x code=%u disconnect_valid=%u reason=%u status=%u bytes=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D52 | DEBUG | `disconnect_full=%u declared_assoc_bytes=%u available_tail_bytes=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D53 | DEBUG | `assoc_bytes=%u beacon_ie_bytes=%u request_bytes=%u response_bytes=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D54 | DEBUG | `data_ep=%u info=%02x bytes=%u ethertype=%04x eapol_version=%u descriptor=%u key_info=%04x key_length=%u key_data_bytes=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D55 | DEBUG | `data_check=%u %s length_present=%u declared=%u available=%u llc_snap=%u snap_valid=%u snap_type=%04x padding=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D56 | DEBUG | `padded_frames=%lu padding_bytes=%lu padded_arp_frames=%lu padded_ip_frames=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D57 | DEBUG | `unsupported_llc=%lu unsupported_oui=%lu ignored_check=%u ignored_declared=%u ignored_available=%u ignored_llc_snap=%u ignored_padding=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D58 | DEBUG | `rx_polls=%lu rx_poll_ticks=%lu rx_poll_max_ticks=%lu rx_poll_timeouts=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D59 | DEBUG | `device_nonce=%u entropy_error=%u %s entropy_words=%lu entropy_ticks=%lu plaintext_config=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D60 | DEBUG | `credential_error=%u %s filesystem_error=%lu passphrase_derived=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D61 | DEBUG | `supplicant=hostap-4c3c58ba96d2 state=%d error=%u %s completed=%u ignored_eapol=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D62 | DEBUG | `auth_heap_used=%lu auth_heap_high=%lu queued_keys=%lu queued_tx=%lu m2_submitted=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D63 | DEBUG | `eapol_tx_frames=%lu eapol_tx_body_bytes=%lu group_key_submitted=%lu group_reply_submitted=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D64 | DEBUG | `group_updates=%lu last_ticks=%lu max_ticks=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D65 | DEBUG | `keys_ready=%u key_mask=%u m4_submitted=%lu keys_submitted=%lu sync_submitted=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D66 | DEBUG | `ip_started=%u dhcp_lease=%u dhcp_state=%u dhcp_before_stop=%u dhcp_states_seen=%04x ip_stopped=%u address_cleared=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D67 | DEBUG | `ip_rx_frames=%lu rx_bytes=%lu rx_dropped=%lu tx_queued=%lu tx_submitted=%lu tx_bytes=%lu tx_discarded=%lu tx_full=%lu tx_depth=%u tx_high=%u idle_arp_queued=%lu idle_arp_failed=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D68 | DEBUG | `arp_received=%lu icmp_received=%lu udp_received=%lu mem_used=%lu mem_high=%lu pbuf_used=%lu pbuf_high=%lu udp_used=%lu timeouts_used=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D69 | DEBUG | `ftp_sessions=%lu logins=%lu login_failures=%lu commands=%lu malformed=%lu transfers=%lu aborts=%lu fs_errors=%lu stopped=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D70 | DEBUG | `ftp_read=%llu queued=%llu acked=%llu max_fs_ms=%lu skipped_entries=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D71 | DEBUG | `ftp_writes_configured=%u unlocked=%u uploads=%lu received=%llu written=%llu synced=%llu retained_temps=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D72 | DEBUG | `attempts=%llu recent=%u rescans=%llu restarts=%llu input_error=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D73 | DEBUG | `attempt_resource_highwater_scope=boot; ring/fs=attempt recovery_data_discarded=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D74 | DEBUG | `attempt_timing=%llu kind=%u started_ms=%llu ended_ms=%llu ready_ms=%llu wait_ms=%lu elapsed_ms=%llu` | [source](../source/arm11/app_diagnostics.c) |
+| D75 | DEBUG | `attempt=%llu radio=%u boot=%u session=%u served=%u clean=%u uploads=%lu written=%llu acked=%llu io_errors=%lu retained_temps=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D76 | DEBUG | `attempt_resources=%llu mem_high=%lu pbuf_high=%lu tcp_high=%lu segments_high=%lu auth_high=%lu rx_ring_high=%lu fs_max_ms=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D77 | DEBUG | `ftp_rx_buffer_high=%lu rx_refused=%lu rx_retries=%lu write_jobs=%lu write_ms=%llu` | [source](../source/arm11/app_diagnostics.c) |
+| D78 | DEBUG | `tcp_started=%u accepted=%u error=%u %s peer_fin=%u closing=%u done=%u stopped=%u secret_cleared=%u elapsed_ms=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D79 | DEBUG | `stream_error=%u %s blocks=%lu bytes=%lu elapsed_ms=%lu minimum_ms=%lu done=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D80 | DEBUG | `tcp_received=%lu consumed=%lu queued=%lu acked=%lu refused=%lu busy=%lu pending=%u pending_high=%u` | [source](../source/arm11/app_diagnostics.c) |
+| D81 | DEBUG | `tcp_rx_segments=%lu pcbs_used=%lu pcbs_high=%lu listeners=%lu segments_used=%lu segments_high=%lu` | [source](../source/arm11/app_diagnostics.c) |
+| D82 | DEBUG | `stream_sha256=%s` | [source](../source/arm11/app_diagnostics.c) |
 
 ## Display output outside the logger
 
@@ -357,7 +348,7 @@ These have **no severity**, bypass `log_level`, and do not go to the event file.
 | Bottom progress | Stage and numeric result, independent of the chronological filter. |
 | Bottom dashboard | Uptime/heartbeat/keys, IP/port, root/write status, session capacity and transfer counters; overwritten every 250 ms. Memory mode shows stream progress instead. |
 | Bottom retry | Disconnected, offline/recovery pending and writes locked. |
-| Bottom service-end report | SD/root checks, radio/chip/stage/security/transport counters, selected frequency, firmware I/O, WPA2/DHCP or frame checks, GTK counters and closed lease. The displayed IP is private. |
+| Bottom service-end report | SD/root checks, radio/chip/stage/security/transport counters, selected frequency, firmware I/O, authentication/IPv4 or frame checks, GTK counters and closed lease. `Compatible` is the AP/security compatibility flag; `Auth` is the authentication result. The displayed IP is private. |
 | Fatal stop | FAIL STOP, build/stage/reason and photograph instruction; terminal, no recursive SD logging. |
 | Debug heap guards | Invalid heap pointer, corrupted metadata/size, heap underflow/overflow, or backing outside reserved FCRAM. Uses the panic path below; no event level/file record. See [heap guards](../source/arm11/heap_guard.c). |
 | libn3ds panic/assert/exception | CPU/type, build/stage, assertion/message, registers/stack, ARM9 cleanup and power controls. Separate sensitive dump, no event level or file record. |
@@ -450,12 +441,13 @@ blob hashes retain the single WARN documented above.
 
 ## Saved system networks
 
-Source `network`; normal per-output filters apply. SSIDs, BSSIDs, PMKs, passphrases
+Source `network`, emitted by [application network preparation](../source/arm11/app_network.c);
+normal per-output filters apply. SSIDs, BSSIDs, PMKs, passphrases
 and raw save contents are never included.
 
 | Level | Template | Frequency |
 | --- | --- | --- |
-| INFO | `Loaded %u saved network(s) from NAND` | Initial load or full restart |
+| INFO | `Loaded %u saved network(s) from NAND` | Successful cache load; clean radio restarts reuse the cache |
 | WARN | `Skipped %u unsupported or invalid saved network record(s)` | When a successful load skipped records |
 | INFO | `Connecting using saved network slot %u (%s)` | Selected slot and DHCP/static mode after each successful scan |
 | ERROR | `System network loading failed (result %lu); configure an explicit SSID to override` | Terminal input failure |
@@ -468,7 +460,7 @@ recoverable AP-not-found path.
 
 | Message | Level | Trigger |
 | --- | --- | --- |
-| `network: Connecting with WPA2/AES`, `WPA1/TKIP`, `WPA1/AES`, `WPA2/TKIP`, `WEP`, or `Open` | INFO | Each initialized connection attempt; no SSID/key |
+| `network: Connecting with WPA2/AES`, `WPA1/TKIP`, `WPA1/AES`, `WPA2/TKIP`, `WEP`, or `Open` | INFO | [Radio orchestrator](../source/arm11/app_radio.c), each initialized connection attempt; no SSID/key |
 | `network: TKIP integrity failure; disconnected for 60 seconds before retrying` | WARN | Valid firmware MIC-error event and recoverable teardown |
 
 Developer stage names now use `AP SELECT` and `WPA KEYS VERIFIED` for both WPA
@@ -505,11 +497,12 @@ with reason `radio failure`, without overriding filters. This is not periodic
 output. Release has neither the new messages nor the recorder storage. Existing
 DEBUG counters and manual-snapshot semantics are unchanged.
 
-### Historical field names
+### Service and credential labels
 
-Some DEBUG fields and the service-end screen retain historical names such as
-`WPA2_FTP`, `WPA2_TCP_MEMORY`, `WPA2/AES` and `nonce_reserved`/`nonce_slot`. They
-are not proof of the selected security mode or use of a host nonce pool. The
-INFO `Connecting with ...` event reports the configured mode; current credential
-generation uses device entropy. Renaming/removing these stale source labels is
-tracked in [maintenance](MAINTENANCE.md), not claimed complete by this audit.
+The DEBUG snapshot's `network` field is `FTP` or `TCP_MEMORY`, independent of Wi-Fi
+security. The removed negative-test and stored-nonce-slot fields are no longer
+emitted; audit IDs are not renumbered. Device-entropy counters remain available.
+The service-end screen uses `Compatible` for AP/security compatibility and
+`Auth` for the authentication result, covering WPA/WPA2, WEP and Open. Neither
+field identifies a protocol or cipher. The INFO `Connecting with ...` event
+reports the configured security mode.

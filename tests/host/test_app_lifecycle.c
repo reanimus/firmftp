@@ -13,6 +13,18 @@ static unsigned test_keys;
 #undef main
 #undef ftp_server_result
 
+static bool initialize_network_authentication(void) {
+  const AppRadio app = radio_context();
+  return app_radio_authenticate(&app);
+}
+static bool prepare_selected_credentials(const SavedNetwork *selected) {
+  const AppNetworkHooks hooks = network_hooks();
+  return app_network_select(&network, selected, &hooks);
+}
+static const RadioScanPlan *network_scan_plan(void) {
+  return app_network_scan_plan(&network);
+}
+
 EventLog runtime_log;
 const char *platform_stage;
 static FtpResult test_ftp;
@@ -20,6 +32,8 @@ static FtpConfig native_config;
 static bool storage_safe = true, logger_busy;
 static FtpIo test_storage;
 static unsigned unlocks, opens, root_loads, saved_loads;
+static unsigned logger_pauses, credential_loads;
+static uint32_t saved_load_error;
 static uint32_t test_clock;
 static Result read_error, close_error;
 static const char *configuration =
@@ -61,6 +75,7 @@ bool log_native_storage_busy(void) {
   return logger_busy;
 }
 void log_native_pause(void) {
+  ++logger_pauses;
 }
 void log_native_resume(void) {
 }
@@ -118,6 +133,10 @@ uint32_t saved_networks_load_native(const char *path,
                                     bool (*cancel)(void)) {
   (void)path;
   ++saved_loads;
+  memset(out, 0, sizeof(*out));
+  if (saved_load_error) {
+    return saved_load_error;
+  }
   if (cancel && cancel()) {
     return 1;
   }
@@ -147,10 +166,11 @@ WifiCredentialError wifi_load_credentials_native(const WifiConfig *config,
                                                  WifiCredentialResult *result,
                                                  bool (*cancel)(void)) {
   assert(cancel == pump);
+  ++credential_loads;
   uint32_t seed = 42;
-  WifiNonceIo nonce = {.ticks = credential_ticks,
-                       .cancel = credential_cancel,
-                       .ticks_per_ms = 1};
+  WifiCredentialIo nonce = {.ticks = credential_ticks,
+                            .cancel = credential_cancel,
+                            .ticks_per_ms = 1};
   WifiEntropyIo entropy = {
       &seed, entropy_read, credential_ticks, credential_cancel, 1};
   return wifi_inline_credentials(
@@ -199,24 +219,25 @@ static void input_priority(void) {
 static void reload_ownership(void) {
   opens = root_loads = 0;
   storage_safe = false;
-  memset(&settings, 0xa5, sizeof(settings));
-  FirmftpConfig before = settings;
+  memset(&network.settings, 0xa5, sizeof(network.settings));
+  FirmftpConfig before = network.settings;
   assert(!reload_settings());
   assert(!opens && !root_loads &&
-         !memcmp(&settings, &before, sizeof(settings)));
+         !memcmp(&network.settings, &before, sizeof(network.settings)));
   storage_safe = true;
   logger_busy = true;
   assert(!reload_settings() && !opens && !root_loads);
-  assert(!memcmp(&settings, &before, sizeof(settings)));
+  assert(!memcmp(&network.settings, &before, sizeof(network.settings)));
   logger_busy = false;
-  memset(&settings, 0, sizeof(settings));
+  memset(&network.settings, 0, sizeof(network.settings));
   assert(reload_settings());
   assert(opens == 1 && root_loads == 1);
   assert(all_zero(io_buffer, sizeof(io_buffer)));
-  assert(all_zero(settings.passphrase, sizeof(settings.passphrase)));
-  assert(all_zero(&settings.ftp, sizeof(settings.ftp)));
-  assert(!all_zero(material.pmk, sizeof(material.pmk)));
-  wifi_secret_clear(&material, sizeof(material));
+  assert(all_zero(network.settings.passphrase,
+                  sizeof(network.settings.passphrase)));
+  assert(all_zero(&network.settings.ftp, sizeof(network.settings.ftp)));
+  assert(!all_zero(network.material.pmk, sizeof(network.material.pmk)));
+  wifi_secret_clear(&network.material, sizeof(network.material));
   // Failed reads/closes cannot reach a replacement storage owner.
   for (unsigned error = 0; error < 2; ++error) {
     read_error = error == 0 ? 1 : 0;
@@ -235,9 +256,7 @@ static void reload_ownership(void) {
   reset_input();
 }
 static void history_accounting(void) {
-  attempt_count = attempt_kept = 0;
-  total_uploads = total_transfers = total_written = total_synced = total_acked =
-      0;
+  memset(&lifecycle, 0, sizeof(lifecycle));
   memset(&test_ftp, 0, sizeof(test_ftp));
   test_ftp.stopped = true;
   test_ftp.uploads = 2;
@@ -247,23 +266,27 @@ static void history_accounting(void) {
   test_ftp.acked = 200;
   unsigned served = 0;
   for (unsigned i = 0; i < RECOVERY_RECORDS * 3 + 1; ++i) {
-    attempt_started = i;
+    app_lifecycle_begin(&lifecycle, i, RECOVERY_RESCAN, 1000);
     elapsed_ticks = i + 1;
-    attempt_served = i % 3 == 0;
-    served += attempt_served;
+    if (i % 3 == 0) {
+      assert(app_lifecycle_online(&lifecycle, i));
+      ++served;
+    }
     assert(record_attempt());
-    assert(attempt_count == i + 1);
-    assert(attempt_kept ==
+    assert(lifecycle.count == i + 1);
+    assert(lifecycle.kept ==
            (i + 1 < RECOVERY_RECORDS ? i + 1 : RECOVERY_RECORDS));
-    for (unsigned j = 0; j < attempt_kept; ++j) {
-      unsigned id = i + 1 - attempt_kept + j;
-      const Attempt *record = recent_attempt(j);
+    for (unsigned j = 0; j < lifecycle.kept; ++j) {
+      unsigned id = i + 1 - lifecycle.kept + j;
+      const AppAttemptRecord *record = app_lifecycle_recent(&lifecycle, j);
       assert(record->started == id && record->ended == id + 1);
       assert(record->ftp.uploads == (id % 3 == 0 ? 2 : 0));
     }
-    assert(total_uploads == served * 2 && total_transfers == served * 3);
-    assert(total_written == served * 100 && total_synced == served * 90);
-    assert(total_acked == served * 200);
+    assert(lifecycle.completed.uploads == served * 2 &&
+           lifecycle.completed.transfers == served * 3);
+    assert(lifecycle.completed.written == served * 100 &&
+           lifecycle.completed.synced == served * 90);
+    assert(lifecycle.completed.acked == served * 200);
   }
 }
 static void saved_credential_handoff(void) {
@@ -271,7 +294,7 @@ static void saved_credential_handoff(void) {
       WIFI_SECURITY_WPA2_AES, WIFI_SECURITY_WEP, WIFI_SECURITY_OPEN};
   for (unsigned mode = 0; mode < sizeof(modes) / sizeof(modes[0]); ++mode) {
     reset_input();
-    memset(&settings, 0, sizeof(settings));
+    memset(&network.settings, 0, sizeof(network.settings));
     memset(&system_profiles, 0, sizeof(system_profiles));
     system_profiles.count = 1;
     SavedNetwork *profile = &system_profiles.networks[0];
@@ -285,16 +308,16 @@ static void saved_credential_handoff(void) {
     profile->ip = (NetIpConfig){.manual = true,
                                 .address = {192, 0, 2, 42},
                                 .netmask = {255, 255, 255, 0}};
-    saved_networks_loaded = false;
-    wifi_config = settings.wifi;
+    network.saved_loaded = false;
+    network.wifi = network.settings.wifi;
     unsigned loads = saved_loads;
     assert(prepare_network_credentials() && saved_loads == loads + 1);
-    assert(all_zero(&material, sizeof(material)));
+    assert(all_zero(&network.material, sizeof(network.material)));
     const RadioScanPlan *plan = network_scan_plan();
     assert(plan->count == 1 &&
-           plan->networks[0] == &saved_networks.networks[0].wifi);
+           plan->networks[0] == &network.saved.networks[0].wifi);
     // Native scan observer selects from the persistent owner, not stack data.
-    wifi_prepare(&connection, &wifi_config);
+    wifi_prepare(&connection, &network.wifi);
     uint8_t beacon[64] = {4, 16, 0x6c, 9, 1};  // BSS, 2412 MHz.
     beacon[6] = 0xd6;
     beacon[7] = 0xff;  // -42 dBm.
@@ -304,19 +327,21 @@ static void saved_credential_handoff(void) {
     beacon[31] = 3;
     memcpy(beacon + 32, "AP!", 3);
     size_t bytes = 35 + wifi_security_ie(modes[mode], beacon + 35);
-    observe_networks(&connection, beacon, bytes);
-    assert(saved_networks.selected == 0 && connection.result.selected);
-    SavedNetworks cache = saved_networks;
-    assert(prepare_selected_credentials(&saved_networks.networks[0]));
-    assert(!memcmp(&saved_networks, &cache, sizeof(cache)));
-    assert(!memcmp(&settings.ip, &profile->ip, sizeof(settings.ip)));
-    assert(wifi_config.security == modes[mode]);
+    saved_networks_observe(&network.saved, &connection, beacon, bytes);
+    assert(network.saved.selected == 0 && connection.result.selected);
+    SavedNetworks cache = network.saved;
+    assert(prepare_selected_credentials(&network.saved.networks[0]));
+    assert(!memcmp(&network.saved, &cache, sizeof(cache)));
+    assert(!memcmp(
+        &network.settings.ip, &profile->ip, sizeof(network.settings.ip)));
+    assert(network.wifi.security == modes[mode]);
     // Mutation of the borrowed input cannot change the retained material.
-    memset(saved_networks.networks[0].pmk, 0, sizeof(profile->pmk));
-    memset(saved_networks.networks[0].wep_key, 0, sizeof(profile->wep_key));
-    firmftp_config_clear_key(&settings);
+    memset(network.saved.networks[0].pmk, 0, sizeof(profile->pmk));
+    memset(network.saved.networks[0].wep_key, 0, sizeof(profile->wep_key));
+    firmftp_config_clear_key(&network.settings);
     assert(initialize_network_authentication());
-    assert(all_zero(&material, sizeof(material)) && connection.ip_seed);
+    assert(all_zero(&network.material, sizeof(network.material)) &&
+           connection.ip_seed);
     assert(connection.auth == &authentication && connection.ip_enabled);
     assert(!memcmp(&connection.ip_config, &profile->ip, sizeof(profile->ip)));
     if (modes[mode] == WIFI_SECURITY_WEP) {
@@ -334,34 +359,258 @@ static void saved_credential_handoff(void) {
     }
     wifi_auth_clear(&authentication);
     net_ip_stop();
-    saved_networks = cache;
-    saved_networks.failure_order[0] = 1;
+    network.saved = cache;
+    network.saved.failure_order[0] = 1;
     // A rescan keeps cached credentials/failure order and resets selection.
     assert(prepare_network_credentials() && saved_loads == loads + 1);
-    assert(saved_networks.selected == saved_networks.count);
-    assert(saved_networks.failure_order[0] == 1);
+    assert(network.saved.selected == network.saved.count);
+    assert(network.saved.failure_order[0] == 1);
     assert(!memcmp(
-        saved_networks.networks, cache.networks, sizeof(cache.networks)));
+        network.saved.networks, cache.networks, sizeof(cache.networks)));
     // Cancellation during device entropy acquisition erases the copied key.
     test_keys = KEY_START;
-    assert(!prepare_selected_credentials(&saved_networks.networks[0]));
-    assert(all_zero(&material, sizeof(material)));
+    assert(!prepare_selected_credentials(&network.saved.networks[0]));
+    assert(all_zero(&network.material, sizeof(network.material)));
     reset_input();
     // Invalid material cannot leave an initialized owner or retained secrets.
-    memset(&material, 0xa5, sizeof(material));
-    memset(material.nonce, 0, sizeof(material.nonce));
+    memset(&network.material, 0xa5, sizeof(network.material));
+    memset(network.material.nonce, 0, sizeof(network.material.nonce));
     assert(!initialize_network_authentication());
     assert(!authentication.result.initialized &&
-           all_zero(&material, sizeof(material)));
+           all_zero(&network.material, sizeof(network.material)));
     // Replacing saved selection with explicit INI settings drops the cache.
     assert(reload_settings());
-    assert(!saved_networks_loaded &&
-           all_zero(&saved_networks, sizeof(saved_networks)));
+    assert(!network.saved_loaded &&
+           all_zero(&network.saved, sizeof(network.saved)));
     plan = network_scan_plan();
-    assert(plan->count == 1 && plan->networks[0] == &wifi_config);
+    assert(plan->count == 1 && plan->networks[0] == &network.wifi);
     assert(saved_loads == loads + 1);
-    wifi_secret_clear(&material, sizeof(material));
+    wifi_secret_clear(&network.material, sizeof(network.material));
   }
+}
+
+static void network_configuration_lifetimes(void) {
+  reset_input();
+  memset(&network, 0, sizeof(network));
+  // A failed system load cannot prepare credentials or mark a usable cache.
+  memset(&network.material, 0xa5, sizeof(network.material));
+  unsigned loads = saved_loads;
+  unsigned pauses = logger_pauses;
+  unsigned credentials = credential_loads;
+  saved_load_error = 123;
+  assert(!prepare_network_credentials());
+  assert(saved_loads == loads + 1 && logger_pauses == pauses + 1);
+  assert(credential_loads == credentials && !network.saved_loaded);
+  assert(network.saved_error == saved_load_error);
+  assert(network.credentials.error == WIFI_CREDENTIAL_IO &&
+         network.credentials.filesystem_error == saved_load_error);
+  assert(all_zero(&network.material, sizeof(network.material)));
+  assert(all_zero(&network.saved, sizeof(network.saved)));
+  assert(!strcmp(platform_stage, "FAIL SYSTEM NETWORKS"));
+
+  // All six saved records fit the persistent scan plan. Loading the cache
+  // does not obtain device entropy until the scan has selected a profile.
+  saved_load_error = 0;
+  memset(&system_profiles, 0, sizeof(system_profiles));
+  system_profiles.count = SAVED_NETWORK_MAX;
+  for (unsigned i = 0; i < SAVED_NETWORK_MAX; ++i) {
+    system_profiles.networks[i].wifi.ssid_length = 1;
+    system_profiles.networks[i].wifi.ssid[0] = 'A' + i;
+  }
+  assert(prepare_network_credentials());
+  assert(network.saved_loaded && !network.saved_error);
+  assert(credential_loads == credentials);
+  const RadioScanPlan *plan = network_scan_plan();
+  assert(plan == &network.scan_plan && plan->count == SAVED_NETWORK_MAX);
+  for (unsigned i = 0; i < plan->count; ++i) {
+    assert(plan->networks[i] == &network.saved.networks[i].wifi);
+  }
+  // Explicit WEP and raw-PMK inputs bypass NAND even if loading it would fail.
+  // Per-attempt material owns the key before the INI secrets are discarded.
+  saved_load_error = 123;
+  const WifiSecurity modes[] = {WIFI_SECURITY_WEP, WIFI_SECURITY_WPA2_AES};
+  loads = saved_loads;
+  for (unsigned i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+    network.settings.wifi = (WifiConfig){.ssid_length = 1,
+                                         .ssid = {'E'},
+                                         .security = modes[i],
+                                         .wep_key_size = 13};
+    network.wifi = network.settings.wifi;
+    network.settings.raw_pmk = modes[i] != WIFI_SECURITY_WEP;
+    memset(network.settings.pmk, 0x5a, sizeof(network.settings.pmk));
+    memset(network.settings.wep_key, 0x5a, sizeof(network.settings.wep_key));
+    assert(prepare_network_credentials());
+    assert(saved_loads == loads && !network.saved_loaded);
+    assert(all_zero(&network.saved, sizeof(network.saved)));
+    firmftp_config_clear_key(&network.settings);
+    const uint8_t *key = modes[i] == WIFI_SECURITY_WEP
+                             ? network.material.wep_key
+                             : network.material.pmk;
+    for (unsigned j = 0; j < (modes[i] == WIFI_SECURITY_WEP ? 13u : 32u); ++j) {
+      assert(key[j] == 0x5a);
+    }
+  }
+  // Terminal cache erasure does not erase the independent error evidence or
+  // material owner; the native auth handoff/exit must still clear that owner.
+  network.saved = system_profiles;
+  network.saved_loaded = true;
+  network.saved_error = 456;
+  app_network_forget_saved(&network);
+  assert(!network.saved_loaded &&
+         all_zero(&network.saved, sizeof(network.saved)));
+  assert(network.saved_error == 456 && network.material.pmk[0] == 0x5a);
+  wifi_secret_clear(&network, sizeof(network));
+  saved_load_error = 0;
+}
+
+// Exercise native counter capture and the production formatter together. The
+// file FIFO is inspected without driving storage, so snapshots cannot hide
+// protocol work or accidentally rely on file polling to complete.
+static LogFile diagnostic_file;
+static char diagnostic_scrollback[65536];
+static char diagnostic_text[65536];
+static unsigned diagnostic_drains;
+
+static bool diagnostic_drain(void *context) {
+  (void)context;
+  ++diagnostic_drains;
+  return false;
+}
+
+static void diagnostic_reset(LogLevel display, LogLevel file) {
+  event_log_init(
+      &runtime_log, 1234, diagnostic_scrollback, sizeof(diagnostic_scrollback));
+  event_log_levels(&runtime_log, display, file);
+  const LogIo io = {.drain = diagnostic_drain};
+  log_file_init(&diagnostic_file, &runtime_log, &io, true, 0);
+  diagnostic_drains = 0;
+}
+
+static const char *diagnostic_output(void) {
+  assert(diagnostic_file.queued < sizeof(diagnostic_text));
+  memcpy(diagnostic_text, diagnostic_file.queue, diagnostic_file.queued);
+  diagnostic_text[diagnostic_file.queued] = '\0';
+  assert(!runtime_log.diagnostics && !runtime_log.diagnostics_forced);
+  assert(!diagnostic_drains);
+  return diagnostic_text;
+}
+
+static void diagnostic_snapshots(void) {
+  reset_input();
+  memset(&transport, 0, sizeof(transport));
+  memset(&connection, 0, sizeof(connection));
+  memset(&firmware, 0, sizeof(firmware));
+  memset(&authentication, 0, sizeof(authentication));
+  memset(&network.credentials, 0, sizeof(network.credentials));
+  memset(&sdio_result, 0, sizeof(sdio_result));
+  // Evicted history must not trim boot totals. The live service must be added
+  // once while running, but excluded after its counters have been accumulated.
+  memset(&lifecycle, 0, sizeof(lifecycle));
+  for (unsigned i = 0; i < RECOVERY_RECORDS + 4; ++i) {
+    app_lifecycle_begin(&lifecycle, i, RECOVERY_STOP, 0);
+    elapsed_ticks = i + 10;
+    (void)record_attempt();
+  }
+  lifecycle.completed.uploads = 100;
+  lifecycle.completed.transfers = 200;
+  lifecycle.completed.written = 300;
+  lifecycle.completed.synced = 400;
+  lifecycle.completed.acked = 500;
+  test_ftp = (FtpResult){.running = true,
+                         .uploads = 2,
+                         .transfers = 3,
+                         .written = 4,
+                         .synced = 5,
+                         .acked = 6};
+  // Diagnostic views expose predicates, never authentication buffers or SSIDs.
+  strcpy((char *)authentication.secret.pmk, "private-pmk-sentinel");
+  strcpy((char *)network.wifi.ssid, "private-ssid-sentinel");
+  network.wifi.ssid_length = 21;
+  sdio_result.vendor = 0x271;
+  sdio_result.device = 0x201;
+  sdio_result.identity_valid = true;
+  native_config.writes = native_config.unlocked = true;
+
+  diagnostic_reset(LOG_ERROR, LOG_ERROR);
+  log_diagnostics("exit", false);
+  assert(!diagnostic_file.queued && !runtime_log.next);
+  diagnostic_output();
+
+  diagnostic_reset(LOG_INFO, LOG_INFO);
+  log_diagnostics("exit", false);
+  const char *text = diagnostic_output();
+  assert(strstr(text,
+                "uploads 102, transfers 203; written 304 B, synced 405 B, "
+                "download ACKed 506 B"));
+  assert(!strstr(text, "[D]") && !strstr(text, "details:"));
+  test_ftp.running = false;
+  diagnostic_reset(LOG_INFO, LOG_INFO);
+  log_diagnostics("exit", false);
+  text = diagnostic_output();
+  assert(strstr(text,
+                "uploads 100, transfers 200; written 300 B, synced 400 B, "
+                "download ACKed 500 B"));
+
+  diagnostic_reset(LOG_ERROR, LOG_DEBUG);
+  log_diagnostics("exit", false);
+  text = diagnostic_output();
+  assert(!runtime_log.next);  // File DEBUG must not promote display ERROR.
+  assert(strstr(text, "BEGIN detailed diagnostics: exit"));
+  assert(strstr(text, "vendor=0271 device=0201 identity_valid=1"));
+  assert(strstr(text, "ftp_writes_configured=1 unlocked=1"));
+  assert(!strstr(text, "private-pmk-sentinel"));
+  assert(!strstr(text, "private-ssid-sentinel"));
+  assert(strstr(text, "network=FTP"));
+  assert(!strstr(text, "bad_pmk_test=") && !strstr(text, "absent_ap_test="));
+  assert(!strstr(text, "nonce_reserved=") && !strstr(text, "nonce_slot="));
+  const char *first = strstr(text, "attempt_timing=4 ");
+  const char *last = strstr(text, "attempt_timing=19 ");
+  assert(first && last && first < last);
+  assert(!strstr(text, "attempt_timing=3 "));
+  assert(strstr(text, "END detailed diagnostics: exit"));
+
+  diagnostic_reset(LOG_ERROR, LOG_ERROR);
+  log_diagnostics("L+R buttons", true);
+  text = diagnostic_output();
+  assert(runtime_log.next &&
+         strstr(text, "END detailed diagnostics: L+R buttons"));
+  uint64_t queued = diagnostic_file.queued;
+  log_diagnostics("exit", false);
+  assert(diagnostic_file.queued == queued);  // Forced levels did not persist.
+  assert(event_log_diagnostics_begin(&runtime_log, false));
+  log_diagnostics("nested", true);
+  assert(diagnostic_file.queued == queued && runtime_log.diagnostics);
+  event_log_diagnostics_end(&runtime_log);
+
+  // Invalid borrowed firmware data terminates details with a warning, while
+  // still ending the snapshot so the next explicit request can succeed.
+  diagnostic_reset(LOG_DEBUG, LOG_DEBUG);
+  transport.result.verified_blobs = 1;
+  log_diagnostics("hash failure", false);
+  text = diagnostic_output();
+  assert(strstr(
+      text, "[W] diagnostics: Some diagnostic fields could not be formatted"));
+  assert(strstr(text, "END detailed diagnostics: hash failure"));
+  assert(!strstr(text, "connection_attempted="));
+  static const uint8_t blob[] = "abc";
+  firmware.data[0] = blob;
+  firmware.size[0] = sizeof(blob) - 1;
+  diagnostic_reset(LOG_DEBUG, LOG_DEBUG);
+  log_diagnostics("hash success", false);
+  text = diagnostic_output();
+  assert(strstr(
+      text,
+      "sha256="
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+  assert(strstr(text, "END detailed diagnostics: hash success"));
+  assert(!strstr(text, "[W]"));
+
+  diagnostic_reset(LOG_ERROR, LOG_DEBUG);
+  diagnostic_file.queued = LOG_QUEUE;
+  log_diagnostics("queue full", false);
+  assert(diagnostic_file.queued == LOG_QUEUE);
+  assert(runtime_log.diagnostic_file_dropped && !runtime_log.diagnostics);
+  assert(!diagnostic_drains);
 }
 
 int main(void) {
@@ -371,7 +620,9 @@ int main(void) {
   input_priority();
   history_accounting();
   saved_credential_handoff();
+  network_configuration_lifetimes();
+  diagnostic_snapshots();
   puts(
       "Native lifecycle: stop priority, reload ownership, evicted-history "
-      "totals and saved credential handoff PASS");
+      "totals, saved credential handoff and diagnostic snapshots PASS");
 }

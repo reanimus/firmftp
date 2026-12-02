@@ -17,11 +17,12 @@ class ServiceLog(unittest.TestCase):
                 names += re.search(r'const char \*' + prefix + '_' + suffix + r'_name\([^)]*\)\s*\{.*?^\}', source, re.S | re.M).group() + '\n'
         main = (ROOT / 'source/arm11/main.c').read_text()
         stages = main[main.index('static void stage_level('):main.index('static const char *model_name(')]
-        callbacks = main[main.index('static void radio_stage('):main.index('static RadioError wifi_control(')]
+        callbacks = main[main.index('static void radio_stage('):main.index('// Native progress, logging')]
         program = r'''
 #include <assert.h>
 #include <string.h>
 #include "service_log.h"
+#include "app_lifecycle.h"
 #include "net_ip.h"
 static const NetIpResult ip={.lease={192,0,2,1}};
 const NetIpResult *net_ip_result(void) {return &ip;}
@@ -30,9 +31,8 @@ const FtpConfig *ftp_native_config(void) {return &config;}
 static EventLog runtime_log;
 static char history[32768],view[22][513];
 static const char *platform_stage;
-static bool attempt_served;
-static uint64_t attempt_ready,elapsed_ticks;
-static Recovery recovery;
+static uint64_t elapsed_ticks;
+static AppLifecycle lifecycle;
 static unsigned platform_ticks_per_ms(void) {return 1;}
 static void ee_printf(const char *format,...) {(void)format;}
 ''' + names + stages + callbacks + r'''
@@ -55,9 +55,9 @@ int main(void) {
  preflight_stage(FTP_SERVING);assert(contains("[I] network: Connected; FTP service ready at 192.0.2.1:2121"));
  log_export_root(config.root);assert(contains("[I] FTP: Export directory: sd:/Shared files/"));
  uint64_t count=runtime_log.next;preflight_stage(WIFI_GROUP_UPDATE);preflight_stage(FTP_SERVING);assert(runtime_log.next==count);
- reset(LOG_INFO);attempt_served=false;strcpy(config.root,"sd:/");log_export_root(config.root);
+ reset(LOG_INFO);lifecycle.current.served=false;strcpy(config.root,"sd:/");log_export_root(config.root);
  assert(contains("[W] FTP: Export root may expose configuration, logs or boot files"));
- reset(LOG_ERROR);attempt_served=false;log_export_root(config.root);preflight_stage(FTP_SERVING);assert(!runtime_log.next);
+ reset(LOG_ERROR);lifecycle.current.served=false;log_export_root(config.root);preflight_stage(FTP_SERVING);assert(!runtime_log.next);
  reset(LOG_DEBUG);preflight_stage(WIFI_EAPOL_WAIT);assert(contains("[D] state: EAPOL WAIT"));
  reset(LOG_INFO);stage("FAIL merely a label",1);assert(!runtime_log.next);
  stage_error("Invalid configuration",200);assert(contains("[E] state: Invalid configuration"));
@@ -117,5 +117,5 @@ int main(void) {
                             '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-I' + str(ROOT / 'include'),
                             '-I' + str(ROOT / 'libraries/mbedtls-sha1/include'), '-DMBEDTLS_CONFIG_FILE="wifi_crypto_config.h"', str(c),
                             str(ROOT / 'source/service_log.c'), str(ROOT / 'source/ftp/ftp_config.c'), str(ROOT / 'source/event_log.c'),
-                            str(ROOT / 'source/network/recovery.c'), '-o', str(exe)], check=True)
+                            str(ROOT / 'source/network/recovery.c'), str(ROOT / 'source/arm11/app_lifecycle.c'), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)

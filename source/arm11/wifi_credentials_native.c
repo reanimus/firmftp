@@ -55,7 +55,7 @@ WifiCredentialError wifi_load_credentials_native(
     WifiCredentialResult *credential_result,
     bool (*cancel)(void)) {
   Context c = {cancel};
-  const WifiNonceIo io = {&c, NULL, ticks, cancelled, platform_ticks_per_ms()};
+  const WifiCredentialIo io = {&c, ticks, cancelled, platform_ticks_per_ms()};
   const WifiEntropyIo entropy_io = {
       &c, read_random, ticks, cancelled, platform_ticks_per_ms()};
   return wifi_inline_credentials(

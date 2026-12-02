@@ -8,32 +8,13 @@
 
 typedef struct {
   unsigned calls;
-  unsigned used;
   unsigned fail;
   uint32_t clock;
-  uint32_t step;
   bool cancel;
-  bool after;
   unsigned polls;
   unsigned cancel_at;
   uint32_t tick_step;
 } Fake;
-
-static WifiReserveResult reserve(void *ctx,
-                                 const uint8_t id[16],
-                                 unsigned slot) {
-  Fake *f = ctx;
-  assert(slot == f->calls && id[0] == 1);
-  ++f->calls;
-  f->clock += f->step;
-  if (f->after) {
-    f->cancel = true;
-  }
-  if (f->fail) {
-    return WIFI_RESERVE_ERROR;
-  }
-  return slot < f->used ? WIFI_ALREADY_USED : WIFI_RESERVED;
-}
 
 static uint32_t ticks(void *ctx) {
   Fake *f = ctx;
@@ -78,6 +59,8 @@ static void fixture(uint8_t p[WIFI_AUTH_FILE_SIZE]) {
   checksum(p);
 }
 
+static bool device_word(void *ctx, unsigned lane, uint32_t *out);
+
 static void plaintext(void) {
   static const uint8_t expected[32] = {
       0xf4, 0x2c, 0x6f, 0xc5, 0x2d, 0xf0, 0xeb, 0xef, 0x9e, 0xbb, 0x4b,
@@ -93,17 +76,36 @@ static void plaintext(void) {
   WifiConfig c = {.ssid_length = 4};
   memcpy(c.ssid, "IEEE", 4);
   Fake f = {.clock = UINT32_MAX - 20, .tick_step = 1};
-  WifiNonceIo io = {&f, reserve, ticks, cancel, 1};
+  WifiCredentialIo io = {&f, ticks, cancel, 1};
+  Fake device = {0};
+  WifiEntropyIo entropy = {&device, device_word, ticks, cancel, 1};
   WifiAuthMaterial out;
   WifiCredentialResult r;
   assert(wifi_authfile_valid(p, sizeof(p), &c));
-  assert(wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r) ==
+  assert(wifi_device_credentials(
+             p, sizeof(p), &c, NULL, 0, &io, &entropy, &out, &r) ==
              WIFI_CREDENTIAL_PASSPHRASE &&
          !f.calls);
-  assert(!wifi_take_credentials(
-      p, sizeof(p), &c, (const uint8_t *)"password\r\n", 10, &io, &out, &r));
-  assert(r.passphrase_derived && r.reserved && !memcmp(out.pmk, expected, 32) &&
-         out.nonce[0] == 1);
+  assert(!wifi_device_credentials(p,
+                                  sizeof(p),
+                                  &c,
+                                  (const uint8_t *)"password\r\n",
+                                  10,
+                                  &io,
+                                  &entropy,
+                                  &out,
+                                  &r));
+  assert(r.passphrase_derived && r.device_nonce &&
+         !memcmp(out.pmk, expected, 32) && memcmp(out.nonce, p + 92, 32));
+  io.ticks_per_ms = UINT32_MAX;
+  assert(wifi_derive_pmk((const uint8_t *)"password",
+                         8,
+                         c.ssid,
+                         c.ssid_length,
+                         &io,
+                         out.pmk) == WIFI_CREDENTIAL_ARGUMENT);
+  assert(zero(out.pmk, sizeof(out.pmk)));
+  io.ticks_per_ms = 1;
   // Longest input, spaces retained, optional newline; reject every control,
   // non-ASCII, extra line, bare CR and 64-byte input (not a raw-hex key).
   uint8_t text[66];
@@ -131,20 +133,28 @@ static void plaintext(void) {
   assert(!wifi_passphrase_length(text, 10, &n));
   for (unsigned at = 1; at <= 259; at += 43) {
     f = (Fake){.cancel_at = at};
-    assert(
-        wifi_take_credentials(
-            p, sizeof(p), &c, (const uint8_t *)"password", 8, &io, &out, &r) ==
-        WIFI_CREDENTIAL_CANCELLED);
+    assert(wifi_device_credentials(p,
+                                   sizeof(p),
+                                   &c,
+                                   (const uint8_t *)"password",
+                                   8,
+                                   &io,
+                                   &entropy,
+                                   &out,
+                                   &r) == WIFI_CREDENTIAL_CANCELLED);
     assert(zero(&out, sizeof(out)) && !r.passphrase_derived);
-    if (at > 2) {
-      assert(r.reserved);
-    }
   }
   f = (Fake){.tick_step = 1000};
-  assert(wifi_take_credentials(
-             p, sizeof(p), &c, (const uint8_t *)"password", 8, &io, &out, &r) ==
-         WIFI_CREDENTIAL_TIMEOUT);
-  assert(r.reserved && !r.passphrase_derived && zero(&out, sizeof(out)));
+  assert(wifi_device_credentials(p,
+                                 sizeof(p),
+                                 &c,
+                                 (const uint8_t *)"password",
+                                 8,
+                                 &io,
+                                 &entropy,
+                                 &out,
+                                 &r) == WIFI_CREDENTIAL_TIMEOUT);
+  assert(!r.passphrase_derived && zero(&out, sizeof(out)));
   p[60] = 1;
   checksum(p);
   assert(!wifi_authfile_valid(p, sizeof(p), &c)); /* No silent fallback PMK. */
@@ -152,9 +162,15 @@ static void plaintext(void) {
   c.ssid_length = 3;
   memcpy(c.ssid, "AP!", 3);
   f = (Fake){0};
-  assert(wifi_take_credentials(
-             p, sizeof(p), &c, (const uint8_t *)"password", 8, &io, &out, &r) ==
-         WIFI_CREDENTIAL_ARGUMENT);
+  assert(wifi_device_credentials(p,
+                                 sizeof(p),
+                                 &c,
+                                 (const uint8_t *)"password",
+                                 8,
+                                 &io,
+                                 &entropy,
+                                 &out,
+                                 &r) == WIFI_CREDENTIAL_ARGUMENT);
   assert(!f.calls && zero(&out, sizeof(out)));
 }
 
@@ -167,7 +183,7 @@ static bool device_word(void *ctx, unsigned lane, uint32_t *out) {
 
 static void device_credentials(void) {
   Fake f = {0}, e = {0};
-  WifiNonceIo io = {&f, reserve, ticks, cancel, 1};
+  WifiCredentialIo io = {&f, ticks, cancel, 1};
   WifiEntropyIo entropy = {&e, device_word, ticks, cancel, 1};
   WifiConfig c = {.ssid_length = 4, .plaintext_credentials = true};
   memcpy(c.ssid, "IEEE", 4);
@@ -179,7 +195,7 @@ static void device_credentials(void) {
   assert(!wifi_derive_pmk(
       (const uint8_t *)"password", 8, c.ssid, 4, &io, expected));
   assert(!memcmp(out.pmk, expected, 32) && r.device_nonce &&
-         r.passphrase_derived && !r.reserved && r.slot == 255);
+         r.passphrase_derived);
   assert(e.calls == 64 && !f.calls && !zero(out.nonce, 32));
   e = (Fake){.fail = 1};
   assert(wifi_device_credentials(NULL,
@@ -205,8 +221,8 @@ static void device_credentials(void) {
   memcpy(c.ssid, "AP!", 3);
   assert(!wifi_device_credentials(
       p, sizeof(p), &c, NULL, 0, &io, &entropy, &out, &r));
-  assert(out.pmk[0] == 42 && r.device_nonce && !r.reserved &&
-         !r.passphrase_derived && !f.calls);
+  assert(out.pmk[0] == 42 && r.device_nonce && !r.passphrase_derived &&
+         !f.calls);
   assert(memcmp(out.nonce, p + 92, 32)); /* Host pool is never used. */
   e = (Fake){.cancel = true};
   assert(wifi_device_credentials(
@@ -217,7 +233,7 @@ static void device_credentials(void) {
   assert(!wifi_inline_credentials(
       &c, NULL, 0, p + 60, NULL, &io, &entropy, &out, &r));
   assert(!memcmp(out.pmk, p + 60, 32) && r.device_nonce &&
-         !r.passphrase_derived && !r.reserved);
+         !r.passphrase_derived);
   e = (Fake){0};
   assert(wifi_inline_credentials(&c,
                                  (const uint8_t *)"password",
@@ -243,7 +259,7 @@ static void device_credentials(void) {
 
 static void open_credentials(void) {
   Fake clock = {0}, device = {0};
-  WifiNonceIo io = {&clock, reserve, ticks, cancel, 1};
+  WifiCredentialIo io = {&clock, ticks, cancel, 1};
   WifiEntropyIo entropy = {&device, device_word, ticks, cancel, 1};
   WifiConfig config = {.ssid_length = 3,
                        .ssid = {'A', 'P', '!'},
@@ -311,7 +327,7 @@ static void wep_credential_lifetime(void) {
         assert(firmftp_config((const uint8_t *)ini, strlen(ini), &settings));
         WifiConfig config = settings.wifi;
         Fake clock = {0}, device = {0};
-        WifiNonceIo io = {&clock, reserve, ticks, cancel, 1};
+        WifiCredentialIo io = {&clock, ticks, cancel, 1};
         WifiEntropyIo entropy = {&device, device_word, ticks, cancel, 1};
         WifiCredentialResult result;
         assert(!wifi_inline_credentials(&config,
@@ -407,7 +423,7 @@ int main(int argc, char **argv) {
     assert(n >= 2 && n == 2u + data[0] + data[1] && data[0] <= 32 &&
            data[1] <= 63);
     Fake f = {0};
-    WifiNonceIo io = {&f, reserve, ticks, cancel, 1};
+    WifiCredentialIo io = {&f, ticks, cancel, 1};
     assert(!wifi_derive_pmk(
         data + 2 + data[0], data[1], data + 2, data[0], &io, out));
     assert(fwrite(out, 1, 32, stdout) == 32);
@@ -436,41 +452,7 @@ int main(int argc, char **argv) {
   fixture(p);
   WifiConfig c = {.ssid_length = 3};
   memcpy(c.ssid, "AP!", 3);
-  Fake f = {0};
-  WifiNonceIo io = {&f, reserve, ticks, cancel, 1};
-  WifiAuthMaterial out;
-  WifiCredentialResult r;
   assert(wifi_authfile_valid(p, sizeof(p), &c));
-  assert(!wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r));
-  assert(f.calls == 1 && r.reserved && r.slot == 0 && out.pmk[0] == 42 &&
-         out.nonce[0] == 1);
-  f = (Fake){.used = 31, .clock = UINT32_MAX - 10, .step = 1};
-  assert(!wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r) && r.slot == 31 &&
-         f.calls == 32);
-  f = (Fake){.used = 32};
-  assert(wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r) ==
-             WIFI_CREDENTIAL_EXHAUSTED &&
-         f.calls == 32 && zero(&out, sizeof(out)));
-  f = (Fake){.fail = 1};
-  assert(wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r) ==
-             WIFI_CREDENTIAL_IO &&
-         f.calls == 1 && zero(&out, sizeof(out)));
-  f = (Fake){.cancel = true};
-  assert(wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r) ==
-             WIFI_CREDENTIAL_CANCELLED &&
-         !f.calls && zero(&out, sizeof(out)));
-  f = (Fake){.after = true};
-  assert(wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r) ==
-             WIFI_CREDENTIAL_CANCELLED &&
-         f.calls == 1 && r.reserved && zero(&out, sizeof(out)));
-  f = (Fake){.step = 5000};
-  assert(wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r) ==
-             WIFI_CREDENTIAL_TIMEOUT &&
-         r.reserved && zero(&out, sizeof(out)));
-  f = (Fake){.used = 32, .step = 2500};
-  assert(wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r) ==
-             WIFI_CREDENTIAL_TIMEOUT &&
-         f.calls == 2 && zero(&out, sizeof(out)));
   for (size_t n = 0; n < sizeof(p); ++n) {
     assert(!wifi_authfile_valid(p, n, &c));
   }
@@ -485,10 +467,7 @@ int main(int argc, char **argv) {
     fixture(p);
     p[fields[i]] ^= p[fields[i]] ? p[fields[i]] : 1;
     checksum(p);
-    f = (Fake){0};
-    assert(wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r) ==
-               WIFI_CREDENTIAL_FORMAT &&
-           !f.calls && zero(&out, sizeof(out)));
+    assert(!wifi_authfile_valid(p, sizeof(p), &c));
   }
   fixture(p);
   memcpy(p + 124, p + 92, 32);
@@ -498,11 +477,8 @@ int main(int argc, char **argv) {
   c.ssid[0] = 'B';
   assert(!wifi_authfile_valid(p, sizeof(p), &c));
   c.ssid[0] = 'A';
-  io.ticks_per_ms = UINT32_MAX;
-  assert(wifi_take_nonce(p, sizeof(p), &c, &io, &out, &r) ==
-             WIFI_CREDENTIAL_ARGUMENT &&
-         zero(&out, sizeof(out)));
+  assert(WIFI_CREDENTIAL_EXHAUSTED == 3 && WIFI_CREDENTIAL_ENTROPY == 9);
   puts(
-      "Wi-Fi credentials: digest/SSID/nonce bounds, durable reservation "
-      "ordering, exhaustion, I/O/cancel/timeouts and wrap passed");
+      "Wi-Fi credentials: legacy format validation, device entropy, key "
+      "derivation, cancellation and erasure passed");
 }

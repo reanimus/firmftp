@@ -108,7 +108,7 @@ def host_commands(cc, out):
             *crypto_flags,"-Ilibraries/lwip/src/include","-Ilibraries/wpa_supplicant/src","-Ilibraries/wpa_supplicant/src/utils", "-Wno-unused-parameter"]
     for layer, sources in (
         ('ftp_time',['source/ftp/ftp_time.c']),
-        ('preflight',['source/security/saved_networks.c',"source/radio/wifi_config.c","source/radio/radio_wire.c","source/security/wifi_wire.c","source/security/wifi_session.c","source/security/wifi_negative.c",*network]),
+        ('preflight',['source/security/saved_networks.c',"source/radio/wifi_config.c","source/radio/radio_wire.c","source/security/wifi_wire.c","source/security/wifi_session.c",*network]),
         ('wpa',[]),
         ('recovery',['source/network/recovery.c']),
         ('ip',network),
@@ -123,12 +123,26 @@ def host_commands(cc, out):
         commands.append([*common,*security,*sources,'tests/host/test_'+layer+'.c','-o',str(out/('test-'+layer))])
         commands.append([str(out/('test-'+layer))])
     commands.append([str(out/'test-ftp_lwip'),'--static'])
+    commands.append([
+        *common, "source/arm11/app_lifecycle.c", "source/network/recovery.c",
+        "tests/host/test_app_attempts.c", "-o", str(out/'test-app-attempts')])
+    commands.append([str(out/'test-app-attempts')])
+    for trace_enabled in (0, 1):
+        target = out / ("test-app-radio-trace" if trace_enabled else "test-app-radio")
+        commands.append([
+            *common, "-DFIRMFTP_RADIO_TRACE=" + str(trace_enabled),
+            "source/arm11/app_radio.c", "source/arm11/app_lifecycle.c",
+            "source/network/recovery.c", "tests/host/test_app_radio.c",
+            "-o", str(target)])
+        commands.append([str(target)])
     # Include native main.c in a host harness so its actual private handoffs are
     # tested. Discard only the unused hardware entry path; referenced native
     # boundaries have explicit shims and all portable security/network code is real.
     app_sources = list(dict.fromkeys([
         *security, *network, "source/firmftp_config.c", "source/nwm_keys.c",
         "source/event_log.c", "source/service_log.c", "source/sdio/sdio.c",
+        "source/arm11/app_diagnostics.c", "source/arm11/app_lifecycle.c",
+        "source/arm11/app_network.c", "source/arm11/app_radio.c",
         *[str(p) for p in sorted(Path("source/radio").glob("*.c"))],
         *[str(p) for p in sorted(Path("source/security").glob("*.c"))],
     ]))

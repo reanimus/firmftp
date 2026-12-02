@@ -30,6 +30,10 @@ current subsystem guide rather than accumulating a chronological diary here.
 | Area | Start with | Responsibility |
 | --- | --- | --- |
 | Application lifecycle/UI | `source/arm11/main.c` | Startup, configuration, connection attempts, status, controls and shutdown |
+| Radio/session orchestration | `source/arm11/app_radio.c`, `include/app_radio.h` | Bootstrap, authentication handoff, serving/rescans and transient cleanup inside one live SDIO session; main owns quiesce/restart |
+| Attempt lifecycle | `source/arm11/app_lifecycle.c`, `include/app_lifecycle.h` | Attempt timing/history, completed totals, owner-drain checks and retry bookkeeping; main executes hardware actions |
+| Application network configuration | `source/arm11/app_network.c`, `include/app_network.h` | Private settings/cache/material owner, credential preparation and persistent scan plans; main retains configuration IPC and storage gates |
+| Application diagnostics | `source/arm11/app_diagnostics.c`, `include/app_diagnostics.h` | Borrowed counter view and subsystem snapshot formatting; ownership stays in main |
 | Platform/runtime | `source/platform.c`, `source/platform_panic.c`, `include/platform*.h` | Monotonic time, bounded hardware waits, IPC service and exception cleanup |
 | ARM9 filesystem owner | `source/arm9/main.c`, `patches/libn3ds-platform.patch` | Application-context filesystem IPC; much of the native filesystem integration is in the platform patch |
 | SDIO | `source/sdio/sdio.c`, `source/arm11/sdio_native.c`, `include/sdio*.h` | Portable controller logic, native register access, enumeration and transfers |

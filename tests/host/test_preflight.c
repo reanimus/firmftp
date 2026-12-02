@@ -1182,7 +1182,7 @@ static void dhcp_tests(void) {
   }
 }
 
-static void negative_tests(void) {
+static void wrong_key_tests(void) {
   WifiConfig c = config();
   WifiSession d;
   WifiAuth a;
@@ -1190,22 +1190,26 @@ static void negative_tests(void) {
   WifiLink l = link(&f);
   l.transmit = transmit;
   l.tx_endpoint = 2;
-  const WifiSessionError want[] = {WIFI_AUTH_TIMEOUT,
-                                   WIFI_DISCONNECTED,
-                                   WIFI_AUTH_TIMEOUT,
-                                   WIFI_AUTH_TIMEOUT,
-                                   WIFI_AUTH_TIMEOUT,
-                                   WIFI_CANCELLED,
-                                   WIFI_CREDIT_TIMEOUT,
-                                   WIFI_NO_WPA2_AES_AP,
-                                   WIFI_UNEXPECTED_AUTH,
-                                   WIFI_ARGUMENT,
-                                   WIFI_DISCONNECTED,
-                                   WIFI_EVENT_FORMAT,
-                                   WIFI_EVENT_FORMAT,
-                                   WIFI_DISCONNECTED,
-                                   WIFI_DISCONNECTED};
-  for (unsigned mode = 0; mode < sizeof(want) / sizeof(*want); ++mode) {
+  const struct {
+    unsigned scenario;
+    WifiSessionError expected;
+  } cases[] = {
+      {0, WIFI_AUTH_TIMEOUT},
+      {1, WIFI_DISCONNECTED},
+      {2, WIFI_AUTH_TIMEOUT},
+      {3, WIFI_AUTH_TIMEOUT},
+      {4, WIFI_AUTH_TIMEOUT},
+      {5, WIFI_CANCELLED},
+      {6, WIFI_CREDIT_TIMEOUT},
+      {7, WIFI_NO_WPA2_AES_AP},
+      {10, WIFI_DISCONNECTED},
+      {11, WIFI_EVENT_FORMAT},
+      {12, WIFI_EVENT_FORMAT},
+      {13, WIFI_DISCONNECTED},
+      {14, WIFI_DISCONNECTED},
+  };
+  for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
+    unsigned mode = cases[i].scenario;
     f = (Fake){.auth_test = true,
                .full = true,
                .reject_bad_m2 = true,
@@ -1216,8 +1220,11 @@ static void negative_tests(void) {
     uint8_t original[32], nonce[32];
     memcpy(original, vector_pmk, 32);
     memcpy(nonce, vector_snonce, 32);
-    assert(wifi_bad_pmk_init(&d, original, nonce) &&
-           memcmp(a.secret.pmk, original, 32));
+    uint8_t wrong[32];
+    memcpy(wrong, original, sizeof(wrong));
+    wrong[0] ^= 1;
+    assert(init_auth(&a, wrong, nonce));
+    wifi_secret_clear(wrong, sizeof(wrong));
     assert(wifi_auth_random_source(&a, fixed_random, NULL));
     assert(!memcmp(original, vector_pmk, 32) &&
            !memcmp(nonce, vector_snonce, 32));
@@ -1230,26 +1237,15 @@ static void negative_tests(void) {
     if (mode == 7) {
       d.result.selected = false;
     }
-    if (mode == 8) {
-      // Even accidental correct auth in a negative artifact cannot
-      // install keys/start IP, or count a successful MIC as rejection.
-      f.reject_bad_m2 = false;
-      assert(init_auth(&a, vector_pmk, vector_snonce));
-    }
-    if (mode == 9) {
-      d.ip_enabled = true; /* Inconsistent probe options rejected. */
-    }
     WifiSessionError e = wifi_session_run(&d, &l, NULL);
-    if (e != want[mode]) {
+    if (e != cases[i].expected) {
       fprintf(stderr,
-              "negative mode %u: %s / %s\n",
+              "wrong-key scenario %u: %s / %s\n",
               mode,
               wifi_error_name(e),
               wifi_auth_error_name(a.result.error));
     }
-    assert(e == want[mode] &&
-           wifi_bad_pmk_rejected(&d) ==
-               (mode < 5 || mode == 10 || mode == 13 || mode == 14));
+    assert(e == cases[i].expected);
     assert(cleared(&a.secret, sizeof(a.secret)) && !a.result.initialized &&
            !a.result.reply_pending);
     assert(!f.keys && !f.sync_commands && !f.sync_data && !f.m4 && !f.ip_tx);
@@ -1266,161 +1262,16 @@ static void negative_tests(void) {
     if (mode == 4) {
       assert(!a.result.key_mask);
     }
-    if (mode == 8) {
-      assert(a.result.m3_verified);
-    }
     if (mode >= 10) {
       assert(d.result.disconnect_full &&
-             d.result.disconnect_valid == (want[mode] == WIFI_DISCONNECTED));
+             d.result.disconnect_valid ==
+                 (cases[i].expected == WIFI_DISCONNECTED));
     }
     if (mode == 10) {
       assert(a.result.m2_submitted == 4 && !d.result.disconnect_assoc_bytes &&
              d.result.disconnect_tail_bytes == 1);
     }
   }
-  selected(&d, &c);
-  d.auth = &a;
-  uint8_t zero[32] = {0}, edge[32] = {1};
-  assert(wifi_bad_pmk_init(&d, edge, vector_snonce) &&
-         memcmp(a.secret.pmk, edge, 32) && !cleared(a.secret.pmk, 32));
-  assert(!wifi_bad_pmk_init(&d, zero, vector_snonce) &&
-         cleared(&a.secret, sizeof(a.secret)));
-  assert(!d.result.bad_pmk_substituted && !d.auth_rejection_probe &&
-         !wifi_bad_pmk_rejected(&d));
-  assert(!wifi_bad_pmk_init(&d, vector_pmk, zero) &&
-         cleared(&a.secret, sizeof(a.secret)));
-  assert(!wifi_bad_pmk_init(NULL, vector_pmk, vector_snonce) &&
-         !wifi_bad_pmk_rejected(NULL));
-}
-
-static void absent_tests(void) {
-  WifiConfig c = config(), target, original = c;
-  WifiSession known;
-  assert(wifi_absent_config(&target, &c) && !memcmp(&c, &original, sizeof(c)));
-  assert(target.ssid_length == 32 &&
-         target.allow_log_write == c.allow_log_write);
-  for (unsigned n = 1; n <= 32; ++n) {
-    c = (WifiConfig){.ssid_length = (uint8_t)n, .allow_log_write = true};
-    memset(c.ssid, 'A', n);
-    original = c;
-    assert(wifi_absent_config(&target, &c) &&
-           !memcmp(&c, &original, sizeof(c)));
-    assert(target.ssid_length == 32 && target.allow_log_write &&
-           (n != 32 || memcmp(c.ssid, target.ssid, 32)));
-  }
-  c = target;
-  original = c; /* Configured name exactly equals the test name. */
-  assert(wifi_absent_config(&target, &c) && memcmp(c.ssid, target.ssid, 32));
-  assert(!memcmp(&c, &original, sizeof(c)) && !wifi_absent_config(&c, &c) &&
-         !memcmp(&c, &original, sizeof(c)));
-  assert(!wifi_absent_config(NULL, &c));
-  assert(!wifi_absent_config(&target, NULL) &&
-         cleared(&target, sizeof(target)));
-  c.ssid_length = 0;
-  assert(!wifi_absent_config(&target, &c) && cleared(&target, sizeof(target)));
-  c.ssid_length = 33;
-  assert(!wifi_absent_config(&target, &c) && cleared(&target, sizeof(target)));
-
-  c = config();
-  assert(wifi_absent_config(&target, &c));
-  wifi_prepare(&known, &c);
-  RadioTransport radio = {.config = &target};
-  RadioResult *r = &radio.result;
-  r->verified_blobs = 4;
-  r->htc_ready = true;
-  r->channels_ready = true;
-  r->channel_count = 1;
-  r->channels[0] = 2412;
-  uint8_t b[128] = {1, 16};
-  memcpy(b + 2, mac, 6);
-  b[8] = 2;
-  b[10] = 0xeb;
-  b[13] = 0x23;
-  b[14] = 2;
-  b[16] = 3;
-  assert(!radio_decode_wmi(&radio, b, 18));
-  wifi_observe_scan(&known, b, 18);
-  r->stage = RADIO_SCAN;
-  size_t n = beacon(b, rsn, 20);
-  assert(!radio_decode_wmi(&radio, b, n));
-  wifi_observe_scan(&known, b, n);
-  assert(r->ap_count == 1 && !r->target_count &&
-         known.result.bss_matches == 1 && known.result.selected);
-  const uint8_t complete[] = {0x0a, 0x10, 0, 0, 0, 0};
-  assert(!radio_decode_wmi(&radio, complete, sizeof(complete)));
-  r->stage = RADIO_SCAN_COMPLETE;
-  r->error = RADIO_AP_NOT_FOUND;
-  // Actual wire parsers and two independent matching configs. The final
-  // scan error/deadline path is separately covered by test_radio's controller.
-  assert(wifi_absent_rejected(r, &known));
-  assert(!known.auth && !known.result.associated &&
-         !known.result.last_command && !known.result.data_tx_frames);
-  RadioResult good = *r;
-  for (unsigned e = RADIO_OK; e <= RADIO_AP_UNCONFIGURED; ++e) {
-    r->error = (RadioError)e;
-    assert(wifi_absent_rejected(r, &known) == (e == RADIO_AP_NOT_FOUND));
-  }
-  *r = good;
-  r->scan_done = false;
-  assert(!wifi_absent_rejected(r, &known));
-  *r = good;
-  r->scan_status = 1;
-  assert(!wifi_absent_rejected(r, &known));
-  *r = good;
-  r->ap_count = 0;
-  assert(!wifi_absent_rejected(r, &known));
-  *r = good;
-  r->target_count = 1;
-  assert(!wifi_absent_rejected(r, &known));
-  *r = good;
-  r->verified_blobs = 3;
-  assert(!wifi_absent_rejected(r, &known));
-  *r = good;
-  r->stage = RADIO_SCAN;
-  assert(!wifi_absent_rejected(r, &known));
-  *r = good;
-  WifiSession observed = known;
-  known.result.selected = false;
-  assert(!wifi_absent_rejected(r, &known));
-  known = observed;
-  known.result.profile_known = false;
-  assert(!wifi_absent_rejected(r, &known));
-  known = observed;
-  known.result.associated = true;
-  assert(!wifi_absent_rejected(r, &known));
-  known = observed;
-  known.tcp_probe = true;
-  assert(!wifi_absent_rejected(r, &known));
-  known = observed;
-  known.result.last_command = 1;
-  assert(!wifi_absent_rejected(r, &known));
-  known = observed;
-  known.result.data_tx_frames = 1;
-  assert(!wifi_absent_rejected(r, &known));
-  known = observed;
-  known.result.error = WIFI_CANCELLED;
-  assert(!wifi_absent_rejected(r, &known));
-  assert(!wifi_absent_rejected(NULL, &known) && !wifi_absent_rejected(r, NULL));
-
-  // If the supposedly absent SSID is actually observed, neither the existing
-  // known AP nor a forced AP_NOT_FOUND error can make this a passing test.
-  known = observed;
-  *r = good;
-  r->scan_done = false;
-  r->stage = RADIO_SCAN;
-  (void)beacon(b, rsn, 20);
-  b[13] ^= 1;
-  b[31] = 32;
-  memcpy(b + 32, target.ssid, 32);
-  b[64] = 48;
-  b[65] = 20;
-  memcpy(b + 66, rsn, 20);
-  assert(!radio_decode_wmi(&radio, b, 86));
-  wifi_observe_scan(&known, b, 86);
-  assert(r->target_count == 1 && known.result.bss_matches == 1);
-  assert(!radio_decode_wmi(&radio, complete, sizeof(complete)));
-  r->stage = RADIO_SCAN_COMPLETE;
-  assert(!wifi_absent_rejected(r, &known));
 }
 
 static void static_ip_tests(void) {
@@ -2388,8 +2239,7 @@ int main(void) {
   frame_tests();
   disconnect_tests();
   auth_tests();
-  negative_tests();
-  absent_tests();
+  wrong_key_tests();
   dhcp_tests();
   group_tests();
   static_ip_tests();

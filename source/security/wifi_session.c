@@ -224,9 +224,6 @@ static WifiSessionError synchronize(WifiSession *connection) {
 static WifiSessionError drain_auth(WifiSession *connection) {
   const WifiAuthAction *action;
   while ((action = wifi_auth_action(connection->auth))) {
-    if (connection->auth_rejection_probe && connection->auth->completed) {
-      return WIFI_UNEXPECTED_AUTH;
-    }
     TRY(service(connection));
     WifiSessionError e;
     if (action->kind == WIFI_ACTION_KEY) {
@@ -286,7 +283,7 @@ static WifiSessionError create_data_stream(WifiSession *connection) {
   return command(connection, 5, stream, sizeof(stream));
 }
 
-static WifiSessionError authenticate_probe(WifiSession *connection) {
+static WifiSessionError authenticate(WifiSession *connection) {
   stage(connection, WIFI_AUTH_TX);
   TRY(create_data_stream(connection));
   uint32_t start = now(connection);
@@ -576,11 +573,8 @@ static WifiSessionError run(WifiSession *connection) {
     }
     stage(connection, WIFI_EAPOL_OBSERVED);
     if (connection->auth) {
-      TRY(authenticate_probe(connection));
+      TRY(authenticate(connection));
     }
-  }
-  if (connection->auth_rejection_probe) {
-    return WIFI_UNEXPECTED_AUTH;
   }
   if (connection->ip_enabled) {
     TRY(ip_service(connection));
@@ -618,9 +612,6 @@ WifiSessionError wifi_session_run(WifiSession *connection,
        !connection->ip_enabled) ||
       (connection->ftp_config &&
        (connection->tcp_probe || !connection->ftp_storage)) ||
-      (connection->auth_rejection_probe &&
-       (!connection->auth || !connection->result.bad_pmk_substituted ||
-        connection->ip_enabled || connection->tcp_probe)) ||
       !link->control_endpoint || link->control_endpoint >= RADIO_ENDPOINTS ||
       !link->data_endpoints || (link->data_endpoints & 1u) ||
       (link->data_endpoints & (1u << link->control_endpoint)) ||

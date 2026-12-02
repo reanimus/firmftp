@@ -3,6 +3,7 @@
 #include "radio.h"
 #include "wifi_auth.h"
 #include "wifi_entropy.h"
+// Historical auth-file layout, retained for host migration/validation only.
 #define WIFI_NONCE_COUNT 32u
 #define WIFI_AUTH_FILE_SIZE 1148u
 #define WIFI_PSK_FILE_MAX 65u /* 63 printable bytes plus optional CRLF. */
@@ -19,7 +20,7 @@ typedef enum {
   WIFI_CREDENTIAL_OK,
   WIFI_CREDENTIAL_ARGUMENT,
   WIFI_CREDENTIAL_FORMAT,
-  WIFI_CREDENTIAL_EXHAUSTED,
+  WIFI_CREDENTIAL_EXHAUSTED,  // Retired pool result; preserve error numbering.
   WIFI_CREDENTIAL_IO,
   WIFI_CREDENTIAL_CANCELLED,
   WIFI_CREDENTIAL_TIMEOUT,
@@ -28,66 +29,39 @@ typedef enum {
   WIFI_CREDENTIAL_ENTROPY
 } WifiCredentialError;
 
-typedef enum {
-  WIFI_RESERVED,
-  WIFI_ALREADY_USED,
-  WIFI_RESERVE_ERROR
-} WifiReserveResult;
-
+/** Bounded key derivation services; application context, no storage I/O. */
 typedef struct {
   void *ctx;
-  // CREATE_NEW, write marker, sync and close before RESERVED. No removal.
-  WifiReserveResult (*reserve)(void *,
-                               const uint8_t pool_id[16],
-                               unsigned slot);
   uint32_t (*ticks)(void *);
   bool (*cancel)(void *);
   uint32_t ticks_per_ms;
-} WifiNonceIo;
+} WifiCredentialIo;
 
 typedef struct {
   WifiCredentialError error;
   uint32_t filesystem_error;
-  uint8_t slot;
-  bool reserved;
   bool passphrase_derived;
   bool device_nonce;
   WifiEntropyResult entropy;
 } WifiCredentialResult;
 
-// Caller retains private pool bytes; key outputs are zero on failure. The
-// callback is serialized with the sole filesystem owner; five-second selection
-// deadline.
+/** Validate historical auth-file bytes for host compatibility checks. The
+ * serialized magic, sizes and nonce uniqueness rules are unchanged; this API
+ * never consumes a stored nonce. Native configuration uses inline credentials.
+ */
 bool wifi_authfile_valid(const uint8_t *p,
                          size_t n,
                          const WifiConfig *wifi_config);
-WifiCredentialError wifi_take_nonce(const uint8_t *p,
-                                    size_t n,
-                                    const WifiConfig *wifi_config,
-                                    const WifiNonceIo *io,
-                                    WifiAuthMaterial *out,
-                                    WifiCredentialResult *credential_result);
-// Mode 1 ignores no alternate input: psk must be NULL/0. Mode 2 requires a
-// separate plaintext file (8..63 printable ASCII bytes, optional LF/CRLF).
-// Derive PBKDF2-HMAC-SHA1, 4096 rounds, 32-byte PMK after nonce reservation.
-// Borrowed inputs and output must not overlap. One application caller; no IRQ.
-// Pump cancellation at most32 HMACs apart; independent30s derivation deadline.
-// All key output is erased on error, including after a durable reservation.
-WifiCredentialError wifi_take_credentials(
-    const uint8_t *p,
-    size_t n,
-    const WifiConfig *wifi_config,
-    const uint8_t *psk,
-    size_t pn,
-    const WifiNonceIo *io,
-    WifiAuthMaterial *out,
-    WifiCredentialResult *credential_result);
 bool wifi_passphrase_length(const uint8_t *p, size_t n, size_t *length);
+/** PBKDF2-HMAC-SHA1, 4096 rounds. Borrowed inputs must not overlap output.
+ * Pumps cancellation at most 32 HMACs apart; independent 30-second deadline.
+ * Erases output on failure, including cancellation/timeout.
+ */
 WifiCredentialError wifi_derive_pmk(const uint8_t *password,
                                     size_t pn,
                                     const uint8_t *ssid,
                                     size_t sn,
-                                    const WifiNonceIo *io,
+                                    const WifiCredentialIo *io,
                                     uint8_t out[32]);
 const char *wifi_credential_error_name(WifiCredentialError e);
 WifiCredentialError wifi_load_credentials_native(
@@ -110,7 +84,7 @@ WifiCredentialError wifi_device_credentials(
     const WifiConfig *wifi_config,
     const uint8_t *psk,
     size_t pn,
-    const WifiNonceIo *io,
+    const WifiCredentialIo *io,
     const WifiEntropyIo *entropy_io,
     WifiAuthMaterial *out,
     WifiCredentialResult *credential_result);
@@ -127,7 +101,7 @@ WifiCredentialError wifi_inline_credentials(
     size_t pn,
     const uint8_t *pmk,
     const uint8_t *wep_key,
-    const WifiNonceIo *io,
+    const WifiCredentialIo *io,
     const WifiEntropyIo *entropy_io,
     WifiAuthMaterial *out,
     WifiCredentialResult *credential_result);

@@ -39,7 +39,7 @@ typedef enum {
   TCP_DIAG_INIT_ERROR,
   TCP_DIAG_FAILED,
   WIFI_GROUP_TIMEOUT,
-  WIFI_UNEXPECTED_AUTH,
+  WIFI_UNEXPECTED_AUTH,  // Retired negative-probe result; keep numeric values.
   NET_IP_CONFLICT,
   NET_IP_TIMEOUT,
   WIFI_TKIP_MIC_FAILURE
@@ -163,7 +163,6 @@ typedef struct {
   uint32_t padding_bytes;
   uint32_t padded_arp_frames;
   uint32_t padded_ip_frames;
-  bool bad_pmk_substituted;
   WifiTargetStats target_stats;
 } WifiSessionResult;
 
@@ -211,8 +210,6 @@ typedef struct {
   bool tkip_mic_failure;
   uint32_t group_started;
   uint32_t stats_next_ms, stats_deadline_ms;
-  bool auth_rejection_probe; /* Real auth exchange with incorrect RAM key, never
-                                IP. */
 } WifiSession;
 
 bool wifi_rsn_parse(const uint8_t *p, size_t n, WifiRsn *out);
@@ -239,16 +236,3 @@ WifiSessionError wifi_session_run(WifiSession *connection,
                                   void (*notify)(WifiSessionStage));
 const char *wifi_error_name(WifiSessionError e);
 const char *wifi_stage_name(WifiSessionStage s);
-// Caller must first durably reserve a fresh nonce, as for a normal handshake.
-// Changes only the auth context; original PMK/nonce inputs are
-// borrowed/unchanged.
-bool wifi_bad_pmk_init(WifiSession *connection,
-                       const uint8_t pmk[32],
-                       const uint8_t nonce[32]);
-bool wifi_bad_pmk_rejected(const WifiSession *connection);
-// Dedicated passive-scan negative test. Output is a distinct RAM-only SSID;
-// caller retains both configs. No entropy or auth input is needed. The ordinary
-// scan observer watches the original config only as evidence radio RX works.
-// Never continue to association, even if the test SSID unexpectedly appears.
-bool wifi_absent_config(WifiConfig *out, const WifiConfig *configured);
-bool wifi_absent_rejected(const RadioResult *scan, const WifiSession *known);

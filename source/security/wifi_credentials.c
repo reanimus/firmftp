@@ -47,93 +47,6 @@ bool wifi_authfile_valid(const uint8_t *p,
   return true;
 }
 
-WifiCredentialError wifi_take_credentials(
-    const uint8_t *p,
-    size_t n,
-    const WifiConfig *wifi_config,
-    const uint8_t *psk,
-    size_t pn,
-    const WifiNonceIo *io,
-    WifiAuthMaterial *out,
-    WifiCredentialResult *credential_result) {
-  if (out) {
-    wifi_secret_clear(out, sizeof(*out));
-  }
-  if (!credential_result) {
-    return WIFI_CREDENTIAL_ARGUMENT;
-  }
-  memset(credential_result, 0, sizeof(*credential_result));
-  credential_result->slot = UINT8_MAX;
-  if (!out || !io || !io->reserve || !io->ticks || !io->cancel ||
-      !io->ticks_per_ms || io->ticks_per_ms > UINT32_MAX / 20000) {
-    return credential_result->error = WIFI_CREDENTIAL_ARGUMENT;
-  }
-  if (!wifi_authfile_valid(p, n, wifi_config)) {
-    return credential_result->error = WIFI_CREDENTIAL_FORMAT;
-  }
-  size_t password_bytes = 0;
-  if (p[11] == WIFI_AUTH_PASSPHRASE) {
-    if (!wifi_passphrase_length(psk, pn, &password_bytes)) {
-      return credential_result->error = WIFI_CREDENTIAL_PASSPHRASE;
-    }
-  } else if (psk || pn) {
-    return credential_result->error = WIFI_CREDENTIAL_ARGUMENT;
-  }
-  uint32_t start = io->ticks(io->ctx);
-  for (unsigned i = 0; i < WIFI_NONCE_COUNT; ++i) {
-    if (io->cancel(io->ctx)) {
-      return credential_result->error = WIFI_CREDENTIAL_CANCELLED;
-    }
-    if ((uint32_t)(io->ticks(io->ctx) - start) >= 5000 * io->ticks_per_ms) {
-      return credential_result->error = WIFI_CREDENTIAL_TIMEOUT;
-    }
-    WifiReserveResult status = io->reserve(io->ctx, p + 12, i);
-    if (status == WIFI_ALREADY_USED) {
-      continue;
-    }
-    if (status != WIFI_RESERVED) {
-      return credential_result->error = WIFI_CREDENTIAL_IO;
-    }
-    credential_result->slot = (uint8_t)i;
-    credential_result->reserved = true;
-    // Even cancellation after durable reservation consumes this nonce.
-    if (io->cancel(io->ctx)) {
-      return credential_result->error = WIFI_CREDENTIAL_CANCELLED;
-    }
-    if ((uint32_t)(io->ticks(io->ctx) - start) >= 5000 * io->ticks_per_ms) {
-      return credential_result->error = WIFI_CREDENTIAL_TIMEOUT;
-    }
-    memcpy(out->nonce, p + 92 + 32 * i, 32);
-    if (p[11] == WIFI_AUTH_PASSPHRASE) {
-      credential_result->error = wifi_derive_pmk(psk,
-                                                 password_bytes,
-                                                 wifi_config->ssid,
-                                                 wifi_config->ssid_length,
-                                                 io,
-                                                 out->pmk);
-      if (credential_result->error) {
-        wifi_secret_clear(out, sizeof(*out));
-        return credential_result->error;
-      }
-      credential_result->passphrase_derived = true;
-    } else {
-      memcpy(out->pmk, p + 60, 32);
-    }
-    return WIFI_CREDENTIAL_OK;
-  }
-  return credential_result->error = WIFI_CREDENTIAL_EXHAUSTED;
-}
-
-WifiCredentialError wifi_take_nonce(const uint8_t *p,
-                                    size_t n,
-                                    const WifiConfig *wifi_config,
-                                    const WifiNonceIo *io,
-                                    WifiAuthMaterial *out,
-                                    WifiCredentialResult *credential_result) {
-  return wifi_take_credentials(
-      p, n, wifi_config, NULL, 0, io, out, credential_result);
-}
-
 const char *wifi_credential_error_name(WifiCredentialError e) {
   static const char *const names[] = {"OK",
                                       "ARGUMENT",
@@ -154,7 +67,7 @@ WifiCredentialError wifi_device_credentials(
     const WifiConfig *wifi_config,
     const uint8_t *psk,
     size_t pn,
-    const WifiNonceIo *io,
+    const WifiCredentialIo *io,
     const WifiEntropyIo *entropy_io,
     WifiAuthMaterial *out,
     WifiCredentialResult *credential_result) {
@@ -165,7 +78,6 @@ WifiCredentialError wifi_device_credentials(
     return WIFI_CREDENTIAL_ARGUMENT;
   }
   memset(credential_result, 0, sizeof(*credential_result));
-  credential_result->slot = UINT8_MAX;
   if (!out || !wifi_config || !wifi_config->ssid_length ||
       wifi_config->ssid_length > 32 || !io || !entropy_io) {
     return credential_result->error = WIFI_CREDENTIAL_ARGUMENT;
@@ -204,7 +116,7 @@ WifiCredentialError wifi_inline_credentials(
     size_t pn,
     const uint8_t *pmk,
     const uint8_t *wep_key,
-    const WifiNonceIo *io,
+    const WifiCredentialIo *io,
     const WifiEntropyIo *entropy_io,
     WifiAuthMaterial *out,
     WifiCredentialResult *credential_result) {
@@ -215,7 +127,6 @@ WifiCredentialError wifi_inline_credentials(
     return WIFI_CREDENTIAL_ARGUMENT;
   }
   memset(credential_result, 0, sizeof(*credential_result));
-  credential_result->slot = UINT8_MAX;
   if (!out || !wifi_config || !wifi_config->ssid_length ||
       wifi_config->ssid_length > 32 || !io || !entropy_io) {
     return credential_result->error = WIFI_CREDENTIAL_ARGUMENT;

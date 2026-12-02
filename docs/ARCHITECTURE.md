@@ -11,6 +11,115 @@ FTP concurrency uses independent sessions, each with one outstanding operation;
 general ordered command pipelining is not advertised. Preserve responsive ABOR
 and orderly deferred QUIT. See the [protocol decision and client evidence](FTP.md#decision-parallel-sessions-no-general-command-pipelining).
 
+## Application attempt lifecycle
+
+`source/arm11/app_lifecycle.c` manages an application-owned `AppLifecycle`:
+current attempt timing/readiness, the bounded completed-attempt ring, lifetime
+FTP totals and existing recovery backoff. The instance lives in the boot-cleared
+FCRAM workspace and survives reconnects. This consolidates the prior history
+array and small bookkeeping globals; it does not move any IPC/DMA buffer or
+change ownership of radio, security, FTP or storage objects.
+
+The module has no native callbacks, waits or logging. Main supplies monotonic
+times and borrowed owner results, marks first service readiness, records each
+ended attempt once, and checks local cancellation before requesting the next
+recovery decision. The existing `recovery_next` policy still chooses stop,
+rescan or full restart. Main performs timed waits and configuration reloads;
+the radio orchestrator performs operations within the live SDIO session.
+Failed joins never accumulate the previous service's FTP
+counters, and history eviction never trims lifetime totals.
+
+Inner radio callbacks can record several rescans before the outer SDIO session
+returns. Main records an outer failure only if no inner attempt was recorded;
+once SDIO returns, `app_lifecycle_quiesced` updates the latest record's radio
+result and can only revoke its clean status. It neither records another attempt
+nor adds transfer totals again. The outer error/quiesce gates still run before
+any full restart. First-ready timestamps survive subsequent key-update events;
+readiness resets backoff without resetting lifetime retry counts.
+
+The standalone host test exercises the actual module, including long histories,
+32-bit counter crossings, ownership gates, backoff and outer cleanup. The native
+harness separately tests its real main-loop capture/readiness integration.
+
+## Application network configuration
+
+`source/arm11/app_network.c` groups private INI settings, active Wi-Fi settings,
+saved system profiles, per-attempt credential material and the directed scan
+plan in one `AppNetwork`. Main owns the instance in the boot-cleared FCRAM
+workspace. The module prepares credentials and scan plans; it does not own the
+radio/session/authenticator or move any cache-aligned IPC buffer.
+
+Saved profiles and their failure order survive rescans and clean radio restarts.
+An explicit INI SSID bypasses NAND and erases the saved cache; otherwise a
+successful load is reused until terminal exit or explicit override. Each scan
+resets selection, and selecting a saved profile copies its paired Wi-Fi/IP
+configuration before obtaining fresh entropy. Scan plans borrow persistent
+profiles; credential material owns its copied keys. The radio orchestrator
+erases that material after authentication and TCP/IP seeding, whether initialization succeeds or
+fails. Cache erasure intentionally preserves independent diagnostic results.
+
+Synchronous UI/cancellation hooks are borrowed only for the preparation call.
+The native file logger is paused before NAND loading. Main still drains/checks
+FTP and log storage ownership before reading the INI; its aligned configuration
+IPC buffers, short-read/close checks, input erasure and root validation stay in
+place. The host native harness exercises the extracted module through these
+actual handoffs, including load errors, explicit bypass, cancellation, all six
+scan entries, key ownership and terminal cache erasure.
+
+## Radio/session orchestration
+
+`source/arm11/app_radio.c` owns the synchronous control flow inside a live SDIO
+session: bootstrap/scan, transition to the service bus settings, authentication
+and TCP/IP seeding, serving, attempt capture, recovery decisions and rescans.
+`AppRadio` is a borrowed view of the existing application owners, not a copy or
+new allocation. Large owners remain in the same FCRAM workspace; small flags and
+pending restart/input results are grouped in `AppRadioState` for live UI access.
+The module performs no display rendering or configuration-file IPC.
+
+The native hooks supply UI/cancellation, monotonic time, attempt capture/draining,
+cancellable waits and configuration reloads with the existing storage gates.
+Same-firmware rescans restore only the verified bootstrap identity; AP selection
+and authentication are fresh. A full-restart decision returns to main without
+waiting or bootstrapping again. Main still requires successful SDIO quiesce,
+checks cancellation, finalizes the attempt and only then waits/reloads/restarts.
+Unsafe owner cleanup stops instead of entering either recovery path.
+
+Transport/session callback adapters borrow a small call-local context. The
+session clears its link on teardown, and the orchestrator clears the transport's
+observer/context before returning so no pointer into its stack escapes. Terminal
+cleanup erases transient material/settings and packet/identity bytes. Only the
+requested restart path retains the saved-profile cache. Diagnostic counters and
+the transport recorder survive for inspection.
+
+Host orchestration tests script the radio/session boundaries while running the
+actual loop and recovery policy. They cover callback routing, first-scan AP
+absence, rescan identity, restart handoff, unsafe owners, cancellation/wait/reload
+failures, bus/auth/seed failures, key erasure and diagnostic/release tracing
+variants. The separate native handoff and protocol tests retain actual security
+and network implementations; scripted orchestration does not simulate hardware.
+
+## Application diagnostic boundary
+
+`source/arm11/main.c` owns live state and the lifecycle instance. It assembles an `AppDiagnostics` view for `source/arm11/app_diagnostics.c`, which
+formats platform, radio, connection, authentication, IP, FTP/history and TCP
+sections. The view borrows result objects and oldest-first attempt pointers;
+only small scalars and pointers are copied. Credentials and whole session or
+transport objects are not copied onto the stack. All owners remain in their
+existing memory regions.
+
+Formatting runs synchronously on the application core. It does not pump protocol
+work, mutate source counters or start/poll filesystem jobs. The existing EventLog
+snapshot scope prevents recursive snapshots and makes file queuing best effort.
+INFO totals include the live FTP counters only while serving; completed totals
+remain independent of history eviction. Only an explicit manual request forces
+sink levels. Firmware hash failure stops subsequent detail sections, emits the
+existing warning and always ends the snapshot scope. Logging text and order are
+preserved by the formatter extraction. Subsequent cleanup removes unused
+negative-probe and stored-nonce-slot fields, and makes the service mode label
+independent of security. The service-end screen labels AP compatibility and
+authentication status generically; the connection log names the configured
+security mode.
+
 ## Memory and platform ownership
 
 | Resource | Layout / owner |

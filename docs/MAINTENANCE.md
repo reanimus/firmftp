@@ -38,11 +38,27 @@ implementation over a parallel model.
 Prioritize changes that make those tests easier to express, preserving tested
 behavior in small steps:
 
-1. Extract application lifecycle and diagnostic formatting from the large
-   `source/arm11/main.c`. Remove obsolete nonce-pool/probe paths only after
-   verifying callers and compatibility obligations. Correct the remaining
-   WPA2-only diagnostic labels for WEP/TKIP; they currently describe legacy field
-   names, not the actual negotiated security mode.
+1. Diagnostic formatting now lives in `source/arm11/app_diagnostics.c`, with a
+   borrowed counter view supplied by `main.c` and host coverage of filtering,
+   totals, history, failure cleanup and secret omission. Attempt timing, bounded
+   history, completed totals and recovery bookkeeping now live in
+   `source/arm11/app_lifecycle.c`, tested independently and through native capture
+   callbacks. Private configuration/cache/material ownership, credential
+   preparation and scan plans now live in `source/arm11/app_network.c`, with
+   native handoff regressions. Configuration IPC and its storage gates stay in
+   main. Radio/session orchestration now lives in `source/arm11/app_radio.c`,
+   with scripted-boundary tests for rescan/restart, cancellation and cleanup.
+   Main retains startup/UI, native storage gates and the outer SDIO quiesce gate.
+   Disabled native bad-key/absent-AP artifacts and stored-nonce reservation
+   paths have been removed. Wrong-key regressions use the normal session path;
+   legacy auth-file validation and host migration tools remain compatible.
+   Service-end labels now describe AP compatibility and authentication status
+   without implying WPA2; the connection log names the configured security mode.
+   Debug and release New 3DS XL cold-launch smokes passed NAND firmware/saved-WPA2
+   loading, DHCP, short AP-outage recovery and hash-verified reads, with manual/exit
+   diagnostics and clean teardown. Homebrew FTPd was reachable afterward.
+   Builds and host checks pass; uploads, legacy security and visual confirmation
+   of revised status labels were not retested.
 2. The host-test command inventory now checks every C entry file and standalone
    build/run variant, with explicit Python helper exemptions and a read-only
    `--list` view. Further work: normalize sanitizer/compiler flags where target

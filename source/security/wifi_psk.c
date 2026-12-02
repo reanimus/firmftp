@@ -38,7 +38,7 @@ bool wifi_passphrase_length(const uint8_t *p, size_t n, size_t *length) {
 }
 
 typedef struct {
-  const WifiNonceIo *io;
+  const WifiCredentialIo *io;
   uint32_t start;
   WifiCredentialError error;
 } Derive;
@@ -58,7 +58,7 @@ WifiCredentialError wifi_derive_pmk(const uint8_t *password,
                                     size_t pn,
                                     const uint8_t *ssid,
                                     size_t sn,
-                                    const WifiNonceIo *io,
+                                    const WifiCredentialIo *io,
                                     uint8_t out[32]) {
   if (!out) {
     return WIFI_CREDENTIAL_ARGUMENT;
