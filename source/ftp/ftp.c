@@ -1488,123 +1488,57 @@ static void complete_storage_job(FtpSession *session,
   complete_read_job(session, storage_result);
 }
 
-void ftp_tick(FtpSession *session, uint32_t now) {
-  // Storage has its own native response deadline. Time spent waiting for it
-  // is not client inactivity, including a peer session holding the shared SD.
-  // Account before poll so a completed long job cannot immediately time out.
-  if (session->storage_pending ||
-      (session->storage_waiting && session->io.storage_busy &&
-       session->io.storage_busy(session->io.fs_ctx))) {
-    uint32_t waited = now - session->now;
-    session->last += waited;
-    session->progress += waited;
+// Drain exactly one accepted resource at a time before reporting cancellation.
+// False leaves cleanup pending (including control-reply backpressure).
+static bool advance_cleanup(FtpSession *session) {
+  if (session->source) {
+    start_storage_job(session, FTP_SOURCE_CLOSE);
+    return false;
   }
-  session->now = now;
-  if (session->storage_pending) {
-    if (session->io.poll(session->io.fs_ctx, &poll_result)) {
-      complete_storage_job(session, &poll_result);
-    }
+  if (session->file) {
+    start_storage_job(session, FTP_CLOSE);
+    return false;
   }
-  if (!session->result.session && !session->storage_pending) {
-    if (!session->result.running) {
-      session->result.stopped = true;
-    }
-    return;
+  if (session->dir) {
+    start_storage_job(session, FTP_DIRCLOSE);
+    return false;
   }
-  if (session->reply_length &&
-      session->io.control(
-          session->io.ctx, session->reply, session->reply_length)) {
-    erase(session->reply, sizeof(session->reply));
-    session->reply_length = 0;
+  if (session->temp_owned) {
+    start_storage_job(session, FTP_UPLOAD_DROP);
+    return false;
   }
-  if (session->result.session && !session->dead && !session->closing &&
-      now - session->last >= kIdleTimeoutMs && !session->result.transferring) {
-    queue_reply(session, "421 Idle timeout\r\n");
-    session->quit_pending = false;
-    session->closing = true;
-    begin_transfer_cleanup(session, 0);
+  if (session->reply_length) {
+    return false;
   }
-  if (session->passive_port && session->state == FTP_IDLE &&
-      now - session->passive_at >= kPassiveTimeoutMs) {
-    close_transfer_sockets(session);
+  if (session->completion == 226) {
+    queue_reply(session, "426 Transfer aborted\r\n226 Abort complete\r\n");
+  } else if (session->completion && session->failure_result) {
+    queue_reply(session,
+                "%d Filesystem failure (operation %u, result %d)\r\n",
+                session->completion,
+                (unsigned)session->failure_op,
+                session->failure_result);
+  } else if (session->completion) {
+    queue_reply(session, "%d Operation failed\r\n", session->completion);
   }
-  if (session->result.transferring && session->state != FTP_CLEANUP &&
-      ((!session->connected && !(session->uploading && session->upload_eof) &&
-        now - session->passive_at >= kPassiveTimeoutMs) ||
-       now - session->progress >= kTransferInactivityMs)) {
-    ++session->result.aborts;
-    begin_transfer_cleanup(session, session->connected ? 426 : 425);
+  session->failure_op = FTP_FS_NONE;
+  session->failure_result = 0;
+  if (session->result.transferring) {
+    enqueue_event(session, FTP_EVENT_TRANSFER_FAILED, session->completion);
   }
-  if (session->storage_pending) {
-    return;
-  }
-  if (session->state == FTP_CLEANUP) {
-    if (session->source) {
-      start_storage_job(session, FTP_SOURCE_CLOSE);
-      return;
-    }
-    if (session->file) {
-      start_storage_job(session, FTP_CLOSE);
-      return;
-    }
-    if (session->dir) {
-      start_storage_job(session, FTP_DIRCLOSE);
-      return;
-    }
-    if (session->temp_owned) {
-      start_storage_job(session, FTP_UPLOAD_DROP);
-      return;
-    }
-    if (session->reply_length) {
-      return;
-    }
-    if (session->completion == 226) {
-      queue_reply(session, "426 Transfer aborted\r\n226 Abort complete\r\n");
-    } else if (session->completion && session->failure_result) {
-      queue_reply(session,
-                  "%d Filesystem failure (operation %u, result %d)\r\n",
-                  session->completion,
-                  (unsigned)session->failure_op,
-                  session->failure_result);
-    } else if (session->completion) {
-      queue_reply(session, "%d Operation failed\r\n", session->completion);
-    }
-    session->failure_op = FTP_FS_NONE;
-    session->failure_result = 0;
-    if (session->result.transferring) {
-      enqueue_event(session, FTP_EVENT_TRANSFER_FAILED, session->completion);
-    }
-    session->transfer_kind = FTP_TRANSFER_NONE;
-    session->state = FTP_IDLE;
-    session->result.transferring = false;
-    session->completion = 0;
-    session->uploading = false;
-    session->upload_eof = false;
-    session->credit = 0;
-    session->chunk_receive_credit = 0;
-    session->ascii_cr = false;
-  }
-  if (session->quit_pending && session->state == FTP_IDLE &&
-      !session->reply_length && !session->dead) {
-    session->quit_pending = false;
-    close_transfer_sockets(session);
-    session->closing = true;
-    queue_reply(session, "221 Goodbye\r\n");
-  }
-  if (ftp_session_done(session)) {
-    if (session->result.session) {
-      enqueue_event(session, FTP_EVENT_DISCONNECTED, 0);
-    }
-    session->result.session = false;
-    session->result.authenticated = false;
-    if (!session->result.running) {
-      session->result.stopped = true;
-    }
-    return;
-  }
-  if (session->reply_length || session->dead || session->closing) {
-    return;
-  }
+  session->transfer_kind = FTP_TRANSFER_NONE;
+  session->state = FTP_IDLE;
+  session->result.transferring = false;
+  session->completion = 0;
+  session->uploading = false;
+  session->upload_eof = false;
+  session->credit = 0;
+  session->chunk_receive_credit = 0;
+  session->ascii_cr = false;
+  return true;
+}
+
+static bool advance_upload(FtpSession *session, uint32_t now) {
   switch (session->state) {
     case FTP_DIRECT_CREATING:
       start_storage_job(session, FTP_DIRECT_OPEN);
@@ -1629,9 +1563,6 @@ void ftp_tick(FtpSession *session, uint32_t now) {
       break;
     case FTP_PREFIX_CLOSE:
       start_storage_job(session, FTP_SOURCE_CLOSE);
-      break;
-    case FTP_RETR_SEEK:
-      start_storage_job(session, FTP_SEEK);
       break;
     case FTP_UPLOAD_CREATING:
       if (!session->temporary[0]) {
@@ -1695,6 +1626,14 @@ void ftp_tick(FtpSession *session, uint32_t now) {
       ++session->result.transfers;
       queue_reply(session, "226 Transfer complete\r\n");
       break;
+    default:
+      return false;
+  }
+  return true;
+}
+
+static bool advance_metadata(FtpSession *session) {
+  switch (session->state) {
     case FTP_MFMT:
       start_storage_job(session, FTP_SET_TIME);
       break;
@@ -1709,6 +1648,17 @@ void ftp_tick(FtpSession *session, uint32_t now) {
     case FTP_RETR_STAT:
     case FTP_LIST_STAT:
       start_storage_job(session, FTP_STAT);
+      break;
+    default:
+      return false;
+  }
+  return true;
+}
+
+static bool advance_download(FtpSession *session) {
+  switch (session->state) {
+    case FTP_RETR_SEEK:
+      start_storage_job(session, FTP_SEEK);
       break;
     case FTP_RETR_OPEN:
       start_storage_job(session, FTP_OPEN);
@@ -1771,6 +1721,93 @@ void ftp_tick(FtpSession *session, uint32_t now) {
       }
       break;
     default:
-      break;
+      return false;
   }
+  return true;
+}
+
+static void check_session_deadlines(FtpSession *session, uint32_t now) {
+  if (session->result.session && !session->dead && !session->closing &&
+      now - session->last >= kIdleTimeoutMs && !session->result.transferring) {
+    queue_reply(session, "421 Idle timeout\r\n");
+    session->quit_pending = false;
+    session->closing = true;
+    begin_transfer_cleanup(session, 0);
+  }
+  if (session->passive_port && session->state == FTP_IDLE &&
+      now - session->passive_at >= kPassiveTimeoutMs) {
+    close_transfer_sockets(session);
+  }
+  if (session->result.transferring && session->state != FTP_CLEANUP &&
+      ((!session->connected && !(session->uploading && session->upload_eof) &&
+        now - session->passive_at >= kPassiveTimeoutMs) ||
+       now - session->progress >= kTransferInactivityMs)) {
+    ++session->result.aborts;
+    begin_transfer_cleanup(session, session->connected ? 426 : 425);
+  }
+}
+
+void ftp_tick(FtpSession *session, uint32_t now) {
+  // Storage has its own native response deadline. Time spent waiting for it
+  // is not client inactivity, including a peer session holding the shared SD.
+  // Account before poll so a completed long job cannot immediately time out.
+  if (session->storage_pending ||
+      (session->storage_waiting && session->io.storage_busy &&
+       session->io.storage_busy(session->io.fs_ctx))) {
+    uint32_t waited = now - session->now;
+    session->last += waited;
+    session->progress += waited;
+  }
+  session->now = now;
+  if (session->storage_pending) {
+    if (session->io.poll(session->io.fs_ctx, &poll_result)) {
+      complete_storage_job(session, &poll_result);
+    }
+  }
+  if (!session->result.session && !session->storage_pending) {
+    if (!session->result.running) {
+      session->result.stopped = true;
+    }
+    return;
+  }
+  if (session->reply_length &&
+      session->io.control(
+          session->io.ctx, session->reply, session->reply_length)) {
+    erase(session->reply, sizeof(session->reply));
+    session->reply_length = 0;
+  }
+  check_session_deadlines(session, now);
+  if (session->storage_pending) {
+    return;
+  }
+  if (session->state == FTP_CLEANUP && !advance_cleanup(session)) {
+    return;
+  }
+  if (session->quit_pending && session->state == FTP_IDLE &&
+      !session->reply_length && !session->dead) {
+    session->quit_pending = false;
+    close_transfer_sockets(session);
+    session->closing = true;
+    queue_reply(session, "221 Goodbye\r\n");
+  }
+  if (ftp_session_done(session)) {
+    if (session->result.session) {
+      enqueue_event(session, FTP_EVENT_DISCONNECTED, 0);
+    }
+    session->result.session = false;
+    session->result.authenticated = false;
+    if (!session->result.running) {
+      session->result.stopped = true;
+    }
+    return;
+  }
+  if (session->reply_length || session->dead || session->closing) {
+    return;
+  }
+  // A handler reports whether it recognized the original state, even if it
+  // could not progress. Never advance a second state in the same tick.
+  if (advance_upload(session, now) || advance_metadata(session)) {
+    return;
+  }
+  advance_download(session);
 }

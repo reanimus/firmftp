@@ -3,7 +3,7 @@
 #include "arm11/drivers/mcu.h"
 #include "drivers/cache.h"
 #include "drivers/pxi.h"
-#include "ipc_handler.h"
+#include "ipc_arguments.h"
 #include "ftp_memory.h"
 #include "ftp_time.h"
 #include "clock_native.h"
@@ -44,8 +44,12 @@ void clock_native_configure(int fat_offset) {
   enabled = true;
   polled = false;
   clock_native_poll(0);
-  const u32 args[] = {(u32)fat_clock};
-  if (PXI_sendCmd(IPC_CMD9_FCLOCK, args, 1)) {
+  uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_FCLOCK)] = {0};
+  // FCLOCK registers a persistent address as a scalar, not a receive buffer.
+  ipc_set_parameter(
+      arguments, IPC_CMD9_FCLOCK, 0, (uint32_t)(uintptr_t)fat_clock);
+  if (PXI_sendCmd(
+          IPC_CMD9_FCLOCK, arguments, FIRMFTP_IPC_WORDS(IPC_CMD9_FCLOCK))) {
     platform_fault("FS_CLOCK_SETUP");
   }
 }

@@ -7,7 +7,7 @@
 #define RES_OK DISK_RES_OK
 #include "diskio.h"
 #undef RES_OK
-#include "../../libraries/libn3ds/source/arm9/fs.c"
+#include "../../source/arm9/filesystem.c"
 
 static BYTE disk[100][512];
 DWORD get_fattime(void) {
@@ -217,7 +217,7 @@ int main(void) {
   assert(!fClose(upload_handle));
   check("sdmc:/resume.bin", "abc!");
   assert(!fRemove("sdmc:/resume.bin", false));
-  assert(!g_fsState.fHandles && !g_fsState.dHandles);
+  assert(!filesystem_state.file_count && !filesystem_state.directory_count);
   fsDeinit();
   puts(
       "native FatFs management: typed deletes, aliases, reader/writer locks, "

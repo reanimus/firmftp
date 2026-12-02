@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../../libraries/libn3ds/source/arm9/fs.c"
+#include "../../source/arm9/filesystem.c"
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 static unsigned closes;
 static unsigned dircloses;
@@ -145,12 +145,13 @@ int main(void) {
   assert(!fClose(extra));
   fsDeinit();
   assert(closes == 66 && dircloses == 32);
-  assert(!g_fsState.fHandles && !g_fsState.dHandles && !g_fsState.fBitmap[0] &&
-         !g_fsState.fBitmap[1] && !g_fsState.dBitmap);
+  assert(!filesystem_state.file_count && !filesystem_state.directory_count &&
+         !filesystem_state.file_bitmap[0] && !filesystem_state.file_bitmap[1] &&
+         !filesystem_state.directory_bitmap);
   // A failed close cannot release a slot still locked by FatFs.
   assert(!fOpen(&extra, "failed-close", FA_READ));
   fail_close = true;
-  assert(fClose(extra) == RES_FR_DISK_ERR && isFileHandleValid(extra));
+  assert(fClose(extra) == RES_FR_DISK_ERR && file_handle_valid(extra));
   fail_close = false;
   assert(!fClose(extra));
   manage_test = true;

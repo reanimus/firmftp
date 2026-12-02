@@ -6,7 +6,7 @@
 #include "wifi_credentials.h"
 #include "drivers/pxi.h"
 #include "drivers/cache.h"
-#include "ipc_handler.h"
+#include "ipc_arguments.h"
 #include <string.h>
 
 // Static cache-line-separated PXI buffers; one synchronous ARM11 caller.
@@ -34,9 +34,10 @@ static bool read_random(void *ctx, unsigned lane, uint32_t *out) {
   // caches and has independent bounded waits with a terminal fault on loss.
   // Dedicated full cache line avoids sharing private caller stack contents.
   memset(random_word, 0, sizeof(random_word));
-  const u32 command[] = {(u32)random_word, sizeof(random_word)};
-  u32 result = PXI_sendCmd(
-      lane ? IPC_CMD9_PRNG_GET_RAND1 : IPC_CMD9_PRNG_GET_RAND0, command, 2);
+  uint32_t command = lane ? IPC_CMD9_PRNG_GET_RAND1 : IPC_CMD9_PRNG_GET_RAND0;
+  uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_PRNG_GET_RAND0)] = {0};
+  ipc_set_buffer(arguments, 0, random_word, sizeof(random_word));
+  u32 result = PXI_sendCmd(command, arguments, FIRMFTP_IPC_WORDS(command));
   if (!result) {
     *out = random_word[0];
   }

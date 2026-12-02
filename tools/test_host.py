@@ -55,6 +55,13 @@ def host_commands(cc, out):
                     "-o",str(out/'test-system-save')])
     commands.append([str(out/'test-system-save')])
 
+    commands.append([*c2x_flags, "-D__ARM11__", "-Iinclude",
+                     "-Ilibraries/libn3ds/include", "-Ilibraries/libn3ds/libraries",
+                     "-Ilibraries/libn3ds/source/arm9/fatfs",
+                     "tests/host/test_native_ipc.c", "source/ftp/ftp_time.c",
+                     "-o", str(out / "test-native-ipc")])
+    commands.append([str(out / "test-native-ipc")])
+
     native_flags=[*c2x_flags,"-Wno-pointer-to-int-cast",
                   "-Iinclude","-Ibuild/generated",
                   "-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",

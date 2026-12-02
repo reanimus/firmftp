@@ -332,6 +332,15 @@ borrow the shared result buffer only for that call. They do not poll recursively
 allocate new owners or move TCP acknowledgement and final-reply decisions out of
 `ftp_tick`. Direct/staged sync, close and publication still precede success.
 
+The tick coordinator accounts storage wait time and retires the pending result
+before flushing replies and evaluating deadlines. It then gates on pending
+storage, drains cancellation resources, orders QUIT/session closure, and only
+then calls one upload, metadata or download scheduling handler. A handler that
+recognizes a state stops dispatch even when blocked or after changing state;
+there is no same-tick fall-through into another handler. Cleanup preserves
+source/file/directory/temporary draining order. Download completion still waits
+for all queued bytes to be acknowledged and for data close to succeed.
+
 Named constants retain the existing login/collision limits and idle, passive,
 transfer-progress and upload-checkpoint intervals. Host tests cover dispatch
 ordering, token consumption, short I/O, failure replies and cancellation while
@@ -340,6 +349,8 @@ also passed binary/ASCII integrity, direct upload resume, Unicode filenames,
 metadata/listings and file management, with clean logged teardown. Staged mode,
 cancellation and injected storage failures were not retested on hardware for
 this refactor.
+The tick-handler and filesystem-owner extractions passed the same scoped
+debug/release hardware checks, in addition to host tests and build validation.
 
 ## Implementation references
 

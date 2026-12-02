@@ -45,6 +45,10 @@ pinned FatFs sharing locks (68 slots), adds ARM9 ancestor checks and serialized
 replacement/typed-removal IPC. FatFs f_rename/f_unlink check exact-object sharing;
 ancestor/self-descendant constraints are enforced by our wrapper. The actual
 FatFs RAM-disk tests cover aliases, locks, replacement and rollback.
+The derived filesystem implementations are maintained in
+`source/arm9/filesystem.c` and `source/arm11/filesystem_ipc.c`; both retain their
+original libn3ds/open_agb_firm copyright and license notices. Their donor
+translation units are emptied by the platform patch to prevent duplicate owners.
 
 The Linux 6x10 bitmap font is retained as supplied by pinned libn3ds, without a
 replacement or BDF conversion. Its header credits Linux;

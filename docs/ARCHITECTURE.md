@@ -236,8 +236,8 @@ buffer descriptors, receive descriptors, then scalar parameters. Each descriptor
 is an address and byte count. Counts and scalar offsets derive from the existing
 command encoding in libn3ds's `ipc_handler.h`; no command IDs or wire layouts are
 changed. The helpers do not allocate, touch caches or validate pointers. FTP
-storage, logging and private NAND request construction use them; older senders
-remain wire compatible. Argument words are copied by PXI at submission, while referenced
+storage, logging, private NAND, synchronous filesystem, clock registration and
+entropy request construction use them. Argument words are copied by PXI at submission, while referenced
 buffers retain their existing lifetime and cache-line ownership.
 
 `source/arm9/ipc_dispatch.c` owns dispatch behind a small donor `IPC_handleCmd`
@@ -247,6 +247,23 @@ path contents, executes one operation, then flushes receive buffers even if the
 operation returns an error. Host checks use the actual forwarder/dispatcher and
 literal wire vectors to exercise parameter ordering and failed-operation cache
 handoff. They do not establish physical cache coherence.
+
+`source/arm11/filesystem_ipc.c` implements the existing synchronous `fs.h` API
+used for configuration and root validation. Callers still pause/drain asynchronous
+storage before entering it and supply buffers with the existing cache-line
+ownership. Descriptor lengths are unchanged, including four-byte scalar outputs;
+their enclosing allocations must still own full cache lines. Clock registration
+passes a persistent address as a scalar, while entropy commands receive a full
+cache line and erase/clean it after both success and failure.
+
+`source/arm9/filesystem.c` implements the other side of `fs.h`: bounded handle
+tables, exact-object FatFs locks, ancestor checks, typed removal, metadata updates
+and replacement/rollback. The donor filesystem translation units are empty;
+there is one implementation per CPU. FatFs itself, its configuration and disk I/O
+remain in the pinned/patched library. This extraction retains the donor API and
+notices, application context, close-failure lock retention and serialized mutation
+rules. The existing fake-backend and real-FatFs RAM-disk tests compile the owned
+implementation directly.
 
 ARM9 validates the complete IPC command code (including descriptor/scalar counts)
 before cache maintenance. Descriptor ranges must stay within ARM11 AXI RAM

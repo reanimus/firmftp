@@ -77,11 +77,15 @@ behavior in small steps:
    logged teardown and homebrew FTPd reachable afterward.
    The log adapter also uses the shared word helpers and named probe states;
    host checks cover literal request layouts, delayed replies, short reads and
-   open/read/close errors without bypassing close before rotation. This later
-   logging cleanup has no new hardware coverage yet.
-   Remaining work: migrate older configuration/clock/entropy senders as they are
-   touched, and consider moving filesystem policy out of the donor patch while
-   retaining real FatFs tests. FTP command dispatch and storage completion now
+   open/read/close errors without bypassing close before rotation. Debug/release
+   hardware smokes also confirmed startup and manual/exit file logging; injected
+   logging failures remain host-only checks.
+   Synchronous configuration/filesystem, clock and entropy senders now also use
+   the shared helpers, with literal wire, error propagation and cache/erasure
+   host checks. The ARM9 filesystem owner and ARM11 synchronous wrappers now
+   live in owned source files; existing fake-backend and real-FatFs tests retain
+   handle, locking, replacement and rollback coverage. FTP command dispatch and
+   storage completion now
    use focused private handlers with explicit shared ordering/accounting gates;
    existing protocol deadlines and retry limits have names. Host regressions
    cover handler ordering and token consumption alongside the existing protocol,
@@ -89,8 +93,13 @@ behavior in small steps:
    binary/ASCII integrity, direct upload resume, Unicode paths, metadata/listings
    and create/rename/delete operations. Staged mode, cancellation and injected
    failures remain covered by host tests rather than these hardware smokes.
-   Further decomposition of the tick scheduler should retain its single-owner
-   submission, cancellation draining and ACK/final-reply ordering.
+   The tick scheduler now separates deadline checks, cleanup, upload, metadata
+   and download scheduling while retaining single-owner submission, cancellation
+   draining and ACK/final-reply ordering. The sender/filesystem/scheduler
+   extractions also passed the scoped debug/release cold-launch transfer and
+   shutdown checks above, including NAND firmware/saved-network startup and
+   manual/exit logging. Further decomposition should be driven by concrete maintenance
+   needs rather than splitting functions solely by size.
 4. SD deployment now stages, syncs and verifies new files before exclusive
    publication. Host interruption/failure tests cover retry and preservation of
    old payloads; see [deployment behavior](TESTING.md#sd-deployment). Abandoned

@@ -86,8 +86,11 @@ are enabled, while retaining donor stack guards and panic diagnostics.
 
 The ARM9 IPC dispatcher now lives in owned `source/arm9/ipc_dispatch.c`, with
 its upstream notice retained. The platform patch keeps only the forwarding
-`IPC_handleCmd` entry point in the donor dispatcher file; command definitions,
-PXI queuing and the FatFs integration remain in the patch.
+`IPC_handleCmd` entry point in the donor dispatcher file; command definitions
+and PXI queuing remain in the patch. The `fs.h` implementations live in owned
+`source/arm9/filesystem.c` and `source/arm11/filesystem_ipc.c`, with upstream notices
+retained; the donor `fs.c` translation units are empty. FatFs sources,
+configuration and native disk I/O remain selected from the pinned/patched library.
 
 Current file hashes and patch membership are defined by
 `libraries/dependencies.json`.

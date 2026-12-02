@@ -7,7 +7,7 @@
       "dependency": "libn3ds",
       "inventory": "libraries/libn3ds.upstream.json",
       "patches": {
-        "patches/libn3ds-platform.patch": "7b65cee595aed134819f9d97397095ad861f2d2841c9c57d0c537d921e951923",
+        "patches/libn3ds-platform.patch": "73a9ca434a4486de28b0b13dcba0680aa40892f14fb386826ebf2e594295500f",
         "patches/fatfs-r016-patch2.patch": "4e0785ac6f25751ad89d829507c610272add37aadc41a53c619630c83e529eb2",
         "patches/fatfs-cluster-validation.patch": "be644186d040a61c9fea6cd1fc90ba2b6a72354cf634790bc10847ec45d3ab59"
       },
@@ -31,13 +31,14 @@
         "source/arm9/drivers/timer.c": "9afa1eb01fa1e95846c7d594379fce9823257c6425b082a1686f3578b0dc63ed",
         "source/arm9/fatfs/diskio.c": "633b7f1d45de6926bcfe6ea22838cd9383fc16592f8d325afc6b33227cd437dc",
         "source/arm9/fatfs/ffconf.h": "cb71f9324da9ff181e896951c0162d210366448b955663468867f09238b8f16a",
-        "source/arm9/fs.c": "5caaa7b0f5bd3077bedadcfde9883498505c69c12792fc82f25f0058a55246a6",
+        "source/arm9/fs.c": "d47d9984ed09a9d2a8e388a80daf97bda3b97af86d61753247054e8c01ee5e7c",
         "source/arm9/ipc_handler.c": "9e8d8ad38d1214eb042209f4a5ea82fa29ad58258485da2ad1a94bb3646fc175",
         "source/arm9/system.c": "490654d3536db05b0364cf7678a5b32952acbe938b6cbab3b44546265edbe833",
         "source/drivers/corelink_dma-330.c": "684b49ea3e05d40c6f1a8e2562933dc36b599040a37bcbdcfba449f35b90b00f",
         "source/drivers/pxi.c": "a8168a07bdcb5bf8bfa9b74dda3d7bf9a230d0b47980345b88bd4d7b9c7f7dfe",
         "source/drivers/tmio.c": "796514ae90b1a48da0bdac946d65d6c6e29598d94647ef1977e92b33548820e4",
-        "libraries/fatfs/source/ff.c": "37e0f86d158d20c6f478c6a4a390f6ab64968d24f620dc847b249313bf92ad24"
+        "libraries/fatfs/source/ff.c": "37e0f86d158d20c6f478c6a4a390f6ab64968d24f620dc847b249313bf92ad24",
+        "source/arm11/fs.c": "b33ade33cc6a78b390005d9ee352a5827ba60ebeaff065d144186d0c04982dd9"
       }
     },
     {
