@@ -1,0 +1,17 @@
+--- a/libraries/fatfs/source/ff.c
++++ b/libraries/fatfs/source/ff.c
+@@ -3696,10 +3696,13 @@
+ 		fasize *= fs->n_fats;							/* Number of sectors for FAT area */
+ 
+ 		fs->csize = fs->win[BPB_SecPerClus];			/* Cluster size */
++		/* Validate before caching the shift: __builtin_clz(0) is undefined. */
++		if (fs->csize == 0 || (fs->csize & (fs->csize - 1))) {
++			return FR_NO_FILESYSTEM;
++		}
+ #if FF_WF_CACHE_CLUSTER_SHIFT
+ 		fs->cshift = 31 - __builtin_clz(fs->csize);             /* Cluster shift */
+ #endif
+-		if (fs->csize == 0 || (fs->csize & (fs->csize - 1))) return FR_NO_FILESYSTEM;	/* (Must be power of 2) */
+ 
+ 		fs->n_rootdir = ld_16(fs->win + BPB_RootEntCnt);	/* Number of root directory entries */
+ 		if (fs->n_rootdir % (SS(fs) / SZDIRE)) return FR_NO_FILESYSTEM;	/* (Must be sector aligned) */

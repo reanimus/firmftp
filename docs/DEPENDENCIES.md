@@ -40,10 +40,20 @@ helper headers. ARM9 enables SHA-256 only; ARM11 also enables SHA-1/AES/CTR_DRBG
 dependency on ARM9. The historical `mbedtls-sha1` directory name is retained.
 TinyCrypt is no longer selected or linked.
 
+The nested wf-fatfs pin remains unchanged. Its generated `ff.c` receives the
+[official R0.16 patch 2](https://elm-chan.org/fsw/ff/patch/ff16p2.diff), adapted
+only for the fork's source path and load-helper context. A separate local patch
+validates cluster size before the fork calculates its cached shift, avoiding
+`__builtin_clz(0)` on malformed volumes. Contiguous I/O and other enabled fork
+optimizations remain intact. exFAT stays disabled; including the full upstream
+patch does not enable it. The original inventory hashes remain upstream hashes;
+patch and final-file hashes are recorded in the preparation recipe.
+
 ## Clean upstream trees and local patches
 
 Submodules stay at upstream commits. Local platform/security changes remain in
-`patches/libn3ds-platform.patch`, `patches/lwip-mdns.patch`,
+`patches/libn3ds-platform.patch`, `patches/fatfs-r016-patch2.patch`,
+`patches/fatfs-cluster-validation.patch`, `patches/lwip-mdns.patch`,
 `patches/lwip-ip4-stats.patch` and
 `patches/wpa_supplicant-native-includes.patch` in the
 main repository. `libraries/dependencies.json` records their hashes and expected

@@ -15,7 +15,7 @@
     "url": "https://github.com/WonderfulToolchain/wf-fatfs",
     "commit": "1cb54bc00235c93b33c76b0de4267bc10015562d",
     "license": "FatFs permissive, see libraries/libn3ds/libraries/fatfs/LICENSE.txt",
-    "use": "nested libn3ds dependency, unmodified"
+    "use": "Nested libn3ds dependency; existing wf-fatfs optimizations retained. Official R0.16 patch 2 and validation before cached cluster shifts are applied reproducibly through patches/fatfs-*.patch; see libraries/dependencies.json."
   },
   "inih": {
     "url": "https://github.com/benhoyt/inih",

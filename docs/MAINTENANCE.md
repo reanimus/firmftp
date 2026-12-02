@@ -99,9 +99,15 @@ shutdown and normal boot; upload/recovery and other modes were not retested. Mbe
 in place of TinyCrypt, including the ARM9 hash-only configuration. Plan the
 longer-term crypto-provider migration before the 3.6 support endpoint; the
 current upgrade does not extend upstream maintenance.
-Hostap release-tag ancestry and complete platform/FatFs upstream comparison remain
-open. Do not infer exposure from a version number or repin blindly; these scoped
-checks are not an exhaustive security audit.
+The remaining source comparison is complete at the recorded upstream heads:
+libn3ds adds only unused QTMRAM support, and hostap release ancestry is resolved.
+The official FatFs patch 2 and validation before the fork's cluster-shift
+calculation are integrated with permanent geometry regressions. Supplicant
+PTK-buffer forced erasure is included in the reviewed newer snapshot. An
+isolated full snapshot passes the supplicant host suite without adapter
+changes; a production upgrade still needs inventory/pin updates and native
+validation. Keep the FatFs fork's enabled optimizations without replacing its
+tree absent a separate reason. These scoped checks are not an exhaustive audit.
 The configured Python floor remains 3.9; any increase must account for the
 operator's host and container/CI versions. CI runner/toolchain pin consistency is
 also follow-up work, not an automatic local package upgrade.

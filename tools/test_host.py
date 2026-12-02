@@ -186,6 +186,11 @@ def host_commands(cc, out):
                     "tests/host/test_fatfs_root.c","libraries/libn3ds/libraries/fatfs/source/ff.c",
                     "libraries/libn3ds/libraries/fatfs/source/ffunicode.c","-o",str(out/'test-fatfs-root')])
     commands.append([str(out/'test-fatfs-root')])
+    commands.append([cc,"-std=c11","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
+                    "-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/libraries/fatfs/source",
+                    "tests/host/test_fatfs_geometry.c","libraries/libn3ds/libraries/fatfs/source/ff.c",
+                    "libraries/libn3ds/libraries/fatfs/source/ffunicode.c","-o",str(out/'test-fatfs-geometry')])
+    commands.append([str(out/'test-fatfs-geometry')])
     commands.append([cc,"-std=c2x","-g","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-sanitize-recover=all",
                     "-D__ARM9__","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/libraries/fatfs/source",

@@ -7,7 +7,9 @@
       "dependency": "libn3ds",
       "inventory": "libraries/libn3ds.upstream.json",
       "patches": {
-        "patches/libn3ds-platform.patch": "2383d7293b0ed5983438d439d0cb516a6f36c19b9cc40d0853cf735acbad6f2f"
+        "patches/libn3ds-platform.patch": "2383d7293b0ed5983438d439d0cb516a6f36c19b9cc40d0853cf735acbad6f2f",
+        "patches/fatfs-r016-patch2.patch": "4e0785ac6f25751ad89d829507c610272add37aadc41a53c619630c83e529eb2",
+        "patches/fatfs-cluster-validation.patch": "be644186d040a61c9fea6cd1fc90ba2b6a72354cf634790bc10847ec45d3ab59"
       },
       "patched_files": {
         "include/drivers/pxi.h": "dd254abac91ecc71c07817428a5459dce9e347cc4943748b5728e5d7817ae224",
@@ -34,7 +36,8 @@
         "source/arm9/system.c": "490654d3536db05b0364cf7678a5b32952acbe938b6cbab3b44546265edbe833",
         "source/drivers/corelink_dma-330.c": "684b49ea3e05d40c6f1a8e2562933dc36b599040a37bcbdcfba449f35b90b00f",
         "source/drivers/pxi.c": "a8168a07bdcb5bf8bfa9b74dda3d7bf9a230d0b47980345b88bd4d7b9c7f7dfe",
-        "source/drivers/tmio.c": "796514ae90b1a48da0bdac946d65d6c6e29598d94647ef1977e92b33548820e4"
+        "source/drivers/tmio.c": "796514ae90b1a48da0bdac946d65d6c6e29598d94647ef1977e92b33548820e4",
+        "libraries/fatfs/source/ff.c": "37e0f86d158d20c6f478c6a4a390f6ab64968d24f620dc847b249313bf92ad24"
       }
     },
     {

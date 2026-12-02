@@ -15,8 +15,9 @@ upstream changes.
 | TinyCrypt (retired) | Upstream ended maintenance. SHA-256 callers now use Mbed TLS; TinyCrypt is no longer linked. | No outstanding TinyCrypt migration. Existing immutable bundles retain their original sources/notices. |
 | Mbed TLS | Updated to 3.6.8, with 26 selected source/header/license files and shared SHA-256 lifecycle/erasure adapters. ARM9 is hash-only. | Cold NAND startup, saved networking, read-only FTP and shutdown smoke passed. Plan the longer-term migration before the 3.6 support endpoint. |
 | lwIP | Updated to the reviewed 2.2.2-dev snapshot, including security and ordinary fixes. Configuration and selected files are unchanged. | Host/native checks and a scoped release smoke cover integration. Preserve retained-query cleanup and the IPv4 statistics correction; hardware renewal/recovery is not covered by this smoke. |
-| wpa_supplicant | The selected PMKSA lookup contains the published network-context/AKMP checks; the adapter also disables caching. | Verify release-tag ancestry using a complete isolated upstream graph. Do not call a shallow snapshot a released version merely from its date. |
-| libn3ds / FatFs | Exact selected platform sources and patches reconstruct successfully. The nested FatFs source identifies itself as R0.16 with patch 1. | Compare upstream storage/platform changes separately; reproducibility and existing host tests do not establish advisory currency. |
+| wpa_supplicant | Full-graph review confirms a development pin on a different line from the 2.12/2.12.1 tags. Relevant PMKSA checks are present; newer PTK-buffer erasure hardening applies. | A full forward snapshot update is feasible: the reviewed head compiles with the existing adapter and passes the supplicant host suite. Update source selection/pins and verify native builds before deployment. |
+| libn3ds | The only later upstream change is optional QTMRAM support. Its changed files preprocess identically with our feature selection. | Keep the platform pin; no applicable fix found in this delta. |
+| FatFs | The fork remains at R0.16 patch 1. Official patch 2 and the corrected validation order for cached cluster shifts are now integrated. The old failures reproduce on host fakes. | Preserve the permanent malformed-geometry regressions and existing fork optimizations. No full tree replacement is needed for these fixes. |
 | Toolchain / CI | Dependency and container identities are pinned, but the native CI runner uses `ubuntu-latest`; formatting uses `ubuntu-24.04`. Local and CI container digests differ. | Decide whether to pin the runner and align or explicitly document the two environments. Do not silently upgrade the operator's Python 3.9 floor. |
 
 TinyCrypt's maintenance statement is in its
@@ -63,8 +64,8 @@ not the upstream station scan/BSS/ML-event or AP implementation identified there
 Reassess the advisory if importing those modules. Current feature selection also
 omits SAE, mesh, RADIUS, enterprise EAP, WPS and P2P; the
 [upstream advisory index](https://w1.fi/security/) remains the starting point for
-future reviews. The local hostap checkout is shallow, so release ancestry was
-not established by this assessment.
+future reviews. Release ancestry was subsequently checked using the complete
+isolated upstream graph; see the comparison below.
 
 ### Mbed TLS feature selection and timing
 
@@ -207,6 +208,106 @@ discovery, a hash-verified FTP download, clean teardown and operator-confirmed
 shutdown/normal boot. This does not establish upload, recovery, lease-renewal,
 legacy-security or original-model coverage for the new dependencies. Consolidation does not extend the Mbed TLS 3.6 maintenance window;
 plan a separate provider migration before its upstream support endpoint.
+
+## Remaining dependency review
+
+The following findings are `SOURCE_REVIEWED`, with isolated `HOST_TESTED`
+candidates where stated. The FatFs mount fixes are integrated through two
+reproducible patches; the wpa_supplicant candidates remain isolated and its pin
+is unchanged. The hardware pass above covers the committed lwIP/Mbed TLS
+upgrade, not the later FatFs changes or supplicant candidates. The integrated
+FatFs fixes pass the full host suite and both native builds; hardware has not
+been rerun for those changes.
+
+### libn3ds: no applicable update required
+
+The current upstream head inspected was
+[`a3975be4d544a0a60406b9570e504092b43f1ea2`](https://github.com/profi200/libn3ds/commit/a3975be4d544a0a60406b9570e504092b43f1ea2).
+Relative to our `ccbb6a94` pin, it changes only ARM11 `mmu.c` and `pdn.c` for
+optional QTMRAM mapping and power setup. firmftp enables neither `HAS_QTMRAM`
+nor `CORE123_INIT`. With those settings, both files preprocess identically after
+normalizing the source filename used by assertions. No nested FatFs pin changes
+accompany this update. Keep the existing platform pin; this comparison does not
+establish that unrelated platform code is free of defects.
+
+### FatFs: retain the fork, apply focused mount fixes
+
+The WonderfulToolchain fork's `main` still points to our
+[`1cb54bc00235c93b33c76b0de4267bc10015562d`](https://github.com/WonderfulToolchain/wf-fatfs/tree/1cb54bc00235c93b33c76b0de4267bc10015562d)
+pin. Its official-source branch is R0.16 patch 1. ChaN's
+[patch list](https://elm-chan.org/fsw/ff/patches.html) provides
+[patch 2](https://elm-chan.org/fsw/ff/patch/ff16p2.diff), rather than a new API
+release. Two findings affect our enabled FAT path:
+
+| Finding | Evidence and proposed fix |
+| --- | --- |
+| Oversized FAT-size field (CVE-2026-6682) | A synthetic 70,000-sector FAT32 volume with two FATs and a size field of `0x80000258` mounts on the pinned code. A four-byte file operation attempts three out-of-range writes, rejected by the host fake. The official `fasize < 0x200000` guard rejects mounting with `FR_NO_FILESYSTEM` and no writes. Normal size 600 remains valid. Other oversized boundary probes are also rejected by the candidate. |
+| Zero cluster size in the fork | With `FF_WF_CACHE_CLUSTER_SHIFT=1`, the fork evaluates `__builtin_clz(fs->csize)` before checking zero. A zero sectors-per-cluster field triggers UBSan in the actual selected `ff.c`; patch 2 alone does not fix it. Moving the existing zero/power-of-two check before calculating the shift rejects zero and non-power-of-two inputs without sanitizer errors; the valid control still works. |
+
+These tests use an in-memory fake disk, never physical media. They demonstrate
+parser/operation behavior and undefined C behavior, not a hardware crash or
+remote FTP exploit. The public SD adapter passes sector requests to SDMMC without
+a software capacity check at that layer; it is inappropriate to assume that
+hardware rejection makes malformed geometry harmless. The private NAND mount is
+read-only and has its own bounds checks.
+
+The other patch-2 changes concern exFAT, which is disabled. Volume-label APIs and
+64-bit/GPT support are also disabled. For long names, our UTF-8 `FILINFO` buffer
+has 765 data bytes plus terminator, and the FTP adapter checks termination and
+length before copying. The Unicode compression update offers no size benefit for
+our fixed CP437 configuration. These are scoped applicability checks, not a
+complete malformed-filesystem audit.
+
+Keep the fork: its enabled contiguous-read/write batching, cached cluster shifts
+and aligned little-endian accesses are deliberate platform optimizations.
+Replacing it with vanilla FatFs would discard those along with fork interfaces.
+The official patch applies to an isolated fork copy after adapting load-helper
+names in its context; the added checks retain upstream semantics. Candidate
+patch 2 plus reordered cluster validation passes the existing actual-FatFs
+root/alias and file-management/locking/rollback host tests with ASan/UBSan.
+The integrated patches and hashes are recorded in the dependency recipe.
+`tests/host/test_fatfs_geometry.c` permanently checks malformed FAT sizes and
+cluster sizes, rejects any write on failed mounts, and verifies read/write/sync
+on a valid volume before and after rejected mounts. No malformed-media hardware
+test is needed.
+
+### wpa_supplicant: ancestry resolved, full update is feasible
+
+The complete upstream graph identifies our `9c6ac75f731c` pin as a development
+commit. `hostap_2_11` is its ancestor, but `hostap_2_12` and the advertised
+`hostap_2_12_1` tag are on diverged histories: neither tag contains our pin and
+our pin does not contain either tag. Thus a release-tag checkout would not be a
+simple forward update. Keep the exact commit identity rather than assigning a
+release number based on chronology.
+
+Comparison against upstream
+`4c3c58ba96d2f7984e236d0bb25a08d3464e4243` finds changes in seven of the nineteen
+compiled upstream C files. Much of the delta concerns unsupported PQC, encrypted
+association, MLO/security profiles, management-frame keys or disabled PMKSA
+caching. It also changes helper signatures. A complete upgrade is possible. An isolated copy of the entire existing source
+selection at that head, with the current native-include patch and adapter,
+compiles and passes the supplicant host suite (including 20,000 malformed
+inputs) without adapter changes. The helper signature changes are internal to
+the selected upstream files for our current use. This supports a full forward
+snapshot update, subject to native build/layout and hardware checks. The
+production pin has not yet changed. The delta includes this applicable
+hardening improvement:
+
+[`c34fb28e19cbdb4a97fb1d676c9ea5fe4f097678`](https://git.w1.fi/cgit/hostap/commit/?id=c34fb28e19cbdb4a97fb1d676c9ea5fe4f097678)
+replaces ordinary `os_memset` with `forced_memzero` for the two temporary PTK
+derivation buffers. This prevents dead-store elimination of their erasure.
+It is hardening of sensitive stack-data lifetime, not a demonstrated key leak or
+a requirement to move cryptography off the stack. An isolated backport passes
+our actual supplicant handshake/group-key vectors, malformed-input tests and
+20,000-input fuzz set with the current Mbed TLS backend under ASan/UBSan. This
+establishes compatibility, not native compiler erasure or hardware coverage;
+check optimized output when integrating.
+
+The [upstream advisory index](https://w1.fi/security/) was also checked through
+2026-5. The pin already contains the fixes named by 2026-3 (SAE H2E), 2026-4
+(mesh AMPE) and 2026-5 (RADIUS), and those features are not selected. This adds to
+the earlier PMKSA/multi-link applicability review; it is not a blanket audit of
+all upstream features.
 
 ## Validation for a future upgrade
 
