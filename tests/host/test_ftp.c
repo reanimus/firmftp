@@ -32,6 +32,10 @@ typedef struct {
   size_t n;
   unsigned killed;
   uint8_t read_byte;
+  bool patterned_read;
+  uint32_t read_position;
+  uint32_t seek_offset;
+  unsigned seeks;
 } Fake;
 
 static bool send_control(void *v, const void *p, size_t n) {
@@ -98,6 +102,21 @@ static bool manage(void *v, FtpOp op, const char *from, const char *to) {
   return begin(v, op, to);
 }
 
+static bool seek_file(void *ctx, uint32_t offset) {
+  Fake *fake = ctx;
+  if (!begin(ctx, FTP_SEEK, "/file")) {
+    return false;
+  }
+  fake->seek_offset = offset;
+  ++fake->seeks;
+  return true;
+}
+
+static bool set_time(void *ctx, const char *path, uint32_t timestamp) {
+  assert(timestamp != 0);
+  return begin(ctx, FTP_SET_TIME, path);
+}
+
 static bool poll(void *v, FtpFsResult *r) {
   Fake *s = v;
   assert(s->op);
@@ -127,6 +146,12 @@ static bool poll(void *v, FtpFsResult *r) {
       case FTP_OPEN:
         ++s->opened;
         break;
+      case FTP_SEEK:
+        s->read_position = s->seek_offset;
+        break;
+      case FTP_SET_TIME:
+        r->modified = 1704067200;  // 2024-01-01 00:00:00 local FAT time.
+        break;
       case FTP_READ:
         r->bytes =
             s->short_read
@@ -135,6 +160,12 @@ static bool poll(void *v, FtpFsResult *r) {
                                                          : s->f.remaining)
                            : 17);
         memset(r->data, s->read_byte ? s->read_byte : 0x5a, r->bytes);
+        if (s->patterned_read) {
+          for (uint32_t index = 0; index < r->bytes; ++index) {
+            r->data[index] = (uint8_t)((s->read_position + index) % 251);
+          }
+        }
+        s->read_position += r->bytes;
         ++s->read_count;
         break;
       default:
@@ -913,6 +944,134 @@ static void abort_close_failure_test(void) {
   assert(strstr(fake.wire, "200 OK"));
 }
 
+static void timestamp_abort_tests(void) {
+  for (unsigned scenario = 0; scenario < 3; ++scenario) {
+    Fake fake;
+    init(&fake);
+    fake.c.writes = fake.c.unlocked = true;
+    fake.f.io.set_time = set_time;
+    fake.shared_storage_busy = scenario == 0;
+    fake.fail = scenario == 2 ? FTP_SET_TIME : 0;
+    line(&fake, "MFMT 20240101000000 /file\r\n");
+    if (scenario != 0) {
+      assert(fake.op == FTP_SET_TIME && fake.f.storage_pending);
+      fake.delay = 100;
+    }
+    line(&fake, "ABOR\r\n");
+    if (scenario == 0) {
+      fake.shared_storage_busy = false;
+      ticks(&fake, 10);
+      assert(!fake.jobs_started && !fake.jobs_completed);
+      assert(strstr(fake.wire, "226 Abort complete"));
+    } else {
+      assert(fake.f.storage_pending && !fake.jobs_completed);
+      assert(strstr(fake.wire, "225 Commit already in progress"));
+      fake.delay = 0;
+      ticks(&fake, 10);
+      assert(fake.jobs_started == 1 && fake.jobs_completed == 1);
+      assert(strstr(fake.wire,
+                    scenario == 2 ? "451 Filesystem failure"
+                                  : "213 Modify=20240101000000"));
+      assert(!strstr(fake.wire, "226 Abort complete"));
+    }
+    assert(fake.f.state == FTP_IDLE && !fake.f.storage_pending);
+  }
+}
+
+static void download_restart_tests(void) {
+  const uint32_t offsets[] = {0, 1, 16, 17, 18};
+  for (unsigned index = 0; index < sizeof(offsets) / sizeof(offsets[0]);
+       ++index) {
+    Fake fake;
+    init(&fake);
+    fake.size = 17;
+    fake.patterned_read = true;
+    fake.f.io.seek = seek_file;
+    char command[80];
+    snprintf(command,
+             sizeof(command),
+             "REST %lu\r\nRETR /file\r\n",
+             (unsigned long)offsets[index]);
+    ftp_connected(&fake.f);
+    line(&fake, command);
+    ticks(&fake, 40);
+    if (offsets[index] > 17) {
+      assert(strstr(fake.wire, "554") && !fake.opened && !fake.seeks);
+      assert(!fake.data_n && !strstr(fake.wire, "226 Transfer complete"));
+    } else {
+      assert(fake.seeks == (offsets[index] != 0));
+      assert(fake.data_n == 17 - offsets[index]);
+      for (size_t byte = 0; byte < fake.data_n; ++byte) {
+        assert((uint8_t)fake.data[byte] == offsets[index] + byte);
+      }
+      ftp_acked(&fake.f, fake.data_n);
+      ticks(&fake, 5);
+      assert(strstr(fake.wire, "226 Transfer complete"));
+      assert(fake.closed == 1 && !fake.f.file);
+    }
+  }
+  // A missing callback is unsupported functionality, not transient owner
+  // contention. Reject promptly without opening a file or retaining sockets.
+  Fake fake;
+  init(&fake);
+  ftp_connected(&fake.f);
+  line(&fake, "REST 1\r\nRETR /file\r\n");
+  ticks(&fake, 10);
+  assert(strstr(fake.wire, "504 Download restart unavailable"));
+  assert(!fake.jobs_started && !fake.opened && !fake.data_n);
+  assert(!fake.f.storage_pending && !fake.f.storage_waiting &&
+         !fake.f.connected && !fake.f.passive_port);
+  // REST is consumed by the failed command; ordinary RETR still works.
+  line(&fake, "EPSV\r\n");
+  ftp_connected(&fake.f);
+  line(&fake, "RETR /file\r\n");
+  ticks(&fake, 30);
+  assert(fake.data_n == 17 && !fake.seeks);
+  ftp_acked(&fake.f, 17);
+  ticks(&fake, 5);
+  assert(strstr(fake.wire, "226 Transfer complete"));
+
+  // Busy ownership must still retry a supported seek, without reading from
+  // offset zero or accepting a second job while the seek remains pending.
+  init(&fake);
+  fake.size = 17;
+  fake.patterned_read = true;
+  fake.f.io.seek = seek_file;
+  ftp_connected(&fake.f);
+  line(&fake, "REST 1\r\nRETR /file\r\n");
+  for (unsigned attempt = 0; attempt < 20 && fake.op != FTP_OPEN; ++attempt) {
+    ticks(&fake, 1);
+  }
+  assert(fake.op == FTP_OPEN);
+  fake.shared_storage_busy = true;
+  ticks(&fake, 10);
+  assert(fake.f.state == FTP_RETR_SEEK && !fake.seeks && !fake.data_n);
+  assert(fake.f.storage_waiting && !fake.f.storage_pending);
+  fake.shared_storage_busy = false;
+  ticks(&fake, 1);
+  assert(fake.op == FTP_SEEK && fake.seeks == 1);
+  fake.delay = 100;
+  ticks(&fake, 10);
+  assert(fake.seeks == 1 && !fake.data_n && fake.f.storage_pending);
+  fake.delay = 0;
+  ticks(&fake, 30);
+  assert(fake.data_n == 16 && (uint8_t)fake.data[0] == 1);
+  ftp_acked(&fake.f, 16);
+  ticks(&fake, 5);
+  assert(strstr(fake.wire, "226 Transfer complete") && fake.closed == 1);
+
+  init(&fake);
+  fake.f.io.seek = seek_file;
+  fake.fail = FTP_SEEK;
+  ftp_connected(&fake.f);
+  line(&fake, "REST 1\r\nRETR /file\r\n");
+  ticks(&fake, 30);
+  assert(fake.seeks == 1 && fake.closed == 1 && !fake.data_n);
+  assert(strstr(fake.wire, "451 Filesystem failure") &&
+         !strstr(fake.wire, "150 Opening") &&
+         !strstr(fake.wire, "226 Transfer complete"));
+}
+
 static void error_reply_tests(void) {
   const int errors[] = {FTP_UPLOAD_MISSING, FTP_FS_DENIED, FTP_FS_BUSY, 1};
   const char *codes[] = {"550 Filesystem failure",
@@ -958,6 +1117,8 @@ int main(int argc, char **argv) {
   metadata_abort_tests();
   management_abort_boundary_tests();
   abort_close_failure_test();
+  timestamp_abort_tests();
+  download_restart_tests();
   paths();
   config();
   management_tests();

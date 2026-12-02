@@ -293,6 +293,11 @@ counters. Download 226 follows successful close and TCP acknowledgment. Upload
 226 follows filesystem completion and publication. Receive credit is withheld
 until storage accepts data; short writes and sync/close errors fail the transfer.
 Individual files have the FAT UINT32_MAX limit, not a whole-file RAM allocation.
+A storage adapter without download seek support rejects nonzero REST/RETR with
+504 before opening the file; an implemented but busy seek callback is retried.
+The native SD adapter supports seek. Upload completion counters describe successful
+storage completion, not receipt of the final control reply by the client; losing
+that reply never rolls back an already published destination.
 
 ABOR, reset, control loss, link loss and local stop drain owned storage before
 cleanup. A clean data FIN is an ordinary EOF; FTP cannot infer whether a sender

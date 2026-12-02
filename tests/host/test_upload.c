@@ -14,6 +14,7 @@ typedef struct {
   unsigned drops;
   unsigned closes;
   unsigned publishes;
+  bool block_control;
   bool exists;
   bool short_write;
   bool owned;
@@ -31,6 +32,9 @@ typedef struct {
 
 static bool control(void *v, const void *p, size_t n) {
   Fake *s = v;
+  if (s->block_control) {
+    return false;
+  }
   assert(s->wire_n + n < sizeof(s->wire));
   memcpy(s->wire + s->wire_n, p, n);
   s->wire_n += n;
@@ -541,7 +545,70 @@ static void ascii_uploads(void) {
   assert(strstr(s.wire, "552"));
 }
 
+static void lost_upload_completion_reply(void) {
+  // Once publication succeeds, losing the unsent 226 cannot roll back the
+  // destination. Completion counters describe storage success, not receipt of
+  // the reply by the client. Cover direct close and staged publication.
+  for (unsigned direct = 0; direct < 2; ++direct) {
+    Fake fake;
+    init(&fake, true, true);
+    fake.c.direct_uploads = direct;
+    fake.f.io.open_upload = open_upload;
+    start(&fake);
+    const uint8_t content[] = "published before control loss";
+    feed(&fake, content, sizeof(content));
+    fake.block_control = true;
+    ftp_upload_eof(&fake.f);
+    tick(&fake, 50);
+    assert(fake.exists && fake.final_n == sizeof(content));
+    assert(!memcmp(fake.final, content, sizeof(content)));
+    assert(fake.f.result.uploads == 1 && fake.f.result.transfers == 1);
+    assert(fake.f.reply_length && !strstr(fake.wire, "226 Transfer complete"));
+    assert(!fake.open && !fake.owned && !fake.f.storage_pending);
+    ftp_control_lost(&fake.f);
+    fake.block_control = false;
+    tick(&fake, 20);
+    assert(ftp_session_done(&fake.f) && !fake.f.reply_length);
+    assert(!fake.drops && fake.closes == 1 && fake.publishes == !direct);
+    assert(fake.exists && fake.final_n == sizeof(content));
+    assert(!memcmp(fake.final, content, sizeof(content)));
+    assert(!strstr(fake.wire, "226 Transfer complete"));
+  }
+}
+
+static void upload_abort_close_failure(void) {
+  for (unsigned direct = 0; direct < 2; ++direct) {
+    Fake fake;
+    init(&fake, true, true);
+    fake.c.direct_uploads = direct;
+    fake.f.io.open_upload = open_upload;
+    start(&fake);
+    const uint8_t content[] = "interrupted upload";
+    feed(&fake, content, sizeof(content));
+    fake.fail = FTP_CLOSE;
+    line(&fake, "ABOR\r\n");
+    tick(&fake, 40);
+    assert(fake.closes == 1 && !fake.open && !fake.owned);
+    assert(!fake.publishes && !fake.f.storage_pending);
+    assert(fake.f.result.fs_errors == 1 && fake.f.result.io_errors == 1);
+    assert(!fake.f.result.uploads && !fake.f.result.transfers);
+    assert(strstr(fake.wire, "451 Filesystem failure"));
+    assert(!strstr(fake.wire, "226 Abort complete") &&
+           !strstr(fake.wire, "226 Transfer complete"));
+    if (direct) {
+      assert(!fake.drops && fake.exists && fake.final_n == sizeof(content));
+      assert(!memcmp(fake.final, content, sizeof(content)));
+    } else {
+      assert(fake.drops == 1 && !fake.exists);
+    }
+    line(&fake, "NOOP\r\n");
+    assert(strstr(fake.wire, "200 OK"));
+  }
+}
+
 int main(void) {
+  lost_upload_completion_reply();
+  upload_abort_close_failure();
   ascii_uploads();
   direct_tests();
   resumed_failures();

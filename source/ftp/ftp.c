@@ -572,6 +572,15 @@ static void dispatch_command(FtpSession *session) {
     queue_reply(session, "554 Restart offset out of range\r\n");
     return;
   }
+  // No seek adapter means this download cannot resume. It is not shared-owner
+  // backpressure: waiting would retain an open file until the transfer timeout.
+  // REST still applies to only this command, and ordinary downloads remain
+  // valid.
+  if (retr && restart && !session->io.seek) {
+    close_transfer_sockets(session);
+    queue_reply(session, "504 Download restart unavailable\r\n");
+    return;
+  }
   if (cwd) {
     session->state = FTP_CWD_STAT;
   } else if (size) {

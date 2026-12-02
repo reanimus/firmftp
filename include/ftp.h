@@ -114,6 +114,8 @@ typedef struct {
   // Copies canonical paths; one serialized metadata job. RENAME never replaces
   // an existing target. DELETE/RMDIR must enforce object type atomically.
   bool (*manage)(void *, FtpOp, const char *, const char *);
+  // Optional download-resume adapter. NULL rejects nonzero REST/RETR promptly;
+  // false from a supplied callback means not accepted yet, so retry is allowed.
   bool (*seek)(void *, uint32_t);
   bool (*set_time)(void *, const char *, uint32_t fat_time);
   // Exclusive writer; nonzero offset must fit the file while its lock is held.
