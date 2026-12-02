@@ -12,6 +12,10 @@ Blank lines and lines beginning `#` are ignored. Spaces in values are literal.
 LF and CRLF are accepted. Maximum file size is 1536 bytes; each line is at most
 127 bytes. Unknown/duplicate keys, missing required values and invalid bounds
 fail visibly before serving. Credentials are never printed in parse errors.
+Host/native parity tests combine maximum-length fields, both SSID encodings,
+saved-network fallback, reordered settings and the exact file-size limit. These
+valid combinations fit the existing bounded Wi-Fi/FTP text adapters; those
+adapters are not used when decoding the saved NAND profiles.
 
 | Setting | Default / requirement |
 | --- | --- |

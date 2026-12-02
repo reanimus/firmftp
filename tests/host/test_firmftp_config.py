@@ -19,6 +19,56 @@ class UnifiedConfig(unittest.TestCase):
         (self.private/'m3.ini').write_bytes(self.wifi);(self.private/'m4.ini').write_bytes(self.ftp);(self.private/'m3-psk.txt').write_bytes(b' passphrase #= \r\n')
     def target(self,data):
         return subprocess.check_output([str(ROOT/'build/host/test-firmftp-config'),'--parse'],input=data)==b'\0'
+    def test_aggregate_field_bounds(self):
+        # Exercise the actual native parser alongside host validation. Saved
+        # NAND profiles are the default; INI IP/key values must not leak into it.
+        fields = {
+            b'schema': b'firmftp-v1', b'export_root': b'sd:/' + b'a' * 106 + b'/',
+            b'firmware_profile': b'ar6014-nwm-11264', b'mode': b'memory',
+            b'username': b'u' * 32, b'password': b'p' * 64,
+            b'port': b'65535', b'passive_first': b'50000', b'passive_last': b'50255',
+            b'max_sessions': b'00032', b'allow_writes': b'1', b'upload_mode': b'staged',
+            b'mdns_hostname': b'h' * 63, b'nand_keys_path': b'sd:/' + b'k' * 107,
+            b'log_level': b'debug', b'log_display_level': b'error',
+            b'log_file_level': b'debug', b'log_file': b'1',
+            b'log_scrollback_bytes': b'8388608', b'log_file_max_bytes': b'16777216',
+            b'log_keep_files': b'32', b'timezone_offset_minutes': b'-840',
+        }
+        network = {b'ip_mode': b'static', b'ip_address': b'192.168.100.254',
+                   b'ip_netmask': b'255.255.255.0', b'ip_gateway': b'192.168.100.253',
+                   b'wifi_security': b'wpa2-aes', b'wifi_passphrase': b'p' * 63}
+        for ssid in ({}, {b'ssid': b's' * 32}, {b'scan_ssid_hex': b'ff' * 32}):
+            values = fields.copy()
+            values.update(network)
+            values.update(ssid)
+            data = b''.join(k + b'=' + v + b'\n' for k, v in values.items())
+            for reverse in (False, True):
+                ordered = b'\n'.join(reversed(data.splitlines())) + b'\n' if reverse else data
+                self.assertTrue(self.target(ordered))
+                effective = cfg.parse(ordered)
+                if not ssid:
+                    self.assertNotIn(b'ip_address', effective)
+                    self.assertNotIn(b'wifi_passphrase', effective)
+                # Pad only comments/blank lines, preserving the 127-byte line cap.
+                padded = ordered
+                while len(padded) < cfg.MAX_BYTES:
+                    take = min(128, cfg.MAX_BYTES - len(padded))
+                    padded += b'#' + b'x' * (take - 2) + b'\n' if take > 1 else b'\n'
+                self.assertEqual(len(padded), cfg.MAX_BYTES)
+                self.assertTrue(self.target(padded))
+                cfg.parse(padded)
+                self.assertFalse(self.target(padded + b'\n'))
+                with self.assertRaises(ValueError):
+                    cfg.parse(padded + b'\n')
+        # Rejected forwarding overflow and duplicate aliases still zero native
+        # output, even after a complete valid config has been read.
+        for suffix in (b'ssid=x\n' * 60, b'password=x\n' * 35):
+            invalid = data + suffix
+            self.assertLessEqual(len(invalid), cfg.MAX_BYTES)
+            self.assertFalse(self.target(invalid))
+            with self.assertRaises(ValueError):
+                cfg.parse(invalid)
+
     def test_legacy_security_parity(self):
         cfg.migrate(self.root)
         base=b'\n'.join(line for line in (self.private/'firmftp.ini').read_bytes().split(b'\n')

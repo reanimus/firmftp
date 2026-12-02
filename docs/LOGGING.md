@@ -69,6 +69,12 @@ are evicted until a new entry fits. An entry larger than the ring occupies it al
 and ends with `[display truncated]`; the next entry evicts it. File output remains
 independent and receives the full formatted text, subject to file errors/retention.
 
+Internal ring reservations reject sizes smaller than a record header or larger
+than the ring before evicting anything. The streaming writer reserves a header
+then grows within capacity; resize caps each retained entry to its destination.
+Host tests check invalid reservations leave history unchanged, wrapped headers,
+and exact-capacity reservations alongside the public scrolling/file tests.
+
 Up/Down move one rendered row, including inside wrapped entries. Holding repeats
 after 400 ms, then every 75 ms. Left pages backward; Right returns live. New records
 preserve the scrolled view until its contents are evicted. Normal refresh is at

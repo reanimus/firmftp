@@ -148,3 +148,18 @@ assigned IP address. Raw exception stack dumps remain sensitive, as documented.
 - [3dbrew System SaveData](https://www.3dbrew.org/wiki/System_SaveData): fixed system save ID/path.
 - [3dbrew Nintendo Zone](https://www.3dbrew.org/w/index.php?title=Nintendo_Zone&oldid=20146): security enum (also checked against libctru `acSecurityMode`).
 - GodMode9 [DISA/DPFS/IVFC](https://github.com/d0k3/GodMode9/blob/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2/arm9/source/game/disadiff.c), [SAVE](https://github.com/d0k3/GodMode9/blob/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2/arm9/source/game/saveexsv.c), and [IFAT layout](https://github.com/d0k3/GodMode9/blob/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2/arm9/source/game/ifat_common.h): pinned format/algorithm reference. New bounded read-only parser; no GM9 virtual drive/write APIs imported. GPL-compatible source provenance, with the existing [GM9 notice](../licenses/godmode9.txt).
+
+## Configuration boundary regressions
+
+Saved profiles are decoded directly from bounded CFG blocks, without the INI
+parser's intermediate text buffers. Host tests populate all six records with
+32-byte SSIDs and check slot/record identity, type-defined WEP lengths and paired
+static addressing. An all-zero WEP key is a valid binary key, not an empty slot;
+enabled flags and the security type determine whether a record is present.
+Nonzero bytes beyond the type-defined WEP key remain an unsupported encoding.
+The plaintext field is not used in place of the decoded key.
+
+The native-reader harness checks minimum/maximum save sizes, alignment rounding,
+short final IPC reads, rejection before allocation outside the bounds, and wiping
+of the entire temporary allocation before release. Its NAND and save-decoder
+boundaries are shimmed; these checks do not establish additional hardware support.

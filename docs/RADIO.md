@@ -405,3 +405,18 @@ guard. The observed bitmap is host bookkeeping, not proof the target retained
 the stream, and duplicate CREATE has not been established as the fault cause.
 Frequent unclassified events can evict older history; the reconnect boundary and
 immediate failure sequence survived in this check.
+
+## Transfer boundary regressions
+
+Host tests run the production transport with tracing enabled and disabled. Full
+profile-sized synthetic blobs verify BMI chunk addresses, content and tail
+padding without private firmware. Mailbox tests cross 128-byte padding and
+512-byte CMD53 boundaries up to the 1536-byte payload limit, checking RX/TX
+contents and cancellation/I/O failure at each chunk. Partial submissions never
+increment completed-packet counters or commit transmit credit accounting; the
+caller must terminate the failed transport rather than retry a partial packet.
+
+Each HTC function block-size access preserves SDIO cancellation as
+`RADIO_CANCELLED`; other access failures remain `RADIO_IO`. A failed setup stops
+before any later FBR access or HTC-ready claim. These are protocol/ownership
+checks, not physical timing or radio-throughput measurements.

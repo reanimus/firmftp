@@ -284,6 +284,114 @@ static void accept_allocation_failure(uint16_t port) {
   assert(!peers[6].n && !peers[6].reset);
 }
 
+static struct tcp_pcb *peer_pcb(unsigned peer) {
+  for (struct tcp_pcb *pcb = tcp_active_pcbs; pcb; pcb = pcb->next) {
+    if (pcb->remote_port == peers[peer].remote) {
+      return pcb;
+    }
+  }
+  return NULL;
+}
+
+static void retained_control_at_session_limit(bool reset_one) {
+  struct tcp_pcb *controls[2] = {peer_pcb(0), peer_pcb(1)};
+  tcpwnd_size_t send_buffers[2];
+  unsigned pool_before = lwip_stats.memp[MEMP_PBUF_POOL]->used;
+  for (unsigned peer = 0; peer < 2; ++peer) {
+    assert(controls[peer]);
+    send_buffers[peer] = controls[peer]->snd_buf;
+    // Force the adapter's existing send-space backpressure check. Receive
+    // packets still traverse real Ethernet/IP/TCP and real raw callbacks.
+    controls[peer]->snd_buf = 0;
+    peers[peer].n = 0;
+    peers[peer].data[0] = 0;
+    send_packet(&peers[peer], TCP_ACK | TCP_PSH, "NOOP\r\nNOOP\r\n", 12);
+    send_packet(&peers[peer], TCP_ACK | TCP_PSH, "NOOP\r\n", 6);
+    assert(controls[peer]->refused_data);
+  }
+  tick(4);
+  assert(controls[0]->refused_data && controls[1]->refused_data);
+  assert(lwip_stats.memp[MEMP_PBUF_POOL]->used >= pool_before + 4);
+  unsigned rejected_peer = reset_one ? 6 : 7;
+  connect_peer(rejected_peer, 2121);
+  assert(
+      strstr((char *)peers[rejected_peer].data, "421 Session limit reached"));
+  if (reset_one) {
+    send_packet(&peers[0], TCP_RST | TCP_ACK, NULL, 0);
+    tick(4);
+    assert(!peer_pcb(0));
+    assert(lwip_stats.memp[MEMP_PBUF_POOL]->used == pool_before + 2);
+  }
+  for (unsigned peer = reset_one ? 1 : 0; peer < 2; ++peer) {
+    controls[peer]->snd_buf = send_buffers[peer];
+  }
+  tick(100);  // Includes lwIP's refused-data retry timer.
+  for (unsigned peer = reset_one ? 1 : 0; peer < 2; ++peer) {
+    assert(!controls[peer]->refused_data);
+    assert(!strcmp((char *)peers[peer].data, "200 OK\r\n200 OK\r\n200 OK\r\n"));
+    assert(controls[peer]->rcv_wnd == TCP_WND);
+    assert(!peers[peer].reset);
+  }
+  assert(lwip_stats.memp[MEMP_PBUF_POOL]->used == pool_before);
+  if (reset_one) {
+    connect_peer(0, 2121);
+    assert(strstr((char *)peers[0].data, "220"));
+  }
+}
+
+static void deferred_fin_allocation(void) {
+  unsigned port = epsv(0);
+  connect_peer(3, (uint16_t)port);
+  peers[3].hold = true;
+  command(0, "RETR /file\r\n");
+  tick(20);
+  assert(peers[3].n == 17 && !peers[3].fin);
+  struct tcp_pcb *data = peer_pcb(3);
+  assert(data && data->state == ESTABLISHED);
+  void *held[MEMP_NUM_TCP_SEG];
+  unsigned count = 0;
+  while (count < MEMP_NUM_TCP_SEG &&
+         (held[count] = memp_malloc(MEMP_TCP_SEG))) {
+    ++count;
+  }
+  assert(count && !memp_malloc(MEMP_TCP_SEG));
+  // ACK frees the last data segment; reclaim that slot before close attempts
+  // to allocate a FIN. No fake tcp_close implementation is involved.
+  send_packet(&peers[3], TCP_ACK, NULL, 0);
+  while (count < MEMP_NUM_TCP_SEG &&
+         (held[count] = memp_malloc(MEMP_TCP_SEG))) {
+    ++count;
+  }
+  ftp_server_tick(now + 1);
+  assert(data->state == ESTABLISHED && (data->flags & TF_CLOSEPEND));
+  assert(!data->callback_arg && !data->recv && !data->sent && !data->errf);
+  assert(!peers[3].fin && !peers[3].reset);
+  for (unsigned index = 0; index < count; ++index) {
+    memp_free(MEMP_TCP_SEG, held[index]);
+  }
+  peers[3].hold = false;
+  tick(100);
+  assert(peers[3].fin && !peers[3].reset);
+  assert(strstr((char *)peers[0].data, "226 Transfer complete"));
+}
+
+static void idle_timeout_reply(void) {
+  peers[0].n = 0;
+  peers[0].data[0] = 0;
+  struct tcp_pcb *control = peer_pcb(0);
+  assert(control);
+  tcpwnd_size_t send_buffer = control->snd_buf;
+  control->snd_buf = 0;
+  now += 300001;
+  ftp_server_tick(now);
+  drain();
+  assert(!peers[0].fin && !peers[0].reset && !peers[0].n);
+  control->snd_buf = send_buffer;
+  tick(5);
+  assert(strstr((char *)peers[0].data, "421 Idle timeout"));
+  assert(peers[0].fin && !peers[0].reset);
+}
+
 int main(int argc, char **argv) {
   bool manual = argc == 2 && !strcmp(argv[1], "--static");
   NetIpConfig ip_config = {.manual = true,
@@ -328,6 +436,10 @@ int main(int argc, char **argv) {
   assert(strstr((char *)peers[0].data, "220") &&
          strstr((char *)peers[1].data, "220") &&
          strstr((char *)peers[2].data, "421"));
+  retained_control_at_session_limit(false);
+  retained_control_at_session_limit(true);
+  assert(connections == 3);  // Two initial controls and one replacement.
+  unsigned established_controls = connections;
   command(0, "USER user\r\nPASS password\r\nTYPE I\r\n");
   command(1, "USER user\r\nPASS password\r\nTYPE I\r\n");
   command(0, "PASV\r\n");
@@ -451,7 +563,7 @@ int main(int argc, char **argv) {
     send_packet(&peers[3], TCP_ACK | TCP_FIN, NULL, 0);
     tick(4);
   }
-  assert(connections == 2);
+  assert(connections == established_controls);
   // Real TCP URG/IP/DM framing reaches the normal lwIP raw receive callback.
   // Cancel a blocked download, keep the same control session, then transfer.
   up = epsv(0);
@@ -480,7 +592,7 @@ int main(int argc, char **argv) {
   tick(30);
   assert(peers[3].n == 17 &&
          strstr((char *)peers[0].data, "226 Transfer complete") &&
-         connections == 2);
+         connections == established_controls);
   // ASCII receive credit counts wire bytes, including split CRLF/CR-NUL;
   // a pending CR holds exactly one byte until written or EOF.
   command(0, "TYPE A\r\n");
@@ -645,6 +757,8 @@ int main(int argc, char **argv) {
       tick(2);
     }
   }
+  deferred_fin_allocation();
+  idle_timeout_reply();
   ftp_server_stop();
   for (unsigned i = 0; i < 40 && !ftp_server_drained(); ++i) {
     tick(1);

@@ -379,6 +379,30 @@ WifiSessionError wifi_decode_event(WifiSession *connection,
   return WIFI_OK;
 }
 
+// Authentication and rekey RX are allowed only while their owners are live.
+// Explicit cases keep future/terminal enum values from inheriting permission.
+static bool accepts_eapol(WifiSessionStage stage, bool ip_enabled) {
+  switch (stage) {
+    case WIFI_EAPOL_WAIT:
+    case WIFI_AUTH_TX:
+    case WIFI_AUTH_WAIT:
+      return true;
+    case WIFI_M4_TX:
+    case WIFI_KEY_INSTALL:
+    case WIFI_DHCP_WAIT:
+    case WIFI_DHCP_BOUND:
+    case TCP_DIAG_WAIT:
+    case TCP_DIAG_RUN:
+    case WIFI_GROUP_UPDATE:
+    case FTP_SERVING:
+    case WIFI_STATIC_IP_WAIT:
+    case WIFI_STATIC_IP_READY:
+      return ip_enabled;
+    default:
+      return false;
+  }
+}
+
 WifiSessionError wifi_decode_data(WifiSession *connection,
                                   uint8_t ep,
                                   const uint8_t *p,
@@ -456,32 +480,37 @@ WifiSessionError wifi_decode_data(WifiSession *connection,
   }
   ++connection_result->eapol_frames;
   if (!connection_result->associated ||
-      (connection_result->stage != WIFI_EAPOL_WAIT &&
-       connection_result->stage != WIFI_AUTH_TX &&
-       connection_result->stage != WIFI_AUTH_WAIT &&
-       !(connection->ip_enabled && connection_result->stage >= WIFI_M4_TX)) ||
+      !accepts_eapol(connection_result->stage, connection->ip_enabled) ||
       memcmp(eth, connection->mac, 6) ||
       memcmp(eth + 6, connection->bssid, 6)) {
     return WIFI_EAPOL_FORMAT;
   }
   const uint8_t *e = eth + 22;
   size_t size = ethernet_n - 22;
-  if (size < 99 || size > 512) {
-    return WIFI_EAPOL_FORMAT;
+  // These are diagnostic fields, not a second EAPOL parser. Upstream owns
+  // packet validation; irrelevant/malformed EAPOL must not tear down service.
+  connection_result->eapol_version = size ? e[0] : 0;
+  connection_result->descriptor = 0;
+  connection_result->key_info = 0;
+  connection_result->key_length = 0;
+  connection_result->key_data_bytes = 0;
+  if (size >= 99 && size <= WIFI_AUTH_PACKET_MAX && e[1] == 3) {
+    connection_result->descriptor = e[4];
+    connection_result->key_info = be16(e + 5);
+    connection_result->key_length = be16(e + 7);
+    connection_result->key_data_bytes = be16(e + 97);
   }
-  connection_result->eapol_version = e[0];
-  connection_result->descriptor = e[4];
-  connection_result->key_info = be16(e + 5);
-  connection_result->key_length = be16(e + 7);
-  connection_result->key_data_bytes = be16(e + 97);
   if (connection->auth) {
     WifiAuthError error = wifi_auth_receive(
         connection->auth, e, size, connection->mac, connection->bssid);
     connection_result->eapol_m1 = connection->auth->result.m1_seen;
     return error ? WIFI_AUTH_FAILED : WIFI_OK;
   }
-  if (e[0] < 1 || e[0] > 3 || e[1] != 3 || be16(e + 2) != size - 4 ||
-      e[4] != 2 || connection_result->key_info != 0x008a ||
+  // The historical M1-only probe has no supplicant and retains strict input
+  // validation. Native authenticated sessions return through the path above.
+  if (size < 99 || size > WIFI_AUTH_PACKET_MAX || e[0] < 1 || e[0] > 3 ||
+      e[1] != 3 || be16(e + 2) != size - 4 || e[4] != 2 ||
+      connection_result->key_info != 0x008a ||
       connection_result->key_length != 16 ||
       connection_result->key_data_bytes != size - 99 || !nonzero(e + 17, 32) ||
       nonzero(e + 81, 16)) {

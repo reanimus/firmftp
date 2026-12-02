@@ -562,6 +562,20 @@ static RadioError send(RadioTransport *transport,
   return RADIO_OK;
 }
 
+// CMD52 has the same cancellation contract as CMD53. Preserve cancellation
+// during FBR setup instead of reporting a controller failure to recovery.
+static RadioError direct_byte(RadioTransport *transport,
+                              bool write,
+                              uint32_t address,
+                              uint8_t *value) {
+  TRY(service(transport));
+  SdioError error =
+      transport->link->direct(transport->link->ctx, write, address, value);
+  return error == SDIO_OK          ? RADIO_OK
+         : error == SDIO_CANCELLED ? RADIO_CANCELLED
+                                   : RADIO_IO;
+}
+
 static RadioError htc(RadioTransport *transport) {
   RadioResult *radio_result = &transport->result;
   uint8_t ep;
@@ -571,18 +585,15 @@ static RadioError htc(RadioTransport *transport) {
   // identification clock. Set the card's function-1 block size to match HTC's
   // 128-byte padding.
   uint8_t v = 128;
-  if (transport->link->direct(transport->link->ctx, true, 0x110, &v)) {
-    return RADIO_IO;
-  }
+  TRY(direct_byte(transport, true, 0x110, &v));
   v = 0;
-  if (transport->link->direct(transport->link->ctx, true, 0x111, &v)) {
+  TRY(direct_byte(transport, true, 0x111, &v));
+  TRY(direct_byte(transport, false, 0x110, &v));
+  if (v != 128) {
     return RADIO_IO;
   }
-  if (transport->link->direct(transport->link->ctx, false, 0x110, &v) ||
-      v != 128) {
-    return RADIO_IO;
-  }
-  if (transport->link->direct(transport->link->ctx, false, 0x111, &v) || v) {
+  TRY(direct_byte(transport, false, 0x111, &v));
+  if (v) {
     return RADIO_IO;
   }
   stage(transport, RADIO_HTC_READY);

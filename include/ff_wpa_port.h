@@ -13,7 +13,11 @@ char *ff_wpa_strdup(const char *s);
 size_t ff_wpa_heap_used(void);
 size_t ff_wpa_heap_high(void);
 void ff_wpa_clock(uint32_t ms);
-void ff_wpa_run_timers(void);
+/** Dispatch at most 16 due timers in application context. If supplied, the
+ * predicate is checked before each callback; false leaves remaining timers
+ * registered for a later pass. Callbacks may queue native work, so readiness
+ * must be rechecked even within one pass. */
+void ff_wpa_run_timers(bool (*can_dispatch)(void *), void *ctx);
 void ff_wpa_cancel_timers(void);
 void ff_wpa_set_random(int (*fn)(void *, uint8_t *, size_t), void *ctx);
 void ff_wpa_crypto_poll(bool (*fn)(void *), void *ctx);

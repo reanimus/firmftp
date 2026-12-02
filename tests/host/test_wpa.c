@@ -4,6 +4,8 @@
 #include "includes.h"
 #include "common.h"
 #include "eloop.h"
+#include "rsn_supp/wpa.h"
+#include "rsn_supp/wpa_i.h"
 #include "wifi_auth.h"
 #include "ff_wpa_port.h"
 #include "auth_vectors.h"
@@ -255,6 +257,151 @@ static void timer(void *a, void *b) {
   ++fired;
 }
 
+static void queue_timer_action(void *ctx, void *unused) {
+  (void)unused;
+  WifiAuth *auth = ctx;
+  struct wpa_sm *sm = auth->sm;
+  const uint8_t packet[] = {2, 1, 0, 0};
+  assert(sm->ctx->ether_send(auth, ap, 0x888e, packet, sizeof(packet)) == 0);
+}
+
+static void timer_action_order(void) {
+  WifiAuth auth;
+  init(&auth);
+  complete(&auth);
+  wifi_auth_tick(&auth, 100);
+  unsigned before = fired;
+  assert(!eloop_register_timeout(0, 0, queue_timer_action, &auth, NULL));
+  assert(!eloop_register_timeout(0, 0, timer, NULL, NULL));
+  wifi_auth_tick(&auth, 101);
+  assert(wifi_auth_action(&auth) && fired == before);
+  WifiAuthAction pending = *wifi_auth_action(&auth);
+  wifi_auth_tick(&auth, 102);
+  assert(fired == before &&
+         !memcmp(wifi_auth_action(&auth), &pending, sizeof(pending)));
+  wifi_auth_action_done(&auth);
+  wifi_auth_tick(&auth, 103);
+  assert(fired == before + 1 && wifi_auth_ready(&auth));
+  clear(&auth);
+}
+
+// Call the registered production driver callback, without replacing upstream.
+static void key_callback_validation(void) {
+  for (unsigned invalid = 0; invalid < 13; ++invalid) {
+    WifiAuth auth;
+    init(&auth);
+    complete(&auth);
+    struct wpa_sm *sm = auth.sm;
+    uint8_t key[32] = {0}, sequence[9] = {0};
+    int link = -1, index = 0;
+    enum wpa_alg algorithm = WPA_ALG_CCMP;
+    enum key_flag flags = KEY_FLAG_PAIRWISE_RX_TX;
+    const uint8_t *address = ap, *bytes = key, *counter = sequence;
+    size_t length = 16, counter_length = 8;
+    switch (invalid) {
+      case 0:
+        link = 0;
+        break;
+      case 1:
+        algorithm = WPA_ALG_TKIP;
+        break;
+      case 2:
+        length = 15;
+        break;
+      case 3:
+        length = 17;
+        break;
+      case 4:
+        bytes = NULL;
+        break;
+      case 5:
+        counter_length = 9;
+        break;
+      case 6:
+        counter = NULL;
+        break;
+      case 7:
+        index = -1;
+        break;
+      case 8:
+        index = 4;
+        break;
+      case 9:
+        index = 1;
+        break;
+      case 10:
+        address = mac;
+        break;
+      case 11:
+        flags = KEY_FLAG_GROUP | KEY_FLAG_TX;
+        break;
+      case 12:
+        address = NULL;
+        break;
+    }
+    assert(sm->ctx->set_key(&auth,
+                            link,
+                            algorithm,
+                            address,
+                            index,
+                            1,
+                            counter,
+                            counter_length,
+                            bytes,
+                            length,
+                            flags) == -1);
+    assert(auth.failed && !wifi_auth_ready(&auth) && !wifi_auth_action(&auth));
+    assert(auth.queued_keys == 2);
+    clear(&auth);
+  }
+  WifiAuth auth;
+  init(&auth);
+  complete(&auth);
+  struct wpa_sm *sm = auth.sm;
+  // Optional receive-only PTK preinstallation is unsupported, not fatal.
+  assert(sm->ctx->set_key(&auth,
+                          -1,
+                          WPA_ALG_CCMP,
+                          ap,
+                          0,
+                          0,
+                          NULL,
+                          0,
+                          vector_ptk + 32,
+                          16,
+                          KEY_FLAG_PAIRWISE_NEXT) == -1);
+  assert(wifi_auth_ready(&auth) && !wifi_auth_action(&auth));
+  // All four GTK slots are representable; callback acceptance copies key/RSC
+  // bytes and action completion erases the owned copy.
+  for (int index = 0; index < 4; ++index) {
+    uint8_t key[16], sequence[8];
+    memset(key, 0xa5, sizeof(key));
+    memset(sequence, 0x5a, sizeof(sequence));
+    assert(sm->ctx->set_key(&auth,
+                            -1,
+                            WPA_ALG_CCMP,
+                            NULL,
+                            index,
+                            0,
+                            sequence,
+                            sizeof(sequence),
+                            key,
+                            sizeof(key),
+                            KEY_FLAG_GROUP_RX) == 0);
+    const WifiAuthAction *action = wifi_auth_action(&auth);
+    assert(action && action->group && action->bytes == 51);
+    assert(action->data[0] == index && action->data[1] == 4);
+    assert(!memcmp(action->data + 4, sequence, sizeof(sequence)));
+    assert(!memcmp(action->data + 12, key, sizeof(key)));
+    memset(key, 0, sizeof(key));
+    memset(sequence, 0, sizeof(sequence));
+    assert(action->data[4] == 0x5a && action->data[12] == 0xa5);
+    wifi_auth_action_done(&auth);
+    assert(zero(action, sizeof(*action)) && wifi_auth_ready(&auth));
+  }
+  clear(&auth);
+}
+
 static void platform(void) {
   void *blocks[256];
   unsigned n = 0;
@@ -276,10 +423,10 @@ static void platform(void) {
   ff_wpa_clock(UINT32_MAX - 5);
   assert(!eloop_register_timeout(0, 10000, timer, NULL, NULL));
   ff_wpa_clock(3);
-  ff_wpa_run_timers();
+  ff_wpa_run_timers(NULL, NULL);
   assert(!fired);
   ff_wpa_clock(4);
-  ff_wpa_run_timers();
+  ff_wpa_run_timers(NULL, NULL);
   assert(fired == 1);
   for (unsigned i = 0; i < 16; ++i) {
     assert(!eloop_register_timeout(1, 0, timer, NULL, NULL));
@@ -287,7 +434,7 @@ static void platform(void) {
   assert(eloop_register_timeout(1, 0, timer, NULL, NULL) == -1);
   assert(eloop_cancel_timeout(timer, NULL, NULL) == 16);
   ff_wpa_clock(2000);
-  ff_wpa_run_timers();
+  ff_wpa_run_timers(NULL, NULL);
   assert(fired == 1);
   uint8_t bytes[32];
   ff_wpa_set_random(NULL, NULL);
@@ -504,6 +651,8 @@ int main(void) {
   exchange();
   rejected();
   platform();
+  key_callback_validation();
+  timer_action_order();
   fuzz();
   puts(
       "Upstream WPA: independent four-way/group vectors, no key reinstall, "

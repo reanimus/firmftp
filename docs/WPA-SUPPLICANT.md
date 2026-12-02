@@ -42,13 +42,23 @@ transport waits remain authoritative; retries cannot extend that deadline.
 An invalid MIC can be silently discarded by upstream and result in AUTH_TIMEOUT;
 a timeout in an ordinary run is not proof of a wrong password.
 
+The session validates the NWM envelope, association, peer addresses and explicit
+active stages before forwarding EAPOL to the supplicant. Short and non-Key EAPOL
+are left to upstream's discard policy; packets over the adapter's 512-byte limit
+are counted and discarded without copying. Key diagnostics are read only from a
+sufficiently sized EAPOL-Key frame. These packet discards do not stop service or
+extend authentication deadlines. Transport-envelope and lifecycle violations
+remain errors; the historical no-supplicant M1 probe retains strict validation.
+
 `wifi_auth_receive` borrows at most 512 bytes and copies pending RX into four slots.
 Upstream `ether_send` and `set_key` callbacks accept work into eight copied slots.
 These callbacks report queue acceptance, not hardware completion. The application
 executes actions in order, with existing HTC credit deadlines and control/data
 SYNC ordering around each key operation. It stops processing further upstream RX
-while actions are outstanding. A queue overflow or transport failure stops the
-whole link; no failed submission can satisfy the IP gate. The upstream completed
+while actions are outstanding. Timer dispatch checks the same gate before each
+callback, including when an earlier callback in the same pass queued an action;
+due timers remain registered until submission completes. A queue overflow or
+transport failure stops the whole link; no failed submission can satisfy the IP gate. The upstream completed
 state alone is insufficient: both key commands must be submitted/synchronized and
 all pending actions/RX drained before DHCP can start.
 
@@ -170,6 +180,12 @@ wrong key, malformed/truncated data, RSN mismatch; deferred RX/queue overflow;
 heap exhaustion/coalescing/cleanup; RNG failure/default seed; timer wrap/cancel;
 20,000 supplicant fuzz inputs; full native-preflight fake transport with credit,
 key/sync errors, cancellation, DHCP/link loss and GTK during IP traffic.
+Session-boundary regressions cover short, non-Key and oversized EAPOL during
+FTP service, followed by a successful GTK exchange, and enumerate allowed/rejected
+stages with and without IP enabled. Driver callback tests cover invalid key
+indices, peer addresses, algorithms, lengths, sequence bounds and flags; valid GTK
+slots preserve copied ownership and erase completed actions. Timer tests verify
+that queued native work pauses remaining callbacks until submission completes.
 A separate regression checks incoming IP still reaches lwIP in FTP SERVING.
 The existing actual-lwIP and actual-FTP protocol suites remain required.
 

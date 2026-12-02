@@ -75,6 +75,15 @@ after it expires. Excess clients receive 421, or a reset if no reply resources r
 A transfer whose passive data connection never opens fails with 425; a stalled
 established transfer fails with 426.
 
+Host pressure checks exercise the actual raw lwIP binding with two configured
+sessions: retained/refused control input, excess-client rejection, one-session
+reset isolation, receive-credit restoration and idle 421 delivery under send
+backpressure. Exhausting the TCP-segment pool during data close verifies lwIP's
+deferred FIN retry and detached callback ownership; final pool counts return to
+zero after teardown. Portable tests separately cover invalid ACK accounting and
+close retries through success or inactivity timeout. This is correctness coverage,
+not a maximum-session performance claim.
+
 When lwIP cannot allocate a TCP connection, it may call accept with no PCB.
 Both control and passive accept callbacks handle that notification without
 reading/aborting a nonexistent connection. The listener survives for a later SYN;

@@ -170,6 +170,25 @@ Fatal IPC timeout preserves stage/stack diagnostics rather than speculatively re
 owned buffers. Panic requests ARM9 cleanup and retains local power-off controls.
 Stack dumps may contain sensitive material; normal logs exclude credentials.
 
+## Application lifecycle checks
+
+The input pump latches B/START before considering X: stop or shutdown suppresses
+write unlocks in that poll and throughout draining. START also takes precedence
+over a simultaneous diagnostic chord. Reconnect refuses configuration reload
+before opening the INI or mutating settings if FTP storage or the file logger
+still owns work; normal recovery drains both first. A latched cancellation skips
+the reload. Recent attempt records form a bounded history, while boot transfer
+totals include each served attempt independently of record eviction. Failed
+scans/joins do not recount the previous service's counters.
+
+`test_app_lifecycle.c` includes the actual native application handoffs, using
+hardware/storage shims with real configuration, scan selection, credential,
+supplicant and network-seeding code. It checks the above ordering and follows
+saved WPA2/WEP/Open profiles through selection, copied material, auth initialization
+and erasure, including cancellation and explicit-INI replacement. These are host
+ownership checks; native storage IPC and physical radio behavior have separate
+coverage.
+
 ## Credential lifetime
 
 ARM11 prepares private `WifiAuthMaterial` before wiping parsed INI secrets.

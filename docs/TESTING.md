@@ -49,6 +49,22 @@ FatFs RAM disks and native bindings with fake devices. They cannot establish
 physical cache/SD/radio behavior. `make format` and `make check-format` use the
 pinned formatter on owned C/C++; see [style](CODING_STYLE.md).
 
+The host runner validates its command inventory before compilation. Every
+`tests/host/**/test_*.c` file must appear in a build, and every compiled standalone
+variant must have a later execution command. The FTP and stream adapters are
+explicit Python-driven helpers; `lwip_platform.c` is shared support. Other C files
+require an explicit role instead of being silently skipped. The validator checks
+required sanitizers, duplicate targets and build-before-run ordering.
+
+Use `python3 tools/test_host.py --list` to inspect the validated inventory without
+preparing dependencies, compiling, running tests or changing verification stamps.
+Add test recipes in `host_commands()` in `tools/test_host.py`; classify new helpers
+in `tools/host_test_inventory.py`. Python tests remain discovered as `test_*.py`.
+A successful `build/host/verified.json` records the C targets and invocation
+variants as well as the source identity. Failed runs remove stale verification;
+only a complete C and Python pass creates a new stamp. This inventory verifies
+registration and execution, not the quality or completeness of test assertions.
+
 `make package` and `make package-release` are build/test/package shortcuts.
 The Python packaging commands above require matching verified inputs; stale
 builds/tests are refused. Complete bundles include source, symbols/maps, notices,

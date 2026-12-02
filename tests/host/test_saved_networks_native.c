@@ -13,6 +13,7 @@ static void test_heap_free(void *pointer);
 
 static unsigned opens, reads, closes, parses;
 static bool fail_open, fail_read, fail_close, fail_parse, fail_allocate;
+static uint32_t save_size = 0x10000;
 static size_t live_size;
 static void *live_allocation;
 void wifi_secret_clear(void *buffer, size_t bytes) {
@@ -50,7 +51,7 @@ uint32_t nwm_request_native(const void *input,
     assert(!strcmp(input, NWM_KEYS_DEFAULT) &&
            output_size == sizeof(NwmContent));
     ++opens;
-    ((NwmContent *)output)->size = 0x10000;
+    ((NwmContent *)output)->size = save_size;
     return fail_open ? NWM_NOT_FOUND : 0;
   }
   if (operation == NWM_CLOSE) {
@@ -59,7 +60,10 @@ uint32_t nwm_request_native(const void *input,
     return fail_close ? NWM_FILESYSTEM : 0;
   }
   assert(operation == NWM_READ && !input && !input_size && output);
-  assert(offset == reads * NWM_IO_MAX && output_size == NWM_IO_MAX);
+  assert(offset == reads * NWM_IO_MAX && offset < save_size);
+  uint32_t remaining = save_size - offset;
+  assert(output_size == (remaining < NWM_IO_MAX ? remaining : NWM_IO_MAX));
+  assert((uintptr_t)output % 32 == 0);
   ++reads;
   memset(output, 0x6a, output_size);
   return fail_read ? NWM_IO : cancel && cancel() ? NWM_CANCELLED : 0;
@@ -71,8 +75,10 @@ SystemSaveError system_save_config(const uint8_t *image,
                                    uint8_t output[SYSTEM_CONFIG_SIZE],
                                    bool (*cancel)(void)) {
   (void)cancel;
-  assert(size == 0x10000 && workspace_size == size &&
-         workspace == image + size);
+  assert(size == save_size && workspace_size == ((size + 31u) & ~31u) &&
+         workspace == image + workspace_size);
+  assert(output == workspace + workspace_size);
+  assert(live_size == workspace_size * 2 + SYSTEM_CONFIG_SIZE);
   for (size_t i = 0; i < size; ++i) {
     assert(image[i] == 0x6a);
   }
@@ -113,6 +119,36 @@ int main(void) {
     }
     for (size_t i = 0; i < sizeof(save_info); ++i) {
       assert(!((uint8_t *)&save_info)[i]);
+    }
+  }
+  // Minimum/maximum and unaligned tails exercise allocation arithmetic and
+  // the final short IPC read. Invalid sizes must close without allocating.
+  fail_open = fail_read = fail_close = fail_parse = fail_allocate = false;
+  const uint32_t sizes[] = {0,
+                            0x1ff,
+                            0x200,
+                            NWM_IO_MAX - 1,
+                            NWM_IO_MAX,
+                            NWM_IO_MAX + 1,
+                            SYSTEM_SAVE_MAX - 1,
+                            SYSTEM_SAVE_MAX,
+                            SYSTEM_SAVE_MAX + 1,
+                            UINT32_MAX};
+  for (unsigned i = 0; i < sizeof(sizes) / sizeof(*sizes); ++i) {
+    save_size = sizes[i];
+    opens = reads = closes = parses = 0;
+    SavedNetworks output;
+    uint32_t result =
+        saved_networks_load_native(NWM_KEYS_DEFAULT, &output, NULL);
+    bool valid = save_size >= 0x200 && save_size <= SYSTEM_SAVE_MAX;
+    assert(result == (valid ? 0 : SYSTEM_SAVE_FORMAT));
+    assert(opens == 1 && closes == 1 && !live_allocation);
+    assert(reads == (valid ? (save_size + NWM_IO_MAX - 1) / NWM_IO_MAX : 0));
+    assert(parses == (unsigned)valid);
+    if (!valid) {
+      for (size_t byte = 0; byte < sizeof(output); ++byte) {
+        assert(!((uint8_t *)&output)[byte]);
+      }
     }
   }
   puts(

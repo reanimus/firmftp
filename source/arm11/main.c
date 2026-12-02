@@ -37,7 +37,8 @@ enum {
   E_CONFIG = 200,
   E_ROOT = 202,
   E_SHORT_IO,
-  E_AP_TEST = 205
+  E_AP_TEST = 205,
+  E_STORAGE_BUSY = 206
 };
 
 static Recovery recovery;
@@ -217,7 +218,10 @@ static bool pump(void) {
     event_log(&runtime_log, LOG_INFO, "service", "Stopping service");
   }
   log_ftp_events();
-  if ((last_down & KEY_X) && ftp_server_result()->running) {
+  // Stop/shutdown stays authoritative throughout draining, including an X
+  // edge sampled in the same poll or after the stop button is released.
+  if (!stop_requested && !exit_requested && (last_down & KEY_X) &&
+      ftp_server_result()->running) {
     bool unlocked = ftp_upload_native_unlock();
     event_log(&runtime_log,
               unlocked ? LOG_INFO : LOG_WARN,
@@ -438,6 +442,33 @@ static bool prepare_network_credentials(void) {
       pump);
 }
 
+// The cache owns private profile bytes across scans. Copy its paired Wi-Fi/IP
+// settings, then give the credential loader borrowed key inputs; material owns
+// the result until authentication and TCP/IP seeding have consumed it.
+static bool prepare_selected_credentials(const SavedNetwork *selected) {
+  wifi_config = selected->wifi;
+  settings.ip = selected->ip;
+  event_log(&runtime_log,
+            LOG_INFO,
+            "network",
+            "Connecting using saved network slot %u (%s)",
+            selected->slot,
+            selected->ip.manual ? "static IPv4" : "DHCP");
+  stage("AUTH / DEVICE ENTROPY", 0);
+  return !wifi_load_credentials_native(
+      &wifi_config,
+      NULL,
+      0,
+      (wifi_config.security == WIFI_SECURITY_WEP ||
+       wifi_config.security == WIFI_SECURITY_OPEN)
+          ? NULL
+          : selected->pmk,
+      wifi_config.security == WIFI_SECURITY_WEP ? selected->wep_key : NULL,
+      &material,
+      &credential_result,
+      pump);
+}
+
 static const RadioScanPlan *network_scan_plan(void) {
   // Borrow profiles from the persistent application owners; the radio never
   // keeps a stack pointer or copies credentials. Rebuilt after each INI reload.
@@ -563,6 +594,32 @@ static bool retry_wait(RecoveryStep next) {
   return !pump();
 }
 
+// Consume per-attempt material once. No caller may use it after this handoff,
+// whether initialization succeeds or fails; cached saved profiles are separate.
+static bool initialize_network_authentication(void) {
+  connection.auth = &authentication;
+  bool initialized;
+  if (bad_pmk_probe) {
+    stage("BAD KEY RAM TEST", 0);
+    initialized = credential_result.device_nonce &&
+                  wifi_bad_pmk_init(&connection, material.pmk, material.nonce);
+  } else {
+    initialized =
+        wifi_auth_from_credentials(&authentication, &wifi_config, &material) &&
+        net_tcp_seed(material.pmk, material.nonce) &&
+        net_ip_seed_from_entropy(material.nonce, &connection.ip_seed);
+    connection.ip_enabled = true;
+    connection.ip_config = settings.ip;
+    connection.tcp_probe = ftp_native_memory();
+    if (!connection.tcp_probe) {
+      connection.ftp_config = ftp_native_config();
+      connection.ftp_storage = ftp_native_storage(0);
+    }
+  }
+  wifi_secret_clear(&material, sizeof(material));
+  return initialized;
+}
+
 static void radio_continue(const SdioLink *link,
                            const SdioResult *probe_result,
                            void *ctx) {
@@ -609,30 +666,8 @@ static void radio_continue(const SdioLink *link,
       if (saved_networks.selected >= saved_networks.count) {
         e = transport.result.error = RADIO_AP_NOT_FOUND;
       } else {
-        const SavedNetwork *selected =
-            &saved_networks.networks[saved_networks.selected];
-        wifi_config = selected->wifi;
-        settings.ip = selected->ip;
-        event_log(&runtime_log,
-                  LOG_INFO,
-                  "network",
-                  "Connecting using saved network slot %u (%s)",
-                  selected->slot,
-                  selected->ip.manual ? "static IPv4" : "DHCP");
-        stage("AUTH / DEVICE ENTROPY", 0);
-        if (wifi_load_credentials_native(
-                &wifi_config,
-                NULL,
-                0,
-                (wifi_config.security == WIFI_SECURITY_WEP ||
-                 wifi_config.security == WIFI_SECURITY_OPEN)
-                    ? NULL
-                    : selected->pmk,
-                wifi_config.security == WIFI_SECURITY_WEP ? selected->wep_key
-                                                          : NULL,
-                &material,
-                &credential_result,
-                pump)) {
+        if (!prepare_selected_credentials(
+                &saved_networks.networks[saved_networks.selected])) {
           recovery_error = credential_result.error;
           break;
         }
@@ -660,28 +695,7 @@ static void radio_continue(const SdioLink *link,
                              data_endpoints,
                              wifi_transmit,
                              tx_endpoint};
-      connection.auth = &authentication;
-      bool initialized;
-      if (bad_pmk_probe) {
-        stage("BAD KEY RAM TEST", 0);
-        initialized =
-            credential_result.device_nonce &&
-            wifi_bad_pmk_init(&connection, material.pmk, material.nonce);
-      } else {
-        initialized =
-            wifi_auth_from_credentials(
-                &authentication, &wifi_config, &material) &&
-            net_tcp_seed(material.pmk, material.nonce) &&
-            net_ip_seed_from_entropy(material.nonce, &connection.ip_seed);
-        connection.ip_enabled = true;
-        connection.ip_config = settings.ip;
-        connection.tcp_probe = ftp_native_memory();
-        if (!connection.tcp_probe) {
-          connection.ftp_config = ftp_native_config();
-          connection.ftp_storage = ftp_native_storage(0);
-        }
-      }
-      wifi_secret_clear(&material, sizeof(material));
+      bool initialized = initialize_network_authentication();
       if (initialized) {
         event_log(&runtime_log,
                   LOG_INFO,
@@ -801,6 +815,16 @@ static Result read_configuration_file(uint32_t capacity, uint32_t *size) {
 }
 
 static bool reload_settings(void) {
+  // Synchronous config I/O shares ARM9 with FTP and the file logger. Check
+  // before opening the INI or mutating settings, not only in ftp_native_load.
+  if (!ftp_native_storage_safe() || log_native_storage_busy()) {
+    recovery_error = E_STORAGE_BUSY;
+    stage_error("FAIL RECONNECT STORAGE", recovery_error);
+    return false;
+  }
+  if (stop_requested || exit_requested) {
+    return false;
+  }
   stage("RECONNECT CONFIG", recovery.retries + recovery.restarts);
   uint32_t n = 0;
   Result res = read_configuration_file(FF_CONFIG_MAX, &n);

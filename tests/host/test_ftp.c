@@ -25,6 +25,8 @@ typedef struct {
   char data[8192];
   size_t data_n;
   bool block;
+  bool close_blocked;
+  unsigned close_attempts;
   bool short_read;
   bool directory;
   bool shared_storage_busy;
@@ -76,6 +78,11 @@ static bool close_data(void *v, bool abort) {
   Fake *s = v;
   if (abort) {
     ++s->killed;
+  } else {
+    ++s->close_attempts;
+    if (s->close_blocked) {
+      return false;
+    }
   }
   return !s->block;
 }
@@ -1072,6 +1079,50 @@ static void download_restart_tests(void) {
          !strstr(fake.wire, "226 Transfer complete"));
 }
 
+static void acknowledgement_and_close_pressure_tests(void) {
+  Fake fake;
+  init(&fake);
+  ftp_connected(&fake.f);
+  line(&fake, "RETR /file\r\n");
+  ticks(&fake, 30);
+  ftp_acked(&fake.f, 16);
+  assert(fake.f.result.acked == 16);
+  // Reject an ACK beyond queued bytes without incrementing counters or
+  // reporting successful completion; the control session remains usable.
+  ftp_acked(&fake.f, 2);
+  ticks(&fake, 10);
+  assert(fake.f.result.acked == 16 && !fake.f.result.transfers);
+  assert(!fake.f.connected && !fake.f.storage_pending && fake.closed == 1);
+  assert(strstr(fake.wire, "426") &&
+         !strstr(fake.wire, "226 Transfer complete"));
+  line(&fake, "NOOP\r\n");
+  assert(strstr(fake.wire, "200 OK"));
+
+  for (unsigned expires = 0; expires < 2; ++expires) {
+    init(&fake);
+    ftp_connected(&fake.f);
+    line(&fake, "RETR /file\r\n");
+    ticks(&fake, 30);
+    fake.close_blocked = true;
+    ftp_acked(&fake.f, 17);
+    ticks(&fake, 10);
+    assert(fake.close_attempts >= 10 && fake.f.connected);
+    assert(!fake.f.result.transfers && !strstr(fake.wire, "226"));
+    if (expires) {
+      ftp_tick(&fake.f, fake.f.now + 60001);
+      ticks(&fake, 5);
+      assert(fake.killed && !fake.f.connected && !fake.f.result.transfers);
+      assert(strstr(fake.wire, "426") && !strstr(fake.wire, "226"));
+    } else {
+      fake.close_blocked = false;
+      ticks(&fake, 5);
+      assert(fake.f.result.transfers == 1 && !fake.f.connected);
+      assert(strstr(fake.wire, "226 Transfer complete"));
+    }
+    assert(fake.closed == 1 && !fake.f.storage_pending);
+  }
+}
+
 static void error_reply_tests(void) {
   const int errors[] = {FTP_UPLOAD_MISSING, FTP_FS_DENIED, FTP_FS_BUSY, 1};
   const char *codes[] = {"550 Filesystem failure",
@@ -1119,6 +1170,7 @@ int main(int argc, char **argv) {
   abort_close_failure_test();
   timestamp_abort_tests();
   download_restart_tests();
+  acknowledgement_and_close_pressure_tests();
   paths();
   config();
   management_tests();

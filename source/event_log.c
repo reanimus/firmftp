@@ -120,6 +120,11 @@ bool event_log_enabled(const EventLog *log, LogLevel level) {
 static size_t reserve_record(EventLog *log,
                              size_t record_bytes,
                              uint32_t flags) {
+  // Reject impossible reservations before eviction. SIZE_MAX cannot be a ring
+  // offset; callers must leave ownership unchanged or continue with file only.
+  if (record_bytes < LOG_HEADER || record_bytes > log->capacity) {
+    return SIZE_MAX;
+  }
   while (log->capacity - log->used < record_bytes) {
     uint32_t ignored;
     size_t oldest_bytes = read_record_header(log, log->start, &ignored);
@@ -154,6 +159,9 @@ bool event_log_resize(EventLog *log, char *buffer, size_t capacity) {
     if (record_visible(log, level)) {
       size_t keep = record_bytes < capacity ? record_bytes : capacity,
              destination = reserve_record(&replacement, keep, level);
+      if (destination == SIZE_MAX) {
+        return false;
+      }
       for (size_t i = LOG_HEADER; i < keep; ++i) {
         replacement.buffer[(destination + i) % capacity] =
             ring_char_at(log, position + i);
@@ -256,6 +264,10 @@ static void append_screen_char(Writer *writer, char character) {
   EventLog *log = writer->log;
   if (!writer->active) {
     writer->pos = reserve_record(log, LOG_HEADER, writer->flags);
+    if (writer->pos == SIZE_MAX) {
+      writer->screen = false;
+      return;
+    }
     writer->kept = 0;
     writer->overflow = false;
     writer->active = true;
@@ -366,8 +378,10 @@ static void formatter_failure(EventLog *log) {
   }
   size_t n = (size_t)length,
          pos = reserve_record(log, n + LOG_HEADER, LOG_ERROR);
-  ring_copy_in(log, (pos + LOG_HEADER) % log->capacity, msg, n);
-  commit_record(log, pos, n + LOG_HEADER);
+  if (pos != SIZE_MAX) {
+    ring_copy_in(log, (pos + LOG_HEADER) % log->capacity, msg, n);
+    commit_record(log, pos, n + LOG_HEADER);
+  }
   file_bytes(log->file, msg, n);
   if (log->file) {
     log->file->urgent_through = log->file->queued;

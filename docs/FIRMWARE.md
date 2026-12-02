@@ -174,3 +174,19 @@ No proprietary module or keys are redistributed. Native NCCH input is capped at
 16 MiB, decompressed code at 8 MiB and main compressed firmware at 43,000 bytes.
 The donor Python decompressor's invalid-reference clamp is not used. Host tests
 use synthetic data and do not verify electrical access or AES on real hardware.
+
+## Private dispatcher fault coverage
+
+The ARM9 IPC entry validates aligned shared-RAM spans before passing buffers to
+its private operation dispatcher. Host tests exercise the same dispatcher with
+ordinary host RAM; the address predicate and entry rejection are tested
+separately because host allocations are not 3DS FCRAM. FatFs/device shims inject
+seek, read, short-read, key-file-open, device-init, close and unmount failures.
+Read failures retain the handle for the caller's CLOSE; CLOSE attempts both file
+close and private-volume unmount, reports cleanup failures, clears cached data
+and invalidates readiness. Bounds and configuration-save restrictions reject
+invalid operations before filesystem or AES access.
+
+These checks do not exercise AES registers, successful NAND mounting, physical
+media latency or inter-CPU cache behavior. No host test reads a console dump or
+writes NAND.

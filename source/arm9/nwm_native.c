@@ -456,13 +456,16 @@ static bool shared_buffer(const void *pointer, size_t bytes) {
   return pointer && !(address & 31) && address >= 0x20000000u &&
          address < 0x28000000u && bytes <= 0x28000000u - address;
 }
-uint32_t nwm_native_command(const void *input,
-                            uint32_t input_size,
-                            void *output,
-                            uint32_t output_size,
-                            uint32_t operation,
-                            uint32_t offset,
-                            uint32_t section) {
+// The IPC entry validates shared address ranges before this dispatcher can
+// dereference buffers. Keeping policy/IO here also permits host fault injection
+// with ordinary RAM, without mapping the console's physical address space.
+static uint32_t dispatch_command(const void *input,
+                                 uint32_t input_size,
+                                 void *output,
+                                 uint32_t output_size,
+                                 uint32_t operation,
+                                 uint32_t offset,
+                                 uint32_t section) {
   operation_start = platform_ticks();
   read_count = 0;
   disk_error = NWM_OK;
@@ -470,13 +473,12 @@ uint32_t nwm_native_command(const void *input,
   if (operation == NWM_CLOSE) {
     return close_nwm();
   }
-  if (!shared_buffer(output, output_size) || !output_size ||
-      output_size > NWM_IO_MAX) {
+  if (!output || !output_size || output_size > NWM_IO_MAX) {
     return NWM_ARGUMENT;
   }
   if (operation == NWM_OPEN || operation == NWM_OPEN_CONFIG) {
     if (output_size != sizeof(NwmContent) || !input_size ||
-        input_size > NWM_KEYS_PATH_MAX || !shared_buffer(input, input_size) ||
+        input_size > NWM_KEYS_PATH_MAX || !input ||
         ((const char *)input)[input_size - 1] ||
         !nwm_key_path_valid(input, input_size - 1)) {
       return NWM_ARGUMENT;
@@ -508,9 +510,9 @@ uint32_t nwm_native_command(const void *input,
     }
     return NWM_OK;
   }
-  if (config_open || operation != NWM_CRYPT || input_size != 512 ||
-      !shared_buffer(input, input_size) || memcmp(input, ncch_header, 512) ||
-      output_size % 16 || offset % 16 || (section != 1 && section != 2)) {
+  if (config_open || operation != NWM_CRYPT || input_size != 512 || !input ||
+      memcmp(input, ncch_header, 512) || output_size % 16 || offset % 16 ||
+      (section != 1 && section != 2)) {
     return NWM_ARGUMENT;
   }
   NwmLayout layout;
@@ -531,4 +533,22 @@ uint32_t nwm_native_command(const void *input,
   nwm_ncch_counter(input, section, counter);
   nwm_add_counter(counter, offset / 16);
   return decrypt(output, output_size, 0x2c, counter, input);
+}
+
+uint32_t nwm_native_command(const void *input,
+                            uint32_t input_size,
+                            void *output,
+                            uint32_t output_size,
+                            uint32_t operation,
+                            uint32_t offset,
+                            uint32_t section) {
+  // CLOSE borrows no buffers. Every other operation must own the whole output
+  // span; nonempty inputs must also be aligned, bounded shared RAM.
+  if (operation != NWM_CLOSE &&
+      (!shared_buffer(output, output_size) ||
+       (input_size && !shared_buffer(input, input_size)))) {
+    return NWM_ARGUMENT;
+  }
+  return dispatch_command(
+      input, input_size, output, output_size, operation, offset, section);
 }

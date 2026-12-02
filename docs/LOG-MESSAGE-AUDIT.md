@@ -66,7 +66,7 @@ The level expression is shown exactly where a template has conditional severity.
 | --- | --- | --- | --- | --- |
 | E01 | `level` | state | `%s (result %lu)` | Explicit level: progress DEBUG, failure ERROR, negative-test pass INFO. See state table. No substring classification. [source](../source/arm11/main.c) |
 | E02 | `INFO` | service | `Stopping service` | Once on B/START request. [source](../source/arm11/main.c) |
-| E03 | `unlocked?INFO:WARN` | FTP | `Local write unlock %s (%s uploads)` | X press while the FTP server is running; INFO on accepted unlock, WARN on refusal. [source](../source/arm11/main.c) |
+| E03 | `unlocked?INFO:WARN` | FTP | `Local write unlock %s (%s uploads)` | X press while the FTP server is running and no stop/shutdown is latched; INFO on accepted unlock, WARN on refusal. [source](../source/arm11/main.c) |
 | E04 | `INFO` | network | `Scanning for Wi-Fi networks` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E05 | `INFO` | network | `Connected; FTP service ready at %u.%u.%u.%u:%u` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E06 | `INFO` | network | `Connecting to configured network` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
@@ -177,6 +177,7 @@ filtered. Application names appear once below even if called at multiple sites.
 | S17 | `POWER OFF` | DEBUG | [source](../source/arm11/main.c) |
 | S18 | `FAIL RECONNECT CONFIG` | ERROR | [source](../source/arm11/main.c) |
 | S19 | `FAIL RECONNECT ROOT` | ERROR | [source](../source/arm11/main.c) |
+| S19a | `FAIL RECONNECT STORAGE` | ERROR | Reconnect attempted while FTP or logger storage remains owned (result 206); no config read. [source](../source/arm11/main.c) |
 | S20 | `FAIL SD MOUNT` | ERROR | [source](../source/arm11/main.c) |
 | S21 | `FAIL CONFIG READ` | ERROR | [source](../source/arm11/main.c) |
 | S22 | `FAIL CONFIG` | ERROR | [source](../source/arm11/main.c) |

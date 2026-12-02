@@ -1651,6 +1651,100 @@ static void ftp_stage_input(void) {
   assert(net_ip_result()->rx_frames == before + 2);
 }
 
+// Use the production session framing boundary and the real supplicant together.
+static void serving_eapol_frames(void) {
+  WifiConfig settings = config();
+  WifiSession session;
+  WifiAuth auth;
+  Fake transport = {0};
+  WifiLink radio = link(&transport);
+  selected(&session, &settings);
+  assert(init_auth(&auth, vector_pmk, vector_snonce));
+  assert(wifi_auth_set_ap(&auth, key_ap_rsn, sizeof(key_ap_rsn), NULL, 0));
+  session.auth = &auth;
+  session.link = &radio;
+  session.ip_enabled = true;
+  session.result.associated = true;
+  session.result.stage = WIFI_EAPOL_WAIT;
+  uint8_t wire[24 + 513] = {0};
+  memcpy(wire + 2, mac, 6);
+  memcpy(wire + 8, ap, 6);
+  memcpy(wire + 16, (uint8_t[]){170, 170, 3, 0, 0, 0, 136, 142}, 8);
+  const uint8_t *exchange[] = {vector_m1, key_full_m3};
+  const size_t lengths[] = {sizeof(vector_m1), sizeof(key_full_m3)};
+  for (unsigned step = 0; step < 2; ++step) {
+    memcpy(wire + 24, exchange[step], lengths[step]);
+    be16(wire + 14, 8 + lengths[step]);
+    assert(wifi_decode_data(&session, 2, wire, 24 + lengths[step]) == WIFI_OK);
+    while (wifi_auth_action(&auth)) {
+      wifi_auth_action_done(&auth);
+    }
+  }
+  assert(wifi_auth_ready(&auth));
+  session.result.stage = FTP_SERVING;
+  unsigned dropped = auth.dropped;
+  for (size_t bytes = 0; bytes <= 513; ++bytes) {
+    memset(wire + 24, 0, 513);
+    be16(wire + 14, 8 + bytes);
+    assert(wifi_decode_data(&session, 2, wire, 24 + bytes) == WIFI_OK);
+    assert(auth.dropped == ++dropped && wifi_auth_ready(&auth));
+    assert(auth.queued_keys == 2 && !wifi_auth_action(&auth));
+    assert(session.result.stage == FTP_SERVING);
+  }
+  // A non-Key EAPOL packet must not be decoded as key diagnostics.
+  memset(wire + 24, 0, 513);
+  wire[24] = 2;
+  wire[25] = 0;  // EAP-Packet, not EAPOL-Key.
+  be16(wire + 26, 95);
+  be16(wire + 14, 107);
+  assert(wifi_decode_data(&session, 2, wire, 123) == WIFI_OK);
+  assert(auth.dropped == ++dropped && wifi_auth_ready(&auth));
+  assert(!session.result.descriptor && !session.result.key_info &&
+         !session.result.key_length && !session.result.key_data_bytes);
+  // Exercise every current stage and unknown values with both IP gates.
+  const WifiSessionStage active[] = {
+      WIFI_EAPOL_WAIT, WIFI_AUTH_TX, WIFI_AUTH_WAIT};
+  const WifiSessionStage ip_active[] = {WIFI_M4_TX,
+                                        WIFI_KEY_INSTALL,
+                                        WIFI_DHCP_WAIT,
+                                        WIFI_DHCP_BOUND,
+                                        TCP_DIAG_WAIT,
+                                        TCP_DIAG_RUN,
+                                        WIFI_GROUP_UPDATE,
+                                        FTP_SERVING,
+                                        WIFI_STATIC_IP_WAIT,
+                                        WIFI_STATIC_IP_READY};
+  for (unsigned ip = 0; ip < 2; ++ip) {
+    session.ip_enabled = ip;
+    for (unsigned stage = 0; stage <= WIFI_STAGE_COUNT + 1; ++stage) {
+      bool allowed = false;
+      for (unsigned i = 0; i < sizeof(active) / sizeof(active[0]); ++i) {
+        allowed |= stage == (unsigned)active[i];
+      }
+      for (unsigned i = 0; i < sizeof(ip_active) / sizeof(ip_active[0]); ++i) {
+        allowed |= ip && stage == (unsigned)ip_active[i];
+      }
+      session.result.stage = (WifiSessionStage)stage;
+      assert(wifi_decode_data(&session, 2, wire, 123) ==
+             (allowed ? WIFI_OK : WIFI_EAPOL_FORMAT));
+      dropped += allowed;
+      assert(auth.dropped == dropped && wifi_auth_ready(&auth));
+    }
+  }
+  // A later valid GTK exchange still reaches upstream and completes normally.
+  session.result.stage = FTP_SERVING;
+  memcpy(wire + 24, group_first, sizeof(group_first));
+  be16(wire + 14, 8 + sizeof(group_first));
+  assert(wifi_decode_data(&session, 2, wire, 24 + sizeof(group_first)) ==
+         WIFI_OK);
+  assert(auth.queued_keys == 3);
+  while (wifi_auth_action(&auth)) {
+    wifi_auth_action_done(&auth);
+  }
+  assert(wifi_auth_ready(&auth));
+  wifi_auth_clear(&auth);
+}
+
 static void fuzz(void) {
   WifiConfig c = config();
   WifiSession d;
@@ -1974,6 +2068,53 @@ static void saved_profile_parser(void) {
       assert(!memcmp(saved.networks[0].pmk, block + 4 + 0x68, 32));
     }
   }
+  // Every slot may contain two records. Raw WEP keys are length-delimited,
+  // including an all-zero key; stale text at 0x28 must never become the key.
+  for (unsigned type = 1; type <= 3; ++type) {
+    const unsigned key_size = type == 1 ? 5 : type == 2 ? 13 : 16;
+    for (unsigned slot = 0; slot < 3; ++slot) {
+      uint8_t *profile_block = config + 0x455c + slot * 0xc00;
+      profile_block[0x340] = 0;
+      memcpy(profile_block + 0x344, (uint8_t[]){192, 0, 2, 40 + slot}, 4);
+      memcpy(profile_block + 0x348, (uint8_t[]){192, 0, 2, 1}, 4);
+      memcpy(profile_block + 0x34c, (uint8_t[]){255, 255, 255, 0}, 4);
+      for (unsigned record = 0; record < 2; ++record) {
+        uint8_t *network = profile_block + (record ? 0xac : 4);
+        memset(network, 0, 0xa8);
+        network[0] = network[1] = 1;
+        network[2] = (uint8_t)record;
+        network[0x24] = 32;
+        memset(network + 4, 'a' + slot * 2 + record, 32);
+        network[0x25] = (uint8_t)type;
+        memset(network + 0x28, 'x', 64);
+      }
+      saved_checksum(profile_block);
+    }
+    assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
+    assert(saved.count == SAVED_NETWORK_MAX && !saved.skipped);
+    for (unsigned i = 0; i < saved.count; ++i) {
+      const SavedNetwork *profile = &saved.networks[i];
+      assert(profile->slot == i / 2 + 1 && profile->record == i % 2);
+      assert(profile->wifi.ssid_length == 32);
+      assert(profile->wifi.ssid[31] == 'a' + i);
+      assert(profile->wifi.wep_key_size == key_size);
+      assert(cleared(profile->wep_key, sizeof(profile->wep_key)));
+      assert(cleared(profile->pmk, sizeof(profile->pmk)));
+      assert(profile->ip.manual && profile->ip.address[3] == 40 + i / 2);
+    }
+    // Nonzero padding after the type-defined key is an unsupported encoding.
+    block[4 + 0x68 + key_size] = 1;
+    saved_checksum(block);
+    assert(!saved_networks_parse(config, SYSTEM_CONFIG_SIZE, &saved));
+    assert(saved.count == SAVED_NETWORK_MAX - 1 && saved.skipped == 1);
+    assert(saved.networks[0].slot == 1 && saved.networks[0].record == 1);
+  }
+  // Restore the secondary slots to one live record for the checks below.
+  for (unsigned slot = 1; slot < 3; ++slot) {
+    uint8_t *profile_block = config + 0x455c + slot * 0xc00;
+    profile_block[0xac] = 0;
+    saved_checksum(profile_block);
+  }
   block[4 + 0x25] = 2;
   block[4 + 0x68 + 31] = 1;
   saved_checksum(block);
@@ -2255,6 +2396,7 @@ int main(void) {
   config_tests();
   ftp_poll_budget();
   ftp_stage_input();
+  serving_eapol_frames();
   wep_integration();
   open_integration();
   target_stats_parser();

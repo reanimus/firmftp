@@ -92,3 +92,9 @@ Cancellation cannot silently turn an unfinished transfer into success.
 [References](REFERENCES.md) records licenses and reuse boundaries. Synthetic host
 controller tests check parsing, ordering, timeout and cleanup behavior; hardware
 support is summarized separately in [release guidance](RELEASE.md).
+
+Host fault injection covers controller errors at the response, FIFO, data-end and
+final BUSY waits for 512-byte reads and writes, including a status containing
+both a completion indication and an error. Error evidence wins; transferred PIO
+bytes remain distinguishable from a completed command, and session teardown
+quiesces the controller. This does not emulate electrical bus faults.

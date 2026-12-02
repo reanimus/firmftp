@@ -29,6 +29,11 @@ typedef struct {
   WifiConfig config;
   SdioResult identity;
   uint8_t blobs[4][8], bmi[16], queue[32][128], address[4], data[4], block[2];
+  unsigned direct_calls, direct_fail;
+  SdioError direct_error;
+  bool verify_uploads;
+  unsigned blob_step;
+  size_t blob_offset;
   unsigned bmi_at;
   unsigned bmi_size;
   unsigned head;
@@ -171,6 +176,36 @@ static void hidden_advertisements(Fake *f) {
   }
 }
 
+static void check_upload(Fake *fake, const uint8_t *packet, bool compressed) {
+  static const unsigned order[] = {3, 2, 1, 3, 0};
+  assert(fake->blob_step < sizeof(order) / sizeof(order[0]));
+  unsigned blob = order[fake->blob_step];
+  assert(compressed == (blob == 1));
+  size_t header = compressed ? 8 : 12;
+  size_t bytes = u32(packet + (compressed ? 4 : 8));
+  assert(bytes && bytes <= 244 && !(bytes % 4));
+  size_t length = fake->firmware.size[blob];
+  size_t remaining = length - fake->blob_offset;
+  size_t original = bytes < remaining ? bytes : remaining;
+  if (!compressed) {
+    uint32_t base = blob == 2   ? fake->profile.helper_load
+                    : blob == 0 ? fake->profile.dataset_load
+                                : fake->profile.main_load;
+    assert(u32(packet + 4) == base + fake->blob_offset);
+  }
+  assert(!memcmp(packet + header,
+                 fake->firmware.data[blob] + fake->blob_offset,
+                 original));
+  for (size_t i = original; i < bytes; ++i) {
+    assert(packet[header + i] == 0);
+  }
+  fake->blob_offset += original;
+  if (fake->blob_offset == length) {
+    ++fake->blob_step;
+    fake->blob_offset = 0;
+  }
+}
+
 static SdioError transfer(
     void *ctx, bool write, uint32_t address, uint8_t *p, size_t size) {
   Fake *f = ctx;
@@ -279,6 +314,12 @@ static SdioError transfer(
     } else if (cmd == 3) {
       assert(size == 12 + u32(p + 8));
       ++f->ram_writes;
+      if (f->verify_uploads && u32(p + 4) != f->profile.hi &&
+          u32(p + 4) != f->profile.hi + 0x18 &&
+          u32(p + 4) != f->profile.hi + 0x6c &&
+          u32(p + 4) != f->profile.hi + 0x74) {
+        check_upload(f, p, false);
+      }
       f->uploads += u32(p + 8);
     } else if (cmd == 4) {
       assert(size == 12 && u32(p + 4) == 0x927000 && u32(p + 8) == 0x527000);
@@ -291,6 +332,9 @@ static SdioError transfer(
       assert(size == 8 && (u32(p + 4) == 0x524c00 || !u32(p + 4)));
     } else if (cmd == 14) {
       assert(size == 8 + u32(p + 4));
+      if (f->verify_uploads) {
+        check_upload(f, p, true);
+      }
       f->uploads += u32(p + 4);
     } else if (cmd == 1) {
       assert(size == 4);
@@ -491,6 +535,9 @@ static SdioError transfer(
 static SdioError direct(void *ctx, bool write, uint32_t address, uint8_t *v) {
   Fake *f = ctx;
   assert(address == 0x110 || address == 0x111);
+  if (++f->direct_calls == f->direct_fail) {
+    return f->direct_error;
+  }
   if (write) {
     f->block[address - 0x110] = *v;
   } else {
@@ -1987,7 +2034,157 @@ static void trace_tests(void) {
 }
 #endif
 
+typedef struct {
+  uint8_t packet[RADIO_PACKET_MAX];
+  size_t padded, completed;
+  unsigned calls, fail_at;
+  SdioError failure;
+} MailboxFake;
+static uint32_t mailbox_clock(void *ctx) {
+  (void)ctx;
+  return 0;
+}
+static bool mailbox_cancel(void *ctx) {
+  (void)ctx;
+  return false;
+}
+static SdioError mailbox_transfer(
+    void *ctx, bool write, uint32_t address, uint8_t *data, size_t bytes) {
+  MailboxFake *fake = ctx;
+  if (address == 0x400) {
+    assert(!write && bytes == 16);
+    memset(data, 0, bytes);
+    data[0] = data[5] = 1;
+    memcpy(data + 8, fake->packet, 4);
+    return SDIO_OK;
+  }
+  size_t remaining = fake->padded - fake->completed;
+  assert(bytes == (remaining > 512 ? 512 : remaining));
+  assert(address == 0x1000 - fake->padded + fake->completed);
+  if (++fake->calls == fake->fail_at) {
+    return fake->failure;
+  }
+  if (write) {
+    memcpy(fake->packet + fake->completed, data, bytes);
+  } else {
+    memcpy(data, fake->packet + fake->completed, bytes);
+  }
+  fake->completed += bytes;
+  return SDIO_OK;
+}
+static void mailbox_boundaries(void) {
+  const size_t sizes[] = {24, 121, 122, 123, 505, 506, 507, 1018, 1524, 1536};
+  uint8_t payload[1536];
+  for (size_t i = 0; i < sizeof(payload); ++i) {
+    payload[i] = (uint8_t)(i * 13);
+  }
+  for (unsigned size = 0; size < sizeof(sizes) / sizeof(sizes[0]); ++size) {
+    size_t bytes = sizes[size], padded = (bytes + 6 + 127) & ~(size_t)127;
+    unsigned chunks = (padded + 511) / 512;
+    for (unsigned write = 0; write < 2; ++write) {
+      // Success plus cancellation and IO failure at each chunk boundary.
+      for (unsigned fault = 0; fault <= chunks * 2; ++fault) {
+        MailboxFake fake = {
+            .padded = padded,
+            .fail_at = (fault + 1) / 2,
+            .failure = fault % 2 ? SDIO_CANCELLED : SDIO_DATA_TIMEOUT};
+        SdioLink link = {.ctx = &fake,
+                         .transfer = mailbox_transfer,
+                         .ticks = mailbox_clock,
+                         .cancel = mailbox_cancel,
+                         .ticks_per_ms = 1};
+        RadioTransport transport = {0};
+        transport.link = &link;
+        transport.service_active = transport.best_effort_stream = true;
+        transport.result.wmi_ready = true;
+        transport.result.control_endpoint = 1;
+        transport.result.credit_size = 128;
+        transport.result.credit_total = transport.result.credit_available = 32;
+        transport.result.endpoints[2].service = 0x101;
+        transport.result.endpoints[2].max_message = sizeof(payload);
+        if (!write) {
+          fake.packet[0] = 2;
+          p16(fake.packet + 2, bytes);
+          memcpy(fake.packet + 6, payload, bytes);
+        }
+        uint8_t endpoint = 0;
+        const uint8_t *received = NULL;
+        size_t received_bytes = 0;
+        RadioError error =
+            write ? radio_data_try(&transport, 2, payload, bytes)
+                  : radio_receive(
+                        &transport, 1, &endpoint, &received, &received_bytes);
+        RadioError expected = !fault      ? RADIO_OK
+                              : fault % 2 ? RADIO_CANCELLED
+                                          : RADIO_IO;
+        assert(error == expected);
+        if (!fault) {
+          assert(fake.completed == padded && fake.calls == chunks);
+          assert(transport.result.tx_packets == write &&
+                 transport.result.rx_packets == !write);
+          if (write) {
+            assert(!memcmp(fake.packet + 6, payload, bytes));
+            for (size_t i = bytes + 6; i < padded; ++i) {
+              assert(!fake.packet[i]);
+            }
+            assert(transport.result.credit_available == 32 - padded / 128);
+          } else {
+            assert(endpoint == 2 && received_bytes == bytes &&
+                   !memcmp(received, payload, bytes));
+          }
+        } else {
+          assert(fake.calls == fake.fail_at &&
+                 fake.completed == (fake.fail_at - 1) * 512);
+          assert(!transport.result.tx_packets && !transport.result.rx_packets);
+          assert(transport.result.credit_available == 32 &&
+                 !transport.result.endpoints[2].debt);
+        }
+      }
+    }
+  }
+}
+
+static void bootstrap_boundaries(void) {
+  Fake fake;
+  RadioTransport transport;
+  for (unsigned failure = 1; failure <= 4; ++failure) {
+    for (unsigned cancel = 0; cancel < 2; ++cancel) {
+      setup(&fake);
+      fake.direct_fail = failure;
+      fake.direct_error = cancel ? SDIO_CANCELLED : SDIO_CONTROLLER_ERROR;
+      assert(run(&fake, &transport) == (cancel ? RADIO_CANCELLED : RADIO_IO));
+      assert(fake.direct_calls == failure && !transport.result.htc_ready);
+    }
+  }
+  setup(&fake);
+  // Full profile-sized synthetic blobs, with odd tails where the native
+  // firmware has them. No private firmware bytes are used by this test.
+  uint32_t total = 0;
+  const RadioProfile *profile = radio_profile();
+  for (unsigned i = 0; i < 4; ++i) {
+    size_t bytes = profile->blobs[i].size;
+    uint8_t *blob = malloc(bytes);
+    assert(blob);
+    for (size_t at = 0; at < bytes; ++at) {
+      blob[at] = (uint8_t)(at * 7 + i);
+    }
+    fake.firmware.data[i] = blob;
+    fake.firmware.size[i] = fake.profile.blobs[i].size = bytes;
+    assert(radio_sha256(blob, bytes, fake.profile.blobs[i].sha256));
+    total += bytes;
+  }
+  fake.verify_uploads = true;
+  assert(run(&fake, &transport) == RADIO_OK);
+  assert(fake.blob_step == 5 && !fake.blob_offset);
+  assert(transport.result.upload_bytes == total + fake.firmware.size[3]);
+  for (unsigned i = 0; i < 4; ++i) {
+    free((void *)fake.firmware.data[i]);
+  }
+}
+
 int main(void) {
+  bootstrap_boundaries();
+  mailbox_boundaries();
 #if FIRMFTP_RADIO_TRACE
   trace_tests();
 #else

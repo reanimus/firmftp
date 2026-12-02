@@ -217,10 +217,13 @@ int eloop_is_timeout_registered(eloop_timeout_handler fn, void *a, void *b) {
   return 0;
 }
 
-void ff_wpa_run_timers(void) {
+void ff_wpa_run_timers(bool (*can_dispatch)(void *), void *ctx) {
   // Bounded pass: at most TIMER_MAX callbacks; no recursive dispatch.
   for (unsigned i = 0; i < TIMER_MAX; ++i) {
     if (timers[i].active && timers[i].when <= milliseconds * 1000) {
+      if (can_dispatch && !can_dispatch(ctx)) {
+        return;
+      }
       struct Timer t = timers[i];
       timers[i].active = false;
       t.fn(t.a, t.b);

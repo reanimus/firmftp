@@ -505,11 +505,16 @@ bool wifi_auth_ready(const WifiAuth *auth) {
          !auth->action_count && !auth->rx_count && auth->result.key_mask == 3;
 }
 
+static bool can_dispatch_timer(void *ctx) {
+  const WifiAuth *auth = ctx;
+  return !auth->failed && !auth->action_count;
+}
+
 void wifi_auth_tick(WifiAuth *auth, uint32_t ms) {
   ff_wpa_clock(ms);
   if (auth && auth->sm && !auth->failed && !auth->action_count) {
     ff_wpa_set_random(auth->random, auth->random_ctx);
-    ff_wpa_run_timers();
+    ff_wpa_run_timers(can_dispatch_timer, auth);
     if (!auth->failed && !auth->action_count && auth->rx_count) {
       unsigned i = auth->rx_head;
       process(auth, auth->rx[i].data, auth->rx[i].bytes);

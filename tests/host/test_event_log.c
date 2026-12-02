@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-#include "event_log.h"
+#include "../../source/event_log.c"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -121,7 +121,37 @@ static void view(size_t offset) {
       &log, offset, LOG_ROWS, LOG_COLUMNS, &page[0][0], LOG_COLUMNS + 1);
 }
 
+// Exercise the private reservation contract as well as public streaming below.
+// An impossible request must not evict history or alter its backing bytes.
+static void reservation_bounds(void) {
+  reset();
+  event_log(&log, LOG_INFO, "test", "retained");
+  EventLog before = log;
+  char bytes[sizeof(history)];
+  memcpy(bytes, history, sizeof(bytes));
+  const size_t invalid[] = {0, LOG_HEADER - 1, sizeof(history) + 1, SIZE_MAX};
+  for (size_t i = 0; i < sizeof(invalid) / sizeof(*invalid); ++i) {
+    assert(reserve_record(&log, invalid[i], LOG_INFO) == SIZE_MAX);
+    assert(!memcmp(&log, &before, sizeof(log)));
+    assert(!memcmp(history, bytes, sizeof(bytes)));
+  }
+  // A whole-capacity reservation evicts complete records, including when its
+  // header wraps. The smallest reservation is a streamed record's header.
+  log.start = log.end = log.capacity - 3;
+  log.used = 0;
+  event_log(&log, LOG_INFO, "test", "wrapped");
+  size_t position = reserve_record(&log, log.capacity, LOG_INFO);
+  assert(position < log.capacity && !log.used && log.start == position);
+  uint32_t flags;
+  assert(read_record_header(&log, position, &flags) == log.capacity);
+  assert(flags == LOG_INFO);
+  assert(reserve_record(&log, LOG_HEADER, LOG_DEBUG) == position);
+  assert(read_record_header(&log, position, &flags) == LOG_HEADER);
+  assert(flags == LOG_DEBUG);
+}
+
 int main(void) {
+  reservation_bounds();
   reset();
   event_log(&log, LOG_DEBUG, "test", "hidden");
   assert(!log.next);

@@ -47,6 +47,7 @@ typedef struct {
   bool no_data_end;
   bool stale_reset;
   bool extension;
+  unsigned transfer_error_phase, transfer_status_reads;
   uint32_t cancel_tick;
   uint32_t r5_error;
   uint32_t ocr;
@@ -173,6 +174,11 @@ static uint16_t read16(void *ctx, uint16_t off) {
 static uint32_t read32(void *ctx, uint16_t off) {
   Fake *s = ctx;
   if (off == SDIO_REG_STATUS) {
+    if (s->extension && s->transfer_error_phase &&
+        ++s->transfer_status_reads == s->transfer_error_phase) {
+      s->status |= 1u << 17;
+      s->error_status = 0x100;
+    }
     return s->busy_forever ? SDIO_STAT_BUSY : s->status;
   }
   if (off == SDIO_REG_RESPONSE) {
@@ -200,6 +206,7 @@ static void command(Fake *s, uint16_t cmd) {
   ++s->commands;
   assert(s->commands < 4096);
   s->status = SDIO_STAT_RESPONSE;
+  s->transfer_status_reads = 0;
   s->response = 0;
   if (s->error_no_response) {
     s->status = 1u << 17;
@@ -432,6 +439,45 @@ static void continuation_tests(void) {
            (fail ? SDIO_RESPONSE_TIMEOUT : SDIO_OK));
     assert(f.extension && r.quiesced && f.radio_reset &&
            !f.regs[SDIO_REG_CLOCK / 2]);
+  }
+}
+
+static void transfer_wait_error(const SdioLink *link,
+                                const SdioResult *id,
+                                void *ctx) {
+  unsigned scenario = *(unsigned *)ctx;
+  f.extension = true;
+  // The pre-command BUSY check uses the previous command's status; arm error
+  // injection at CMD53 by using its response/FIFO/end/BUSY status-read order.
+  f.transfer_error_phase = 1 + scenario % 4;
+  f.transfer_status_reads = 100;
+  uint32_t completed = id->data_commands_ok;
+  uint32_t before = scenario < 4 ? id->pio_read_bytes : id->pio_write_bytes;
+  uint8_t data[512] = {0};
+  assert(link->transfer(link->ctx, scenario >= 4, 0xe00, data, sizeof(data)) ==
+         SDIO_CONTROLLER_ERROR);
+  uint32_t moved = scenario < 4 ? id->pio_read_bytes : id->pio_write_bytes;
+  assert(moved - before == (scenario % 4 >= 2 ? sizeof(data) : 0));
+  assert(id->data_commands_ok == completed && id->last_error_status == 0x100);
+}
+
+static void transfer_wait_errors(void) {
+  for (unsigned scenario = 0; scenario < 8; ++scenario) {
+    defaults();
+    SdioResult result;
+    SdioIo io = {&f,
+                 read16,
+                 read32,
+                 write16,
+                 ticks,
+                 service,
+                 stage,
+                 reset,
+                 select_radio,
+                 10};
+    assert(sdio_session(&io, &result, transfer_wait_error, &scenario) ==
+           SDIO_CONTROLLER_ERROR);
+    assert(result.quiesced && f.radio_reset && !f.regs[SDIO_REG_CLOCK / 2]);
   }
 }
 
@@ -767,6 +813,7 @@ static void cis_empty_tuple_regression(void) {
 }
 
 int main(void) {
+  transfer_wait_errors();
   SdioResult r;
   arguments();
   continuation_tests();

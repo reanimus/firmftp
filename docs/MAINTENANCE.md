@@ -11,19 +11,20 @@ traversal. Unusual directory/allocation scans and NAND OPEN's additional
 initialization/key-file work remain unmeasured. An incremental FatFs rewrite or
 cross-CPU progress protocol is not currently planned.
 
-## Next: triage remaining review candidates with host regressions
+## Review coverage
 
-These are investigation candidates, not established defects. Reproduce the
-behavior and define the expected outcome before changing code.
+The scoped review candidates below have host regressions. They do not establish
+new hardware coverage or replace the separate maintainability and dependency
+follow-up work. Reproduce new findings before changing behavior.
 
 | Area | Investigation / desired coverage |
 | --- | --- |
 | FTP cancellation/completion | The listed cases now have host regressions: metadata/MFMT and management acceptance boundaries, staged/direct close failures during ABOR, control loss after storage completion but before 226 delivery, and resume offsets/seek failures/backpressure. Missing download-seek adapters now reject promptly. Preserve the distinction between storage completion and client receipt of its reply in future changes. |
-| FTP resource pressure | Retained control pbufs at the configured session limit, idle 421 handling, over-ACK/error cleanup and unsuccessful close retries. Null-PCB accepts and unread-input FIN handling are already fixed/tested. |
-| Security framing/actions | Non-Key, short or oversized EAPOL during serving; key index/algorithm/length validation; timer dispatch while native actions are queued; explicit stage predicates instead of enum-order assumptions. Existing supplicant vector/queue/error tests remain the starting point. |
-| Native lifecycle | Input priority, reload while storage is owned, accounting across attempt-history eviction, and saved-profile credential lifetime through scan/material/auth. Test the application handoff, not only isolated parsers. |
-| Radio/NAND | Cancellation during HTC FBR configuration, realistic large BMI/HTC/mailbox transfers, SDIO errors during transfer waits, and private NAND-dispatch fault paths. |
-| Configuration/logging bounds | Aggregate valid fields hitting the intermediate 512-byte Wi-Fi/FTP serialization buffers; explicit ring-reservation bounds. Assess all-zero saved WEP keys against valid key semantics rather than declaring any zero-containing key invalid. |
+| FTP resource pressure | Host regressions now cover retained control pbufs at a two-session limit, reset isolation/reuse, idle 421 under send backpressure, over-ACK cleanup, core close retries/timeouts and real lwIP deferred FIN allocation. Null-PCB accepts and unread-input FIN handling are also covered. These are focused ownership checks, not a maximum-session throughput claim. |
+| Security framing/actions | Host regressions cover short/non-Key/oversized EAPOL during serving, subsequent GTK recovery, key callback validation/copy ownership, and per-callback timer gating. The session now delegates malformed EAPOL to the supplicant discard path, checks explicit active stages, and pauses due timers when an earlier callback queues native work. Native debug/release build checks do not establish new hardware coverage. |
+| Native lifecycle | The native application host harness covers stop/shutdown precedence over unlock, reload refusal before config I/O while FTP/log storage is owned, totals across history eviction, and saved WPA2/WEP/Open credentials through scan selection, material, auth and erasure. Stop requests now suppress unlocks; reconnect checks storage ownership before reading the INI. Hardware boundaries are shimmed; this is not new hardware coverage. |
+| Radio/NAND | Host regressions cover cancellation/I/O failure at all four HTC FBR accesses, profile-sized synthetic BMI uploads, multi-command mailbox RX/TX and partial failures, and SDIO faults at response/FIFO/data-end/BUSY waits. FBR cancellation now remains cancellation. Private ARM9 dispatch tests cover bounds, read/seek/short-I/O, key-file/device-init failures and close/unmount cleanup; AES hardware and successful physical NAND mounting remain outside these host checks. |
+| Configuration/logging bounds | Host regressions cover all six saved records, maximum SSIDs, paired static addresses, all-zero WEP keys and invalid padding; native save-size limits, aligned allocation, short final reads and erasure; aggregate INI field limits and full-file bounds. Valid INI combinations fit the existing serialization buffers. Impossible log reservations now reject before eviction; existing whole-entry streaming/truncation and scrolling checks remain. All-zero WEP keys remain valid binary keys. |
 
 Extend the existing actual-FatFs RAM-disk tests for storage policy and the IPC
 dispatcher tests for command validation. Prefer regression coverage of the real
@@ -39,10 +40,12 @@ behavior in small steps:
    verifying callers and compatibility obligations. Correct the remaining
    WPA2-only diagnostic labels for WEP/TKIP; they currently describe legacy field
    names, not the actual negotiated security mode.
-2. Make the host-test inventory explicit and checked so new C tests cannot be
-   silently omitted. Normalize sanitizer/compiler flags where target differences
-   allow. Share client prompting/report-writing helpers and consistent exclusive
-   report creation without losing each client's safety checks.
+2. The host-test command inventory now checks every C entry file and standalone
+   build/run variant, with explicit Python helper exemptions and a read-only
+   `--list` view. Further work: normalize sanitizer/compiler flags where target
+   differences allow, and share client prompting/report-writing helpers and
+   consistent exclusive report creation without losing each client's safety
+   checks.
 3. Reduce duplicated IPC layout constants/positional contracts. Consider moving
    project filesystem policy out of the donor patch into owned code while
    retaining its real FatFs tests. Split large FTP dispatch/completion functions
