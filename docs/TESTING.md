@@ -103,6 +103,30 @@ directory, and verifies copies. Without `--keep-old`, it prunes only recognized
 payloads matching exact filename/size/hash in that bundle's history. Keep a
 verified host bundle and compatible private INI for rollback.
 
+New payloads and newly provisioned configuration/fixture files are written to
+unique `.firmftp-copy-*.tmp` files beside their destinations, flushed/synced and
+read back before publication. An exclusive rename publishes the final name
+without replacing an existing file, including one appearing during deployment.
+Identical installed files are accepted on retry; different contents and symlinks
+remain untouched. Old recognized payloads are pruned only after every current
+file passes final readback and publication metadata sync where supported.
+
+A process interruption before publication leaves no partial final `.firm` file.
+Retry the same command: it uses a fresh temporary name. An abruptly killed process
+may leave staging files; later runs deliberately preserve these because a name
+alone does not prove ownership. Ordinary error cleanup removes only the current
+invocation's temporary inode. Partial final files left by older deployment tools
+still require inspection; they are not automatically replaced.
+
+Exclusive publication uses macOS `renamex_np(RENAME_EXCL)` or Linux
+`renameat2(RENAME_NOREPLACE)`; Windows uses its non-replacing `os.rename` behavior.
+An unavailable exclusive rename fails closed. Directory sync is attempted on
+POSIX hosts; filesystems reporting it unsupported still receive synced file data.
+Host tests cover process interruption, short I/O, sync/readback/publication
+failures, concurrent destination creation and retry without premature pruning.
+macOS and Linux host-filesystem tests are not a power-loss guarantee for FAT/SD
+hardware, and Windows publication has not been exercised here.
+
 Eject normally before moving the SD card. A cold launch means full power-off,
 then direct launch through Luma without HOME Menu; no battery removal is needed.
 Check the displayed build ID. START drains/syncs/unmounts and powers off. Never

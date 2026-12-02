@@ -50,11 +50,11 @@ behavior in small steps:
    project filesystem policy out of the donor patch into owned code while
    retaining its real FatFs tests. Split large FTP dispatch/completion functions
    and name protocol deadlines/constants as their behavior is touched.
-4. Make interrupted SD payload deployment recoverable through a verified
-   temporary file and rename. Today the final path is written directly: an
-   interrupted copy is refused on retry because its contents differ, requiring
-   inspection/removal of that specific partial payload. Never auto-delete an
-   unrecognized file merely because its name resembles a payload.
+4. SD deployment now stages, syncs and verifies new files before exclusive
+   publication. Host interruption/failure tests cover retry and preservation of
+   old payloads; see [deployment behavior](TESTING.md#sd-deployment). Abandoned
+   staging files and legacy partial final files are preserved for inspection.
+   Removable-media power-loss behavior remains outside these host tests.
 
 ## Saved-network usability
 

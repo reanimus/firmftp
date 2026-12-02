@@ -165,6 +165,52 @@ class SdCopyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'readback mismatch'): prepare(self.bundle,self.sd)
         for entry in old: self.assertTrue((self.sd/'luma/payloads'/entry['filename']).exists())
 
+    def publication_failure(self, phase):
+        import prepare_sd as deploy
+        old = self.retired()
+        self.history([old])
+        payload = self.sd / 'luma/payloads/firmftp-m0-debug-test.firm'
+        rename = deploy.rename_exclusive
+        same = deploy.same_file
+        sync = deploy.sync_directory
+
+        def failing_rename(source, target):
+            if target == payload:
+                raise OSError('injected publication failure')
+            rename(source, target)
+
+        def failing_sync(path):
+            if path == payload.parent:
+                raise OSError('injected metadata sync failure')
+            sync(path)
+
+        def failing_readback(path, data):
+            return False if path == payload else same(path, data)
+
+        callbacks = {'rename_exclusive': failing_rename,
+                     'sync_directory': failing_sync, 'same_file': failing_readback}
+        with mock.patch.object(deploy, phase, side_effect=callbacks[phase]):
+            with self.assertRaises((OSError, ValueError)):
+                prepare(self.bundle, self.sd)
+        prior = self.sd / 'luma/payloads' / old['filename']
+        self.assertTrue(prior.exists())
+        if phase == 'rename_exclusive':
+            self.assertFalse(payload.exists())
+        else:
+            self.assertEqual(payload.read_bytes(), b'test-firm')
+        self.assertEqual(prepare(self.bundle, self.sd), [str(prior)])
+        self.assertEqual(payload.read_bytes(), b'test-firm')
+        self.assertFalse(prior.exists())
+
+    def test_failed_publication_preserves_old_payload_until_retry(self):
+        self.publication_failure('rename_exclusive')
+
+    def test_failed_metadata_sync_preserves_old_payload_until_retry(self):
+        self.publication_failure('sync_directory')
+
+    def test_failed_final_readback_preserves_old_payload_until_retry(self):
+        self.publication_failure('same_file')
+
     def test_reuse_config_preserves_private_bytes_without_prompt(self):
         from contextlib import redirect_stdout
         import io

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Copy a verified diagnostic bundle to an explicitly selected, backed-up SD card.
-Existing files are never replaced. After verified copying, prune only superseded
+New files are synced and verified under unique temporary names before exclusive
+rename. Existing files are never replaced. After verified copying, prune only superseded
 firmftp payloads listed by exact filename/size/hash in this bundle's history,
 including earlier milestones and rollback builds. Keep the current payload and
 all unrecognized files. Host bundle archives remain available for rollback.
 """
 import argparse
+import ctypes
+import errno
 import getpass
 import hashlib
 import json
@@ -13,6 +16,7 @@ import os
 import re
 from pathlib import Path
 import sys
+import tempfile
 from wifi_config import parse, ssid_setting
 
 def digest(data): return hashlib.sha256(data).hexdigest()
@@ -27,6 +31,105 @@ def safe_path(root, relative):
 
 def same_file(path, data):
     return path.is_file() and path.stat().st_size==len(data) and path.read_bytes()==data
+
+def rename_exclusive(source, target):
+    """Publish on the same filesystem without replacing a concurrent arrival.
+
+    POSIX os.rename() can overwrite; checking exists() first cannot prevent that
+    race. Use Darwin RENAME_EXCL / Linux RENAME_NOREPLACE instead. Unsupported
+    hosts/filesystems fail closed rather than falling back to replacing rename.
+    Windows os.rename() already refuses an existing destination.
+    """
+    if os.name == 'nt':
+        os.rename(source, target)
+        return
+    library = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == 'darwin':
+        function = getattr(library, 'renamex_np', None)
+        arguments = (os.fsencode(source), os.fsencode(target), 0x00000004)
+        types = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+    elif sys.platform.startswith('linux'):
+        function = getattr(library, 'renameat2', None)
+        # AT_FDCWD, RENAME_NOREPLACE from Linux fcntl/stdio interfaces.
+        arguments = (-100, os.fsencode(source), -100, os.fsencode(target), 1)
+        types = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                 ctypes.c_char_p, ctypes.c_uint)
+    else:
+        function = None
+    if function is None:
+        raise OSError(errno.ENOTSUP, 'Exclusive SD rename is unavailable', str(target))
+    function.argtypes = types
+    function.restype = ctypes.c_int
+    if function(*arguments):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(target))
+
+
+def sync_directory(path):
+    """Sync publication metadata where supported; retain real I/O failures.
+
+    Some removable filesystems reject directory fsync. File data is still
+    synced before publication; safe media ejection remains required.
+    """
+    if os.name == 'nt':
+        return
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0))
+    try:
+        try:
+            os.fsync(descriptor)
+        except OSError as error:
+            if error.errno not in (errno.EINVAL, errno.ENOTSUP):
+                raise
+    finally:
+        os.close(descriptor)
+
+
+def install_file(target, data):
+    """Stage/sync/read back new bytes, then publish with an exclusive rename.
+
+    Existing identical files are idempotent; different contents are preserved.
+    Only this invocation's unique temporary inode is eligible for cleanup. A
+    killed process may leave a .tmp file; later attempts ignore it and use a new
+    name. Never infer ownership of previous staging files from their names.
+    """
+    if target.is_symlink():
+        raise ValueError('Refusing SD symlink: ' + str(target))
+    if target.exists():
+        if not same_file(target, data):
+            raise ValueError('Existing file differs: ' + str(target))
+        # A prior invocation may have published before a directory-sync error.
+        sync_directory(target.parent)
+        return
+    descriptor, name = tempfile.mkstemp(prefix='.firmftp-copy-', suffix='.tmp',
+                                        dir=target.parent)
+    staged = Path(name)
+    identity = None
+    try:
+        identity = os.fstat(descriptor)
+        stream = os.fdopen(descriptor, 'wb')
+        descriptor = None  # The stream now owns the descriptor, including errors.
+        with stream:
+            if stream.write(data) != len(data):
+                raise OSError('Short SD write: ' + str(target))
+            stream.flush()
+            os.fsync(stream.fileno())
+        if not same_file(staged, data):
+            raise ValueError('SD staged readback mismatch: ' + str(target))
+        rename_exclusive(staged, target)
+        sync_directory(target.parent)
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        try:
+            current = staged.lstat()
+            if identity and (current.st_dev, current.st_ino) == (identity.st_dev, identity.st_ino):
+                staged.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            # Keep the original copy/verification error. This known private
+            # filename may be inspected locally; do not sweep other temp files.
+            print('Kept staged file after cleanup failure: ' + str(staged), file=sys.stderr)
 
 def retired_payloads(bundle, manifest, root, current):
     name='payload-history.json'
@@ -151,10 +254,7 @@ def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False
     export=directory(root,export_value)
     for target,data in actions:
         target.parent.mkdir(parents=True,exist_ok=True)
-        if not target.exists():
-            with target.open("xb") as f:
-                if f.write(data)!=len(data): raise OSError('Short SD write: '+str(target))
-                f.flush(); os.fsync(f.fileno())
+        install_file(target, data)
         print(str(target))
     export.mkdir(parents=True,exist_ok=True)
     # No old payload is removed unless every current file survived readback.
