@@ -450,6 +450,8 @@ and raw save contents are never included.
 | INFO | `Loaded %u saved network(s) from NAND` | Successful cache load; clean radio restarts reuse the cache |
 | WARN | `Skipped %u unsupported or invalid saved network record(s)` | When a successful load skipped records |
 | INFO | `Connecting using saved network slot %u (%s)` | Selected slot and DHCP/static mode after each successful scan |
+| DEBUG | `Saved scan result=%s selected_slot=%u selected_record=%u` | Once after each saved-network scan, including unsuccessful/partial scans, before credentials or failure history change; slot 0 means no candidate |
+| DEBUG | `Saved candidate slot=%u record=%u security=%s failure_rank=%u eligible=%lu peak_rssi=%d selected=%u` | At most six rows per scan; eligible counts only validated compatible observations, peak is their strongest RSSI, and RSSI is meaningless when eligible=0. Failure rank 0 means unfailed; positive ranks retry oldest first |
 | ERROR | `System network loading failed (result %lu); configure an explicit SSID to override` | Terminal input failure |
 
 `SYSTEM NETWORKS` is a DEBUG stage; `FAIL SYSTEM NETWORKS` preserves the numeric

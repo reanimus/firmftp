@@ -40,6 +40,7 @@ bool app_network_prepare(AppNetwork *network, const AppNetworkHooks *hooks) {
       }
     }
     network->saved.selected = network->saved.count;
+    memset(network->saved.scan, 0, sizeof(network->saved.scan));
     return true;  // Selection and fresh entropy happen after scanning.
   }
   app_network_forget_saved(network);
@@ -116,4 +117,41 @@ const RadioScanPlan *app_network_scan_plan(AppNetwork *network) {
 void app_network_forget_saved(AppNetwork *network) {
   wifi_secret_clear(&network->saved, sizeof(network->saved));
   network->saved_loaded = false;
+}
+
+void app_network_log_scan(const AppNetwork *network,
+                          EventLog *log,
+                          RadioError result) {
+  if (!network->saved_loaded) {
+    return;
+  }
+  const SavedNetworks *saved = &network->saved;
+  if (saved->count > SAVED_NETWORK_MAX) {
+    return;
+  }
+  const SavedNetwork *selected =
+      saved->selected < saved->count ? &saved->networks[saved->selected] : NULL;
+  event_log(log,
+            LOG_DEBUG,
+            "network",
+            "Saved scan result=%s selected_slot=%u selected_record=%u",
+            radio_error_name(result),
+            selected ? selected->slot : 0,
+            selected ? selected->record : 0);
+  for (unsigned i = 0; i < saved->count; ++i) {
+    const SavedNetwork *profile = &saved->networks[i];
+    const SavedNetworkScan *scan = &saved->scan[i];
+    event_log(log,
+              LOG_DEBUG,
+              "network",
+              "Saved candidate slot=%u record=%u security=%s failure_rank=%u "
+              "eligible=%lu peak_rssi=%d selected=%u",
+              profile->slot,
+              profile->record,
+              wifi_security_name(profile->wifi.security),
+              saved->failure_order[i],
+              (unsigned long)scan->eligible_events,
+              scan->peak_rssi,
+              selected == profile);
+  }
 }

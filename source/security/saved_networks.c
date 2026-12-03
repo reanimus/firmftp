@@ -235,7 +235,20 @@ void saved_networks_observe(SavedNetworks *saved,
     connection->config = &saved->networks[i].wifi;
     uint32_t eligible = connection->result.eligible_events;
     wifi_observe_scan(connection, packet, size);
-    if (preferred && connection->result.eligible_events != eligible) {
+    bool accepted = connection->result.eligible_events != eligible;
+    if (accepted) {
+      // Observe even candidates that lose the ranking gate. Use the production
+      // parser's eligibility decision; malformed/security-mismatched frames
+      // must not inflate a profile's peak or imply it was a usable candidate.
+      SavedNetworkScan *scan = &saved->scan[i];
+      if (!scan->eligible_events || incoming_strength > scan->peak_rssi) {
+        scan->peak_rssi = incoming_strength;
+      }
+      if (scan->eligible_events != UINT32_MAX) {
+        ++scan->eligible_events;
+      }
+    }
+    if (preferred && accepted) {
       saved->selected = i;
     } else {
       connection->result.selected = selected;

@@ -108,10 +108,29 @@ behavior in small steps:
 
 ## Saved-network usability
 
-Security-first selection and failed-profile rotation are implemented with host
-coverage; multi-profile fallback and saved open-network connectivity still need
-hardware confirmation. Hidden saved WPA2 startup and recovery have scoped hardware
-coverage. The implicit-stream lifetime correction is effective for the tested
+Security-first selection and failed-profile rotation have host coverage. Scoped
+debug/release New 3DS XL checks passed three visible NAND profiles (WPA2/AES, WPA1/AES and
+Open), distinct protected passwords, DHCP, stronger-AP loss, wrong-key fallback
+and successful retry of a sole previously failed profile. Console/AP logs agree
+with verified FTP reads; manual/exit diagnostics and clean teardown/shutdown are
+logged, and homebrew FTPd was reachable afterward. Separate debug/release cold launches
+passed saved WEP-128/DHCP between WPA2 and Open, verified reads and clean shutdown.
+A combined release cold launch also passed hidden WPA2/WEP/Open fallback,
+hidden-to-visible recovery, rotation of two wrong-key profiles, unfailed Open
+preference and successful retries after correcting each protected key. Console
+logs confirm WPA2 failures alternating with WEP DHCP timeouts, verified reads
+and clean teardown/shutdown. A release cold launch also passed saved WPA2 static
+IPv4 and recovery to/from both DHCP profiles, with verified reads and clean logged
+teardown/shutdown. Per-profile DEBUG summaries confirmed stronger-profile
+selection in both directions across two cold launches near different WPA2 APs,
+including a stronger later slot winning. Both profiles were eligible and unfailed;
+FTP readiness and clean shutdown were logged. A separate recovery/read check
+also observed one equal-reported-RSSI earlier-slot tie. Direct WPA-versus-WEP
+ranking and broader security combinations remain outside the scoped tests;
+exhaustive ordering permutations retain host coverage. The location-based check
+does not establish reliable Pi broadcast-power control.
+Hidden saved WPA2 startup and
+recovery have separate scoped hardware coverage. The implicit-stream lifetime correction is effective for the tested
 New 3DS XL/Pi WPA2-AES scenario: a controlled comparison reproduced the target
 error only in the control, and the fixed build completed a 30-transition smoke
 test with verified downloads, no retries or console errors, and logged shutdown.
@@ -131,7 +150,7 @@ or longer reliability tests may use verified transfers and AP/console logs witho
 requiring packet recording. Release omits the radio recorder; see the
 [instrumentation contract](RADIO.md#diagnostic-transport-recorder).
 
-Other hidden security modes and explicit profiles remain unverified. Multiple
+Hidden WPA1/TKIP and explicit-profile combinations remain unverified. Multiple
 explicit INI networks and broader saved-profile formats remain optional extensions.
 See [selection policy](SYSTEM-NETWORKS.md#profile-decoding-and-selection).
 

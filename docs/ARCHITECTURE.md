@@ -52,7 +52,10 @@ radio/session/authenticator or move any cache-aligned IPC buffer.
 Saved profiles and their failure order survive rescans and clean radio restarts.
 An explicit INI SSID bypasses NAND and erases the saved cache; otherwise a
 successful load is reused until terminal exit or explicit override. Each scan
-resets selection, and selecting a saved profile copies its paired Wi-Fi/IP
+resets selection and bounded per-profile scan counters/peak RSSI. The same
+production eligibility parser feeds those non-secret diagnostics; one DEBUG
+summary is emitted after each scan before credentials/failure history change.
+Selecting a saved profile copies its paired Wi-Fi/IP
 configuration before obtaining fresh entropy. Scan plans borrow persistent
 profiles; credential material owns its copied keys. The radio orchestrator
 erases that material after authentication and TCP/IP seeding, whether initialization succeeds or

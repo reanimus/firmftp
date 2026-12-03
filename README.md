@@ -36,7 +36,7 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
 2. Fill in [config/firmftp.ini](config/firmftp.ini) locally and place it at
    `sd:/3ds/firmftp/firmftp.ini`. See [configuration](docs/CONFIGURATION.md).
    Omit or leave `ssid` empty to use saved system networks and their paired IP
-   settings (single-profile and explicit override checks passed). An explicit SSID and Wi-Fi key
+   settings (scoped three-profile fallback and explicit override checks passed). An explicit SSID and Wi-Fi key
    bypass saved-network loading. See [saved networks](docs/SYSTEM-NETWORKS.md).
    In the commands below, `/Volumes/Depth` is an example macOS mount path; use
    your actual SD mount path.

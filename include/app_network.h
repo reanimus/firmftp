@@ -58,3 +58,13 @@ const RadioScanPlan *app_network_scan_plan(AppNetwork *network);
  * lifetimes. Call only after the scan/selection consumer has stopped.
  */
 void app_network_forget_saved(AppNetwork *network);
+
+/** Emit a bounded DEBUG summary after a scan, before credentials or failure
+ * history change. Logs only slot/record, security, eligibility, peak RSSI and
+ * selection; no SSID/BSSID/key material. Errors can describe an unsuccessful
+ * or partial scan. Runs in application context without mutating network owners;
+ * ordinary sink filters and file-queue backpressure apply.
+ */
+void app_network_log_scan(const AppNetwork *network,
+                          EventLog *log,
+                          RadioError result);

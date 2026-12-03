@@ -2088,17 +2088,22 @@ static void saved_network_selection(void) {
   le16(packet + 6, (uint16_t)-20);
   saved_networks_observe(&saved, &connection, packet, bytes);
   assert(saved.selected == 1 && connection.result.selected_rssi == -20);
+  assert(saved.scan[1].eligible_events == 1 && saved.scan[1].peak_rssi == -20);
   assert(saved.networks[saved.selected].pmk[0] == 2);
   packet[34] = '!';
   le16(packet + 6,
        (uint16_t)-30);  // Weaker earlier slot cannot change the key.
   saved_networks_observe(&saved, &connection, packet, bytes);
   assert(saved.selected == 1 && connection.result.selected_rssi == -20);
+  assert(saved.scan[0].eligible_events == 2 && saved.scan[0].peak_rssi >= -30);
+  SavedNetworkScan before_rejected[SAVED_NETWORK_MAX];
+  memcpy(before_rejected, saved.scan, sizeof(before_rejected));
   packet[28] = 0;  // Stronger open AP cannot replace a WPA2 selection.
   le16(packet + 6, (uint16_t)-10);
   saved_networks_observe(&saved, &connection, packet, bytes);
   assert(saved.selected == 1 && connection.result.selected_rssi == -20);
   assert(connection.config == &wildcard && connection.result.mac_seen);
+  assert(!memcmp(before_rejected, saved.scan, sizeof(before_rejected)));
   saved.selected = saved.count;
   wifi_prepare(&connection, &wildcard);
   saved_networks_observe(&saved, &connection, packet, bytes);
@@ -2106,6 +2111,9 @@ static void saved_network_selection(void) {
   // Many interleaved valid advertisements, including lower-slot/weaker and
   // equal-RSSI events: credentials must describe the actual chosen BSSID.
   packet[28] = 16;
+  memset(saved.scan, 0, sizeof(saved.scan));
+  unsigned observed[SAVED_NETWORK_MAX] = {0};
+  int peak[SAVED_NETWORK_MAX] = {0};
   unsigned seed = 17, expected_slot = saved.count;
   int expected_strength = -1000;
   for (unsigned event = 0; event < 500; ++event) {
@@ -2120,7 +2128,15 @@ static void saved_network_selection(void) {
       expected_strength = strength;
       expected_slot = slot;
     }
+    if (!observed[slot] || strength > peak[slot]) {
+      peak[slot] = strength;
+    }
+    ++observed[slot];
     saved_networks_observe(&saved, &connection, packet, bytes);
+    for (unsigned candidate = 0; candidate < saved.count; ++candidate) {
+      assert(saved.scan[candidate].eligible_events == observed[candidate]);
+      assert(saved.scan[candidate].peak_rssi == peak[candidate]);
+    }
     assert(saved.selected == expected_slot);
     assert(connection.result.selected_rssi == expected_strength);
     assert(connection.bssid[5] == 10 + expected_slot);

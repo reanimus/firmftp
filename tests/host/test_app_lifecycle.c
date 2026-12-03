@@ -365,6 +365,7 @@ static void saved_credential_handoff(void) {
     assert(prepare_network_credentials() && saved_loads == loads + 1);
     assert(network.saved.selected == network.saved.count);
     assert(network.saved.failure_order[0] == 1);
+    assert(all_zero(network.saved.scan, sizeof(network.saved.scan)));
     assert(!memcmp(
         network.saved.networks, cache.networks, sizeof(cache.networks)));
     // Cancellation during device entropy acquisition erases the copied key.
@@ -613,6 +614,46 @@ static void diagnostic_snapshots(void) {
   assert(!diagnostic_drains);
 }
 
+static void saved_scan_diagnostics(void) {
+  memset(&network, 0, sizeof(network));
+  network.saved_loaded = true;
+  network.saved.count = 2;
+  network.saved.selected = 1;
+  for (unsigned i = 0; i < 2; ++i) {
+    SavedNetwork *profile = &network.saved.networks[i];
+    profile->slot = (uint8_t)(i + 1);
+    profile->wifi.security = WIFI_SECURITY_WPA2_AES;
+    memcpy(profile->wifi.ssid, "PRIVATE-SSID", 12);
+    memcpy(profile->pmk, "PRIVATE-KEY", 11);
+  }
+  network.saved.scan[1] =
+      (SavedNetworkScan){.eligible_events = 3, .peak_rssi = -42};
+  network.saved.failure_order[0] = 2;
+  diagnostic_reset(LOG_INFO, LOG_INFO);
+  app_network_log_scan(&network, &runtime_log, RADIO_OK);
+  assert(!diagnostic_file.queued && !runtime_log.next);
+  diagnostic_reset(LOG_INFO, LOG_DEBUG);
+  app_network_log_scan(&network, &runtime_log, RADIO_OK);
+  const char *text = diagnostic_output();
+  assert(
+      strstr(text, "Saved scan result=OK selected_slot=2 selected_record=0"));
+  assert(strstr(text,
+                "slot=1 record=0 security=WPA2/AES failure_rank=2 eligible=0 "
+                "peak_rssi=0 selected=0"));
+  assert(strstr(text,
+                "slot=2 record=0 security=WPA2/AES failure_rank=0 eligible=3 "
+                "peak_rssi=-42 selected=1"));
+  assert(!strstr(text, "PRIVATE") && !runtime_log.next);
+  network.saved.selected = network.saved.count;
+  diagnostic_reset(LOG_DEBUG, LOG_DEBUG);
+  app_network_log_scan(&network, &runtime_log, RADIO_AP_NOT_FOUND);
+  assert(strstr(diagnostic_output(), "selected_slot=0 selected_record=0"));
+  network.saved_loaded = false;
+  diagnostic_reset(LOG_DEBUG, LOG_DEBUG);
+  app_network_log_scan(&network, &runtime_log, RADIO_OK);
+  assert(!diagnostic_file.queued);
+}
+
 int main(void) {
   static char scrollback[LOG_SCROLLBACK_MIN];
   event_log_init(&runtime_log, 0, scrollback, sizeof(scrollback));
@@ -622,6 +663,7 @@ int main(void) {
   saved_credential_handoff();
   network_configuration_lifetimes();
   diagnostic_snapshots();
+  saved_scan_diagnostics();
   puts(
       "Native lifecycle: stop priority, reload ownership, evicted-history "
       "totals, saved credential handoff and diagnostic snapshots PASS");

@@ -152,6 +152,12 @@ const RadioScanPlan *app_network_scan_plan(AppNetwork *owner) {
   owner->scan_plan.networks[0] = &owner->wifi;
   return &owner->scan_plan;
 }
+void app_network_log_scan(const AppNetwork *owner,
+                          EventLog *log,
+                          RadioError result) {
+  assert(owner == &network && log == &log_sink);
+  assert(result == transport.result.error);
+}
 bool app_network_select(AppNetwork *owner,
                         const SavedNetwork *selected,
                         const AppNetworkHooks *hooks) {

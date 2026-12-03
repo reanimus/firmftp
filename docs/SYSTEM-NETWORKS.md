@@ -50,8 +50,9 @@ have not been established on hardware. Duplicate SSIDs use one directed probe.
 The reader checks the slot CRC16/ARC (polynomial 0xA001, initial zero, bytes 4–0x413), then
 examines the records at offsets 4 and 0xAC. It accepts documented enabled flags
 0/1 and record indices 0/1 conservatively; these fields are incompletely described
-by the source documentation. Single-profile loading is covered on the documented console; other encodings
-and multi-profile layouts remain unverified.
+by the source documentation. Loading three ordinary System Settings slots has
+scoped debug/release hardware coverage on New 3DS XL; the WPS-related second-record
+encoding and simultaneous use remain unverified.
 A record must have a 1–32-byte SSID and security value 0–7. Type 0 is an explicitly
 saved open network; any stale key/passphrase bytes in that record are ignored and not retained. Types 4–7
 (WPA/WPA2-PSK with TKIP/AES) require a nonzero cached 32-byte PMK. Types 1–3
@@ -61,8 +62,9 @@ not terminators. The saved text at 0x28 is not needed or retained.
 
 A controlled operator-created WEP-128 profile confirmed 26 ASCII hex characters
 at 0x28, the corresponding 13 raw bytes at 0x68 and zero padding. Metadata bytes
-0x26–0x27 were zero. This is format evidence, not a physical WEP connection pass;
-WEP-64/152 lengths follow the documented type enumeration and remain untested.
+0x26–0x27 were zero. A separate saved WEP-128 connection check passed with DHCP
+and verified FTP reads; see the scoped coverage below. WEP-64/152 lengths follow
+the documented type enumeration and remain untested.
 No saved auth/key-slot field is established, so saved WEP uses application defaults
 (slot 0, open-system auth). Use an explicit INI for shared auth or another slot. An unsupported mode, missing cached key, invalid slot checksum or invalid manual
 IP configuration is skipped. An unused slot is normal. Zero usable profiles stops
@@ -90,8 +92,10 @@ layout](https://github.com/devkitPro/calico/blob/81b75e314d57ed1784545e28554e567
 application IE is cleared. No keys are installed and no WPA handshake runs.
 IP traffic begins only after association; unsolicited EAPOL is discarded. Fresh
 device entropy is still required for TCP/IP seeding. No key or authenticated-WPA
-success is synthesized. Open association/DHCP/static-IP paths have host coverage;
-physical open-network connectivity remains unverified.
+success is synthesized. Open association/DHCP/static-IP paths have host coverage.
+Saved Open association, DHCP and verified FTP reads passed on New 3DS XL with a
+Pi USB AP during the debug/release three-profile fallback checks. Saved static IP
+has separate WPA2 release coverage below; Open with static IP remains unverified.
 
 A recoverable association, authentication or IP failure before reaching FTP-ready
 moves the selected profile behind every unfailed profile, regardless of security
@@ -102,6 +106,63 @@ scan; there is no permanent blacklist or total retry deadline. Reaching service
 clears that profile's failure status. Later loss of an established connection,
 local cancellation and transport/platform errors do not penalize it. Existing
 retry delays and the TKIP MIC hold remain in force.
+
+Scoped debug/release hardware coverage uses three visible, ordinary NAND profiles with
+Open in slot 1, WPA1/AES in slot 2 and WPA2/AES in slot 3, all using DHCP. The
+protected profiles use different passwords. Cold startup selected slot 3;
+stronger-AP removal recovered through slots 2 and 1. Deliberate WPA2 AP key
+mismatches recovered through unfailed WPA and Open profiles, and restoring the
+correct key with WPA2 as the sole candidate allowed it to retry successfully.
+AP logs, console selections and hash-verified FTP reads agree. Same-tier signal coverage and its limits are described below; see also
+[release coverage](RELEASE.md).
+
+Separate debug/release cold-launch checks on New 3DS XL passed saved WEP-128 in slot 2
+between WPA2/AES slot 3 and Open slot 1. Removing the active AP selected WPA2 →
+WEP → Open; restoring WPA2 and removing Open returned to WPA2. WEP used key slot
+0, open-system authentication and DHCP. AP/console logs agree with verified FTP
+reads and clean teardown/shutdown. Direct WPA-versus-WEP ranking remains unverified.
+
+A combined release cold-launch check on the same hardware passed with all three
+WPA2/WEP/Open APs hidden, fallback through each tier, and hidden-to-visible WPA2
+recovery. With Open absent and both protected AP keys deliberately wrong, console
+logs confirmed WPA2 authentication failure → WEP DHCP timeout → WPA2 failure →
+WEP timeout, exercising least-recently-failed rotation. Restored Open took priority
+over both failed profiles. Each protected profile then retried successfully as
+the sole candidate after its key was corrected. Verified reads, manual/exit
+diagnostics and clean teardown/shutdown passed. This covers two failed profiles
+and those hidden modes, not every security combination or an all-profile-failure
+stress test.
+
+A release cold launch with three visible WPA2/AES profiles passed saved static
+IPv4 in slot 2 and recovery between that profile and DHCP profiles in slots 1
+and 3. Console slot/mode/address records agree with AP station checks and verified
+downloads; all attempts served and cleaned up without storage errors. Manual/exit
+diagnostics and shutdown were logged, and homebrew FTPd was reachable afterward.
+The initial signal snapshot did not identify competing saved profiles, so it
+does not establish strongest-signal selection or exact-tie behavior.
+
+DEBUG logs now summarize each scan using slot/record identifiers, security mode,
+failure rank, eligible observation count, peak eligible RSSI and selected status.
+The bounded summary is emitted before credentials and failure history change;
+it includes candidates that lost selection, but no SSIDs, BSSIDs or keys. Peaks
+use the actual selection parser's eligibility checks and reset on every attempt.
+An eligible count of zero means no compatible observation, not a zero-dBm signal.
+An error result marks an unsuccessful or partial scan and must not be treated as
+an exhaustive comparison. These diagnostics exist in both build variants, follow
+normal sink filters, and do not change selection or produce per-beacon messages.
+Hardware ranking validation should compare peaks for unfailed profiles of the
+same security tier, then reverse their measured strengths and repeat a fresh
+scan. Merely changing AP power while connected does not trigger roaming.
+
+Scoped release hardware coverage on New 3DS XL confirms stronger-profile
+selection in both directions. Two cold launches near different APs produced
+opposite measured peak-RSSI orderings between two eligible, unfailed WPA2/AES
+profiles; each selected the stronger profile, including a later slot winning.
+FTP readiness and clean teardown/shutdown were logged. A separate controlled
+recovery check with verified reads also observed one equal-reported-RSSI
+earlier-slot tie and clean retries after empty scans. This validates the observed
+selections and diagnostic reset behavior, not exhaustive RF conditions or reliable
+Pi transmit-power control. Full ordering permutations retain synthetic coverage.
 
 Only one compatible candidate is attempted per scan. Its credential and IP
 configuration are selected together, with fresh device entropy before connecting.

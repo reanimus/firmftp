@@ -13,6 +13,13 @@ typedef struct {
   uint8_t wep_key[16];
   uint8_t slot, record;
 } SavedNetwork;
+/** Non-secret observations from one scan; only fully eligible frames count.
+ * Peak RSSI matches the selector's best-observed-sample policy, not an average.
+ */
+typedef struct {
+  uint32_t eligible_events;
+  int16_t peak_rssi;
+} SavedNetworkScan;
 typedef struct {
   SavedNetwork networks[SAVED_NETWORK_MAX];
   unsigned count, skipped;
@@ -20,6 +27,7 @@ typedef struct {
   // Zero means unfailed. Positive ranks form a bounded oldest-first retry
   // queue.
   uint8_t failure_order[SAVED_NETWORK_MAX];
+  SavedNetworkScan scan[SAVED_NETWORK_MAX];
 } SavedNetworks;
 
 /** Parse the three CFG Wi-Fi blocks; unsupported/invalid slots are skipped.
@@ -32,9 +40,9 @@ SystemSaveError saved_networks_parse(const uint8_t *config,
 /** Observe using the production security/BSSID filter. Unfailed WPA2, WPA,
  * then WEP and Open profiles precede failed profiles. Within a security tier,
  * strongest RSSI wins, then saved slot/record order. Failed profiles retry
- * oldest first. Caller prepares connection and sets selected=count before every
- * scan; failure history survives scans. Credentials and IP settings remain
- * paired. */
+ * oldest first. Caller prepares connection, clears scan[] and sets
+ * selected=count before every scan; failure history survives scans. Credentials
+ * and IP settings remain paired. */
 void saved_networks_observe(SavedNetworks *saved,
                             WifiSession *connection,
                             const uint8_t *packet,

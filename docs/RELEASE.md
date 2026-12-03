@@ -15,7 +15,7 @@ coverage; it does not imply that every combination has been tested on every buil
 | Main network | TP-Link Omada EAP660, 2.4 GHz WPA2-CCMP on a WPA2/3 mixed SSID; DHCP, sustained transfers and AP-loss recovery | This is WPA2, not WPA3; no throughput or reconnect-time guarantee |
 | Legacy networks | FreshTomato WPA1/TKIP and WPA1/AES connection and FTP traffic; WEP-128/open-system/slot 0 with explicit settings and static IPv4 | Router model/version was not recorded; legacy rekey, WPA2/TKIP, WEP-64/152, shared-key authentication, other WEP slots and WEP DHCP/reconnect are unverified |
 | Firmware loading | NWM v11264 from SD and read-only NAND, with boot-initialized keys and with an explicit key file | The key-file test does not prove the file was necessary; other NWM/console variants are unverified |
-| Saved networks | One saved WPA2 profile with paired DHCP; explicit INI override; hidden saved WPA2 startup, short-outage recovery and scoped visible-to-hidden recovery on New 3DS XL/Pi with verified downloads | Multiple-profile selection, saved static IP, saved WEP and saved Open connectivity need hardware coverage; visible-to-hidden recovery remains intermittent, including with the corrected stream command |
+| Saved networks | Explicit INI override; saved WPA2/DHCP and scoped hidden recovery. Debug/release New 3DS XL cold launches with three visible NAND profiles: WPA2/AES slot 3 selected over earlier WPA1/AES and Open slots; stronger-AP loss and deliberate wrong-key fallback; sole failed-profile retry after key restoration. Distinct protected passwords, DHCP and verified FTP reads, manual/exit diagnostics and clean teardown/shutdown; homebrew FTPd reachable afterward. Separate debug/release cold-launch coverage confirms saved WEP-128/open-system/key slot 0/DHCP between WPA2 and Open, verified reads and clean shutdown. | Release additionally passed hidden WPA2/WEP/Open fallback, two wrong-key profile rotation, Open preference and corrected-key retries. Release also passed saved WPA2 static IPv4 and recovery to/from two DHCP profiles with verified reads and clean logged teardown/shutdown. Release scan summaries confirmed stronger-profile selection in both directions across two cold launches and one equal-RSSI earlier-slot tie in a separate run. Direct WPA-versus-WEP ranking and broader security combinations remain unverified. See the scoped recovery evidence below. |
 | FTP/storage | Binary and ASCII integrity, resume, metadata, UTF-8 names, file management, overwrite, full-SD export, locks, cancellation and log rotation | Staged ASCII lacks a dedicated hardware check; FAT operations are not power-loss atomic |
 | IPC/FTP maintenance | Owned ARM9 filesystem/dispatch, shared synchronous and log IPC senders, and decomposed FTP command/completion/tick handlers: debug/release New 3DS XL cold launches with NAND firmware/saved networking, hash-verified downloads, binary/ASCII transfers, direct upload resume, Unicode names, metadata/listings and create/rename/delete operations. Manual/exit diagnostics and clean teardown are logged; homebrew FTPd was reachable afterward. | These smokes do not retest staged mode, cancellation, injected storage failures, AP recovery or other models. Timestamp consistency was checked, not RTC accuracy. |
 | Ordinary client | Transmit, including cancellation/resume, overwrite and five overlapping transfers | More than five concurrent sessions and other ordinary clients lack equivalent coverage |
@@ -39,8 +39,21 @@ SD media. [Storage timeouts](STORAGE-TIMEOUTS.md) explains its sizing and behavi
 
 Saved-profile selection prefers unfailed WPA2, WPA, WEP, then Open profiles, using
 signal strength within each tier. Failed connection attempts move to an oldest-first
-retry tier below unfailed profiles. This fallback has host coverage; multi-profile
-behavior remains hardware-pending. New 3DS XL/Pi WPA2-CCMP startup with an already
+retry tier below unfailed profiles. Three-profile WPA2/WPA/Open selection and
+fallback have scoped debug/release New 3DS XL/Pi hardware coverage with distinct protected
+passwords, DHCP and verified reads. Separate debug/release coverage confirms saved
+WEP-128 between WPA2 and Open. A combined release check passed hidden
+WPA2/WEP/Open fallback and hidden-to-visible WPA2 recovery. With two deliberately
+wrong AP keys, console logs confirmed WPA2 failure → WEP DHCP timeout → WPA2
+failure → WEP timeout, then preference for restored Open and successful retries
+after each protected key was corrected. All service checkpoints had verified
+reads; cleanup and shutdown were logged. A separate release cold launch passed
+saved WPA2 static IPv4 and recovery to/from both DHCP profiles, with verified
+reads, clean teardown and logged shutdown. Per-profile scan summaries additionally
+confirmed stronger-profile selection in both directions across two cold launches
+near different WPA2 APs, with both profiles eligible/unfailed, FTP readiness and
+clean logged shutdown. A separate recovery/read check observed one equal-reported-
+RSSI earlier-slot tie. Direct WPA-versus-WEP ordering remains host-tested only. New 3DS XL/Pi WPA2-CCMP startup with an already
 hidden saved SSID and recovery after a short hidden-AP outage both passed fresh
 authenticated FTP download/hash checks. A visible-to-hidden recovery reached
 association and M1/M2 handshake progress, then the radio signaled a target

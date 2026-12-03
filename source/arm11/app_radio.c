@@ -120,6 +120,7 @@ void app_radio_run(const AppRadio *app,
     }
   }
   for (;;) {
+    app_network_log_scan(network, hooks->network.log, scan_error);
     if (!scan_error && network->saved_loaded) {
       log_native_pause();
       transport->result.target_count = connection->result.bss_matches;
