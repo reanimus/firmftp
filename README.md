@@ -83,7 +83,7 @@ See [build and test instructions](docs/TESTING.md).
 
 Project-owned C/C++ uses the [maintenance style guide](docs/CODING_STYLE.md).
 Run `make format` to apply it and `make check-format` to check for drift with
-clang-format 23.1.3. These commands leave Python and upstream code untouched.
+clang-format 23.1.7. These commands leave Python and upstream code untouched.
 
 The documented setup is an original 3DS XL with Luma3DS 13.4. Wi-Fi, file
 management, Transmit interoperability, logging and network recovery have hardware

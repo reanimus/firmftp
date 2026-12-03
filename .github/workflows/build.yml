@@ -9,9 +9,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/firmftp-format"
-          "$RUNNER_TEMP/firmftp-format/bin/pip" install --require-hashes --only-binary=:all: --no-deps -r tools/format-requirements.txt
-          CLANG_FORMAT="$RUNNER_TEMP/firmftp-format/bin/clang-format" make check-format
+          # Standalone LLVM binary republished by SFML; verify before executing.
+          formatter="$RUNNER_TEMP/firmftp-clang-format"
+          curl --fail --location --retry 3 --output "$formatter" \
+            https://github.com/SFML/clang-tools/releases/download/llvmorg-23.1.7/clang-format-linux-x64
+          echo "33385006020cc3be20a62cef8a7f124c8e96df069fb2693f0781fdc80ee48594  $formatter" | sha256sum --check --strict
+          chmod +x "$formatter"
+          CLANG_FORMAT="$formatter" make check-format
   native_diagnostics:
     runs-on: ubuntu-latest
     container:

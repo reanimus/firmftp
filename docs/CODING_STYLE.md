@@ -7,7 +7,7 @@ interfaces remain unchanged. This policy does not apply to Python.
 
 ## Automatic formatting
 
-Use **clang-format 23.1.3** with the checked-in `.clang-format`:
+Use **clang-format 23.1.7** with the checked-in `.clang-format`:
 
 ```sh
 make format        # Rewrite project-owned C/C++ files
@@ -18,6 +18,16 @@ Select a separately installed executable with
 `CLANG_FORMAT=/path/to/clang-format make check-format`. The helper checks the
 version and never installs or downloads tools. Formatting is a maintenance/CI
 check, not a prerequisite for building the FIRM.
+
+CI downloads the standalone Linux x64 binary from
+[SFML/clang-tools](https://github.com/SFML/clang-tools/releases/tag/llvmorg-23.1.7),
+which republishes tools extracted from official LLVM releases. The workflow pins
+both the release URL and SHA-256 and verifies the download before execution;
+`make check-format` also verifies the reported version. No full LLVM archive or
+PyPI formatter environment is needed. When updating the formatter, update the
+workflow URL/checksum, `FORMAT_VERSION` in `tools/format_code.py` and the documented
+version together. Local installations such as Homebrew remain usable when their
+version matches the pin.
 
 The configuration uses Google's base with two-space indentation, an 80-column
 target, attached braces, explicit braces around control-flow bodies, pointer

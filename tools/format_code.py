@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-FORMAT_VERSION = "23.1.3"
+FORMAT_VERSION = "23.1.7"
 EXCLUDED = {
     "source/wpa_port/ff_wpa_os_helpers.c",
     "tests/host/auth_vectors.h",
