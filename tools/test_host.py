@@ -23,9 +23,17 @@ def host_commands(cc, out):
                     '-fno-omit-frame-pointer']
     c11_flags = [*shared_flags, '-std=c11']
     c2x_flags = [*shared_flags, '-std=c2x']
-    crypto_flags = ["-Ilibraries/mbedtls-sha1/include",
-                    '-DMBEDTLS_CONFIG_FILE="wifi_crypto_config.h"']
-    digest_sources = ["source/digest.c", "libraries/mbedtls-sha1/library/sha256.c"]
+    crypto_root = Path('libraries/tf-psa-crypto')
+    crypto_flags = ['-Ilibraries/tf-psa-generated',
+                    *['-I' + str(crypto_root / folder) for folder in
+                      ('include', 'core', 'dispatch', 'extras', 'platform',
+                       'utilities', 'drivers/builtin/src', 'drivers/builtin/include',
+                       'drivers/pqcp/include')],
+                    '-DTF_PSA_CRYPTO_CONFIG_FILE="wifi_crypto_config.h"']
+    digest_sources = ['source/digest.c', 'source/crypto_entropy.c',
+                      'tests/host/crypto_platform.c',
+                      *[str(p) for p in sorted(crypto_root.rglob('*.c'))],
+                      'libraries/tf-psa-generated/psa_crypto_driver_wrappers_no_static.c']
     commands = []
     for cpu in ('__ARM9__', '__ARM11__'):
         target = out / ('test-digest-' + cpu.strip('_').lower())
@@ -55,10 +63,10 @@ def host_commands(cc, out):
                     "-o",str(out/'test-system-save')])
     commands.append([str(out/'test-system-save')])
 
-    commands.append([*c2x_flags, "-D__ARM11__", "-Iinclude",
+    commands.append([*c2x_flags, *crypto_flags, "-D__ARM11__", "-Iinclude",
                      "-Ilibraries/libn3ds/include", "-Ilibraries/libn3ds/libraries",
                      "-Ilibraries/libn3ds/source/arm9/fatfs",
-                     "tests/host/test_native_ipc.c", "source/ftp/ftp_time.c",
+                     "tests/host/test_native_ipc.c", "source/ftp/ftp_time.c", "source/crypto_entropy.c",
                      "-o", str(out / "test-native-ipc")])
     commands.append([str(out / "test-native-ipc")])
 
@@ -75,6 +83,12 @@ def host_commands(cc, out):
                     *digest_sources,
                     '-o', str(out/'test-nwm-dispatch')])
     commands.append([str(out/'test-nwm-dispatch')])
+    commands.append([*native_flags, '-D__ARM9__',
+                    *[s for s in digest_sources if s != 'tests/host/crypto_platform.c'],
+                    'source/crypto_native.c', 'tests/host/test_crypto_arm9.c',
+                    '-o', str(out/'test-crypto-arm9')])
+    commands.append([str(out/'test-crypto-arm9')])
+
 
     for name,cpu,sources in (
         ('heap-guard','__ARM11__',['tests/host/test_heap_guard.c']),
@@ -98,8 +112,7 @@ def host_commands(cc, out):
     commands.append([*c11_flags,"-fshort-enums","-DLOG_TEST_SHORT_ENUMS","-Iinclude","tests/host/test_event_log.c",
                     "-o",str(out/'test-event-log-short-enums')])
     commands.append([str(out/'test-event-log-short-enums')])
-    security=["source/security/wifi_crypto.c","source/security/wifi_auth.c","source/security/wifi_unwrap.c",
-              "libraries/mbedtls-sha1/library/sha1.c","libraries/mbedtls-sha1/library/aes.c","libraries/mbedtls-sha1/library/ctr_drbg.c"]
+    security=["source/security/wifi_crypto.c","source/security/wifi_auth.c","source/security/wifi_unwrap.c"]
     security += [str(p) for folder in ("source/wpa_upstream","source/wpa_port") for p in sorted((ROOT/folder).glob("*.c"))]
     security += digest_sources
     ftp=[str(p) for p in sorted((ROOT/"source/ftp").glob("*.c"))]
@@ -120,8 +133,7 @@ def host_commands(cc, out):
         ('stream',network),
         ('tcp',network),
         ('ftp_lwip',network),
-        ('entropy',["source/security/wifi_entropy.c","source/radio/radio_profile.c",
-                    "-DMBEDTLS_SELF_TEST"]),
+        ('entropy',["source/security/wifi_entropy.c","source/radio/radio_profile.c"]),
         ('credentials',["source/firmftp_config.c","source/network/net_config.c","source/nwm_keys.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","source/security/wifi_entropy.c","source/security/wifi_credentials.c","source/security/wifi_psk.c","source/radio/radio_profile.c"]),
     ):
         commands.append([*common,*security,*sources,'tests/host/test_'+layer+'.c','-o',str(out/('test-'+layer))])

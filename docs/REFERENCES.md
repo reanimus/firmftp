@@ -22,7 +22,7 @@ platform patch leaves a forwarding entry point in that donor file.
 | calico_reference | [81b75e314d57](https://github.com/devkitPro/calico/tree/81b75e314d57ed1784545e28554e567f26f572f1) | ZPL-2.1; licenses/calico.txt |
 | android3ds_reference | [3227b806deb5](https://github.com/Octoblimp/Android-Eclair-3DS/tree/3227b806deb5bd1a3ba1a03fb4fc94a5bab23162) | Repository Apache-2.0; referenced Linux portions GPL-2.0; no Linux source imported |
 | linux_cis_reference | [7071ec29fd3e](https://github.com/torvalds/linux/tree/7071ec29fd3ebd55d00a70cb6482e98d4702c5f2) | GPL-2.0-or-later; no code copied or linked |
-| mbedtls_sha1 | [82e69999f911](https://github.com/Mbed-TLS/mbedtls/tree/82e69999f91126589a28b70dd75b69fbcabe2711) (official 3.6.8; original import provenance retained) | Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained |
+| tf_psa_crypto | [1161f3fc92b0](https://github.com/Mbed-TLS/TF-PSA-Crypto/tree/1161f3fc92b07e4d9f88a80ea735891de20308a7) (1.3.0) | Apache-2.0 choice; licenses/tf-psa-crypto.txt; original notices retained |
 | hostap_reference | [d945ddd36808](https://git.w1.fi/cgit/hostap) | BSD-3-Clause reference; no source copied or linked |
 | godmode9_reference | [f3b9ec7a50b8](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2) | GPL-3.0; adapted AES register sequence, licenses/godmode9.txt |
 | lwip | [a33328d0ee94](https://github.com/lwip-tcpip/lwip/tree/a33328d0ee94ad4d4656dcf80cc60b83cba941e2) | BSD-3-Clause; licenses/lwip.txt |
@@ -67,7 +67,7 @@ timeouts before freeing a removed interface. Response/rate-limit timer cleanup
 is supplied by the pinned upstream version. The ftpd mDNS implementation was
 reviewed as a behavior reference; none of its responder code was copied. Pinned wpa_supplicant supplies the actual
 WPA/RSN state machine and reviewed cryptographic processing; bounded native glue
-adapts timers, heap, RNG and NWM keys. MbedTLS supplies selected AES/SHA/CTR_DRBG
+adapts timers, heap, RNG and NWM keys. TF-PSA-Crypto supplies selected AES/SHA/RNG
 primitives, including SHA-256 for firmware and SAVE integrity. See
 [the supplicant port](WPA-SUPPLICANT.md) for linked files and excluded modes.
 The compiler/newlib/libgcc are external toolchain components with their own notices.
@@ -96,8 +96,7 @@ calibration. [Firmware preparation](FIRMWARE.md) records local extraction proven
   startup supplies the reserved FCRAM heap before constructors.
 - The actual pinned FatFs host RAM-disk test proves stat-origin behavior and the
   difference between SFN stat and enumerated long names; it does not prove hardware.
-- Entropy uses the existing ARM9 PRNG register reader, conditioned with SHA-256 and
-  CTR_DRBG. Its hardware entropy quality has not been measured. No clock-only seed,
+- Entropy uses the existing ARM9 PRNG register reader, conditioned through [the PSA backend](CRYPTO.md). Its hardware entropy quality has not been measured. No clock-only seed,
   OTP/fuse programming or network-accessible NAND path is introduced.
 
 ## Client metadata, UTF-8 and clock

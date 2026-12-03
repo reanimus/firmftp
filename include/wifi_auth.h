@@ -80,16 +80,15 @@ typedef struct {
 typedef struct {
   WifiAuthResult result;
   struct {
-    uint8_t pmk[32], snonce[32], ap_rsn[257], ap_rsnxe[18];
+    uint8_t pmk[32], ap_rsn[257], ap_rsnxe[18];
     uint16_t ap_rsn_bytes;
     uint16_t ap_rsnxe_bytes;
   } secret;
-  void *sm, *rng;
+  void *sm;
   int state;
   WifiSecurity security;
   bool completed;
   bool failed;
-  bool seed_used;
   uint8_t mac[6];
   uint8_t ap[6];
   WifiAuthAction actions[8];
@@ -108,11 +107,11 @@ typedef struct {
   void *random_ctx;
 } WifiAuth;
 
-// Optional platform RNG override; must produce cryptographic bytes or return
-// -1. Default seeds a private CTR_DRBG with the device-generated 32-byte seed
-// passed to init. Set only before the first received frame; host adapters use
-// this same interface for independent public test vectors, never linked into
-// target.
+// Optional RNG override, set before the first received frame. Default uses the
+// CPU-owned PSA generator; clearing an authentication attempt does not reset
+// it. Host vectors inject deterministic bytes here; target failures remain
+// fatal to that authentication attempt. No callback/context may outlive its
+// owner.
 bool wifi_auth_random_source(WifiAuth *auth,
                              int (*fn)(void *, uint8_t *, size_t),
                              void *ctx);
@@ -137,9 +136,7 @@ bool wifi_aes_unwrap(const uint8_t kek[16],
                      size_t n,
                      uint8_t *out,
                      size_t cap);
-bool wifi_auth_init(WifiAuth *auth,
-                    const uint8_t pmk[32],
-                    const uint8_t entropy_seed[32]);
+bool wifi_auth_init(WifiAuth *auth, const uint8_t pmk[32]);
 // Select before receiving frames. WEP queues only the configured static key,
 // matching NWM's omission of empty slots. Readiness requires successful
 // submission; the session separately requires association.

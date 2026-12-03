@@ -19,10 +19,10 @@ include $(TOPDIR)/../libraries/libn3ds/libn3ds9.mk
 #---------------------------------------------------------------------------------
 #TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
-SOURCES		+=	../source ../source/arm9 ../libraries/mbedtls-sha1/library
+SOURCES		+=	../source ../source/arm9 ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-generated
 DATA		:=
-INCLUDES	+=	../include ../build/generated ../libraries/mbedtls-sha1/include
-DEFINES		:=	-D__ARM9__ -D__3DS__ -DMBEDTLS_CONFIG_FILE=\"wifi_crypto_config.h\"
+INCLUDES	+=	../include ../build/generated ../libraries/tf-psa-generated ../libraries/tf-psa-crypto/include ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/dispatch ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/drivers/builtin/include ../libraries/tf-psa-crypto/drivers/pqcp/include
+DEFINES		:=	-D__ARM9__ -D__3DS__ -DTF_PSA_CRYPTO_CONFIG_FILE=\"wifi_crypto_config.h\"
 
 ifneq ($(strip $(NO_DEBUG)),)
 	DEFINES += -DNDEBUG

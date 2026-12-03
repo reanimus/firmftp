@@ -9,7 +9,7 @@ def dependency_inventory():
     lines = ['| Component | Pinned revision | Use / license |',
              '| --- | --- | --- |']
     for name in ('open_agb_firm', 'libn3ds', 'fatfs',
-                 'mbedtls_sha1', 'lwip', 'wpa_supplicant', 'godmode9_reference'):
+                 'tf_psa_crypto', 'lwip', 'wpa_supplicant', 'godmode9_reference'):
         entry = dependencies[name]
         lines.append(f"| {name} | `{entry['commit']}` | {entry['use']} {entry['license']} |")
     lines.append('\nRuntime firmware comes from the console: NAND by default, explicit SD blobs override it. '
@@ -49,8 +49,9 @@ Build-input SHA-256 `{m['build_input_sha256']}`.
 `source.patch` with the previous verified bundle. This generic request does not
 assume a particular earlier build; `docs/RELEASE.md` summarizes support limits.
 
-**Console and launch method:** Documented 3DS XL / Luma3DS 13.4. Fully power off,
-then chainload directly without visiting HOME Menu. Other models remain unverified.
+**Console and launch method:** Original or New 3DS XL / Luma3DS 13.4. Record the
+model for this run. Fully power off, then chainload directly without visiting HOME Menu.
+Earlier model coverage is scoped in docs/RELEASE.md; it does not validate this artifact.
 **AP settings:** Existing working 2.4 GHz network; preserve its security and
 paired DHCP/static-IP configuration. No AP changes or outage are required.
 

@@ -19,10 +19,10 @@ include $(TOPDIR)/../libraries/libn3ds/libn3ds11.mk
 #---------------------------------------------------------------------------------
 #TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
-SOURCES		+=	../source ../source/arm11 ../source/sdio ../source/radio ../source/security ../source/network ../source/ftp ../source/wpa_upstream ../source/wpa_port ../libraries/mbedtls-sha1/library ../libraries/lwip/src/core ../libraries/lwip/src/core/ipv4 ../libraries/lwip/src/netif ../libraries/lwip/src/apps/mdns
+SOURCES		+=	../source ../source/arm11 ../source/sdio ../source/radio ../source/security ../source/network ../source/ftp ../source/wpa_upstream ../source/wpa_port ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-generated ../libraries/lwip/src/core ../libraries/lwip/src/core/ipv4 ../libraries/lwip/src/netif ../libraries/lwip/src/apps/mdns
 DATA		:=
-INCLUDES	+=	../include ../libraries ../build/generated ../libraries/mbedtls-sha1/include ../libraries/lwip/src/include ../libraries/wpa_supplicant/src ../libraries/wpa_supplicant/src/utils
-DEFINES		:=	-D__ARM11__ -D__3DS__ -DMBEDTLS_CONFIG_FILE=\"wifi_crypto_config.h\"
+INCLUDES	+=	../include ../libraries ../build/generated ../libraries/tf-psa-generated ../libraries/tf-psa-crypto/include ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/dispatch ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/drivers/builtin/include ../libraries/tf-psa-crypto/drivers/pqcp/include ../libraries/lwip/src/include ../libraries/wpa_supplicant/src ../libraries/wpa_supplicant/src/utils
+DEFINES		:=	-D__ARM11__ -D__3DS__ -DTF_PSA_CRYPTO_CONFIG_FILE=\"wifi_crypto_config.h\"
 ASSETS		:=
 
 ifneq ($(strip $(NO_DEBUG)),)

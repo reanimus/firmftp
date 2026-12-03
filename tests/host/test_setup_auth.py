@@ -125,12 +125,12 @@ class AuthSetupTests(unittest.TestCase):
         with mock.patch('sys.argv',['setup_auth.py','--sd-root',str(self.sd)]),mock.patch('sys.stdin.isatty',return_value=False),mock.patch('getpass.getpass') as prompt,contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit): setup_auth.main()
             prompt.assert_not_called()
-    def test_mbedtls_snapshot_hashes(self):
+    def test_tf_psa_snapshot_hashes(self):
         import json
-        index=json.loads((ROOT/'libraries/mbedtls-sha1.upstream.json').read_text())
+        index=json.loads((ROOT/'libraries/tf-psa-crypto.upstream.json').read_text())
         self.assertEqual(index['license_choice'],'Apache-2.0')
         for name,digest in index['files'].items():
-            self.assertEqual(hashlib.sha256((ROOT/'libraries/mbedtls-sha1'/name).read_bytes()).hexdigest(),digest)
+            self.assertEqual(hashlib.sha256((ROOT/'libraries/tf-psa-crypto'/name).read_bytes()).hexdigest(),digest)
     def test_target_parser_accepts_python_generated_material(self):
         self.prepare()
         subprocess.run([str(ROOT/'build/host/test-credentials'),str(self.dest)],check=True,capture_output=True)

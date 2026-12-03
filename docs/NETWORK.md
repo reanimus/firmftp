@@ -85,8 +85,9 @@ firmware-authentication path and retained credential material. Explicitly saved
 Open profiles require no keys/handshake; association permits IP traffic, and
 unsolicited EAPOL is ignored. They still obtain fresh device entropy for TCP/IP.
 
-ARM9 reads the console PRNG register through bounded IPC. SHA-256 conditioning and
-CTR_DRBG provide fresh per-attempt material; there is no clock-only seed or host
+ARM11 obtains console PRNG samples from ARM9 through bounded IPC.
+[PSA cryptography](CRYPTO.md) supplies conditioned TCP/IP seed material and
+independent supplicant random bytes; there is no clock-only seed or host
 nonce fallback. Hardware entropy quality has not been measured. lwIP's timing/XID
 seed is derived separately from private security material. TCP sequence-number
 seeding must not expose the long-term PMK. See [ownership](ARCHITECTURE.md) and

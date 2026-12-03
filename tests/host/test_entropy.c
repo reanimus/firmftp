@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "wifi_entropy.h"
-#include "mbedtls/ctr_drbg.h"
+#include "psa/crypto.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -52,9 +52,6 @@ static bool zero(const uint8_t *p) {
 }
 
 int main(void) {
-  // Unmodified upstream known-answer vectors, AES-128, prediction resistance
-  // on/off and explicit nonce. No hardware-entropy claim from these tests.
-  assert(!mbedtls_ctr_drbg_self_test(1));
   Fake f = {.now = UINT32_MAX - 20, .step = 1};
   WifiEntropyIo io = {&f, read_word, ticks, cancel, 1};
   WifiEntropyResult r;
@@ -97,6 +94,6 @@ int main(void) {
   assert(wifi_entropy_nonce(NULL, out, &r) == WIFI_ENTROPY_ARGUMENT &&
          zero(out));
   puts(
-      "Device entropy: CTR_DRBG KATs, bounds, lanes, stuck/IO/cancel/deadline "
+      "Device entropy: conditioning, bounds, lanes, stuck/IO/cancel/deadline "
       "failures and erasure passed");
 }

@@ -123,6 +123,12 @@ independent of security. The service-end screen labels AP compatibility and
 authentication status generically; the connection log names the configured
 security mode.
 
+## Cryptographic ownership
+
+Each CPU owns an independent TF-PSA-Crypto instance in application context.
+[Cryptography](CRYPTO.md) describes entropy, initialization, bounded volatile keys
+and authentication cleanup. No PSA handle or context crosses IPC.
+
 ## Memory and platform ownership
 
 | Resource | Layout / owner |

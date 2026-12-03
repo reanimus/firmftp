@@ -8,6 +8,11 @@
 #include "rsn_supp/wpa_i.h"
 #include "wifi_auth.h"
 #include "ff_wpa_port.h"
+#include "crypto/crypto.h"
+#include "crypto_platform.h"
+#include "psa/crypto.h"
+#include "psa/crypto_extra.h"
+#include "digest.h"
 #include "auth_vectors.h"
 #include "key_vectors.h"
 #include "group_vectors.h"
@@ -105,7 +110,7 @@ static int fixed(void *ctx, uint8_t *out, size_t n) {
 
 static void init(WifiAuth *a) {
   assert(!ff_wpa_heap_used());
-  assert(wifi_auth_init(a, vector_pmk, vector_snonce));
+  assert(wifi_auth_init(a, vector_pmk));
   assert(wifi_auth_random_source(a, fixed, NULL));
   assert(wifi_auth_set_ap(a, key_ap_rsn, sizeof(key_ap_rsn), NULL, 0));
 }
@@ -440,11 +445,37 @@ static void platform(void) {
   ff_wpa_set_random(NULL, NULL);
   assert(os_get_random(bytes, sizeof(bytes)) == -1);
   WifiAuth a;
-  assert(wifi_auth_init(&a, vector_pmk, vector_snonce));
+  assert(wifi_auth_init(&a, vector_pmk));
   assert(wifi_auth_set_ap(&a, key_ap_rsn, sizeof(key_ap_rsn), NULL, 0));
   receive(&a, vector_m1, sizeof(vector_m1));
-  assert(a.rng && a.seed_used && wifi_auth_action(&a));
+  assert(a.random && wifi_auth_action(&a));
   assert(memcmp(wifi_auth_action(&a)->data + 17, vector_snonce, 32));
+  uint8_t first_nonce[32];
+  memcpy(first_nonce, wifi_auth_action(&a)->data + 17, sizeof(first_nonce));
+  // Exercise the real library's reseed boundary. A busy/unavailable native
+  // source must surface as failure with no partial random output.
+  test_crypto_entropy_failure = true;
+  bool failed = false;
+  for (unsigned i = 0; i <= MBEDTLS_PSA_RNG_RESEED_INTERVAL + 1; ++i) {
+    memset(bytes, 0xa5, sizeof(bytes));
+    if (a.random(a.random_ctx, bytes, sizeof(bytes))) {
+      assert(zero(bytes, sizeof(bytes)));
+      failed = true;
+      break;
+    }
+  }
+  assert(failed);
+  test_crypto_entropy_failure = false;
+  assert(!a.random(a.random_ctx, bytes, sizeof(bytes)));
+  size_t entropy_calls = test_crypto_entropy_calls;
+  clear(&a);
+  assert(wifi_auth_init(&a, vector_pmk));
+  assert(wifi_auth_set_ap(&a, key_ap_rsn, sizeof(key_ap_rsn), NULL, 0));
+  receive(&a, vector_m1, sizeof(vector_m1));
+  assert(wifi_auth_action(&a));
+  assert(memcmp(
+      first_nonce, wifi_auth_action(&a)->data + 17, sizeof(first_nonce)));
+  assert(test_crypto_entropy_calls == entropy_calls);
   clear(&a);
 }
 
@@ -501,7 +532,7 @@ typedef struct {
    bytes}
 
 static void legacy_init(WifiAuth *auth, const LegacyVector *v) {
-  assert(wifi_auth_init(auth, vector_pmk, vector_snonce));
+  assert(wifi_auth_init(auth, vector_pmk));
   assert(wifi_auth_security(auth, v->security));
   assert(wifi_auth_random_source(auth, fixed, NULL));
   assert(wifi_auth_set_ap(auth, v->ie, v->ie_n, NULL, 0));
@@ -603,7 +634,7 @@ static void legacy_modes(void) {
       WifiAuth auth;
       uint8_t key[16];
       memset(key, 0xa5, sizeof(key));
-      assert(wifi_auth_init(&auth, vector_pmk, vector_snonce));
+      assert(wifi_auth_init(&auth, vector_pmk));
       assert(wifi_auth_security(&auth, WIFI_SECURITY_WEP));
       bool valid = (size == 5 || size == 13 || size == 16) && index < 4;
       assert(wifi_auth_wep_key(&auth, key, size, index) == valid);
@@ -633,18 +664,94 @@ static void legacy_modes(void) {
   // Static WEP installation must not generate or install unrelated keys.
   WifiAuth auth;
   unsigned calls = 0;
-  assert(wifi_auth_init(&auth, vector_pmk, vector_snonce));
+  assert(wifi_auth_init(&auth, vector_pmk));
   assert(wifi_auth_security(&auth, WIFI_SECURITY_WEP));
   assert(wifi_auth_random_source(&auth, unexpected_wep_random, &calls));
   assert(wifi_auth_wep_key(&auth, vector_pmk, 13, 0));
-  assert(!calls && !auth.rng && !auth.failed && !auth.result.error);
+  assert(!calls && !auth.failed && !auth.result.error);
   assert(auth.action_count == 1 && auth.queued_keys == 1);
   wifi_auth_action_done(&auth);
   assert(wifi_auth_ready(&auth));
   clear(&auth);
 }
 
+static void psa_resources(void) {
+  // A failed first initialization must erase hash output and allow a later
+  // clean retry. The fake source is only linked into host executables.
+  mbedtls_psa_crypto_free();
+  test_crypto_entropy_failure = true;
+  uint8_t output[32];
+  memset(output, 0xa5, sizeof(output));
+  assert(!sha256_hash("abc", 3, output) && zero(output, sizeof(output)));
+  test_crypto_entropy_failure = false;
+  assert(sha256_hash("abc", 3, output));
+  size_t entropy_calls = test_crypto_entropy_calls;
+  assert(psa_crypto_init() == PSA_SUCCESS);
+  assert(test_crypto_entropy_calls == entropy_calls);
+
+  // FIPS 197 AES-128 vector; both directions support the supplicant's in-place
+  // block interface even though the PSA backend requires disjoint buffers.
+  const uint8_t key[16] = {
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+  const uint8_t plaintext[16] = {0x00,
+                                 0x11,
+                                 0x22,
+                                 0x33,
+                                 0x44,
+                                 0x55,
+                                 0x66,
+                                 0x77,
+                                 0x88,
+                                 0x99,
+                                 0xaa,
+                                 0xbb,
+                                 0xcc,
+                                 0xdd,
+                                 0xee,
+                                 0xff};
+  const uint8_t ciphertext[16] = {0x69,
+                                  0xc4,
+                                  0xe0,
+                                  0xd8,
+                                  0x6a,
+                                  0x7b,
+                                  0x04,
+                                  0x30,
+                                  0xd8,
+                                  0xcd,
+                                  0xb7,
+                                  0x80,
+                                  0x70,
+                                  0xb4,
+                                  0xc5,
+                                  0x5a};
+  assert(!aes_encrypt_init(key, 15));
+  for (unsigned round = 0; round < 100; ++round) {
+    void *contexts[MBEDTLS_PSA_KEY_SLOT_COUNT];
+    for (unsigned slot = 0; slot < MBEDTLS_PSA_KEY_SLOT_COUNT; ++slot) {
+      contexts[slot] = aes_encrypt_init(key, sizeof(key));
+      assert(contexts[slot]);
+    }
+    size_t used = ff_wpa_heap_used();
+    assert(!aes_encrypt_init(key, sizeof(key)));
+    assert(ff_wpa_heap_used() == used);
+    memcpy(output, plaintext, 16);
+    assert(!aes_encrypt(contexts[0], output, output));
+    assert(!memcmp(output, ciphertext, 16));
+    for (unsigned slot = 0; slot < MBEDTLS_PSA_KEY_SLOT_COUNT; ++slot) {
+      aes_encrypt_deinit(contexts[slot]);
+    }
+    void *decrypt = aes_decrypt_init(key, sizeof(key));
+    assert(decrypt && !aes_decrypt(decrypt, output, output));
+    assert(!memcmp(output, plaintext, 16));
+    aes_decrypt_deinit(decrypt);
+    assert(!ff_wpa_heap_used());
+  }
+  mbedtls_psa_crypto_free();
+}
+
 int main(void) {
+  psa_resources();
   legacy_modes();
   crypto();
   unwrap();

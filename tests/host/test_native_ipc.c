@@ -7,7 +7,10 @@
 #include "../../source/arm11/filesystem_ipc.c"
 #include "../../source/arm11/clock_native.c"
 #include "../../source/arm11/wifi_credentials_native.c"
+#include "../../source/crypto_native.c"
 
+static bool entropy_busy;
+static unsigned entropy_polls;
 static u32 expected_command;
 static u32 expected_words[6];
 static unsigned expected_count;
@@ -45,6 +48,27 @@ u32 PXI_sendCmd(u32 command, const u32 *words, u32 count) {
     assert(cleans && fat_clock[0]);
   }
   return reply;
+}
+
+bool PXI_beginCmd(u32 command, const u32 *words, u32 count) {
+  if (entropy_busy) {
+    return false;
+  }
+  PXI_sendCmd(command, words, count);
+  entropy_polls = 0;
+  return true;
+}
+
+bool PXI_pollCmd(u32 *result) {
+  if (++entropy_polls < 3) {
+    return false;
+  }
+  *result = reply;
+  return true;
+}
+
+void mbedtls_platform_zeroize(void *buffer, size_t size) {
+  memset(buffer, 0, size);
 }
 
 void cleanDCacheRange(const void *p, size_t bytes) {
@@ -203,15 +227,29 @@ static void test_entropy_words(void) {
              (u32[]){address(random_word), 32});
       u32 output = 0xdeadbeef;
       unsigned before = cleans;
-      assert(read_random(NULL, lane, &output) == !failure);
+      assert(crypto_native_read(NULL, lane, &output) == !failure);
       assert(output == (failure ? 0xdeadbeef : 0x12340000));
       assert(cleans == before + 1);
     }
   }
   unsigned before = calls;
   u32 output = 0xdeadbeef;
-  assert(!read_random(NULL, 2, &output));
+  assert(!crypto_native_read(NULL, 2, &output));
   assert(output == 0xdeadbeef && calls == before);
+  entropy_busy = true;
+  assert(!crypto_native_read(NULL, 0, &output));
+  assert(output == 0xdeadbeef && calls == before);
+  uint8_t entropy_output[128];
+  memset(entropy_output, 0xa5, sizeof(entropy_output));
+  size_t estimate_bits = 99;
+  assert(mbedtls_platform_get_entropy(
+             0, &estimate_bits, entropy_output, sizeof(entropy_output)) ==
+         PSA_ERROR_INSUFFICIENT_ENTROPY);
+  assert(estimate_bits == 0 && calls == before);
+  for (unsigned i = 0; i < sizeof(entropy_output); ++i) {
+    assert(entropy_output[i] == 0);
+  }
+  entropy_busy = false;
 }
 
 int main(void) {

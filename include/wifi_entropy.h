@@ -31,8 +31,8 @@ typedef struct {
   bool generated;
 } WifiEntropyResult;
 
-// Fixed 64 reads, 256 raw bytes -> SHA-256 -> MbedTLS AES-128 CTR_DRBG.
-// Fresh seeding per call; one 32-byte SNonce, no retained generator or heap.
+// Fixed 64 reads, 256 raw bytes -> PSA SHA-256, for fresh TCP/IP seed material.
+// Supplicant nonces come independently from the CPU-owned PSA generator.
 // Outer deadline2s; inherited native IPC has its own5s terminal deadline.
 // Stuck-source checks detect gross failure, not a measured entropy guarantee.
 // No raw samples, digests, state or nonce may be logged. Output zero on error.

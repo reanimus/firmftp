@@ -10,6 +10,7 @@ __pycache__/
 /libraries/libn3ds/
 /libraries/lwip/
 /libraries/mbedtls-sha1/
+/libraries/tf-psa-crypto/
 /libraries/wpa_supplicant/
 local/
 *.pcap

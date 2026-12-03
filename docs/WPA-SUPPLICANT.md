@@ -84,22 +84,18 @@ the current [reconnection lifecycle](ARCHITECTURE.md).
 
 ## Cryptography, randomness and diagnostics
 
-Unmodified Mbed TLS 3.6.8 provides SHA-1/SHA-256/AES-128/CTR_DRBG.
-The shared digest adapter owns SHA-256 lifecycle and compiler-resistant context
-erasure; ARM9 uses the same hash backend without compiling Wi-Fi crypto.
-Existing bounded device entropy acquisition produces 32 fresh bytes used as a
-private supplicant DRBG seed. The seed callback is one-shot and clears its input.
-No timer seed, fixed native nonce, or host pool fallback. Stored-nonce reservation
-and marker-writing APIs have been removed. Historical auth-file validation remains
-for host compatibility checks and migration; accepting an old key file never
-uses its stored nonces. Native loading uses the unified INI or saved NAND profiles.
-The disabled bad-key/absent-AP payload modes have also been removed; host
-wrong-key tests drive the normal session with deliberately incorrect credentials.
-Retired error enum values remain reserved so existing diagnostic numbers do not
-shift. A public RNG interface
-allows deterministic independent host vectors; that adapter is not linked into
-FIRM. The DRBG uses its bounded request budget; every association obtains fresh device
-entropy. Service itself has no total lifetime limit. Initialization/RNG failure cannot authenticate.
+[TF-PSA-Crypto](CRYPTO.md) provides SHA-1/SHA-256, AES-128 and the CPU-owned
+random generator. Fixed volatile key slots replace application-owned AES
+contexts. Authentication cleanup destroys its keys and callbacks without resetting
+shared PSA state. The native entropy source has bounded reads and no timer-seed,
+fixed-nonce or host-pool fallback. Host vectors retain their explicit RNG override.
+Initialization or random-generation failure cannot authenticate.
+
+Stored-nonce reservation and marker-writing APIs remain removed. Historical
+auth-file validation exists only for compatibility checks and migration; native
+loading uses the unified INI or saved NAND profiles, never stored nonces.
+Retired error enum values remain reserved so diagnostic numbers do not shift.
+Service itself has no total lifetime limit.
 
 Upstream text/hexdump/key logging is compiled out. Logs contain the upstream pin,
 state, aggregate ignored-frame/queued-action counters, completed submissions,

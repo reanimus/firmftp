@@ -3,13 +3,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "mbedtls/sha256.h"
+#include "psa/crypto.h"
 
 /** Owned, allocation-free SHA-256 state. Initialize with sha256_start();
  * do not copy it to snapshot a running digest. No state crosses IPC or disk.
  */
 typedef struct {
-  mbedtls_sha256_context backend;
+  psa_hash_operation_t backend;
   bool active;
 } Sha256Context;
 

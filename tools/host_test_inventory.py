@@ -11,7 +11,7 @@ PYTHON_HELPERS = {
     'tests/host/stream_adapter.c': 'stream-adapter',
 }
 # Linked into network tests; has no standalone test entry point.
-SUPPORT_SOURCES = {'tests/host/lwip_platform.c'}
+SUPPORT_SOURCES = {'tests/host/lwip_platform.c', 'tests/host/crypto_platform.c'}
 
 
 def validate_commands(root, out, compiler, commands):

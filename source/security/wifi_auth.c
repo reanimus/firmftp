@@ -9,7 +9,7 @@
 #include "rsn_supp/wpa.h"
 #include "wifi_auth.h"
 #include "ff_wpa_port.h"
-#include "mbedtls/ctr_drbg.h"
+#include "psa/crypto.h"
 #include "crypto/sha1.h"
 #pragma GCC diagnostic pop
 static WifiAuth *owner;
@@ -242,42 +242,22 @@ void wifi_auth_mic_failure(WifiAuth *auth, bool pairwise) {
   }
 }
 
-static int seed(void *ctx, unsigned char *out, size_t n) {
-  WifiAuth *auth = ctx;
-  if (n != 32 || auth->seed_used) {
+static int generate(void *context, uint8_t *out, size_t size) {
+  (void)context;
+  if (psa_generate_random(out, size) != PSA_SUCCESS) {
+    wifi_secret_clear(out, size);
     return -1;
   }
-  auth->seed_used = true;
-  memcpy(out, auth->secret.snonce, 32);
-  wifi_secret_clear(auth->secret.snonce, 32);
   return 0;
-}
-
-static int generate(void *ctx, uint8_t *out, size_t n) {
-  return mbedtls_ctr_drbg_random(ctx, out, n);
 }
 
 static bool initialize_random(WifiAuth *auth) {
   if (!auth->random) {
-    mbedtls_ctr_drbg_context *rng = os_zalloc(sizeof(*rng));
-    if (!rng) {
+    if (psa_crypto_init() != PSA_SUCCESS) {
       return false;
     }
-    auth->rng = rng;
-    mbedtls_ctr_drbg_init(rng);
-    mbedtls_ctr_drbg_set_entropy_len(rng, 32);
-    static const uint8_t personal[] = "firmftp upstream supplicant v1";
-    if (mbedtls_ctr_drbg_set_nonce_len(rng, 0) ||
-        mbedtls_ctr_drbg_seed(
-            rng, seed, auth, personal, sizeof(personal) - 1)) {
-      return false;
-    }
-    // A new association obtains a fresh device seed. If this DRBG exhausts
-    // its request budget, fail closed and reconnect for a new seed. Leave room
-    // for the library counter increment before it requests reseeding.
-    mbedtls_ctr_drbg_set_reseed_interval(rng, INT32_MAX - 1);
     auth->random = generate;
-    auth->random_ctx = rng;
+    auth->random_ctx = NULL;
   }
   return true;
 }
@@ -353,22 +333,12 @@ static bool start(WifiAuth *auth, const uint8_t mac[6], const uint8_t ap[6]) {
   return true;
 }
 
-bool wifi_auth_init(WifiAuth *auth,
-                    const uint8_t pmk[32],
-                    const uint8_t entropy_seed[32]) {
-  if (!auth || !pmk || !entropy_seed || owner) {
+bool wifi_auth_init(WifiAuth *auth, const uint8_t pmk[32]) {
+  if (!auth || !pmk || owner) {
     return false;
   }
   memset(auth, 0, sizeof(*auth));
-  unsigned nonzero = 0;
-  for (unsigned i = 0; i < 32; ++i) {
-    nonzero |= entropy_seed[i];
-  }
-  if (!nonzero) {
-    return false;
-  }
   memcpy(auth->secret.pmk, pmk, 32);
-  memcpy(auth->secret.snonce, entropy_seed, 32);
   auth->result.initialized = true;
   return true;
 }
@@ -533,11 +503,6 @@ void wifi_auth_clear(WifiAuth *auth) {
     wpa_sm_deinit(auth->sm);
     auth->sm = NULL;
   }
-  if (owner == auth && auth->rng) {
-    mbedtls_ctr_drbg_free(auth->rng);
-    os_free(auth->rng);
-    auth->rng = NULL;
-  }
   if (owner == auth) {
     owner = NULL;
     ff_wpa_set_random(NULL, NULL);
@@ -551,7 +516,7 @@ void wifi_auth_clear(WifiAuth *auth) {
   auth->action_count = auth->rx_count = 0;
   auth->random = NULL;
   auth->random_ctx = NULL;
-  auth->sm = auth->rng = NULL;
+  auth->sm = NULL;
   auth->result.initialized = false;
   auth->result.reply_pending = false;
 }

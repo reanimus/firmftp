@@ -67,19 +67,6 @@
     "license": "GPL-2.0-or-later; no code copied or linked",
     "use": "M1-002 source review of zero-length and 0xff CIS link semantics, checked against pinned Calico"
   },
-  "mbedtls_sha1": {
-    "url": "https://github.com/Mbed-TLS/mbedtls",
-    "commit": "82e69999f91126589a28b70dd75b69fbcabe2711",
-    "version": "3.6.8",
-    "license": "Apache-2.0 choice; licenses/mbedtls.txt; original dual-license header retained",
-    "use": "Unmodified SHA-1/SHA-256, AES-128 and CTR_DRBG; exact source hashes in libraries/mbedtls-sha1.upstream.json. ARM9 selects SHA-256 only; ARM11 also provides supplicant crypto and native-entropy-seeded DRBG. No TLS/PSA/OS runtime.",
-    "imported_from": {
-      "url": "https://github.com/Octoblimp/Android-Eclair-3DS",
-      "commit": "3227b806deb5bd1a3ba1a03fb4fc94a5bab23162",
-      "path": "third_party/telco_https/mbedtls-3.6.5"
-    },
-    "tag": "mbedtls-3.6.8"
-  },
   "hostap_reference": {
     "url": "https://git.w1.fi/cgit/hostap",
     "commit": "d945ddd368085f255e68328f2d3b020ceea359af",
@@ -112,5 +99,13 @@
     "commit": "4c3c58ba96d2f7984e236d0bb25a08d3464e4243",
     "license": "BSD-3-Clause; licenses/wpa_supplicant.txt",
     "use": "Linked upstream RSN/WPA state machine, IE/key processing, PBKDF2/HMAC/PRF/AES wrap and selected utility code. Fixed-arena native OS/timer/RNG/crypto and NWM driver adapters. Exact original hashes and local header patch in libraries/wpa_supplicant.upstream.json and patches/wpa_supplicant-native-includes.patch. Native WPA2/CCMP, WPA1/TKIP, WPA1/AES, WPA2/TKIP and static WEP are exposed by explicit configuration. See docs/RELEASE.md for scoped hardware evidence; WPA3 is not exposed."
+  },
+  "tf_psa_crypto": {
+    "url": "https://github.com/Mbed-TLS/TF-PSA-Crypto",
+    "commit": "1161f3fc92b07e4d9f88a80ea735891de20308a7",
+    "version": "1.3.0",
+    "tag": "tf-psa-crypto-1.3.0",
+    "license": "Apache-2.0 choice; upstream notices retained",
+    "use": "PSA SHA-256 on both CPUs, SHA-1/AES on ARM11; per-CPU device-entropy-backed RNG (HMAC_DRBG on ARM9, CTR_DRBG on ARM11), fixed volatile key slots, no persistent storage or TLS."
   }
 }

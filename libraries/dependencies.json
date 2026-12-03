@@ -56,14 +56,6 @@
       }
     },
     {
-      "name": "mbedtls-sha1",
-      "upstream": "upstream/mbedtls",
-      "dependency": "mbedtls_sha1",
-      "inventory": "libraries/mbedtls-sha1.upstream.json",
-      "patches": {},
-      "patched_files": {}
-    },
-    {
       "name": "wpa_supplicant",
       "upstream": "upstream/wpa_supplicant",
       "dependency": "wpa_supplicant",
@@ -74,6 +66,14 @@
       "patched_files": {
         "src/utils/includes.h": "f1ebb5039a7dc9a960ff7103e61d7d4502f5d65e696ad0990bdc6cadf6545d4a"
       }
+    },
+    {
+      "name": "tf-psa-crypto",
+      "upstream": "upstream/tf-psa-crypto",
+      "dependency": "tf_psa_crypto",
+      "inventory": "libraries/tf-psa-crypto.upstream.json",
+      "patches": {},
+      "patched_files": {}
     }
   ]
 }

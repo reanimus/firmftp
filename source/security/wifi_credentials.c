@@ -190,7 +190,8 @@ bool wifi_auth_from_credentials(WifiAuth *auth,
     return false;
   }
   if (!config || !material ||
-      !wifi_auth_init(auth, material->pmk, material->nonce) ||
+      !nonzero(material->nonce, sizeof(material->nonce)) ||
+      !wifi_auth_init(auth, material->pmk) ||
       !wifi_auth_security(auth, config->security) ||
       (config->security == WIFI_SECURITY_WEP &&
        !wifi_auth_wep_key(auth,

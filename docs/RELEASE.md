@@ -5,6 +5,11 @@ hardware coverage. No public release has been published. Coverage below is scope
 to observed builds and configurations; it does not imply that every combination
 has been tested on every build.
 
+TF-PSA-Crypto 1.3.0 has a scoped debug cold-start/authentication/rekey/download
+pass. Migration validation is complete at that scope; controlled recovery and a
+release-specific hardware run were not repeated. The broader support evidence
+below predates that change; see [crypto validation](CRYPTO.md).
+
 ## Supported configurations
 
 | Area | Tested coverage | Limits |

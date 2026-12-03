@@ -44,8 +44,8 @@ static int fixed_random(void *ctx, uint8_t *out, size_t n) {
   return 0;
 }
 
-static bool init_auth(WifiAuth *a, const uint8_t *pmk, const uint8_t *nonce) {
-  return wifi_auth_init(a, pmk, nonce) &&
+static bool init_auth(WifiAuth *a, const uint8_t *pmk) {
+  return wifi_auth_init(a, pmk) &&
          wifi_auth_random_source(a, fixed_random, NULL);
 }
 
@@ -991,7 +991,7 @@ static void auth_tests(void) {
   for (unsigned mode = 0; mode < 7; ++mode) {
     f = (Fake){.auth_test = true, .full = true, .clock = UINT32_MAX - 100};
     selected(&d, &c);
-    assert(init_auth(&a, vector_pmk, vector_snonce));
+    assert(init_auth(&a, vector_pmk));
     d.auth = &a;
     if (mode == 1) {
       f.missing_m3 = true;
@@ -1035,7 +1035,7 @@ static void auth_tests(void) {
     }
   }
   selected(&d, &c);
-  assert(init_auth(&a, vector_pmk, vector_snonce));
+  assert(init_auth(&a, vector_pmk));
   d.auth = &a;
   l.tx_endpoint = 1;
   assert(wifi_session_run(&d, &l, NULL) == WIFI_ARGUMENT &&
@@ -1086,7 +1086,7 @@ static void dhcp_tests(void) {
   for (unsigned mode = 0; mode < sizeof(want) / sizeof(*want); ++mode) {
     f = (Fake){.auth_test = true, .full = true};
     selected(&d, &c);
-    assert(init_auth(&a, vector_pmk, vector_snonce));
+    assert(init_auth(&a, vector_pmk));
     d.auth = &a;
     d.ip_enabled = true;
     d.ip_seed = 42;
@@ -1223,7 +1223,7 @@ static void wrong_key_tests(void) {
     uint8_t wrong[32];
     memcpy(wrong, original, sizeof(wrong));
     wrong[0] ^= 1;
-    assert(init_auth(&a, wrong, nonce));
+    assert(init_auth(&a, wrong));
     wifi_secret_clear(wrong, sizeof(wrong));
     assert(wifi_auth_random_source(&a, fixed_random, NULL));
     assert(!memcmp(original, vector_pmk, 32) &&
@@ -1283,7 +1283,7 @@ static void static_ip_tests(void) {
   transport.transmit = transmit;
   transport.tx_endpoint = 2;
   selected(&session, &wifi);
-  assert(init_auth(&auth, vector_pmk, vector_snonce));
+  assert(init_auth(&auth, vector_pmk));
   session.auth = &auth;
   session.ip_enabled = true;
   session.ip_config = (NetIpConfig){.manual = true,
@@ -1326,7 +1326,7 @@ static void group_tests(void) {
                .group_mode = mode,
                .clock = UINT32_MAX - 100};
     selected(&d, &c);
-    assert(init_auth(&a, vector_pmk, vector_snonce));
+    assert(init_auth(&a, vector_pmk));
     d.auth = &a;
     d.ip_enabled = true;
     d.ip_seed = 42;
@@ -1421,7 +1421,7 @@ static void ftp_poll_budget(void) {
                    .sessions = 1};
   FtpIo io = {.begin = no_fs_begin, .poll = no_fs_poll};
   selected(&d, &c);
-  assert(init_auth(&a, vector_pmk, vector_snonce));
+  assert(init_auth(&a, vector_pmk));
   d.auth = &a;
   d.ip_enabled = true;
   d.ip_seed = 42;
@@ -1444,7 +1444,7 @@ static void ftp_poll_budget(void) {
   l.transmit = transmit;
   l.tx_endpoint = 2;
   selected(&d, &c);
-  assert(init_auth(&a, vector_pmk, vector_snonce));
+  assert(init_auth(&a, vector_pmk));
   d.auth = &a;
   d.ip_enabled = true;
   d.ip_seed = 42;
@@ -1510,7 +1510,7 @@ static void serving_eapol_frames(void) {
   Fake transport = {0};
   WifiLink radio = link(&transport);
   selected(&session, &settings);
-  assert(init_auth(&auth, vector_pmk, vector_snonce));
+  assert(init_auth(&auth, vector_pmk));
   assert(wifi_auth_set_ap(&auth, key_ap_rsn, sizeof(key_ap_rsn), NULL, 0));
   session.auth = &auth;
   session.link = &radio;
@@ -1702,7 +1702,7 @@ static void wep_integration(void) {
         wifi_observe_scan(&session, packet, 35);
         assert(session.result.selected);
         WifiAuth auth;
-        assert(wifi_auth_init(&auth, vector_pmk, vector_snonce));
+        assert(wifi_auth_init(&auth, vector_pmk));
         assert(wifi_auth_security(&auth, WIFI_SECURITY_WEP));
         assert(wifi_auth_wep_key(&auth, vector_pmk, size, index));
         session.auth = &auth;
@@ -2005,7 +2005,7 @@ static void open_integration(void) {
     wifi_observe_scan(&session, packet, 35);
     assert(session.result.selected && !session.ap_rsn_bytes);
     WifiAuth auth;
-    assert(wifi_auth_init(&auth, (uint8_t[32]){0}, vector_snonce));
+    assert(wifi_auth_init(&auth, (uint8_t[32]){0}));
     assert(wifi_auth_security(&auth, WIFI_SECURITY_OPEN));
     session.auth = &auth;
     session.ip_enabled = true;

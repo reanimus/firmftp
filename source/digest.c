@@ -14,6 +14,9 @@ void mbedtls_platform_zeroize(void *buffer, size_t size) {
 
 void sha256_clear(Sha256Context *context) {
   if (context) {
+    if (context->active) {
+      psa_hash_abort(&context->backend);
+    }
     mbedtls_platform_zeroize(context, sizeof(*context));
   }
 }
@@ -23,8 +26,10 @@ bool sha256_start(Sha256Context *context) {
     return false;
   }
   memset(context, 0, sizeof(*context));
-  mbedtls_sha256_init(&context->backend);
-  if (mbedtls_sha256_starts(&context->backend, 0)) {
+  context->backend = psa_hash_operation_init();
+  if (psa_crypto_init() != PSA_SUCCESS ||
+      psa_hash_setup(&context->backend, PSA_ALG_SHA_256) != PSA_SUCCESS) {
+    psa_hash_abort(&context->backend);
     sha256_clear(context);
     return false;
   }
@@ -34,7 +39,7 @@ bool sha256_start(Sha256Context *context) {
 
 bool sha256_update(Sha256Context *context, const void *data, size_t size) {
   if (!context || !context->active || !data ||
-      mbedtls_sha256_update(&context->backend, data, size)) {
+      psa_hash_update(&context->backend, data, size) != PSA_SUCCESS) {
     sha256_clear(context);
     return false;
   }
@@ -42,8 +47,11 @@ bool sha256_update(Sha256Context *context, const void *data, size_t size) {
 }
 
 bool sha256_finish(uint8_t digest[32], Sha256Context *context) {
+  size_t digest_size = 0;
   bool ok = context && context->active && digest &&
-            mbedtls_sha256_finish(&context->backend, digest) == 0;
+            psa_hash_finish(&context->backend, digest, 32, &digest_size) ==
+                PSA_SUCCESS &&
+            digest_size == 32;
   if (!ok && digest) {
     memset(digest, 0, 32);
   }
@@ -54,9 +62,12 @@ bool sha256_finish(uint8_t digest[32], Sha256Context *context) {
 bool sha256_snapshot(uint8_t digest[32], const Sha256Context *context) {
   Sha256Context copy = {0};
   if (context && context->active) {
-    mbedtls_sha256_init(&copy.backend);
-    mbedtls_sha256_clone(&copy.backend, &context->backend);
-    copy.active = true;
+    copy.backend = psa_hash_operation_init();
+    copy.active =
+        psa_hash_clone(&context->backend, &copy.backend) == PSA_SUCCESS;
+    if (!copy.active) {
+      psa_hash_abort(&copy.backend);
+    }
   }
   return sha256_finish(digest, &copy);
 }

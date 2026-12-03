@@ -1,23 +1,20 @@
 # Dependency assessment
 
-Assessment: 2026-12-01, against the pins in [Dependencies](DEPENDENCIES.md).
-Status: `SOURCE_REVIEWED`, `HOST_TESTED` and `BUILD_VERIFIED` for both native
-variants, with a scoped release `HARDWARE_PASS` on New 3DS XL for the earlier
-lwIP/Mbed TLS upgrade. The subsequent FatFs/supplicant debug and release smokes also
-have scoped `HARDWARE_PASS` results for cold NAND startup, short-outage recovery
-and verified reads, with logged clean teardown and homebrew FTPd reachable
-afterward. The debug run additionally checked group-key renewal. lwIP now uses the reviewed upstream snapshot in full for the existing
-selected file set. Mbed TLS is upgraded to 3.6.8, including SHA-256, and
-TinyCrypt is removed from the build and submodule selection. This covers the
-selected-source diffs to named snapshots, not a complete security audit or later
-upstream changes.
+Assessment: 2026-12-02, against the pins in [Dependencies](DEPENDENCIES.md).
+The lwIP, FatFs and supplicant updates have the scoped hardware coverage below.
+The subsequent migration to [TF-PSA-Crypto 1.3.0](CRYPTO.md) replaces Mbed TLS
+3.6.8 and has a scoped debug cold-start/rekey/download `HARDWARE_PASS`. Migration
+validation is complete at that scope; controlled recovery and release-specific
+hardware checks were not repeated. Earlier crypto-provider smoke tests do not
+establish additional native behavior for the new provider. This is a selected-source and
+integration review, not a complete security audit.
 
 ## Findings and priorities
 
 | Component | Finding | Next action |
 | --- | --- | --- |
-| TinyCrypt (retired) | Upstream ended maintenance. SHA-256 callers now use Mbed TLS; TinyCrypt is no longer linked. | No outstanding TinyCrypt migration. Existing immutable bundles retain their original sources/notices. |
-| Mbed TLS | Updated to 3.6.8, with 26 selected source/header/license files and shared SHA-256 lifecycle/erasure adapters. ARM9 is hash-only. | Cold NAND startup, saved networking, read-only FTP and shutdown smoke passed. Plan the longer-term migration before the 3.6 support endpoint. |
+| TinyCrypt (retired) | Upstream ended maintenance. SHA-256 callers now use TF-PSA-Crypto; TinyCrypt is no longer linked. | No outstanding TinyCrypt migration. Existing immutable bundles retain their original sources/notices. |
+| TF-PSA-Crypto | Migrated from Mbed TLS 3.6.8 to 1.3.0 using public PSA adapters, bounded volatile keys and CPU-owned generators. | See [crypto ownership and checks](CRYPTO.md); migration validation is complete with host tests, both native builds and scoped debug hardware checks; retain the documented coverage limits. |
 | lwIP | Updated to the reviewed 2.2.2-dev snapshot, including security and ordinary fixes. Configuration and selected files are unchanged. | Host/native checks and a scoped release smoke cover integration. Preserve retained-query cleanup and the IPv4 statistics correction; the later supplicant debug/release smokes cover short AP recovery, but not DHCP lease renewal. |
 | wpa_supplicant | The entire existing source selection now uses the reviewed forward development snapshot, including PTK-buffer forced erasure. Feature selection and native adapters are unchanged. | Host/native checks and New 3DS XL debug/release smokes cover cold saved-NAND WPA2 startup, short-outage recovery and verified downloads; debug also checked group-key renewal. Subsequent saved-profile checks on this pin cover WPA1/AES and WEP-128/DHCP/fallback; WPA1/TKIP and legacy rekey have not been retested on it. |
 | libn3ds | The only later upstream change is optional QTMRAM support. Its changed files preprocess identically with our feature selection. | Keep the platform pin; no applicable fix found in this delta. |
@@ -28,8 +25,8 @@ TinyCrypt's maintenance statement is in its
 [pinned README](https://github.com/intel/tinycrypt/blob/cf24c907a61c01bc2c4e1ee0ae24457c27a840a2/README).
 Mbed TLS's [3.6.8 release notes](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-3.6.8)
 give 28 March 2027 as the 3.6 support endpoint and recommend TF-PSA-Crypto for
-crypto-only consumers. That is a migration candidate, not an already validated
-drop-in replacement for this bare-metal build.
+crypto-only consumers. The provider migration is implemented; native hardware validation remains
+separate from source, host and build checks.
 
 ## Advisory applicability checks
 
@@ -71,14 +68,13 @@ omits SAE, mesh, RADIUS, enterprise EAP, WPS and P2P; the
 future reviews. Release ancestry was subsequently checked using the complete
 isolated upstream graph; see the comparison below.
 
-### Mbed TLS feature selection and timing
+### Crypto feature selection and timing
 
-`include/wifi_crypto_config.h` enables SHA-1/SHA-256, AES-128 and CTR_DRBG on
-ARM11 and SHA-256 only on ARM9, without TLS,
-X.509, PSA, PKCS private-key parsing or elliptic-curve algorithms. The corresponding
-TLS/certificate/PSA advisories in the 3.6.8 release notes do not by themselves
-establish exposure in this build. Check actual prerequisites when expanding the
-selected sources; do not treat this as a blanket exemption for the library.
+[TF-PSA-Crypto configuration](CRYPTO.md) enables PSA hashing/AES and the required
+RNG infrastructure, with no TLS, X.509, persistent keys, PKCS private-key parsing,
+elliptic curves or post-quantum algorithms. Both CPUs now initialize a generator;
+ARM9 uses HMAC_DRBG with SHA-256. PSA advisory applicability must be reviewed
+against this new configuration, not inferred from the old direct-primitive build.
 
 `MBEDTLS_AES_ROM_TABLES` **is** enabled. The
 [AES ROM-table advisory](https://mbed-tls.readthedocs.io/en/latest/security-advisories/mbedtls-security-advisory-2026-11-aes-rom-tables/)
@@ -96,9 +92,7 @@ The initial comparison used isolated upstream copies. lwIP was compared from
 `77dcd25a72509eb83f72b033d219b1d40cd8eb95` to
 [`a33328d0ee94ad4d4656dcf80cc60b83cba941e2`](https://github.com/lwip-tcpip/lwip/commit/a33328d0ee94ad4d4656dcf80cc60b83cba941e2)
 (2026-11-26); 24 inventory files differ. This is a development snapshot identifying
-itself as 2.2.2-dev, not a newer stable release. Mbed TLS was compared to the
-3.6.8 tag's commit
-[`82e69999f91126589a28b70dd75b69fbcabe2711`](https://github.com/Mbed-TLS/mbedtls/commit/82e69999f91126589a28b70dd75b69fbcabe2711).
+itself as 2.2.2-dev, not a newer stable release.
 
 ### lwIP: incorporated fixes
 
@@ -156,64 +150,31 @@ retained truncated-question cleanup; timer cancellation is upstream.
 | `sys_check_timeouts` return type | API changes from void to a sleep interval; current callers intentionally ignore the return value. |
 | HTTP/MQTT headers, documentation, release identifiers | Selected headers changed, but those applications are not built. No reason to import their features. |
 
-### Mbed TLS: comparison and compatibility
+### TF-PSA-Crypto migration
 
-Of the original 22 selected files, nine change: build/config/platform headers, alignment
-and common helpers, SHA-1, AES, CTR_DRBG and its public header. The remaining 13
-are byte-identical. Specific considerations:
+The selected backend is official 1.3.0 at
+[`1161f3fc92b07e4d9f88a80ea735891de20308a7`](https://github.com/Mbed-TLS/TF-PSA-Crypto/tree/1161f3fc92b07e4d9f88a80ea735891de20308a7).
+Its [migration guide](https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/tf-psa-crypto-1.3.0/docs/1.0-migration-guide.md)
+removes public direct SHA/AES/DRBG APIs. The owned digest and supplicant adapters
+now use PSA hashes, volatile AES handles and the shared generator. No handshake
+or cryptographic primitive is reimplemented. SHA-256 wire/file results remain
+unchanged. TinyCrypt and Mbed TLS are no longer selected or linked.
 
-- SHA-1 adds high-word accounting for a single update larger than 4 GiB on
-  64-bit hosts; native `size_t` is 32-bit and Wi-Fi inputs are bounded.
-- CTR_DRBG resets its request counter to zero and changes the reseed comparison
-  to `>=`. Review our explicit reseed interval and failure semantics; do not
-  assume a private-counter value is a stable interface.
-- AES adds speculative-fallback guards when hardware AES support is compiled.
-  Neither AESNI nor ARMv8 AESCE is enabled here. It also adds an unconditional
-  include of `constant_time_internal.h`, which needs `constant_time_impl.h`.
-  Both are included in the updated inventory, alongside SHA-256 source/header files.
-- Alignment/common helper changes affect compiler selection, aliasing and byte
-  swaps. Native ARM9/ARM11 compilation remains necessary despite host success.
-- Entropy/platform macro additions do not switch our direct CTR_DRBG seed
-  callback to an OS entropy source; `MBEDTLS_ENTROPY_C` remains disabled.
+The integration uses bounded native entropy, fixed RAM-only key slots and no
+persistent key backend. ARM9 hashes still use inline contexts, but initialization
+now also requires entropy and an HMAC_DRBG. ARM11 preserves in-place AES callers
+through a disjoint temporary block, and session cleanup does not reset its shared
+CTR_DRBG. The [crypto guide](CRYPTO.md) records ownership, failure handling,
+selected/generated source provenance and validation scope. Upstream generated
+glue is reproduced from the pinned framework, not edited manually.
 
-In an isolated selected-source candidate, existing supplicant tests (including
-20,000 malformed inputs) and entropy/CTR_DRBG known-answer and failure tests
-passed under host ASan/UBSan. A separate SHA-256 candidate matched Python hashlib
-for 12 message lengths from zero to one million bytes, including padding/block
-boundaries, incremental updates, clone/finalize and context erasure. Those isolated checks informed the integration. The integrated full host suite
-now passes, including both SHA-256 CPU configurations, and both debug/release
-FIRM builds pass validation. None of these checks establishes hardware behavior.
-
-## SHA-256 consolidation
-
-Mbed TLS 3.6.8 now supplies all SHA-256 hashes. `include/digest.h` and
-`source/digest.c` own start/update/finish/snapshot/clear behavior, with no heap
-allocation and explicit conversion from Mbed TLS's zero-success convention.
-Failures clear owned state; snapshots clone through the upstream API. A shared
-volatile-store zeroize callback works on both CPUs, without importing the
-supplicant into ARM9. Public NWM/radio argument bounds remain unchanged.
-
-Migrated consumers are NAND/CID/firmware integrity, recursive SAVE verification
-with final-block zero padding, supplicant vector hashing and the diagnostic
-stream's per-block/aggregate hashes. Serialized and wire digests do not change.
-Both native builds and all host consumers select the same backend; ARM9 disables
-SHA-1/AES/CTR_DRBG through its configuration. TinyCrypt's submodule, source
-inventory, build paths and unused notice have been removed. Existing immutable
-bundles are unaffected.
-
-Host regressions cover independent known-answer and block-boundary vectors,
-streaming/snapshot behavior, failure erasure and both CPU configurations, alongside
-existing SAVE/NWM/radio/supplicant/stream tests. Native layout checks pass; ARM9
-links the hash-only selection. Debug stack reports show a 424-byte SHA-256
-compression frame and 240 bytes per bounded SAVE verification level. These are
-individual compiler-reported frames, not a whole-program stack proof. A release cold
-NAND firmware/saved-network/DHCP smoke passed on New 3DS XL, including mDNS
-discovery, a hash-verified FTP download, clean teardown and operator-confirmed
-shutdown/normal boot. That smoke alone does not establish other modes; subsequent
-transfer and saved-network coverage is summarized in [release guidance](RELEASE.md).
-Lease renewal and original-model coverage of the new dependencies remain unverified.
-Consolidation does not extend the Mbed TLS 3.6 maintenance window;
-plan a separate provider migration before its upstream support endpoint.
+Existing independent SHA-256, SAVE/NWM/radio/stream and supplicant fixtures remain
+the primary compatibility checks. Added tests exercise initialization failure,
+key-slot exhaustion/reuse and the native IPC busy boundary. The completed debug
+hardware check covers cold NAND reads, saved-network authentication, group-key
+renewal and a verified FTP download. Controlled recovery and a release-specific
+hardware run were not repeated; these are accepted coverage limits. Historical results for Mbed TLS 3.6.8 remain
+in Git/local records rather than being attributed to this replacement.
 
 ## Platform and supplicant assessment
 

@@ -40,7 +40,7 @@ Primary code references are pinned:
   This is the author's reverse-engineering specification,
   not a hardware result for this payload. It corroborates the helper's EEPROM
   read role, tag/varint compression, and type4 heartbeat requirement.
-- [Mbed TLS 3.6.8](https://github.com/Mbed-TLS/mbedtls/tree/82e69999f91126589a28b70dd75b69fbcabe2711):
+- [TF-PSA-Crypto 1.3.0](https://github.com/Mbed-TLS/TF-PSA-Crypto/tree/1161f3fc92b07e4d9f88a80ea735891de20308a7):
   unmodified SHA-256 through the shared digest adapter verifies firmware hashes.
   Exact selected-file hashes are checked on the host; no hardware SHA wait is added.
 

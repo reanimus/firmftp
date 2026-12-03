@@ -50,6 +50,18 @@ def prepare(root=ROOT, verify_source=False):
     root = Path(root)
     recipe = json.loads((root / 'libraries/dependencies.json').read_text())
     pins = json.loads((root / 'dependencies.json').read_text())
+    generated_manifest = root / 'libraries/tf-psa-generated.json'
+    if 'tf_psa_crypto' in pins:
+        generated = json.loads(generated_manifest.read_text())
+        if generated['upstream_commit'] != pins['tf_psa_crypto']['commit']:
+            raise ValueError('TF-PSA generated files belong to a different pin')
+        generated_dir = root / 'libraries/tf-psa-generated'
+        actual = {p.name for p in generated_dir.iterdir() if p.name != '.DS_Store'}
+        if actual != set(generated['files']):
+            raise ValueError('Unexpected or missing TF-PSA generated files')
+        for name, expected_hash in generated['files'].items():
+            if digest(safe(generated_dir, name)) != expected_hash:
+                raise ValueError('Modified TF-PSA generated file: ' + name)
     if recipe.get('schema') != 1:
         raise ValueError('Unsupported dependency recipe')
     for name in ('ctr_firm_builder', 'dma330as'):

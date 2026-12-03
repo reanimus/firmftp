@@ -82,19 +82,22 @@ placement and measured candidate RSSI instead.
 
 The [assessment and migration plan](DEPENDENCY-ASSESSMENT.md) records comparisons
 against named snapshots, not continuously current upstream status. The reviewed
-lwIP, Mbed TLS 3.6.8 and full selected wpa_supplicant updates are integrated.
-Mbed TLS supplies SHA-256 in place of TinyCrypt. Official FatFs patch 2 and the
+lwIP and full selected wpa_supplicant updates are integrated.
+[TF-PSA-Crypto 1.3.0](CRYPTO.md) now supplies the crypto primitives; its hardware
+validation covers debug cold startup, authentication, rekey and a verified read;
+migration validation is complete at that scope. Controlled recovery and a
+release-specific hardware smoke were not repeated; see [coverage limits](CRYPTO.md#validation-scope).
+TinyCrypt and the old Mbed TLS subset are removed. Official FatFs patch 2 and the
 fork's cluster-validation ordering fix are integrated; retain the fork's enabled
 optimizations. The inspected libn3ds delta adds only unused QTMRAM support, so
 there is no identified reason to replace that pin.
 
-Scoped integration checks cover cold NAND startup, FTP reads and recovery;
+On the preceding crypto provider, scoped integration checks covered cold NAND startup, FTP reads and recovery;
 subsequent transfer and saved-network tests cover additional behavior, including
-WPA1/AES and WEP-128 on the current dependency selection. These are not exhaustive
+WPA1/AES and WEP-128. These results predate the TF-PSA-Crypto migration. These are not exhaustive
 security or hardware audits. Remaining work:
 
-- Plan the crypto-provider migration before the Mbed TLS 3.6 support endpoint
-  recorded in the assessment.
+- Retain the TF-PSA-Crypto ownership/resource regressions for later upgrades.
 - Retain the Python 3.9 floor unless an explicit migration accounts for the
   operator's host and container/CI versions.
 

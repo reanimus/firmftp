@@ -1,7 +1,7 @@
 # Hardware test handoff
 
-No active hardware test request.
+No active hardware test is requested.
 
-Current evidence and limits are summarized in [release coverage](docs/RELEASE.md)
-and [maintenance](docs/MAINTENANCE.md). Completed requests, build identities,
-client reports and raw console logs remain under ignored `local/` paths.
+Current support and validation limits are documented in [docs/RELEASE.md](docs/RELEASE.md)
+and the relevant subsystem guides. Completed requests and raw evidence are
+retained under ignored `local/` paths.

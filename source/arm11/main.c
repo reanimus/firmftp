@@ -34,6 +34,7 @@
 #include "app_diagnostics.h"
 #include "app_network.h"
 #include "app_radio.h"
+#include "psa/crypto_extra.h"
 
 enum {
   E_CONFIG = 200,
@@ -864,6 +865,9 @@ int main(void) {
     }
   }
   stage("POWER OFF", 0);
+  // All sessions, hash operations and diagnostics have finished. Release the
+  // CPU-owned generator and volatile key store only at this terminal boundary.
+  mbedtls_psa_crypto_free();
   cleanDCache();
   if (!I2C_writeRegIntSafe(I2C_DEV_CTR_MCU, MCU_REG_SYS_PWR, BIT(0))) {
     platform_fault("MCU_POWER_OFF");

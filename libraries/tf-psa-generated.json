@@ -1,0 +1,15 @@
+{
+  "upstream_commit": "1161f3fc92b07e4d9f88a80ea735891de20308a7",
+  "framework_commit": "ced31491c5ec907a6be533512f19dc1779230ac1",
+  "generators": [
+    "scripts/generate_driver_wrappers.py",
+    "scripts/generate_config_checks.py"
+  ],
+  "files": {
+    "psa_crypto_driver_wrappers.h": "3ac66db19e47371cf413748b6d524cc41e6a528db104e7d7459ae738401a15cf",
+    "psa_crypto_driver_wrappers_no_static.c": "5df3788bac5e533e544ede07fc74ecb07941025e8095dc9821da0fe132a91c7e",
+    "tf_psa_crypto_config_check_before.h": "dbab90223d99c55497fc63d02f260c68314014a0c3a0567ef062f0dd50206234",
+    "tf_psa_crypto_config_check_final.h": "b270dc954a270a37c842de1be7d1c2f49b0f1a1061ef6e9ae8f079dbbfe0c01f",
+    "tf_psa_crypto_config_check_user.h": "5a8a00652c1dd63936c5cd1bd633276c16f499e128b6a8cc2f6ddb151e7a757a"
+  }
+}
