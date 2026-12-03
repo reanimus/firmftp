@@ -72,7 +72,10 @@ Configured names are sent over the air in probe requests, but are not logged.
 The INI supports one explicit SSID, not a list. System Settings has three slots;
 the reader also understands their WPS-related secondary records. Discovery covers
 all enabled saved records before applying security/signal/failure priority.
-Hidden-network support has host coverage and still needs hardware validation.
+Hidden saved WPA2, WEP-128 and Open profiles have scoped release hardware coverage
+on New 3DS XL, including fallback. Hidden WPA1 or TKIP profiles and explicit-INI
+hidden profiles remain unverified; see
+[saved-network coverage](SYSTEM-NETWORKS.md#hardware-coverage).
 
 ## Wi-Fi security modes
 
@@ -114,6 +117,7 @@ Explicit INI WEP-128 with open-system authentication, slot 0 and static IPv4
 has passed initial connection, FTP listings and download on the test console. See
 [WEP setup and evidence](WPA-SUPPLICANT.md).
 Saved WEP uses decoded keys from NAND, slot 0 and open-system authentication.
+Saved WEP-128 has also passed DHCP, fallback and recovery checks on New 3DS XL.
 Use explicit INI settings for shared authentication or another slot.
 
 WPA1/TKIP and WPA1/AES have passed initial connection and FTP traffic on the

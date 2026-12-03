@@ -73,7 +73,8 @@ clean shutdown teardown. Ethernet capture confirmed idle ARP
 announcements before restart and at approximately ten-second intervals after
 recovery. The USB monitor did not establish test-AP reception despite a known
 transfer, so the triggering wireless exchange remains unverified. This does not
-resolve the separate visible-to-hidden target assertion or establish repeatability.
+establish repeatability. The separate visible-to-hidden target assertion is
+addressed by the [implicit-stream lifetime correction](RADIO.md#implicit-best-effort-stream-lifetime).
 
 ## Authentication and entropy
 
@@ -157,8 +158,9 @@ PCB/client-data slot is initialized lazily once and retained for the boot; this
 is an intentional fixed resource, not a per-reconnect leak. Per-interface host,
 service, retained-query pbufs and timeout records are released on withdrawal.
 Conflict callbacks only record state; cleanup waits until lwIP returns. The local
-upstream patch cancels all response/rate-limit timers and truncated-question
-chains before freeing/reusing an interface. It preserves unrelated donor layout.
+patch frees retained truncated-question chains and cancels their timeouts before
+interface removal. Response/rate-limit timer cleanup comes from pinned upstream
+lwIP. The patch preserves unrelated donor layout.
 
 Limits are one service, four retained truncated-query/known-answer packets,
 512-byte outgoing DNS payloads, three total UDP PCBs and 24 timeout records. The

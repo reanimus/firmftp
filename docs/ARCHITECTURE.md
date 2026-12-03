@@ -295,8 +295,9 @@ retain five seconds. Low-level hardware waits are unchanged. See
 - Security: pinned upstream supplicant state machine; bounded native OS/driver,
   crypto and RNG adapters. Explicit WPA/WPA2 cipher policies and static WEP keys;
   no silent security downgrade. Saved type-0 Open profiles explicitly authorize
-  unencrypted association without a supplicant/key transaction. WPA1/TKIP, WPA1/AES and explicit WEP-128 have
-  scoped hardware passes; other combinations remain unverified. See
+  unencrypted association without a supplicant/key transaction. Explicit legacy
+  modes and saved WPA2/WPA1-AES/WEP-128/Open combinations have scoped hardware
+  coverage; the tested variants and remaining limits are in
   [release evidence](RELEASE.md#supported-configurations).
 - IP: lwIP 2.2.2-dev (pinned snapshot), NO_SYS=1 raw API, IPv4 DHCP or static settings, ARP/ACD/ICMP/TCP,
   IGMP and the upstream mDNS/DNS-SD responder. No sockets/netconn. FTP listener

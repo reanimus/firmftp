@@ -19,10 +19,10 @@ upstream changes.
 | TinyCrypt (retired) | Upstream ended maintenance. SHA-256 callers now use Mbed TLS; TinyCrypt is no longer linked. | No outstanding TinyCrypt migration. Existing immutable bundles retain their original sources/notices. |
 | Mbed TLS | Updated to 3.6.8, with 26 selected source/header/license files and shared SHA-256 lifecycle/erasure adapters. ARM9 is hash-only. | Cold NAND startup, saved networking, read-only FTP and shutdown smoke passed. Plan the longer-term migration before the 3.6 support endpoint. |
 | lwIP | Updated to the reviewed 2.2.2-dev snapshot, including security and ordinary fixes. Configuration and selected files are unchanged. | Host/native checks and a scoped release smoke cover integration. Preserve retained-query cleanup and the IPv4 statistics correction; the later supplicant debug/release smokes cover short AP recovery, but not DHCP lease renewal. |
-| wpa_supplicant | The entire existing source selection now uses the reviewed forward development snapshot, including PTK-buffer forced erasure. Feature selection and native adapters are unchanged. | Host/native checks and New 3DS XL debug/release smokes cover cold saved-NAND WPA2 startup, short-outage recovery and verified downloads; debug also checked group-key renewal. Legacy-mode hardware checks remain unrun for this pin. |
+| wpa_supplicant | The entire existing source selection now uses the reviewed forward development snapshot, including PTK-buffer forced erasure. Feature selection and native adapters are unchanged. | Host/native checks and New 3DS XL debug/release smokes cover cold saved-NAND WPA2 startup, short-outage recovery and verified downloads; debug also checked group-key renewal. Subsequent saved-profile checks on this pin cover WPA1/AES and WEP-128/DHCP/fallback; WPA1/TKIP and legacy rekey have not been retested on it. |
 | libn3ds | The only later upstream change is optional QTMRAM support. Its changed files preprocess identically with our feature selection. | Keep the platform pin; no applicable fix found in this delta. |
 | FatFs | The fork remains at R0.16 patch 1. Official patch 2 and the corrected validation order for cached cluster shifts are now integrated. The old failures reproduce on host fakes. | Preserve the permanent malformed-geometry regressions and existing fork optimizations. No full tree replacement is needed for these fixes. |
-| Toolchain / CI | Dependency and container identities are pinned, but the native CI runner uses `ubuntu-latest`; formatting uses `ubuntu-24.04`. Local and CI container digests differ. | Decide whether to pin the runner and align or explicitly document the two environments. Do not silently upgrade the operator's Python 3.9 floor. |
+| Toolchain / CI | Both jobs select `ubuntu-26.04`. Host tests use runner Clang 21; native builds use the digest-pinned devkitPro image and build both FIRM helpers from pinned submodules. Both variants are packaged without repeating builds/tests. | Preserve the [documented environment split](TESTING.md#reproducible-build), formatter checksum and Python 3.9 floor. Local `3dsfirmdev` remains a convenience image; its host helpers need not be byte-identical to freshly built CI tools. |
 
 TinyCrypt's maintenance statement is in its
 [pinned README](https://github.com/intel/tinycrypt/blob/cf24c907a61c01bc2c4e1ee0ae24457c27a840a2/README).
@@ -209,11 +209,13 @@ compression frame and 240 bytes per bounded SAVE verification level. These are
 individual compiler-reported frames, not a whole-program stack proof. A release cold
 NAND firmware/saved-network/DHCP smoke passed on New 3DS XL, including mDNS
 discovery, a hash-verified FTP download, clean teardown and operator-confirmed
-shutdown/normal boot. This does not establish upload, recovery, lease-renewal,
-legacy-security or original-model coverage for the new dependencies. Consolidation does not extend the Mbed TLS 3.6 maintenance window;
+shutdown/normal boot. That smoke alone does not establish other modes; subsequent
+transfer and saved-network coverage is summarized in [release guidance](RELEASE.md).
+Lease renewal and original-model coverage of the new dependencies remain unverified.
+Consolidation does not extend the Mbed TLS 3.6 maintenance window;
 plan a separate provider migration before its upstream support endpoint.
 
-## Remaining dependency review
+## Platform and supplicant assessment
 
 The following findings are `SOURCE_REVIEWED`. The FatFs mount fixes are
 integrated through two reproducible patches, and the full selected supplicant
@@ -223,7 +225,7 @@ Hardware coverage must not be inferred from host tests or compilation.
 
 ### libn3ds: no applicable update required
 
-The current upstream head inspected was
+The upstream head inspected for this assessment was
 [`a3975be4d544a0a60406b9570e504092b43f1ea2`](https://github.com/profi200/libn3ds/commit/a3975be4d544a0a60406b9570e504092b43f1ea2).
 Relative to our `ccbb6a94` pin, it changes only ARM11 `mmu.c` and `pdn.c` for
 optional QTMRAM mapping and power setup. firmftp enables neither `HAS_QTMRAM`
@@ -234,14 +236,14 @@ establish that unrelated platform code is free of defects.
 
 ### FatFs: retain the fork, apply focused mount fixes
 
-The WonderfulToolchain fork's `main` still points to our
+At this assessment, the WonderfulToolchain fork's `main` pointed to our
 [`1cb54bc00235c93b33c76b0de4267bc10015562d`](https://github.com/WonderfulToolchain/wf-fatfs/tree/1cb54bc00235c93b33c76b0de4267bc10015562d)
 pin. Its official-source branch is R0.16 patch 1. ChaN's
 [patch list](https://elm-chan.org/fsw/ff/patches.html) provides
 [patch 2](https://elm-chan.org/fsw/ff/patch/ff16p2.diff), rather than a new API
 release. Two findings affect our enabled FAT path:
 
-| Finding | Evidence and proposed fix |
+| Finding | Evidence and integrated fix |
 | --- | --- |
 | Oversized FAT-size field (CVE-2026-6682) | A synthetic 70,000-sector FAT32 volume with two FATs and a size field of `0x80000258` mounts on the pinned code. A four-byte file operation attempts three out-of-range writes, rejected by the host fake. The official `fasize < 0x200000` guard rejects mounting with `FR_NO_FILESYSTEM` and no writes. Normal size 600 remains valid. Other oversized boundary probes are also rejected by the candidate. |
 | Zero cluster size in the fork | With `FF_WF_CACHE_CLUSTER_SHIFT=1`, the fork evaluates `__builtin_clz(fs->csize)` before checking zero. A zero sectors-per-cluster field triggers UBSan in the actual selected `ff.c`; patch 2 alone does not fix it. Moving the existing zero/power-of-two check before calculating the shift rejects zero and non-power-of-two inputs without sanitizer errors; the valid control still works. |
@@ -305,8 +307,8 @@ derivation buffers. This hardens sensitive stack-data lifetime against dead-stor
 elimination; it is not a demonstrated key leak or a requirement to move
 cryptography off the stack. Crash stack dumps must still be treated as sensitive.
 
-The full host suite passes, including C ASan/UBSan regressions and 237 Python
-tests. Both native variants pass FIRM/layout validation. Debug compiler frame reports
+The integration passed the full host suite, including C ASan/UBSan and Python
+regressions. Both native variants pass FIRM/layout validation. Debug compiler frame reports
 show M3 growing from 984 to 992 bytes, with group exchange (1008), M1 (968) and
 PTK derivation (384) unchanged. These are individual frames, not whole-stack
 bounds. Optimized release disassembly retains the volatile-indirect zeroing calls
@@ -326,7 +328,12 @@ verified reads before/after a short AP outage and clean teardown, with homebrew
 FTPd reachable afterward. Its initial association disconnected during EAPOL wait;
 a clean automatic retry reached service readiness. The cause was not established.
 Legacy security, other models and long-duration reliability remain outside these
-smokes; group-key renewal was specifically checked in debug.
+smokes; group-key renewal was specifically checked in debug. Subsequent
+[saved-profile checks](SYSTEM-NETWORKS.md#hardware-coverage) with the same dependency
+selection cover WPA1/AES, WEP-128 and Open startup, DHCP and fallback in both
+variants, plus release hidden-profile and failed-profile rotation. These extend
+coverage beyond the initial upgrade smokes; they do not retest WPA1/TKIP or
+legacy rekey on the new pin.
 
 The [upstream advisory index](https://w1.fi/security/) was also checked through
 2026-5. The pin already contains the fixes named by 2026-3 (SAE H2E), 2026-4

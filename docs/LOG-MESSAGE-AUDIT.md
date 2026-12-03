@@ -1,7 +1,8 @@
 # Log message audit
 
 SOURCE_REVIEWED — current user-facing severity policy and message templates.
-Build identity and hardware status are in [STATUS](STATUS.md). C `%` placeholders
+Hardware coverage is summarized in [release guidance](RELEASE.md); exact build
+identities belong to bundle manifests and private test records. C `%` placeholders
 represent values, not literal output; no private values are included.
 
 Firmware compatibility: `WARN`, source `firmware`, once after successful SD or NAND loading

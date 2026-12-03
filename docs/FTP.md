@@ -267,6 +267,15 @@ set to UTC independently, new timestamps may be inaccurate. Invalid RTC/calendar
 values produce unknown timestamps. The offset is fixed, not a DST rule; historical
 FAT times cannot identify their original zone or daylight-saving offset.
 
+`MFMT YYYYMMDDhhmmss[.fraction] path` sets modification time in UTC after the same
+write authorization/unlock as STOR. It changes metadata only and preserves file
+contents. The configured timezone converts to local FAT time; fractions and odd
+seconds round down to FAT's two-second precision. Success returns the actual
+stored value as `213 Modify=YYYYMMDDhhmmss; /path`. Invalid dates return 501;
+unrepresentable dates, missing/invalid targets and locked writes are refused.
+The export root cannot be retimestamped. File and ancestor locks are checked
+explicitly because FatFs `f_utime` itself does not enforce sharing locks.
+
 ## File management and locking
 
 `MKD` (`XMKD`) creates one directory; `DELE` removes a file; `RMD` (`XRMD`) removes
@@ -359,16 +368,7 @@ debug/release hardware checks, in addition to host tests and build validation.
 The [architecture](ARCHITECTURE.md) describes execution and cache ownership.
 [Testing](TESTING.md) describes reusable validation procedures.
 
-`MFMT YYYYMMDDhhmmss[.fraction] path` sets modification time in UTC after the same
-write authorization/unlock as STOR. It changes metadata only and preserves file
-contents. The configured timezone converts to local FAT time; fractions and odd
-seconds round down to FAT's two-second precision. Success returns the actual
-stored value as `213 Modify=YYYYMMDDhhmmss; /path`. Invalid dates return 501;
-unrepresentable dates, missing/invalid targets and locked writes are refused.
-The export root cannot be retimestamped. File and ancestor locks are checked
-explicitly because FatFs `f_utime` itself does not enforce sharing locks.
-
-### Filesystem error diagnostics
+## Filesystem error diagnostics
 
 A negative reply caused by a filesystem operation includes numeric `operation`
 and `result` fields after the standard FTP reply code. The first failure is kept
@@ -398,9 +398,9 @@ QUIT reply ordering.
 [ABOR/QUIT](https://cr.yp.to/ftp/pipelining.html),
 [transfer replies](https://cr.yp.to/ftp/retr.html).
 
-The second implementation batch, FTP-LISTING-001, adds single-file LIST/NLST,
-synthetic access modes and recent-time/old-year dates while preserving directory
-contents, MLSD/MLST and literal paths. Unexpected STAT/OPEN/DIROPEN failures now
+LIST/NLST support single-file listings, synthetic access modes and
+recent-time/old-year dates while preserving directory contents, MLSD/MLST and
+literal paths. Unexpected STAT/OPEN/DIROPEN failures
 return 451, consistent with later read errors; missing/denied targets remain 550,
 busy handles 450 and restart-range errors 554. Numeric operation/result details
 survive cleanup. Native write-protected media errors map to denied access.

@@ -200,8 +200,8 @@ that queued native work pauses remaining callbacks until submission completes.
 A separate regression checks incoming IP still reaches lwIP in FTP SERVING.
 The existing actual-lwIP and actual-FTP protocol suites remain required.
 
-The new legacy-mode fixtures independently generate WPA1/TKIP, WPA1/AES and
-WPA2/TKIP M2/M4/group replies using Python hashlib/HMAC and cryptography46.0.5
+The legacy-mode fixtures independently generate WPA1/TKIP, WPA1/AES and
+WPA2/TKIP M2/M4/group replies using Python hashlib/HMAC and cryptography 46.0.5
 RC4-drop256/AES-wrap. Tests exercise the real upstream supplicant, GTK renewal,
 duplicate-key protection, bad MIC/replay/truncation, WEP key slots/lengths,
 explicit AP-policy selection, WEP association/DHCP and failed key submission,
@@ -214,5 +214,9 @@ firmware/saved-WPA2 startup and short AP-outage recovery with hash-verified
 downloads; debug additionally checked group-key renewal. Exit cleanup was logged
 clean and homebrew FTPd was reachable afterward. Release recovered an initial
 association disconnect through normal retry; its cause was not established.
-These checks do not extend earlier legacy-mode coverage to this pin or establish
-long-duration reliability.
+Subsequent debug/release saved-profile checks with this pin also passed WPA1/AES
+and WEP-128/open-system/key slot 0/DHCP fallback; release additionally covers
+hidden WPA2/WEP/Open and failed-profile rotation. See
+[saved-network coverage](SYSTEM-NETWORKS.md#hardware-coverage). WPA1/TKIP and legacy
+rekey were not retested on this pin; these checks do not establish long-duration
+reliability across every security mode.

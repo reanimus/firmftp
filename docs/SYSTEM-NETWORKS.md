@@ -107,63 +107,6 @@ clears that profile's failure status. Later loss of an established connection,
 local cancellation and transport/platform errors do not penalize it. Existing
 retry delays and the TKIP MIC hold remain in force.
 
-Scoped debug/release hardware coverage uses three visible, ordinary NAND profiles with
-Open in slot 1, WPA1/AES in slot 2 and WPA2/AES in slot 3, all using DHCP. The
-protected profiles use different passwords. Cold startup selected slot 3;
-stronger-AP removal recovered through slots 2 and 1. Deliberate WPA2 AP key
-mismatches recovered through unfailed WPA and Open profiles, and restoring the
-correct key with WPA2 as the sole candidate allowed it to retry successfully.
-AP logs, console selections and hash-verified FTP reads agree. Same-tier signal coverage and its limits are described below; see also
-[release coverage](RELEASE.md).
-
-Separate debug/release cold-launch checks on New 3DS XL passed saved WEP-128 in slot 2
-between WPA2/AES slot 3 and Open slot 1. Removing the active AP selected WPA2 →
-WEP → Open; restoring WPA2 and removing Open returned to WPA2. WEP used key slot
-0, open-system authentication and DHCP. AP/console logs agree with verified FTP
-reads and clean teardown/shutdown. Direct WPA-versus-WEP ranking remains unverified.
-
-A combined release cold-launch check on the same hardware passed with all three
-WPA2/WEP/Open APs hidden, fallback through each tier, and hidden-to-visible WPA2
-recovery. With Open absent and both protected AP keys deliberately wrong, console
-logs confirmed WPA2 authentication failure → WEP DHCP timeout → WPA2 failure →
-WEP timeout, exercising least-recently-failed rotation. Restored Open took priority
-over both failed profiles. Each protected profile then retried successfully as
-the sole candidate after its key was corrected. Verified reads, manual/exit
-diagnostics and clean teardown/shutdown passed. This covers two failed profiles
-and those hidden modes, not every security combination or an all-profile-failure
-stress test.
-
-A release cold launch with three visible WPA2/AES profiles passed saved static
-IPv4 in slot 2 and recovery between that profile and DHCP profiles in slots 1
-and 3. Console slot/mode/address records agree with AP station checks and verified
-downloads; all attempts served and cleaned up without storage errors. Manual/exit
-diagnostics and shutdown were logged, and homebrew FTPd was reachable afterward.
-The initial signal snapshot did not identify competing saved profiles, so it
-does not establish strongest-signal selection or exact-tie behavior.
-
-DEBUG logs now summarize each scan using slot/record identifiers, security mode,
-failure rank, eligible observation count, peak eligible RSSI and selected status.
-The bounded summary is emitted before credentials and failure history change;
-it includes candidates that lost selection, but no SSIDs, BSSIDs or keys. Peaks
-use the actual selection parser's eligibility checks and reset on every attempt.
-An eligible count of zero means no compatible observation, not a zero-dBm signal.
-An error result marks an unsuccessful or partial scan and must not be treated as
-an exhaustive comparison. These diagnostics exist in both build variants, follow
-normal sink filters, and do not change selection or produce per-beacon messages.
-Hardware ranking validation should compare peaks for unfailed profiles of the
-same security tier, then reverse their measured strengths and repeat a fresh
-scan. Merely changing AP power while connected does not trigger roaming.
-
-Scoped release hardware coverage on New 3DS XL confirms stronger-profile
-selection in both directions. Two cold launches near different APs produced
-opposite measured peak-RSSI orderings between two eligible, unfailed WPA2/AES
-profiles; each selected the stronger profile, including a later slot winning.
-FTP readiness and clean teardown/shutdown were logged. A separate controlled
-recovery check with verified reads also observed one equal-reported-RSSI
-earlier-slot tie and clean retries after empty scans. This validates the observed
-selections and diagnostic reset behavior, not exhaustive RF conditions or reliable
-Pi transmit-power control. Full ordering permutations retain synthetic coverage.
-
 Only one compatible candidate is attempted per scan. Its credential and IP
 configuration are selected together, with fresh device entropy before connecting.
 There is no fallback to an unconfigured network, unsupported cipher or INI address.
@@ -177,6 +120,45 @@ restarts; Nintendo's settings service cannot modify them while this FIRM is runn
 current INI is reread on recovery; an explicit SSID clears the system cache and
 uses only that configuration. Any new connection invalidates old sessions and
 relocks FTP writes through the existing cleanup path.
+
+## Scan diagnostics
+
+DEBUG logs summarize each scan using slot/record identifiers, security mode,
+failure rank, eligible observation count, peak eligible RSSI and selected status.
+The bounded summary is emitted before credentials and failure history change;
+it includes candidates that lost selection, but no SSIDs, BSSIDs or keys. Peaks
+use the actual selection parser's eligibility checks and reset on every attempt.
+An eligible count of zero means no compatible observation, not a zero-dBm signal.
+An error result marks an unsuccessful or partial scan and must not be treated as
+an exhaustive comparison. These diagnostics exist in both build variants, follow
+normal sink filters, and do not change selection or produce per-beacon messages.
+Hardware ranking validation should compare peaks for unfailed profiles of the
+same security tier, then reverse their measured strengths and repeat a fresh
+scan. Merely changing AP power while connected does not trigger roaming.
+
+## Hardware coverage
+
+These are scoped cold-launch checks on New 3DS XL using ordinary NAND connection
+slots and the current dependency selection. AP observations and console logs
+support the recorded choices; transfer checkpoints used hash-verified downloads.
+Manual/exit diagnostics and clean teardown/shutdown were logged. Normal boot is
+not inferred merely from homebrew FTPd being reachable afterward.
+
+| Behavior | Hardware coverage |
+| --- | --- |
+| Security preference and distinct credentials | Debug/release visible WPA2/AES, WPA1/AES and Open profiles, with different protected passwords and DHCP. WPA2 in a later slot won; AP loss selected the next available security tier. |
+| Saved WEP | Debug/release WPA2/WEP/Open fallback and recovery. WEP-128 used open-system authentication, key slot 0 and DHCP. |
+| Failed-profile fallback | Debug/release wrong-key WPA2 demotion below unfailed WPA/Open; the sole failed profile retried successfully after key restoration. |
+| Hidden networks and multiple failures | Release hidden WPA2/WEP/Open fallback and hidden-to-visible recovery. Two wrong-key profiles alternated WPA2 authentication failure and WEP DHCP timeout; restored Open took priority, and each corrected protected profile recovered as the sole candidate. |
+| Paired IP configuration | Release saved WPA2 static IPv4 and recovery to/from two DHCP profiles, with matching slot/mode/address observations and verified reads. |
+| Signal ranking | Release cold launches near two different WPA2 APs reversed measured peak RSSI; both eligible, unfailed profiles were observed and the stronger won each time, including the later slot. These two launches checked FTP readiness and clean shutdown, not additional transfers. |
+| Ties and empty scans | A separate release recovery/read check observed one equal-reported-RSSI earlier-slot tie and clean retries after empty scans. |
+
+Direct WPA-versus-WEP ranking, hidden WPA1 or TKIP profiles, explicit-INI hidden profiles,
+Open with static IP, WEP-64/152/shared authentication/other key slots and WPS-related
+secondary records remain unverified on hardware. Full ordering permutations have
+synthetic coverage. The location-based signal test does not establish reliable
+Pi transmit-power control or exhaustive RF behavior. See [release limits](RELEASE.md).
 
 ## Validation and error codes
 
@@ -199,9 +181,10 @@ These tests do not prove actual eMMC/save layout compatibility.
 | 403 | No live root `/config` file |
 | 404 | No enabled, valid, supported saved network records |
 
-Logs contain only counts, selected slot, IP mode and result; no SSID, BSSID, key,
-proxy credential, ID0 or raw save bytes. The ordinary ready log still shows the
-assigned IP address. Raw exception stack dumps remain sensitive, as documented.
+Network-loading logs report counts, selected slot, IP mode and result. DEBUG scan
+summaries additionally report security, failure rank and eligible RSSI observations.
+Neither includes SSIDs, BSSIDs, keys, proxy credentials, ID0 or raw save bytes.
+The ordinary ready log still shows the assigned IP address. Raw exception stack dumps remain sensitive, as documented.
 
 ## Sources
 

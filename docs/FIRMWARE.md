@@ -3,7 +3,7 @@
 Wi-Fi firmware is a separate runtime input, never a source/bundle input. The
 supported profile is `ar6014-nwm-11264`: SDIO 0271:0201, chip 0d000001, BMI version
 2300006f / type 2. Bootstrap, scanning, WPA2 and traffic have hardware evidence on
-the documented 3DS XL. Other profiles stop before speculative uploads; see
+Original 3DS XL and New 3DS XL. Other profiles stop before speculative uploads; see
 [current status](STATUS.md) and [evidence](TESTING.md).
 
 The four exact blob sizes/hashes are in `config/firmware-profiles.json`, sourced
@@ -23,6 +23,7 @@ remain errors. A warning does not certify authenticity or hardware compatibility
 The loader reads the installed NWM title from **SysNAND** when no SD blob is
 provided. NWM v11264 has been tested with boot-initialized keys and with an
 explicit SD key file; the latter does not prove that the file was necessary.
+NAND NWM v11264 loading also has debug/release New 3DS XL cold-launch coverage.
 Other models/crypto and older firmware variants remain unverified. The profile
 name is a stable identifier, not a requirement for one NWM title version.
 
@@ -75,7 +76,7 @@ Missing file/directory leaves boot-initialized keys in place. Missing individual
 entries also leave their slots unchanged; the subsequent hashes and decrypted
 filesystem structure determine whether they work. Other SD errors fail. This
 means a key dump may not be necessary on a compatible chainloader. The
-implementation targets the documented retail 3DS XL; development-key detection and
+implementation supports the tested retail 3DS XL models; development-key detection and
 newer/seed/fixed-key NCCH crypto are not implemented.
 
 The reader opens the key database read-only, installs volatile AES slots and
@@ -86,7 +87,7 @@ SD files; choose a narrower root if those files should not be served.
 
 ## Optional manual SD override
 
-## Copy only the NWM module using the installed GodMode9
+### Copy only the NWM module using the installed GodMode9
 
 A GodMode9 payload already exists on the operator's card. These menu names were
 checked against [GodMode9 f3b9ec7](https://github.com/d0k3/GodMode9/blob/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2/arm9/source/godmode.c)

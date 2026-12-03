@@ -1,9 +1,10 @@
 # firmftp
 
 A standalone Nintendo 3DS FTP server launched as a `.firm` payload through Luma3DS.
-It initializes Wi-Fi directly, without Nintendo OS services. Tested on one
-**3DS XL with Luma3DS 13.4**, using **TP-Link Omada EAP660** access points in
-WPA2/WPA3 mixed mode; the console uses **2.4 GHz WPA2-Personal/CCMP**.
+It initializes Wi-Fi directly, without Nintendo OS services. Hardware coverage
+includes **Original 3DS XL and New 3DS XL**, launched through Luma3DS 13.4, with
+TP-Link Omada EAP660 and controlled Raspberry Pi access points. Coverage differs
+by model, security mode and build; see [support and limits](docs/RELEASE.md).
 
 - IPv4 DHCP or manual address settings and passive FTP, with 1–32 configurable sessions (default four).
 - Browse/download, upload/replace, rename/move, delete and create/remove directories; writes require a local X unlock.
@@ -36,12 +37,12 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
 2. Fill in [config/firmftp.ini](config/firmftp.ini) locally and place it at
    `sd:/3ds/firmftp/firmftp.ini`. See [configuration](docs/CONFIGURATION.md).
    Omit or leave `ssid` empty to use saved system networks and their paired IP
-   settings (scoped three-profile fallback and explicit override checks passed). An explicit SSID and Wi-Fi key
+   settings. An explicit SSID and Wi-Fi key
    bypass saved-network loading. See [saved networks](docs/SYSTEM-NETWORKS.md).
    In the commands below, `/Volumes/Depth` is an example macOS mount path; use
    your actual SD mount path.
-   WPA1/TKIP, WPA1/AES and explicit WEP-128/open-system/slot 0/static IPv4 have
-   scoped connection/FTP hardware passes; see [security evidence](docs/WPA-SUPPLICANT.md).
+   See [security modes](docs/CONFIGURATION.md#wi-fi-security-modes) for explicit
+   WPA/WPA2 and WEP settings; saved profiles also support Open networks.
    Existing legacy settings can be migrated with
    `python3 tools/firmftp_config.py --sd-root /Volumes/Depth`.
 3. Build/package, then deploy the resulting bundle:
@@ -55,12 +56,10 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
    FTP address. Connect using passive FTP and your configured credentials.
    With mDNS-capable clients, use `firmftp.local` (default port 2121), or set
    `mdns_hostname` in the INI to choose another name. Empty disables discovery.
-   Initial mDNS resolution, FTP discovery and Transmit connection/download by
-   hostname passed on the documented console/AP.
    See [discovery coverage](docs/NETWORK.md#local-network-discovery).
 5. Press X to unlock writes when enabled in the INI. Press START for safe shutdown.
 
-Default FTP root is `sd:/ftp/`. Select `export_root=sd:/` to expose the entire SD.
+The template exports `sd:/ftp/`. Select `export_root=sd:/` to expose the entire SD.
 Known sensitive roots produce a warning and remain allowed. Missing or ambiguous
 roots fail closed. [FTP behavior and limitations](docs/FTP.md) explains supported
 commands, path rules, upload completion and cancellation.
@@ -85,11 +84,9 @@ Project-owned C/C++ uses the [maintenance style guide](docs/CODING_STYLE.md).
 Run `make format` to apply it and `make check-format` to check for drift with
 clang-format 23.1.7. These commands leave Python and upstream code untouched.
 
-The documented setup is an original 3DS XL with Luma3DS 13.4. Wi-Fi, file
-management, Transmit interoperability, logging and network recovery have hardware
-coverage; see [support and limitations](docs/RELEASE.md). Other console models and
-network combinations remain unverified. [Maintenance](docs/MAINTENANCE.md) lists
-engineering follow-up and optional features.
+Wi-Fi, file management, Transmit interoperability, logging and network recovery
+have scoped hardware coverage; see [support and limitations](docs/RELEASE.md).
+[Maintenance](docs/MAINTENANCE.md) lists engineering follow-up and optional features.
 
 The [documentation index](docs/INDEX.md) links current user and implementation
 guides. The project is GPL-3.0-only with component notices retained; see

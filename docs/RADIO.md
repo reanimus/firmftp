@@ -132,19 +132,14 @@ uses the 5000 ms/TSID `0xff` tuple. No private firmware/disassembly is included
 in the source or bundle.
 
 The host session fixture checks the exact wire length and fields for WPA,
-WEP and Open. Correcting the former 64-byte body fixes a confirmed protocol
-mismatch, but does not eliminate the reconnect target error. In guarded New
-3DS XL/Pi comparisons after three completed rekeys at 30-second intervals,
-the original 64-byte variant passed; the corrected 63-byte variant both passed
-and failed. Console logs confirm the build and rekey count. The corrected
-failure still reports command 0005 with 63 bytes, message 2 submitted,
-`RADIO_TARGET_ERROR` (23), `count_status=01`, and no supplicant error. Its
-wireless capture shows repeated message 1 without message 2. Cleanup was clean
-and shutdown was logged. Thus **HARDWARE_PASS** applies to successful scoped
-recoveries, while **HARDWARE_FAIL** remains for intermittent recovery. These
-few trials do not establish an effect on failure probability. Stream lifetime,
-command ordering and polling timing are unchanged; investigate their retained
-state and timing rather than treating the wire-length correction as a cure.
+WEP and Open. The former 64-byte body was a confirmed protocol mismatch, but
+correcting its length alone did not eliminate the reconnect target error.
+Guarded comparisons produced both successful and failed recovery with the
+63-byte body; they do not establish an effect of length on failure probability.
+The failure involved a repeated CREATE during reconnect, target error 23 and no
+supplicant error. The separate stream-lifetime fix below addresses that retained
+state. Do not treat the earlier command-length-only failures as failures of the
+current lifetime implementation or reopen the investigation without new evidence.
 
 ## Implicit best-effort stream lifetime
 

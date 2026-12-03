@@ -62,8 +62,9 @@ claim about other jurisdictions. Preserve the existing source attribution.
 Pinned lwIP supplies the raw IPv4 stack and its BSD-3-Clause
 [mDNS responder](https://github.com/lwip-tcpip/lwip/tree/a33328d0ee94ad4d4656dcf80cc60b83cba941e2/src/apps/mdns).
 The selected app sources and headers remain at that revision; the local
-`patches/lwip-mdns.patch` cancels pending response timers and retained truncated
-queries before freeing a removed interface. The ftpd mDNS implementation was
+`patches/lwip-mdns.patch` releases retained truncated-query chains and their
+timeouts before freeing a removed interface. Response/rate-limit timer cleanup
+is supplied by the pinned upstream version. The ftpd mDNS implementation was
 reviewed as a behavior reference; none of its responder code was copied. Pinned wpa_supplicant supplies the actual
 WPA/RSN state machine and reviewed cryptographic processing; bounded native glue
 adapts timers, heap, RNG and NWM keys. MbedTLS supplies selected AES/SHA/CTR_DRBG

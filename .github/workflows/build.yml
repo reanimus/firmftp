@@ -2,7 +2,7 @@ name: host-and-native
 on: [push, pull_request, workflow_dispatch]
 jobs:
   formatting:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Check project-owned C/C++ formatting
@@ -17,27 +17,36 @@ jobs:
           chmod +x "$formatter"
           CLANG_FORMAT="$formatter" make check-format
   native_diagnostics:
-    runs-on: ubuntu-latest
-    container:
-      image: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           submodules: recursive
-      - name: Build pinned host tools (no system install)
+      - name: Host sanitizer and Python tests
+        env:
+          HOST_CC: clang-21
+        run: |
+          set -euo pipefail
+          clang-21 --version
+          python3 --version
+          make test-host
+      - name: Build and package debug and release in pinned devkitPro
         shell: bash
         run: |
+          set -euo pipefail
+          docker run --rm -i \
+            --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --volume "$GITHUB_WORKSPACE:/work" --workdir /work \
+            devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5 \
+            bash -se <<'BUILD'
           set -euo pipefail
           make deps
           make -C upstream/ctr_firm_builder
           make -C upstream/dma330as VERS_STRING=v0.0.0-61a8748 VERS_MAJOR=0 VERS_MINOR=0
-      - name: Host tests, debug and release
-        shell: bash
-        run: |
-          set -euo pipefail
           export PATH="$PWD/upstream/ctr_firm_builder:$PWD/upstream/dma330as:$PATH"
           make doctor
-          make test-host
           make
           make release
-          make package
+          python3 tools/package.py --mode debug
+          python3 tools/package.py --mode release
+          BUILD

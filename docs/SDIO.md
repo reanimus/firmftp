@@ -16,8 +16,8 @@ The pinned libn3ds GPIO/controller definitions below describe this binding; the
 pinned Android3DS reference targets New 3DS XL and supplies the reset/FIFO/bootstrap
 sequence used here. This is a source-based compatibility basis, not hardware
 validation of every model or support for arbitrary future register layouts.
-Original 3DS XL has established hardware coverage; New 3DS XL has an initial
-operation and verified FTP download pass. Other retail models remain unverified. Keep the scope
+Original 3DS XL and New 3DS XL have hardware coverage, including scoped cold-launch,
+FTP and recovery checks. Other retail models remain unverified. Keep the scope
 of that coverage in [release guidance](RELEASE.md), rather than
 using it to prevent hardware discovery.
 

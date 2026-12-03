@@ -30,10 +30,33 @@ container run --rm -v "$(pwd):/app" -w /app 3dsfirmdev:latest make
 ```
 
 The wrapper mounts at `/work`; this equivalent manual invocation mounts at
-`/app`. Both run the same checkout. CI uses a separately pinned public devkitPro
-image and builds helper tools from pinned submodules; see
+`/app`. Both run the same checkout. CI uses `ubuntu-26.04` for both jobs and a
+separately digest-pinned public devkitPro image for native compilation. It builds
+`firm_builder` and `dma330as` from our pinned submodules and adds their directories
+to PATH; no helper installation or floating source fetch is needed. See
 [the workflow](../.github/workflows/build.yml) and [dependencies](DEPENDENCIES.md).
-Tool versions are recorded in each build manifest.
+Tool versions and helper hashes are recorded in each build manifest.
+
+CI runs host sanitizer/Python tests once on the Ubuntu runner with `HOST_CC=clang-21`,
+then mounts the same checkout into the devkitPro container to build debug and
+release sequentially. Both packages are checked with `tools/package.py`; it
+requires the matching host-test stamp and verified native artifacts without
+rebuilding or rerunning the suite. The base container's host GCC 12 cannot parse
+the C23 `bool`/`alignas` used by native-adapter tests; its devkitARM cross-compiler
+is a separate, newer compiler. Local host tests likewise need a C23-capable host
+compiler (for example Clang 21), selected with `HOST_CC` when necessary.
+
+Local macOS ARM64 checks and GitHub's Linux x64 checks need not use the same host
+executables. The pinned public devkitPro image has both Linux ARM64 and x64
+variants; running its ARM64 variant locally checks the native build recipe, not
+the GitHub runner or x64 binaries. The existing `3dsfirmdev` wrapper remains an
+offline local convenience with preinstalled helpers. Do not infer byte-identical
+artifacts from matching compiler version strings across host architectures.
+The pinned base image's Linux ARM64 variant has locally built and packaged both
+FIRM variants using freshly built pinned helpers and a matching macOS host-test
+stamp. Its devkitARM GCC 16.1.0 and Binutils 2.46 version strings match the custom
+image. This checks native compilation, layout and packaging; it is not a hosted
+Ubuntu x64 CI pass or a new hardware test.
 
 Debug and release share intermediates: **build them sequentially**. Native checks
 validate FIRM headers/hashes, entry points, load destinations, maps and memory
