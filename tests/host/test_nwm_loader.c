@@ -70,8 +70,8 @@ void wifi_secret_clear(void *buffer, size_t bytes) {
 
 static void *test_aligned_alloc(size_t alignment, size_t size) {
   assert(alignment == 32 && size % alignment == 0);
-  void *p = NULL;
-  assert(!posix_memalign(&p, alignment, size));
+  void *p = aligned_alloc(alignment, size);
+  assert(p);
   for (unsigned i = 0; i < 2; ++i) {
     if (!allocation[i]) {
       allocation[i] = p;
