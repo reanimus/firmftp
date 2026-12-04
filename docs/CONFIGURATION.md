@@ -20,7 +20,7 @@ adapters are not used when decoding the saved NAND profiles.
 | Setting | Default / requirement |
 | --- | --- |
 | `schema` | Required: `firmftp-v1` |
-| `export_root` | Required; template `sd:/ftp/` |
+| `export_root` | `sd:/` (whole SD) when omitted; explicit values must name an existing directory |
 | `firmware_profile` | `ar6014-nwm-11264` (only supported profile) |
 | `nand_keys_path` | `sd:/gm9/out/aeskeydb.bin`; optional SD AES key database for NAND loading; see [firmware](FIRMWARE.md) |
 | `ssid` | Empty/omitted: saved NAND networks; otherwise 1–32 UTF-8 bytes |
@@ -184,7 +184,8 @@ mask and gateway. The ready message and PASV responses use the current address.
 
 ## SD export root
 
-`sd:/` exposes the entire SD. Any existing SD directory is allowed, including
+Omitting `export_root` selects `sd:/`, exposing the entire SD. An explicitly
+configured root is preserved; empty values are invalid. Any existing SD directory is allowed, including
 configuration, firmware, log and payload locations. These known sensitive roots
 and ancestors warn at startup: `sd:/`, `sd:/3ds/`, `sd:/luma/`, and directories
 inside `sd:/3ds/firmftp/` or `sd:/luma/payloads/` (case insensitive).
@@ -195,8 +196,9 @@ wildcards are invalid. Use actual directory names, not generated FAT short alias
 the payload checks every component's directory entry. Missing/non-directory roots
 fail closed with no fallback. FTP `/` maps to precisely this selected root.
 
-The deployment helper explicitly provisions a missing configured directory;
-the running payload does not. Write opt-in and local unlock apply
+Both the deployment helper and running payload reject missing configured
+directories; create a desired subdirectory before selecting it. An explicit
+invalid, missing or ambiguous directory never falls back to `sd:/`. Write opt-in and local unlock apply
 also when exporting the entire SD. No other volume or virtual filesystem is exposed to FTP.
 
 ## Reload and compatibility

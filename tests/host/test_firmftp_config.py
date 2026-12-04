@@ -117,7 +117,7 @@ class UnifiedConfig(unittest.TestCase):
     def test_configurable_export_root(self):
         cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
         good=['sd:/','sd:/3DS/','sd:/3ds/FirmFTP/child/','sd:/LUMA/payloads/','sd:/luma/','sd:/F0000001.TMP/','sd:/ftp/','sd:/Shared files/Nested/','sd:/FTP/','sd:/3ds/shared/','sd:/luma/shared/','sd:/3ds/firmftp-other/','sd:/'+('a'*106)+'/']
-        bad=['sdmc:/ftp/','nand:/ftp/','sd:/ftp','sd://ftp/','sd:/ftp/../','sd:/ftp/./','sd:/path./','sd:/path /','sd:/a\\b/','sd:/a:b/','sd:/'+('a'*107)+'/']
+        bad=['','sdmc:/ftp/','nand:/ftp/','sd:/ftp','sd://ftp/','sd:/ftp/../','sd:/ftp/./','sd:/path./','sd:/path /','sd:/a\\b/','sd:/a:b/','sd:/'+('a'*107)+'/']
         for value in good+bad:
             with self.subTest(root=value):
                 data=base.replace(b'sd:/ftp/',value.encode())
@@ -125,6 +125,31 @@ class UnifiedConfig(unittest.TestCase):
                 if value in good:self.assertEqual(cfg.parse(data)[b'export_root'],value.encode())
                 else:
                     with self.assertRaises(ValueError):cfg.parse(data)
+
+    def test_omitted_export_root_and_explicit_override(self):
+        cfg.migrate(self.root)
+        path=self.private/'firmftp.ini';original=path.read_bytes()
+        omitted=original.replace(b'export_root=sd:/ftp/\n',b'')
+        for data in (omitted,omitted.replace(b'\n',b'\r\n')):
+            self.assertTrue(self.target(data))
+            self.assertEqual(cfg.parse(data)[b'export_root'],b'sd:/')
+        self.assertEqual(cfg.parse(original)[b'export_root'],b'sd:/ftp/')
+        for value in (b'sd:/Shared files/',b'sd:/Missing/'):
+            data=omitted+b'export_root='+value+b'\n'
+            self.assertTrue(self.target(data))
+            self.assertEqual(cfg.parse(data)[b'export_root'],value)
+        for extra in (b'export_root=\n',b'export_root=nand:/\n',
+                      b'export_root=sd:/\nexport_root=sd:/ftp/\n'):
+            data=omitted+extra
+            self.assertFalse(self.target(data))
+            with self.assertRaises(ValueError):cfg.parse(data)
+        # Migration/validation never silently rewrites an existing selection.
+        self.assertFalse(cfg.migrate(self.root))
+        self.assertEqual(path.read_bytes(),original)
+        path.write_bytes(omitted)
+        (self.root/'ftp').rmdir()  # Whole-SD configurations need no legacy folder.
+        self.assertFalse(cfg.migrate(self.root))
+        self.assertEqual(path.read_bytes(),omitted)
 
     def test_system_network_fallback_parity(self):
         cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
@@ -328,6 +353,9 @@ class UnifiedConfig(unittest.TestCase):
         with self.assertRaises(ValueError):prepare(bundle,self.root,reuse_config=True)
         self.assertFalse((self.root/'Shared files').exists())
         m['configurable_export_root']=True;(bundle/'manifest.json').write_text(json.dumps(m))
+        with self.assertRaisesRegex(ValueError,'does not exist'):prepare(bundle,self.root,reuse_config=True)
+        self.assertFalse((self.root/'Shared files').exists())
+        (self.root/'Shared files/Nested').mkdir(parents=True)
         prepare(bundle,self.root,reuse_config=True)
         self.assertTrue((self.root/'Shared files/Nested').is_dir());self.assertEqual(dest.read_bytes(),custom)
         (self.root/'Alias').symlink_to(self.root/'Shared files',target_is_directory=True)
@@ -335,6 +363,42 @@ class UnifiedConfig(unittest.TestCase):
         with self.assertRaises(ValueError):prepare(bundle,self.root,reuse_config=True)
         dest.write_bytes(b'schema=bad\n')
         with self.assertRaises(ValueError):prepare(bundle,self.root,reuse_config=True)
+    def test_deploy_omitted_root_requires_default_capability(self):
+        cfg.migrate(self.root);dest=self.private/'firmftp.ini'
+        omitted=dest.read_bytes().replace(b'export_root=sd:/ftp/\n',b'')
+        dest.write_bytes(omitted)
+        bundle=self.root/'bundle';(bundle/'sd/3ds/firmftp').mkdir(parents=True)
+        files={'sd/3ds/firmftp/firmftp.ini':cfg.DEFAULTS.encode(),'firmftp.firm':b'payload'}
+        for name,data in files.items():(bundle/name).write_bytes(data)
+        manifest={'product':'firmftp','startup_fixture':False,'runtime_config':'firmftp-v1',
+                  'configurable_export_root':True,'build_id':'firmftp-debug-test',
+                  'bundle_files':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}
+        manifest_path=bundle/'manifest.json'
+        manifest_path.write_text(json.dumps(manifest))
+        payload=self.root/'luma/payloads/firmftp-debug-test.firm'
+        with self.assertRaisesRegex(ValueError,'older payload'):prepare(bundle,self.root,reuse_config=True)
+        self.assertFalse(payload.exists())
+        manifest['default_export_root']='sd:/'
+        manifest_path.write_text(json.dumps(manifest))
+        prepare(bundle,self.root,reuse_config=True)
+        self.assertEqual(dest.read_bytes(),omitted)
+        self.assertEqual(payload.read_bytes(),b'payload')
+        payload.unlink()
+        for root in (b'',b'sd:/Missing/',b'sd:/../',b'sd:/ambiguous/'):
+            data=omitted+b'export_root='+root+b'\n';dest.write_bytes(data)
+            # Simulate two case-folding matches even on case-insensitive hosts.
+            from export_root import directory as real_directory
+            def checked_directory(sd,value):
+                if value=='sd:/ambiguous/':
+                    with patch.object(Path,'iterdir',return_value=iter([sd/'Ambiguous',sd/'AMBIGUOUS'])):
+                        return real_directory(sd,value)
+                return real_directory(sd,value)
+            with patch('export_root.directory',side_effect=checked_directory),self.assertRaises(ValueError):
+                prepare(bundle,self.root,reuse_config=True)
+            self.assertFalse(payload.exists())
+            self.assertEqual(dest.read_bytes(),data)
+            self.assertFalse((self.root/'Missing').exists())
+
     def test_public_template_and_source_exclusion(self):
         import build
         self.assertEqual((ROOT/'config/firmftp.ini').read_text(),cfg.DEFAULTS)

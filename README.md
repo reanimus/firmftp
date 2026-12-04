@@ -61,7 +61,8 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
    See [discovery coverage](docs/NETWORK.md#local-network-discovery).
 5. Select **Allow changes** on the Connect tab to unlock writes when enabled in the INI. Choose **Protect files** to re-lock new changes. Press START for safe shutdown.
 
-The template exports `sd:/ftp/`. Select `export_root=sd:/` to expose the entire SD.
+The template defaults to the entire SD (`sd:/`) when `export_root` is omitted.
+Set `export_root` to an existing directory to restrict the export.
 Known sensitive roots produce a warning and remain allowed. Missing or ambiguous
 roots fail closed. [FTP behavior and limitations](docs/FTP.md) explains supported
 commands, path rules, upload completion and cancellation.

@@ -15,7 +15,8 @@ from setup_ftp import parse as ftp_parse
 
 DEFAULTS='''# Private trusted-LAN settings. Fill in credentials locally; no defaults.
 schema=firmftp-v1
-export_root=sd:/ftp/
+# Optional: default is the whole SD; set an existing directory to restrict it.
+#export_root=sd:/
 firmware_profile=ar6014-nwm-11264
 nand_keys_path=sd:/gm9/out/aeskeydb.bin
 log_level=info
@@ -68,6 +69,8 @@ def parse(data):
         values[k]=v
     allowed={b'mdns_hostname',b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
     if values.get(b'schema')!=b'firmftp-v1' or set(values)-allowed:raise ValueError('Unsupported unified configuration')
+    # Only omission selects the default; empty/invalid explicit values fail below.
+    values.setdefault(b'export_root',b'sd:/')
     hostname=values.get(b'mdns_hostname',b'firmftp')
     if hostname and not re.fullmatch(rb'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?',hostname):raise ValueError('Invalid mDNS hostname')
     for key in (b'log_level',b'log_display_level',b'log_file_level'):
@@ -168,9 +171,10 @@ def legacy_key(root,wifi,ssid):
 def migrate(root):
     if root.is_symlink():raise ValueError('Symlink destination')
     root=root.resolve(strict=True)
-    if root==Path(root.anchor) or root==Path.home() or not safe_path(root,'luma/payloads').is_dir() or not safe_path(root,'ftp').is_dir():raise ValueError('Select SD root')
+    if root==Path(root.anchor) or root==Path.home() or not safe_path(root,'luma/payloads').is_dir():raise ValueError('Select SD root')
     dest=safe_path(root,'3ds/firmftp/firmftp.ini')
     if dest.exists():parse(bounded_read(dest,MAX_BYTES));return False
+    if not safe_path(root,'ftp').is_dir():raise ValueError('Select legacy SD root with its ftp directory')
     wp=safe_path(root,'3ds/firmftp/m3.ini');fp=safe_path(root,'3ds/firmftp/m4.ini')
     wb=bounded_read(wp,512);fb=bounded_read(fp,512);wifi,ssid=wifi_parse(wb,'m3-preflight-v1');ftp=ftp_parse(fb)
     lines=[b'schema=firmftp-v1',b'export_root=sd:/ftp/',b'firmware_profile=ar6014-nwm-11264',b'allow_log_write='+wifi.get('allow_log_write','0').encode(),ssid_setting(ssid),legacy_key(root,wifi,ssid)]

@@ -180,7 +180,8 @@ conversion. Each component supports up to 255 UTF-16 code units (up to 765 UTF-8
 bytes); the complete virtual path supports 1,023 UTF-8 bytes including its leading
 slash. Staged uploads also need room for their 12-byte temporary leaf within that
 limit. Invalid/unrepresentable listing names are skipped and counted. File logs
-preserve UTF-8; the bitmap console replaces each non-ASCII byte with `?`. There are no SD symbolic links. See [root configuration](CONFIGURATION.md).
+preserve UTF-8; the bitmap console replaces each non-ASCII byte with `?`. There are no SD symbolic links. Omitted `export_root` defaults to `sd:/`; explicitly selected roots remain subject
+to validation without fallback. See [root configuration](CONFIGURATION.md).
 
 Uploads require authenticated login, `allow_writes=1`, and local UI unlock while
 serving. Connect's Protect files action immediately rejects new mutating commands

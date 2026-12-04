@@ -121,8 +121,9 @@ python3 tools/prepare_sd.py --bundle dist/<build-id> --sd-root /Volumes/Depth --
 
 Prepare the private [configuration](CONFIGURATION.md) first. [Firmware](FIRMWARE.md)
 loads from NAND unless SD blobs override it. The helper preserves existing INI,
-firmware, boot.firm and unrelated payloads, provisions the configured export
-directory, and verifies copies. Without `--keep-old`, it prunes only recognized
+firmware, boot.firm and unrelated payloads, validates the existing export
+directory, and verifies copies. Omitted `export_root` selects the SD root for
+bundles that declare this default; older payloads still require the setting. Without `--keep-old`, it prunes only recognized
 payloads matching exact filename/size/hash in that bundle's history. Keep a
 verified host bundle and compatible private INI for rollback.
 

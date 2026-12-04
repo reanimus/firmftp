@@ -43,6 +43,42 @@ int main(int argc, char **argv) {
   assert(c.log_file_max_bytes == LOG_FILE_DEFAULT_BYTES &&
          c.log_keep_files == LOG_FILE_DEFAULT_COUNT);
   char opts[1024];
+  char without_root[1024];
+  snprintf(without_root,
+           sizeof(without_root),
+           "schema=firmftp-v1%s",
+           strstr(base, "\nfirmware_profile="));
+  assert(firmftp_config((void *)without_root, strlen(without_root), &c));
+  assert(!strcmp(c.ftp.root, "sd:/") && c.ftp.writes && !c.ftp.unlocked);
+  const char *roots[] = {"",
+                         "sd:/Missing/",
+                         "sd:/Shared files/Nested/",
+                         "sd:/",
+                         "sd:/../",
+                         "nand:/",
+                         "sd:/ftp"};
+  for (unsigned index = 0; index < sizeof(roots) / sizeof(roots[0]); ++index) {
+    snprintf(
+        opts, sizeof(opts), "%sexport_root=%s\n", without_root, roots[index]);
+    bool valid = index >= 1 && index <= 3;
+    assert(firmftp_config((void *)opts, strlen(opts), &c) == valid);
+    if (valid) {
+      // Parsing preserves even a syntactically valid missing path. The storage
+      // owner must reject it rather than inheriting this parser's SD default.
+      assert(!strcmp(c.ftp.root, roots[index]));
+      assert(c.ftp.writes && !c.ftp.unlocked);
+    } else {
+      for (size_t byte = 0; byte < sizeof(c); ++byte) {
+        assert(!((uint8_t *)&c)[byte]);
+      }
+    }
+  }
+  snprintf(opts,
+           sizeof(opts),
+           "%sexport_root=sd:/\nexport_root=sd:/ftp/\n",
+           without_root);
+  assert(!firmftp_config((void *)opts, strlen(opts), &c));
+
   snprintf(opts, sizeof(opts), "%smdns_hostname=my-3DS\n", base);
   assert(firmftp_config((void *)opts, strlen(opts), &c));
   assert(!strcmp(c.ftp.mdns_hostname, "my-3DS"));

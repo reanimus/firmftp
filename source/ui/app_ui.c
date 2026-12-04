@@ -27,19 +27,19 @@ typedef enum {
 } UiPage;
 typedef enum {
   DIALOG_NONE,
-  DIALOG_CONNECTION,
+  DIALOG_LOGIN,
   DIALOG_SERVER,
   DIALOG_PASSWORD
 } UiDialog;
 enum {
-  OPEN_CONNECTION = 100,
+  OPEN_LOGIN = 100,
   OPEN_SERVER,
   CLOSE_DIALOG
 };
 
 static FTP_WORK struct {
   lv_obj_t *screen, *content, *badge, *tabs[PAGE_COUNT];
-  lv_obj_t *caption, *address, *port, *hostname, *network, *username, *status,
+  lv_obj_t *caption, *address, *port, *hostname, *network, *status,
       *permissions;
   lv_obj_t *viewport, *body, *buttons[4];
   lv_obj_t *overlay, *dialog_viewport, *dialog_body, *dialog_buttons[2];
@@ -49,7 +49,9 @@ static FTP_WORK struct {
   AppUiFlush flush;
   AppUiAction action;
   AppUiSnapshot snapshot;
-  char secret[65];
+  // Static label storage: both credential fields, labels and separators.
+  // Password bytes never enter the general details buffer or LVGL-owned text.
+  char secret[128];
   uint32_t now, rendered, revealed, repeat_at, repeat_key;
   bool initialized, logs, touching;
   unsigned touch_x, touch_y;
@@ -217,9 +219,8 @@ static void open_dialog(UiDialog dialog) {
   lv_obj_set_style_bg_color(ui.overlay, lv_color_hex(0x254457), 0);
   lv_obj_set_style_bg_opa(ui.overlay, LV_OPA_40, 0);
   lv_obj_t *card = area(ui.overlay, 8, 8, 304, 224, true);
-  const char *title = dialog == DIALOG_CONNECTION ? "Connection details"
-                      : dialog == DIALOG_SERVER   ? "Server details"
-                                                  : "FTP password";
+  const char *title =
+      dialog == DIALOG_SERVER ? "Server details" : "Login details";
   label(card, 12, 10, 280, &lv_font_montserrat_20, title, false);
   ui.dialog_viewport = area(card, 12, 44, 280, 116, false);
   lv_obj_set_scrollable(ui.dialog_viewport, true);
@@ -246,11 +247,11 @@ static void open_dialog(UiDialog dialog) {
                                 "Close",
                                 8,
                                 184,
-                                dialog == DIALOG_CONNECTION ? 134 : 288,
+                                dialog == DIALOG_LOGIN ? 134 : 288,
                                 32,
                                 CLOSE_DIALOG);
   ui.dialog_count = 1;
-  if (dialog == DIALOG_CONNECTION) {
+  if (dialog == DIALOG_LOGIN) {
     ui.dialog_buttons[1] =
         button(card, "Show password", 150, 184, 146, 32, APP_UI_REVEAL);
     ui.dialog_count = 2;
@@ -263,23 +264,11 @@ static void present_dialog(void) {
     return;
   }
   static FTP_WORK char details[1200];
-  if (ui.dialog == DIALOG_CONNECTION) {
+  if (ui.dialog == DIALOG_LOGIN) {
     snprintf(details,
              sizeof(details),
-             "%s\n%s\n\nAddress: %s\nPort: %u\nName: %s\nUsername: %s\n"
-             "Wi-Fi: %s\nFolder: %s\n\n%s",
-             ui.snapshot.status,
-             ui.snapshot.guidance,
-             ui.snapshot.ready ? ui.snapshot.address : "Not connected",
-             ui.snapshot.port,
-             ui.snapshot.hostname[0] ? ui.snapshot.hostname : "Unavailable",
-             ui.snapshot.username[0] ? ui.snapshot.username : "Not configured",
-             ui.snapshot.network,
-             ui.snapshot.root,
-             ui.snapshot.writes_allowed ? "File changes are allowed."
-             : ui.snapshot.writes_configured
-                 ? "File changes need local unlock."
-                 : "File changes are disabled in settings.");
+             "Username: %s",
+             ui.snapshot.username[0] ? ui.snapshot.username : "Not configured");
     enabled(ui.dialog_buttons[1], ui.snapshot.ready);
     if (!ui.snapshot.ready) {
       ui.dialog_focus = 0;
@@ -299,8 +288,7 @@ static void build_page(void) {
   close_dialog();
   lv_obj_clean(ui.content);
   ui.button_count = 0;
-  ui.caption = ui.address = ui.port = ui.hostname = ui.network = ui.username =
-      NULL;
+  ui.caption = ui.address = ui.port = ui.hostname = ui.network = NULL;
   ui.status = ui.permissions = ui.viewport = ui.body = NULL;
   for (unsigned page = 0; page < PAGE_COUNT; ++page) {
     bool selected = page == ui.page;
@@ -321,8 +309,7 @@ static void build_page(void) {
     ui.port = label(card, 202, 35, 90, &lv_font_montserrat_14, "", false);
     ui.hostname = label(card, 12, 57, 280, &lv_font_montserrat_14, "", false);
     ui.network = label(card, 12, 78, 280, &lv_font_montserrat_14, "", false);
-    ui.username = label(card, 12, 100, 280, &lv_font_montserrat_14, "", false);
-    page_button("Login details", 8, 136, OPEN_CONNECTION);
+    page_button("Login details", 8, 136, OPEN_LOGIN);
     page_button("Allow changes", 164, 136, APP_UI_UNLOCK);
   } else if (ui.page == PAGE_TRANSFERS) {
     lv_obj_t *card = area(ui.content, 8, 4, 304, 162, true);
@@ -373,8 +360,8 @@ static void clicked(lv_event_t *event) {
   if (action == APP_UI_UNLOCK && ui.snapshot.writes_allowed) {
     action = APP_UI_LOCK;
   }
-  if (action == OPEN_CONNECTION) {
-    open_dialog(DIALOG_CONNECTION);
+  if (action == OPEN_LOGIN) {
+    open_dialog(DIALOG_LOGIN);
   } else if (action == OPEN_SERVER) {
     open_dialog(DIALOG_SERVER);
   } else if (action == CLOSE_DIALOG) {
@@ -423,12 +410,6 @@ static void present_page(void) {
              "Wi-Fi  %s",
              ui.snapshot.network[0] ? ui.snapshot.network : "Not selected");
     set_text(ui.network, text);
-    if (ui.snapshot.ready && ui.snapshot.username[0]) {
-      snprintf(text, sizeof(text), "User  %s", ui.snapshot.username);
-      set_text(ui.username, text);
-    } else {
-      set_text(ui.username, "");
-    }
     button_text(ui.buttons[1],
                 ui.snapshot.writes_allowed      ? "Protect files"
                 : ui.snapshot.writes_configured ? "Allow changes"
@@ -659,7 +640,11 @@ void app_ui_password(const char *password) {
     return;
   }
   open_dialog(DIALOG_PASSWORD);
-  snprintf(ui.secret, sizeof(ui.secret), "%s", password);
+  snprintf(ui.secret,
+           sizeof(ui.secret),
+           "Username: %s\n\nPassword: %.64s",
+           ui.snapshot.username[0] ? ui.snapshot.username : "Not configured",
+           password);
   ui.revealed = ui.now;
   lv_obj_set_style_text_font(ui.dialog_body, &lv_font_montserrat_16, 0);
   lv_label_set_text_static(ui.dialog_body, ui.secret);

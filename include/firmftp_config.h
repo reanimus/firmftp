@@ -28,6 +28,8 @@ typedef struct {
 
 /**
  * Parse a bounded INI buffer without retaining it; return true only if valid.
+ * Omitted export_root selects sd:/; explicit roots are never replaced by a
+ * fallback. The caller must validate that the selected directory exists.
  * Unknown or duplicate settings fail closed. On failure `out` remains zeroed;
  * Empty/omitted SSID selects system networks and discards all INI key/IP
  * values. An explicit SSID requires a valid key and valid paired IP settings;

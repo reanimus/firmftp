@@ -22,7 +22,7 @@
 # Required. Possible values: firmftp-v1 only. Template: firmftp-v1.
 # schema=firmftp-v1
 
-# Required. Template: sd:/ftp/.
+# Default: sd:/ (the whole SD) when omitted. Empty is invalid.
 # Possible values: an existing SD directory, including sd:/, in canonical form.
 # Use the exact lowercase sd:/ prefix, a trailing /, and at most 111 ASCII bytes.
 # No empty/dot components, trailing dots/spaces, alternate drive prefixes,
@@ -30,7 +30,7 @@
 # Use actual directory names, not generated FAT short aliases.
 # Missing or ambiguous directories fail; there is no fallback to the SD root.
 # Sensitive locations, including sd:/, are allowed with a startup warning.
-# export_root=sd:/ftp/
+# export_root=sd:/
 
 # Default: ar6014-nwm-11264. Possible values: ar6014-nwm-11264 only.
 # This selects the radio profile, not an alternate firmware source or filename.

@@ -126,7 +126,7 @@ def build(mode):
     revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True)
     dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, text=True, capture_output=True)
     artifact_names=[FIRM_NAME,"arm11.dsp.bin"]+[cpu+"."+suffix for cpu in ("arm9","arm11") for suffix in ("elf","bin","map","lst")]
-    manifest = {"build_id": build_id, "product": "firmftp", "runtime_config": "firmftp-v1", "configurable_export_root": True, "startup_fixture": False, "mode": mode, "source_revision": revision.stdout.strip() if revision.returncode==0 else "UNBORN",
+    manifest = {"build_id": build_id, "product": "firmftp", "runtime_config": "firmftp-v1", "configurable_export_root": True, "default_export_root": "sd:/", "startup_fixture": False, "mode": mode, "source_revision": revision.stdout.strip() if revision.returncode==0 else "UNBORN",
                 "dirty": bool(dirty.stdout) or revision.returncode!=0, "build_input_sha256": digest,
                 "input_hashes": index, "tools": versions, "validation": checked,
                 "artifacts": {name: sha(out/name) for name in artifact_names}}

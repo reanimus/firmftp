@@ -225,13 +225,41 @@ static void check_scroll_ends(bool scrollable_content) {
 
 static void scroll_boundaries(AppUiSnapshot *snapshot) {
   tap(50, 218);  // Connect.
-  tap(80, 181);  // Long login details.
-  check_scroll_ends(true);
+  tap(80, 181);  // Username-only login details fit without scrolling.
+  check_scroll_ends(false);
   tap(80, 207);
   app_ui_password("short-test-value");
   tick(0);
   check_scroll_ends(false);
   tap(80, 207);
+  // Maximum configured credentials remain complete and scrollable. The label
+  // borrows the private static buffer, which must be erased when closed.
+  char saved_username[sizeof(snapshot->username)];
+  memcpy(saved_username, snapshot->username, sizeof(saved_username));
+  memset(snapshot->username, 'u', sizeof(snapshot->username) - 1);
+  snapshot->username[sizeof(snapshot->username) - 1] = 0;
+  char password[65];
+  memset(password, 'p', sizeof(password) - 1);
+  password[sizeof(password) - 1] = 0;
+  app_ui_present(snapshot);
+  app_ui_password(password);
+  tick(0);
+  char expected[128];
+  snprintf(expected,
+           sizeof(expected),
+           "Username: %s\n\nPassword: %s",
+           snapshot->username,
+           password);
+  lv_obj_t *credentials = find_label(lv_screen_active(), expected);
+  assert(credentials);
+  const char *private_text = lv_label_get_text(credentials);
+  check_scroll_ends(true);
+  tap(80, 207);
+  for (size_t index = 0; index < strlen(expected); ++index) {
+    assert(private_text[index] == 0);
+  }
+  memcpy(snapshot->username, saved_username, sizeof(saved_username));
+  app_ui_present(snapshot);
   tap(160, 218);  // Empty transfer list fits its viewport.
   check_scroll_ends(false);
   strcpy(snapshot->activity,
@@ -479,6 +507,9 @@ int main(int argc, char **argv) {
   assert(has_label(lv_screen_active(), failed.status));
   assert(has_label(lv_screen_active(), failed.guidance));
   offline_guidance_fits(&failed);
+  tap(80, 181);
+  assert(has_label(lv_screen_active(), "Username: Not configured"));
+  tap(80, 207);
   strcpy(failed.status, "Wi-Fi firmware unavailable");
   strcpy(failed.guidance,
          "Open Server details for the error.\nSee the firmware setup guide.");
@@ -501,7 +532,7 @@ int main(int argc, char **argv) {
   strcpy(status.details, "Build: example\nStage: serving\nResult: 0");
   app_ui_present(&status);
   tick(0);
-  assert(has_label(lv_screen_active(), "User  example"));
+  assert(!has_label(lv_screen_active(), "User  example"));
   assert(has_label(lv_screen_active(), "Wi-Fi  Example Wi-Fi"));
   app_ui_present(&failed);
   tick(0);
@@ -526,10 +557,19 @@ int main(int argc, char **argv) {
   /* A opens the default action; right selects Show password inside the modal.
    */
   tick(1);
+  assert(has_label(lv_screen_active(), "Login details"));
+  assert(!has_label(lv_screen_active(), "Connection details"));
+  assert(has_label(lv_screen_active(), "Username: example"));
+  lv_obj_t *login_body = find_label(lv_screen_active(), "Username: example");
+  assert(!strstr(lv_label_get_text(login_body), "Address:"));
+  assert(!strstr(lv_label_get_text(login_body), "Password:"));
   tick(16);
   tick(1);
   assert(app_ui_action() == APP_UI_REVEAL);
   app_ui_password("disposable-test-value");
+  assert(has_label(lv_screen_active(), "Login details"));
+  assert(has_label(lv_screen_active(),
+                   "Username: example\n\nPassword: disposable-test-value"));
   tick(0);
   assert(memcmp(before, frame, sizeof(frame)) != 0);
   clock_ms += 30000;
@@ -608,15 +648,15 @@ int main(int argc, char **argv) {
   // switching tabs. Either shoulder also returns log focus to the dashboard.
   tap(80, 181);
   tick(2);
-  assert(!has_label(lv_screen_active(), "Connection details"));
+  assert(!has_label(lv_screen_active(), "Username: example"));
   tick(1);
   tick(16);
   tick(1);
   assert(app_ui_action() == APP_UI_REVEAL);
   app_ui_password("tab-change-secret");
   tick(256);
-  assert(!has_label(lv_screen_active(), "tab-change-secret"));
-  assert(!has_label(lv_screen_active(), "FTP password"));
+  assert(!has_label(lv_screen_active(),
+                    "Username: example\n\nPassword: tab-change-secret"));
   tick(512);
   tick(4);
   assert(app_ui_logs_focused());
@@ -678,8 +718,11 @@ int main(int argc, char **argv) {
       app_ui_present(&status);
       tap(160, 218);
     }
-    if (!strcmp(argv[3], "login")) {
+    if (!strcmp(argv[3], "login") || !strcmp(argv[3], "password")) {
       tap(80, 181);
+      if (!strcmp(argv[3], "password")) {
+        app_ui_password("example-password");
+      }
     }
     if (!strcmp(argv[3], "offline")) {
       status.ready = false;

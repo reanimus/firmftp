@@ -62,6 +62,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       "schema=m3-preflight-v1\nwifi_auth=passphrase\nexport_root=sd:/ftp/\n";
   char ftp_text[512] = "schema=m4-v1\n";
   bool schema_seen = false;
+  bool root_seen = false;
   bool profile_seen = false;
   bool key_seen = false;
   bool key_valid = true;
@@ -261,6 +262,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       }
       parsed.ftp.timezone_offset_minutes = (int)value;
     } else if (IS("export_root")) {
+      root_seen = true;
       if (!append(ftp_text, sizeof(ftp_text), line, line_length)) {
         goto done;
       }
@@ -356,6 +358,14 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
                                sizeof(wifi_text),
                                default_profile,
                                sizeof(default_profile) - 1)) {
+    goto done;
+  }
+  // Default only an absent setting. Explicit empty/invalid values still pass
+  // through the strict FTP parser; native storage validates directory identity.
+  static const char default_root[] = "export_root=sd:/";
+  if (!root_seen &&
+      !append(
+          ftp_text, sizeof(ftp_text), default_root, sizeof(default_root) - 1)) {
     goto done;
   }
   int fat_offset = parsed.ftp.timezone_offset_minutes;

@@ -12,7 +12,8 @@ below predates that change; see [crypto validation](CRYPTO.md).
 
 The LVGL dashboard/log viewer, touch input and DSP executable layout are HOST_TESTED and
 BUILD_VERIFIED in debug and release. Scoped debug hardware observations confirm
-navigation, bounded scrolling and populated Wi-Fi signal readings; a verified
+navigation, bounded scrolling, populated Wi-Fi signal readings and the
+username-first Login details dialog with explicit password reveal; a verified
 FTP read also passed. Charging indication was observed with a polling delay;
 the interrupt-driven refresh remains HARDWARE_PENDING. These observations do not
 establish signal calibration, all telemetry accuracy or a release-specific UI

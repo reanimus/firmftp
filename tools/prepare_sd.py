@@ -285,8 +285,14 @@ def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False
         if source==config and unified:
             from export_root import relative
             roots=[line.split(b'=',1)[1].rstrip(b'\r') for line in data.split(b'\n') if line.startswith(b'export_root=')]
-            if len(roots)!=1: raise ValueError('Missing or duplicate export root')
-            export_value=roots[0].decode('ascii');relative(export_value)
+            if len(roots)>1: raise ValueError('Duplicate export root')
+            if roots:
+                export_value=roots[0].decode('ascii')
+            elif manifest.get('default_export_root')=='sd:/':
+                export_value='sd:/'
+            else:
+                raise ValueError('This older payload requires an explicit export root')
+            relative(export_value)
             if export_value!='sd:/ftp/' and manifest.get('configurable_export_root') is not True:
                 raise ValueError('This older payload only supports sd:/ftp/')
         if target.exists() and not same_file(target,data):
@@ -294,11 +300,13 @@ def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False
         actions.append((target,data))
     from export_root import directory
     export=directory(root,export_value)
+    if unified and not export.is_dir():
+        raise ValueError('Configured export directory does not exist')
     for target,data in actions:
         target.parent.mkdir(parents=True,exist_ok=True)
         install_file(target, data, checked_rename=checked_rename)
         print(str(target))
-    export.mkdir(parents=True,exist_ok=True)
+    if not unified: export.mkdir(parents=True,exist_ok=True)
     # No old payload is removed unless every current file survived readback.
     for target,data in actions:
         safe_path(root,target.relative_to(root))

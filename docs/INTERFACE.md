@@ -6,18 +6,18 @@ chronological logs with filtering, ring scrollback and independent file logging.
 the INI override or saved system profiles.
 
 Connect gives the IPv4 address visual priority, with port, discoverable hostname,
-Wi-Fi network and username in a separate connection card. The bottom tab bar
-stays in one place: Connect, Transfers and Server. Long values are abbreviated
-on the card; Login details provides the full values and export root in a scrolling
-dialog. Show password is an explicit action in that dialog; the revealed password
+Wi-Fi network in a separate connection card. The username is not shown there.
+The bottom tab bar stays in one place: Connect, Transfers and Server. Long values are abbreviated
+on the card. Login details initially shows only the FTP username. Show password
+reveals the password alongside the username in the same titled dialog; the password
 is erased on Close, B, tab changes, SELECT, shutdown, disconnection or after 30 seconds.
 Wi-Fi credentials are never supplied to the UI. An empty SSID reads Not selected;
-only the separate status line reports scanning. The connection card omits an
-empty username, while Login details explicitly says Not configured.
+only the separate status line reports scanning. Login details explicitly says
+Not configured when the username is empty. The export root remains in Server details.
 
 When offline, Connect replaces the address/hostname with a short state heading
 and two lines explaining the next step. It retains the selected network, hides
-the unused port/username rows, and keeps Login details accessible. Settings, SD,
+the unused port row, and keeps Login details accessible. Settings, SD,
 export-folder, saved-network and firmware failures have distinct advice. Retry
 states say that attempts continue automatically; authentication timeouts suggest
 checking settings and signal without claiming that the password is wrong.
