@@ -54,7 +54,7 @@ patch and final-file hashes are recorded in the preparation recipe.
 
 Submodules stay at upstream commits. Local platform/security changes remain in
 `patches/libn3ds-platform.patch`, `patches/fatfs-r016-patch2.patch`,
-`patches/fatfs-cluster-validation.patch`, `patches/lwip-mdns.patch`,
+`patches/fatfs-cluster-validation.patch`, `patches/fatfs-incremental-space.patch`, `patches/lwip-mdns.patch`,
 `patches/lwip-ip4-stats.patch` and
 `patches/wpa_supplicant-native-includes.patch` in the
 main repository. `libraries/dependencies.json` records their hashes and expected
@@ -120,3 +120,16 @@ preserve local work and use a separate worktree/clone for the old baseline rathe
 than force-cleaning the current checkout. Submodule commits and main-repository
 patches together define the new rollback state. Existing hardware-tested FIRM
 bundles and SD contents are unchanged by this repository migration.
+
+LVGL 9.6.0 supplies the minimal dual-screen software renderer. Its pin is in
+`dependencies.json`, source hashes in `libraries/lvgl.upstream.json`, and native
+compilation selection in `arm11/lvgl.mk`. Sources retain upstream notices; the
+MIT license is copied to `licenses/lvgl.txt`. DSP executable mapping and bounded
+touch SPI changes are reproducible `libn3ds-lvgl.patch` / `libn3ds-touch.patch`
+entries in the dependency recipe. See [interface](INTERFACE.md).
+
+The incremental-space patch adds a mounted-volume FAT16/32 scan step and two
+per-volume cursor/count fields. It counts one sector per call, tracks mutations
+to the scanned prefix through `put_fat`, resets on remount and disables on I/O
+failure. Existing blocking `f_getfree` behavior remains available. The ARM9
+application loop is its sole caller; cached UI IPC never performs the scan.

@@ -6,6 +6,7 @@
 #ifdef __ARM11__
 #include "arm11/drivers/timer.h"
 #include "arm11/console.h"
+#include "drivers/gfx.h"
 #include "arm11/fmt.h"
 #include "build_id.h"
 #else
@@ -75,6 +76,7 @@ __attribute__((noreturn)) void platform_fault(const char *reason) {
 #ifdef __ARM11__
   __cpsid(if);
   if (platform_console_ready) {
+    consoleInit(GFX_LCD_BOT, NULL);
     ee_printf(
         "\x1b[15;1HFAIL STOP\n%s\n%s\n%s\nNo retry. Photograph this screen.\n",
         FIRMFTP_BUILD_ID,

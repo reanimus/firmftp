@@ -588,3 +588,24 @@ const FtpResult *ftp_server_result(void) {
   total = r;
   return &total;
 }
+
+bool ftp_server_client_view(unsigned slot, FtpClientView *view) {
+  if (!view) {
+    return false;
+  }
+  memset(view, 0, sizeof(*view));
+  if (!active || !config || slot >= config->sessions ||
+      !clients[slot].control) {
+    return false;
+  }
+  const FtpSession *session = &clients[slot].ftp;
+  memcpy(view->peer, session->peer, sizeof(view->peer));
+  view->authenticated = session->result.authenticated;
+  view->transferring = session->result.transferring;
+  view->uploading = session->uploading;
+  view->bytes =
+      session->uploading ? session->upload_received : session->transfer_acked;
+  memcpy(view->path, session->path, sizeof(view->path));
+  view->path[sizeof(view->path) - 1] = 0;
+  return true;
+}

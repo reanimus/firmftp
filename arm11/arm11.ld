@@ -4,6 +4,7 @@ ENTRY(_start)
 
 PHDRS
 {
+	ui     PT_LOAD FLAGS(5) /* DSP UI code: Read | Execute */;
 	code   PT_LOAD FLAGS(5) /* Read | Execute */;
 	rodata PT_LOAD FLAGS(4) /* Read */;
 	data   PT_LOAD FLAGS(6) /* Read | Write */;
@@ -14,6 +15,16 @@ SECTIONS
 	/* =========== CODE section =========== */
 
 	PROVIDE(__start__ = 0x1FF89000);
+	. = 0x1FF00000;
+    __ui_start__ = .;
+    .ui_text : {
+        *libfirmftp_lvgl.a:*(.text .text.*)
+        *app_ui.o(.text .text.*)
+        *app_ui_log.o(.text .text.*)
+        . = ALIGN(0x1000);
+    } : ui
+    __ui_pages__ = (. - __ui_start__) / 0x1000;
+    __dsp_constants_start__ = .;
 	. = __start__;
 
 	.text ALIGN(0x1000) :
@@ -46,7 +57,7 @@ SECTIONS
 	/* Keep AXI writable state immediately after code. Constants have their own
 	   FIRM section in ARM-mapped DSP RAM; the last DSP page remains a guard. */
 	__axi_data_start__ = .;
-	. = 0x1FF00000;
+	. = __dsp_constants_start__;
 	__rodata_start__ = .;
 	.rodata :
 	{

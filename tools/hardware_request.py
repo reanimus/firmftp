@@ -9,7 +9,7 @@ def dependency_inventory():
     lines = ['| Component | Pinned revision | Use / license |',
              '| --- | --- | --- |']
     for name in ('open_agb_firm', 'libn3ds', 'fatfs',
-                 'tf_psa_crypto', 'lwip', 'wpa_supplicant', 'godmode9_reference'):
+                 'tf_psa_crypto', 'lvgl', 'lwip', 'wpa_supplicant', 'godmode9_reference'):
         entry = dependencies[name]
         lines.append(f"| {name} | `{entry['commit']}` | {entry['use']} {entry['license']} |")
     lines.append('\nRuntime firmware comes from the console: NAND by default, explicit SD blobs override it. '

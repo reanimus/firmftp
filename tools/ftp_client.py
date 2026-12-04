@@ -264,8 +264,8 @@ def main():
         if a.report.exists() or a.report.is_symlink() or not a.report.parent.is_dir():raise ValueError('Use a new report')
         with report_file(a.report, create_parents=False) as output:
             host, user, password = prompt_credentials()
-            print('Wait for FTP SERVING with Writes: LOCKED. '+('Keep writes locked for this readback.' if a.readback_only else 'Do not press X yet.'),flush=True)
-            def unlock():input('Locked upload refused. Press X on the console; confirm Writes: ON, then press Enter here. ')
+            print('Wait for FTP SERVING with Writes: LOCKED. '+('Keep writes locked for this readback.' if a.readback_only else 'Keep writes locked until prompted.'),flush=True)
+            def unlock():input('Locked upload refused. Select Allow changes on the Connect tab; confirm writes are allowed, then press Enter here. ')
             def recover():
                 input('Partial upload is open. Interrupt the configured AP/network until the console shows SEEKING NETWORK or RADIO RESCAN, then restore it. Wait for FTP SERVING / LOCKED and press Enter here. Never power off the console. ')
                 return private_input('Current console IPv4 (hidden; blank if unchanged): ')
@@ -278,7 +278,7 @@ def main():
             with capture:
                 report=check(host,a.port,user,password,m,unlock,soak_seconds=a.soak_seconds,recover=recover if a.recover else None,readback_only=a.readback_only)
                 save_report(output, report)
-        print(report['result']+'. Logging is automatic when enabled. Press B to stop service, then START for safe shutdown.')
+        print(report['result']+'. Logging is automatic when enabled. Press START for safe shutdown.')
         if report['result']!='PASS':raise SystemExit(1)
     except (OSError,ValueError,getpass.GetPassWarning):p.exit(1,'Setup failed; check explicit destinations, manifest and private input. No secrets printed.\n')
 if __name__=='__main__':raise SystemExit(run_cli(main))

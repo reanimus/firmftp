@@ -15,6 +15,7 @@ typedef struct {
   unsigned closes;
   unsigned publishes;
   bool block_control;
+  bool write_authorized;
   bool exists;
   bool short_write;
   bool owned;
@@ -29,6 +30,14 @@ typedef struct {
   char wire[8192];
   size_t wire_n;
 } Fake;
+
+static void authorize(void *ctx, bool allowed) {
+  Fake *s = ctx;
+  if (allowed) {
+    assert(s->c.writes && s->c.unlocked);
+  }
+  s->write_authorized = allowed;
+}
 
 static bool control(void *v, const void *p, size_t n) {
   Fake *s = v;
@@ -68,6 +77,12 @@ static bool close_data(void *v, bool abort) {
 static bool begin(void *v, FtpOp op, const char *path) {
   Fake *s = v;
   assert(!s->op && path[0] == '/');
+  if (op == FTP_UPLOAD_CREATE || op == FTP_UPLOAD_WRITE ||
+      op == FTP_UPLOAD_PUBLISH || op == FTP_UPLOAD_DROP ||
+      op == FTP_UPLOAD_SYNC || op == FTP_UPLOAD_TRUNCATE ||
+      op == FTP_DIRECT_OPEN) {
+    assert(s->write_authorized);
+  }
   s->op = op;
   s->delay = 3;
   return true;
@@ -239,7 +254,8 @@ static void init(Fake *s, bool configured, bool unlocked) {
               .listen = listen_port,
               .unlisten = unlisten,
               .close_data = close_data,
-              .upload = upload};
+              .upload = upload,
+              .write_authorization = authorize};
   ftp_init(&s->f, &s->c, &io);
   assert(ftp_accept(&s->f, 0));
   tick(s, 1);
@@ -606,7 +622,59 @@ static void upload_abort_close_failure(void) {
   }
 }
 
+static void relock_tests(void) {
+  const uint8_t bytes[] = "finish accepted data";
+  for (unsigned direct = 0; direct < 2; ++direct) {
+    for (unsigned cancel = 0; cancel < 3; ++cancel) {
+      Fake s;
+      init(&s, true, true);
+      s.c.direct_uploads = direct;
+      s.f.io.open_upload = open_upload;
+      ftp_connected(&s.f);
+      const char *command = "STOR /new.bin\r\n";
+      assert(ftp_feed(&s.f, (const uint8_t *)command, strlen(command)) ==
+             strlen(command));
+      assert(s.write_authorized && !s.f.storage_pending);
+      s.c.unlocked = false;  // Relock before even the first storage submission.
+      tick(&s, 20);
+      feed(&s, bytes, sizeof(bytes));
+      if (cancel == 1) {
+        line(&s, "ABOR\r\n");
+      } else if (cancel == 2) {
+        ftp_control_lost(&s.f);
+      } else {
+        ftp_upload_eof(&s.f);
+      }
+      tick(&s, 80);
+      assert(!s.open && !s.owned && !s.f.storage_pending &&
+             !s.write_authorized);
+      if (!cancel) {
+        assert(s.f.result.uploads == 1 && s.final_n == sizeof(bytes));
+        assert(!memcmp(s.final, bytes, sizeof(bytes)));
+        assert(s.f.result.synced == sizeof(bytes));
+      }
+      if (cancel != 2) {
+        unsigned creates = s.creates;
+        s.wire_n = 0;
+        s.wire[0] = 0;
+        line(&s, "EPSV\r\nSTOR /blocked.bin\r\n");
+        tick(&s, 20);
+        assert(strstr(s.wire, "550 Writes disabled") && s.creates == creates);
+        assert(!s.write_authorized && !s.op);
+        assert(ftp_upload_unlock(&s.c));
+        line(&s, "EPSV\r\n");
+        start(&s);
+        assert(s.write_authorized);
+        ftp_control_lost(&s.f);
+        tick(&s, 80);
+        assert(!s.write_authorized);
+      }
+    }
+  }
+}
+
 int main(void) {
+  relock_tests();
   lost_upload_completion_reply();
   upload_abort_close_failure();
   ascii_uploads();

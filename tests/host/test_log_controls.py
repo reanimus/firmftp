@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class LogControls(unittest.TestCase):
-    def test_start_shutdown_shoulder_chord_diagnostics(self):
+    def test_start_shutdown_ui_diagnostics(self):
         source = (ROOT / 'source/arm11/main.c').read_text()
         start = source.index('static void poll_log_controls(')
         function = source[start:source.index('\n}\n', start)+3]
@@ -22,30 +22,33 @@ static bool exit_requested;
 static LogDiagnosticTrigger diagnostic_trigger;
 static unsigned snapshots;
 static void log_diagnostics(const char *reason, bool force) {
-    assert(force && !strcmp(reason, "L+R buttons"));
+    assert(force && !strcmp(reason, "Local controls"));
     ++snapshots;
 }
 ''' + function + r'''
 int main(void) {
-    poll_log_controls(KEY_A | KEY_SELECT, 0);
+    poll_log_controls(KEY_A | KEY_SELECT, false, 0);
     assert(!exit_requested && !snapshots);
-    poll_log_controls(KEY_L, 1); assert(!snapshots);
-    poll_log_controls(KEY_L | KEY_R, 10); /* L then R. */
-    assert(!exit_requested && snapshots == 1);
-    poll_log_controls(KEY_L | KEY_R, 6010); /* Holding never repeats. */
+    poll_log_controls(KEY_L, false, 1);
+    poll_log_controls(KEY_L | KEY_R | KEY_B, false, 10);
+    assert(!exit_requested && !snapshots);
+    poll_log_controls(0, true, 10); /* Explicit UI action. */
     assert(snapshots == 1);
-    poll_log_controls(KEY_R, 6011); /* Releasing one shoulder rearms. */
-    poll_log_controls(KEY_L | KEY_R, 6012); /* R then L. */
+    poll_log_controls(0, true, 6010); /* A held request never repeats. */
+    assert(snapshots == 1);
+    poll_log_controls(0, false, 6011);
+    poll_log_controls(0, true, 6012);
     assert(snapshots == 2);
-    poll_log_controls(0, 6013);
-    poll_log_controls(KEY_L | KEY_R, 6014); /* Cooldown blocks quick re-press. */
+    poll_log_controls(0, false, 6013);
+    poll_log_controls(0, true, 6014); /* Cooldown blocks quick repeated clicks. */
     assert(snapshots == 2);
-    poll_log_controls(KEY_R, 6015);
-    poll_log_controls(KEY_R, 12000); assert(snapshots == 2);
-    poll_log_controls(KEY_START | KEY_L | KEY_R, 12001); /* Shutdown wins. */
+    poll_log_controls(0, false, 6015);
+    poll_log_controls(KEY_L | KEY_R, false, 12000);
+    assert(snapshots == 2);
+    poll_log_controls(KEY_START, true, 12001); /* Shutdown wins. */
     assert(exit_requested && snapshots == 2);
     exit_requested = false;
-    poll_log_controls(KEY_START, 18000);
+    poll_log_controls(KEY_START, false, 18000);
     assert(exit_requested && snapshots == 2);
     return 0;
 }

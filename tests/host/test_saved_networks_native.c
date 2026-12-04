@@ -155,3 +155,5 @@ int main(void) {
       "Saved-network native reader: bounded IPC, close/error/cancel/allocation "
       "cleanup and secret erasure passed");
 }
+
+TouchCalibration native_touch_calibration;

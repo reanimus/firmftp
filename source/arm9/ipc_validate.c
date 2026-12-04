@@ -3,6 +3,7 @@
 #include "ipc_arguments.h"
 #include "fs.h"
 #include "nwm.h"
+#include "storage_space.h"
 #include <string.h>
 
 // AXI RAM used by ARM11 and the 128 MiB FCRAM common to supported models.
@@ -55,6 +56,7 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
     case IPC_CMD9_FMOUNT:
     case IPC_CMD9_FUNMOUNT:
     case IPC_CMD9_FGETFREE:
+    case IPC_CMD9_FSPACE:
     case IPC_CMD9_FOPEN:
     case IPC_CMD9_FREAD:
     case IPC_CMD9_FWRITE:
@@ -105,6 +107,9 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
     }
   }
   switch (command) {
+    case IPC_CMD9_FSPACE:
+      return ipc_buffer_size(arguments, 0) == sizeof(StorageSpace) &&
+             output_fits(arguments, 0, sizeof(StorageSpace), 32);
     case IPC_CMD9_FGETFREE:
       return ipc_parameter(arguments, command, 0) < FS_MAX_DRIVES &&
              output_fits(arguments, 0, sizeof(u64), 8);

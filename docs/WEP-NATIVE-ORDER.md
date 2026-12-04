@@ -54,11 +54,14 @@ static IP can reach service-ready state without receiving any useful traffic.
 
 ## Optional target statistics
 
-WEP polling may request WMI GET_STATISTICS (`0x10`) at most every five seconds,
+Connected sessions with the known NWM profile may request WMI GET_STATISTICS (`0x10`) at most every five seconds,
 without waiting for credits or interrupting queued authentication actions. Missing
 responses, rejected commands or unsupported layouts disable sampling for that
 connection attempt without failing networking. DEBUG snapshots/exit diagnostics
-report cumulative counters; no periodic log output is required.
+report cumulative counters and the last raw beacon RSSI plus cached signal
+validity/timestamp; no periodic log output is required. Sampling was originally
+used for WEP diagnostics and also supplies the UI signal indicator in other
+security modes.
 
 The inspected NWM dispatcher at `0x13540e` rounds the response length to four
 bytes and checks `0xd8`; its consumer at `0x12f5c6` reads the final field at `0xd4`.
@@ -78,3 +81,8 @@ errors, and target counters do not prove delivery to lwIP or the AP.
 | `0x8c` | RX CRC errors |
 | `0x90` | RX key-cache misses |
 | `0x94` | RX decryption errors |
+
+The signed little-endian 16-bit average beacon RSSI at `0xcc` also feeds the
+UI. Only associated samples in -127..-1 dBm update its freshness timestamp.
+Invalid/zero values do not refresh a previous reading. The raw last-report value
+remains available in DEBUG diagnostics even when it is unsuitable for display.

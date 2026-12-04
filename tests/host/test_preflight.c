@@ -362,7 +362,7 @@ static RadioError command(void *ctx, uint16_t id, const uint8_t *p, size_t n) {
   }
   ++f->commands;
   if (id == 0x10) {
-    assert(f->wep && f->keys == 1 && f->ip_tx && !n && !p);
+    assert((f->open || f->keys) && !n && !p);
     ++f->stats_requests;
     if (f->stats_mode == 4) {
       return RADIO_HTC_CREDITS;
@@ -493,6 +493,7 @@ static RadioError receive(
     le16(f->packet, 0x100b);
     f->packet[2 + 0x0c] = 5;
     f->packet[2 + 0x94] = 7;
+    le16(f->packet + 2 + 0xcc, (uint16_t)-62);
     *n = f->stats_mode == 3 ? 214 : 218;
     if (f->stats_mode == 2) {
       le16(f->packet, 0x1005);
@@ -940,7 +941,17 @@ static void frame_tests(void) {
   d.link = &l;
   d.result.stage = WIFI_EAPOL_WAIT;
   n = message1(b);
+  b[0] = (uint8_t)-61;
+  d.clock_ms = 123;
   assert(wifi_decode_data(&d, 2, b, n) == WIFI_OK && d.result.eapol_m1);
+  assert(d.result.signal_valid && d.result.signal_dbm == -61 &&
+         d.result.signal_ms == 123);
+  d.result.signal_valid = false;
+  b[0] = (uint8_t)-42;
+  assert(wifi_decode_data(&d, 2, b, 1) == WIFI_DATA_FORMAT);
+  assert(!d.result.signal_valid);
+  b[0] = 0;
+  assert(!wifi_decode_data(&d, 2, b, n) && !d.result.signal_valid);
   for (size_t i = 0; i < n; ++i) {
     d.result.eapol_m1 = false;
     assert(wifi_decode_data(&d, 2, b, i) != WIFI_OK && !d.result.eapol_m1);
@@ -1428,6 +1439,8 @@ static void ftp_poll_budget(void) {
   d.ftp_config = &ftp;
   d.ftp_storage = &io;
   assert(wifi_session_run(&d, &l, NULL) == WIFI_CANCELLED && f.ftp_polls == 3);
+  assert(d.result.target_stats.enabled && d.result.target_stats.reports &&
+         d.result.signal_valid && d.result.signal_dbm == -62);
   assert(d.result.stage == FTP_SERVING && d.result.rx_polls >= 3 &&
          d.result.rx_poll_timeouts >= 3);
   assert(ftp_server_drained() && net_ip_result()->stopped &&
@@ -1799,6 +1812,7 @@ static void target_stats_parser(void) {
   for (unsigned offset = 0; offset < 216; offset += 4) {
     saved_put32(packet + 2 + offset, offset + 1);
   }
+  le16(packet + 2 + 0xcc, (uint16_t)-62);
   for (size_t bytes = 2; bytes < 240; ++bytes) {
     wifi_prepare(&session, &cfg);
     ready(&session);
@@ -1806,11 +1820,15 @@ static void target_stats_parser(void) {
     stats->enabled = stats->pending = true;
     stats->requests = 1;
     session.clock_ms = 12345;
+    session.result.associated = true;
     assert(wifi_decode_event(&session, packet, bytes) == WIFI_OK);
     bool valid = bytes >= 215 && bytes <= 218;
     assert(stats->reports == valid && stats->invalid_reports == !valid &&
            !stats->pending && stats->disabled == !valid);
+    assert(session.result.signal_valid == valid);
     if (valid) {
+      assert(stats->beacon_rssi == -62 && session.result.signal_dbm == -62 &&
+             session.result.signal_ms == 12345);
       assert(stats->tx_packets == 13 && stats->tx_failed == 85 &&
              stats->tx_retries == 89 && stats->rx_packets == 101 &&
              stats->rx_errors == 137 && stats->rx_crc_errors == 141 &&
@@ -1823,6 +1841,31 @@ static void target_stats_parser(void) {
       assert(wifi_decode_event(&session, packet, bytes) == WIFI_OK);
       assert(stats->tx_packets == UINT32_MAX && stats->reports == 2 &&
              stats->rx_decrypt_errors == 298);
+    }
+  }
+  // Only associated, in-range signed beacon samples may update the UI cache.
+  const int readings[] = {-32768, -128, -127, -75, -1, 0, 1, 32767};
+  for (unsigned i = 0; i < sizeof(readings) / sizeof(readings[0]); ++i) {
+    for (unsigned associated = 0; associated < 2; ++associated) {
+      wifi_prepare(&session, &cfg);
+      ready(&session);
+      session.result.associated = associated;
+      session.result.target_stats.pending = true;
+      session.clock_ms = UINT32_MAX - 100;
+      le16(packet + 2 + 0xcc, (uint16_t)readings[i]);
+      assert(wifi_decode_event(&session, packet, 218) == WIFI_OK);
+      bool valid = associated && readings[i] >= -127 && readings[i] < 0;
+      assert(session.result.signal_valid == valid);
+      assert(session.result.target_stats.beacon_rssi == readings[i]);
+      if (valid) {
+        assert(session.result.signal_dbm == readings[i] &&
+               session.result.signal_ms == UINT32_MAX - 100);
+        session.result.target_stats.pending = true;
+        session.clock_ms = 30;
+        le16(packet + 2 + 0xcc, 0);
+        assert(wifi_decode_event(&session, packet, 218) == WIFI_OK);
+        assert(session.result.signal_ms == UINT32_MAX - 100);
+      }
     }
   }
   wifi_prepare(&session, &cfg);
@@ -2047,6 +2090,8 @@ static void open_integration(void) {
     if (scenario < 2) {
       assert(session.result.stage == FTP_SERVING && fake.ftp_polls == 3);
       assert(session.result.ignored_data && fake.ip_tx);
+      assert(session.result.target_stats.reports &&
+             session.result.signal_valid && session.result.signal_dbm == -62);
     }
     assert(ftp_server_drained() && !net_ip_result()->mem_used &&
            !net_ip_result()->tcp_listen_used && !auth.result.initialized);

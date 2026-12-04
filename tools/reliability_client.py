@@ -247,7 +247,7 @@ def main():
         parser.error('Choose a fresh report path without symlinks')
     with report_file(args.report) as output:
         host, user, password = prompt_credentials()
-        input('Check displayed build ' + args.build_id + '. Close other FTP clients, press X to unlock, then Return: ')
+        input('Check displayed build ' + args.build_id + '. Close other FTP clients, select Allow changes on the Connect tab, then Return: ')
         def recover():
             print('Partial upload is open. Briefly restart the serving AP now. Keep the console powered on.', flush=True)
             observed = input('After seeing network loss/seeking and then FTP ready / locked, type yes (no prolonged outage): ')
@@ -255,7 +255,7 @@ def main():
                 raise RuntimeError('Network loss and recovery not confirmed')
             return private_input('Current console IPv4 (hidden; blank if unchanged): ').strip()
         def unlock():
-            input('Recovery lock check passed. Press X again; confirm writes unlocked, then Return: ')
+            input('Recovery lock check passed. Select Allow changes again; confirm writes unlocked, then Return: ')
         def before_recovery():
             input('Mixed soak finished. Return when ready to restart the AP promptly; no transfer is open yet: ')
         def checkpoint(report):

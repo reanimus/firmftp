@@ -1,0 +1,15 @@
+--- a/source/arm11/drivers/mmu.c
++++ b/source/arm11/drivers/mmu.c
+@@ -203,6 +203,12 @@
+ 		mmuMapPages((u32)__start__, (u32)__start__, (u32)__text_pages__,
+ 		            g_mmuTables->l2DspAxi, true, PERM_PRIV_RO_USR_NA, 0, false,
+ 		            L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
++        extern const u32 __ui_start__[], __ui_pages__[];
++        if ((u32)__ui_pages__) {
++            mmuMapPages((u32)__ui_start__, (u32)__ui_start__, (u32)__ui_pages__,
++                        g_mmuTables->l2DspAxi, true, PERM_PRIV_RO_USR_NA, 0, false,
++                        L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
++        }
+ 		// Read-only DSP constants; override the writable DSP mapping above.
+ 		mmuMapPages((u32)__rodata_start__, (u32)__rodata_start__, (u32)__rodata_pages__,
+ 		            g_mmuTables->l2DspAxi, true, PERM_PRIV_RO_USR_NA, 0, true,

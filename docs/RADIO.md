@@ -337,15 +337,15 @@ comparison above supports a stream-lifetime contribution to the hardware failure
 the target firmware assertion itself is not decoded.
 
 `radio trace` DEBUG output appears first in the existing detailed snapshot on a
-terminal recorded failure, L+R, or exit. Automatic output respects both sink
-thresholds; explicit L+R retains its documented filter override. Output is best
+terminal recorded failure, manual diagnostics, or exit. Automatic output respects both sink
+thresholds; explicit manual diagnostics retain the documented filter override. Output is best
 effort and can be truncated if the bounded file queue is already occupied. Debug
 uses a 3 MiB file FIFO allocated from the FCRAM heap; a compile-time size check
 and host export test cover a complete recorder plus ordinary diagnostic headroom.
 Release retains the 64 KiB FIFO and no radio recorder. The expanded capacities
 have scoped hardware coverage: complete histories up to 3,329 records reached
 the file log without eviction/truncation, with clean shutdown. A frozen
-1,021-record failure history remained identical through automatic, L+R and exit
+1,021-record failure history remained identical through automatic, manual diagnostics and exit
 snapshots. Full 8,192-record export is host-tested and reached the SD log in both
 manual and exit snapshots during the 30-transition smoke test, without diagnostic
 truncation. Each text snapshot was approximately 1.17 MB. Formatting and draining
@@ -376,7 +376,7 @@ Host tests cover wrap/eviction, immutable first failure, timer wrap, filtering,
 secret exclusion, ignored stream-timeout observation, cached-lookahead failure
 attribution and partial mailbox failure. A guarded New 3DS XL visible-to-hidden
 reconnect reproduced the target error after three completed group rekeys. The
-automatic, L+R and exit snapshots contained the same complete retained ring,
+automatic, manual diagnostics and exit snapshots contained the same complete retained ring,
 confirming freeze preservation on this hardware failure path.
 
 The rescan boundary had all ten credits available, no endpoint debt, an observed

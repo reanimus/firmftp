@@ -95,6 +95,8 @@ class HostInventoryTests(unittest.TestCase):
 
     def run_main(self, arguments, subprocess_effect=None):
         # Preserve the caller's cwd; the runner deliberately works at its root.
+        (self.root / "arm11").mkdir(exist_ok=True)
+        (self.root / "arm11/lvgl.mk").write_text((runner.ROOT / "arm11/lvgl.mk").read_text())
         previous = Path.cwd()
         try:
             with patch.object(runner, 'ROOT', self.root), \

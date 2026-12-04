@@ -9,6 +9,13 @@ and `include/net_ip.h`.
 ## Frame conversion and ownership
 
 The NWM profile uses a two-byte WMI control/data header. Data conversion validates
+the envelope before sampling its signed receive RSSI byte for the UI. The data
+header layout is pinned by Calico's [Ar6kWmiDataHdr](https://github.com/devkitPro/calico/blob/81b75e314d57ed1784545e28554e567f26f572f1/include/calico/dev/ar6k/wmi.h).
+The known native profile also supplies average beacon RSSI through bounded
+five-second statistics requests, so the display does not depend on FTP traffic;
+see [target telemetry](WEP-NATIVE-ORDER.md#optional-target-statistics).
+Zero/out-of-range signal values are unavailable, not full strength. Signal samples
+do not change authentication, selection or reconnect decisions. Data conversion validates
 the 802.3 extent and LLC/SNAP header before dispatching EAPOL to the supplicant or
 IPv4/ARP to lwIP. Minimum-frame zero padding is accepted only within its defined
 bound; malformed extents/padding fail. Unsupported LLC/OUI or EtherType traffic

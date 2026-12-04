@@ -1,4 +1,7 @@
 #include "ff_wpa_port.h"
+#include "app_ui.h"
+#include "touch_native.h"
+#include "ui_status_native.h"
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include <stdio.h>
@@ -47,8 +50,7 @@ enum {
 // they are initialized by ftp_native_workspace_init and survive reconnects.
 static FTP_WORK AppLifecycle lifecycle;
 static AppRadioState radio_state;
-static bool stop_requested;
-static bool stop_notice;
+static bool shutdown_notice;
 // Large application state shares the existing boot-cleared FCRAM arena.
 // No access precedes ftp_native_workspace_init; reconnect never clears it.
 static FTP_WORK AppNetwork network;
@@ -62,6 +64,16 @@ static FTP_WORK WifiAuth authentication;
 static uint32_t firmware_io;
 static uint8_t failed_blob;
 static bool mounted;
+static bool graphical_ui;
+static uint32_t ui_stage_result;
+#define status_printf(...)    \
+  do {                        \
+    if (!graphical_ui)        \
+      ee_printf(__VA_ARGS__); \
+  } while (0)
+static FTP_WORK AppUiSnapshot ui_snapshot;
+static AppUiSystemStatus ui_system_status;
+static uint32_t ui_milliseconds(void);
 static bool config_read_ok;
 static bool storage_ready;
 static bool exit_requested;
@@ -80,18 +92,283 @@ static FTP_WORK alignas(32) FHandle handle[8];
 static FTP_WORK alignas(32) uint32_t io_count[8];
 _Static_assert(sizeof(handle) == 32 && sizeof(io_count) == 32,
                "IPC scalar outputs must own their cache lines");
+static uint32_t ui_milliseconds(void) {
+  return (uint32_t)(elapsed_ticks / platform_ticks_per_ms());
+}
+static void ui_flush(
+    int x, int y, int width, int height, const uint16_t *pixels) {
+  uint16_t *frame = GFX_getBuffer(GFX_LCD_BOT, GFX_SIDE_LEFT);
+  for (int row = 0; row < height; ++row) {
+    for (int col = 0; col < width; ++col) {
+      frame[(x + col) * 240 + 239 - (y + row)] = pixels[row * width + col];
+    }
+  }
+  flushDCacheRange(frame, 320u * 240u * sizeof(*frame));
+}
+static void ui_log_flush(
+    int x, int y, int width, int height, const uint16_t *pixels) {
+  uint16_t *frame = GFX_getBuffer(GFX_LCD_TOP, GFX_SIDE_LEFT);
+  for (int row = 0; row < height; ++row) {
+    for (int col = 0; col < width; ++col) {
+      frame[(x + col) * 240 + 239 - (y + row)] = pixels[row * width + col];
+    }
+  }
+  flushDCacheRange(frame, 400u * 240u * sizeof(*frame));
+}
+// Translate diagnostic stages for the dashboard without changing recovery or
+// storage policy. A timeout is not proof of a bad password; keep advice
+// neutral.
+static void ui_describe_status(bool failed) {
+  const char *message = "Starting...";
+  const char *guidance = "Preparing Wi-Fi and the SD card.\nSTART: Shut down";
+  if (exit_requested) {
+    message = "Shutting down...";
+    guidance = "Saving and closing files.\nKeep the SD card inserted.";
+  } else if (failed) {
+    message = "Service stopped";
+    guidance = "Open Server details for the error.\nPress START to power off.";
+    if (strstr(platform_stage, "SD MOUNT")) {
+      message = "SD card unavailable";
+      guidance =
+          "Power off, then check the SD card.\nKeep it inserted while running.";
+    } else if (strstr(platform_stage, "ROOT")) {
+      message = "Folder unavailable";
+      guidance =
+          "Check export_root in firmftp.ini.\nThe folder must already exist.";
+    } else if (strstr(platform_stage, "CONFIG READ")) {
+      message = "Settings unavailable";
+      guidance = "Check 3ds/firmftp/firmftp.ini\non the SD card, then restart.";
+    } else if (strstr(platform_stage, "CONFIG")) {
+      message = "Check settings";
+      guidance =
+          "Check firmftp.ini on the SD card.\nSee logs for details, then "
+          "restart.";
+    } else if (strstr(platform_stage, "SYSTEM NETWORKS")) {
+      message = "Wi-Fi settings unavailable";
+      guidance =
+          "Check networks in System Settings,\nor set Wi-Fi in firmftp.ini.";
+    } else if (strstr(platform_stage, "AUTH INPUT")) {
+      message = "Wi-Fi setup failed";
+      guidance =
+          "Open Server details for the error.\nPress START to power off.";
+      if (network.credentials.error == WIFI_CREDENTIAL_FORMAT ||
+          network.credentials.error == WIFI_CREDENTIAL_PASSPHRASE) {
+        guidance = network.settings.wifi.ssid_length
+                       ? "Check Wi-Fi settings in firmftp.ini.\nThen restart."
+                       : "Check networks in System Settings.\nThen restart.";
+      }
+    } else if (strstr(platform_stage, "FW LOAD")) {
+      message = "Wi-Fi firmware unavailable";
+      guidance =
+          "Open Server details for the error.\nSee the firmware setup guide.";
+    } else if (strstr(platform_stage, "STORAGE")) {
+      message = "Storage unavailable";
+      guidance =
+          "Press START to shut down safely.\nCheck the SD card before "
+          "restarting.";
+    } else if (strstr(platform_stage, "RADIO") ||
+               strstr(platform_stage, "NETWORK")) {
+      message = "Wi-Fi stopped";
+      guidance =
+          "Open Server details for the error.\nPower off fully, then try "
+          "again.";
+    }
+  } else if (!strcmp(platform_stage, "SD SPACE")) {
+    message = "Reading SD capacity...";
+    guidance = "Reading card capacity.\nLarge cards can take a moment.";
+  } else if (ui_snapshot.ready) {
+    message = "Ready to connect";
+    guidance = "Connect an FTP client using\nthe address and login details.";
+  } else if (strstr(platform_stage, "SEEK") ||
+             strstr(platform_stage, "RESTART WAIT")) {
+    message = "Reconnecting...";
+    guidance = "Retrying automatically.\nCheck that your access point is on.";
+    if (connection.result.error == WIFI_AUTH_FAILED ||
+        connection.result.error == WIFI_AUTH_TIMEOUT ||
+        connection.result.error == WIFI_EAPOL_TIMEOUT) {
+      message = "Wi-Fi connection failed";
+      guidance = "Check Wi-Fi settings and signal.\nRetrying automatically.";
+    } else if (connection.result.error == WIFI_DHCP_TIMEOUT) {
+      message = "No network address";
+      guidance = "Check the router's DHCP settings.\nRetrying automatically.";
+    } else if (connection.result.error == NET_IP_CONFLICT) {
+      message = "Address already in use";
+      guidance = "Check this network's IP settings.\nRetrying automatically.";
+    }
+  } else if (strstr(platform_stage, "SCAN")) {
+    message = "Searching for Wi-Fi...";
+    guidance =
+        "Looking for a configured network.\nCheck that your access point is "
+        "on.";
+  } else if (strstr(platform_stage, "DHCP")) {
+    message = "Getting an address...";
+    guidance = "Waiting for the router.\nRetries are automatic.";
+  } else if (strstr(platform_stage, "STATIC IP")) {
+    message = "Checking address...";
+    guidance = "Checking the configured address.\nPlease wait.";
+  } else if (strstr(platform_stage, "EAPOL") ||
+             strstr(platform_stage, "ASSOC") || strstr(platform_stage, "WPA") ||
+             strstr(platform_stage, "CONFIGURE")) {
+    message = "Connecting to Wi-Fi...";
+    guidance = "Checking the connection.\nRetries are automatic.";
+  } else if (strstr(platform_stage, "SERVICE STOPPED")) {
+    message = "Server stopped";
+    guidance = "Press START to power off.\nLaunch firmftp again to reconnect.";
+  }
+  snprintf(ui_snapshot.status, sizeof(ui_snapshot.status), "%s", message);
+  snprintf(ui_snapshot.guidance, sizeof(ui_snapshot.guidance), "%s", guidance);
+}
+
+static void ui_update(void) {
+  if (!graphical_ui) {
+    return;
+  }
+  const FtpConfig *config = ftp_native_config();
+  const FtpResult *ftp = ftp_server_result();
+  const uint8_t *ip = net_ip_result()->lease;
+  // Only the serving loop may refresh the cached SD counters, and only when
+  // neither asynchronous filesystem owner has a pending job. Other states
+  // display the last sample without competing with configuration/NAND IPC.
+  ui_status_native_sample(ui_milliseconds(),
+                          config ? config->timezone_offset_minutes : 0,
+                          ftp->running && !exit_requested &&
+                              ftp_native_storage_safe() &&
+                              !log_native_storage_busy(),
+                          &ui_system_status);
+  if (!exit_requested && !strstr(platform_stage, "FAIL") &&
+      !strstr(platform_stage, "SAFE STOP")) {
+    if (connection.link && connection.result.error == WIFI_OK &&
+        connection.result.associated) {
+      ui_system_status.wifi = APP_UI_WIFI_CONNECTED;
+      ui_system_status.signal_valid =
+          connection.result.signal_valid &&
+          (uint32_t)(connection.clock_ms - connection.result.signal_ms) <=
+              15000;
+      ui_system_status.signal_dbm = connection.result.signal_dbm;
+    } else if (strstr(platform_stage, "SCAN") ||
+               strstr(platform_stage, "SEEK")) {
+      ui_system_status.wifi = APP_UI_WIFI_SEARCHING;
+    } else if (connection.link) {
+      ui_system_status.wifi = APP_UI_WIFI_CONNECTING;
+    }
+  }
+  app_ui_system_present(&ui_system_status);
+  memset(&ui_snapshot, 0, sizeof(ui_snapshot));
+  bool failed =
+      strstr(platform_stage, "FAIL") || strstr(platform_stage, "SAFE STOP");
+  ui_snapshot.ready = ftp->running && !exit_requested && !failed;
+  if (config) {
+    ui_snapshot.port = config->port;
+    ui_snapshot.writes_allowed = ui_snapshot.ready && config->unlocked;
+    ui_snapshot.writes_configured = config->writes;
+    snprintf(
+        ui_snapshot.username, sizeof(ui_snapshot.username), "%s", config->user);
+    snprintf(ui_snapshot.root, sizeof(ui_snapshot.root), "%s", config->root);
+    if (net_ip_mdns_result()->state == NET_MDNS_READY) {
+      snprintf(ui_snapshot.hostname,
+               sizeof(ui_snapshot.hostname),
+               "%s.local",
+               config->mdns_hostname);
+    }
+  }
+  size_t network_length = 0;
+  for (unsigned i = 0; i < network.wifi.ssid_length && i < 32; ++i) {
+    unsigned byte = network.wifi.ssid[i];
+    if (byte >= 32 && byte <= 126) {
+      ui_snapshot.network[network_length++] = (char)byte;
+    } else {
+      network_length +=
+          (size_t)snprintf(ui_snapshot.network + network_length,
+                           sizeof(ui_snapshot.network) - network_length,
+                           "\\x%02X",
+                           byte);
+    }
+  }
+  ui_snapshot.network[network_length] = 0;
+  if (ui_snapshot.ready) {
+    snprintf(ui_snapshot.address,
+             sizeof(ui_snapshot.address),
+             "%u.%u.%u.%u",
+             ip[0],
+             ip[1],
+             ip[2],
+             ip[3]);
+  }
+  ui_describe_status(failed);
+  snprintf(ui_snapshot.details,
+           sizeof(ui_snapshot.details),
+           "%s\nStage: %s\nResult: %lu\nRadio: %s\nLast: %s",
+           FIRMFTP_BUILD_ID,
+           platform_stage,
+           (unsigned long)ui_stage_result,
+           sdio_error_name(sdio_result.error),
+           wifi_stage_name(connection.result.stage));
+  static FTP_WORK FtpClientView client_view;
+  unsigned connected = 0;
+  size_t used = 0;
+  for (unsigned slot = 0; slot < FTP_MAX_SESSIONS; ++slot) {
+    if (!ftp_server_client_view(slot, &client_view)) {
+      continue;
+    }
+    ++connected;
+    char transfer[128] = "";
+    if (client_view.transferring) {
+      uint64_t unit =
+          client_view.bytes >= 1024u * 1024u ? 1024u * 1024u : 1024u;
+      const char *suffix = unit == 1024u ? "KiB" : "MiB";
+      if (client_view.bytes < 1024u) {
+        snprintf(transfer,
+                 sizeof(transfer),
+                 "\n%.64s\n%llu B transferred",
+                 client_view.path,
+                 (unsigned long long)client_view.bytes);
+      } else {
+        snprintf(transfer,
+                 sizeof(transfer),
+                 "\n%.64s\n%llu.%llu %s transferred",
+                 client_view.path,
+                 (unsigned long long)(client_view.bytes / unit),
+                 (unsigned long long)((client_view.bytes % unit) * 10u / unit),
+                 suffix);
+      }
+    }
+    int added = snprintf(ui_snapshot.activity + used,
+                         sizeof(ui_snapshot.activity) - used,
+                         "%u.%u.%u.%u\n%s%s\n\n",
+                         client_view.peer[0],
+                         client_view.peer[1],
+                         client_view.peer[2],
+                         client_view.peer[3],
+                         !client_view.authenticated  ? "Logging in"
+                         : !client_view.transferring ? "Connected"
+                         : client_view.uploading     ? "Receiving"
+                                                     : "Sending",
+                         transfer);
+    if (added < 0 || (size_t)added >= sizeof(ui_snapshot.activity) - used) {
+      break;
+    }
+    used += (size_t)added;
+  }
+  if (!connected) {
+    snprintf(ui_snapshot.activity,
+             sizeof(ui_snapshot.activity),
+             "Waiting for a client");
+  }
+  app_ui_present(&ui_snapshot);
+}
 static void log_diagnostics(const char *reason, bool force);
 static LogDiagnosticTrigger diagnostic_trigger;
 static void log_ftp_events(void);
 static void stage_level(const char *name, uint32_t code, LogLevel level) {
   platform_stage = name;
+  ui_stage_result = code;
   event_log(&runtime_log,
             level,
             "state",
             "%s (result %lu)",
             name,
             (unsigned long)code);
-  ee_printf(
+  status_printf(
       "\x1b[7;1HStage: %-28s\nResult: %-10lu\n", name, (unsigned long)code);
 }
 
@@ -110,17 +387,15 @@ static const char *model_name(void) {
   return model < 6 ? names[model] : "UNKNOWN";
 }
 
-// Sample the complete shoulder-button chord; completing it in either order
-// counts as one press. Shutdown takes priority over a simultaneous snapshot.
-static void poll_log_controls(uint32_t keys, uint32_t ms) {
+// Diagnostics is a UI action; physical shoulders belong exclusively to tabs.
+// Shutdown takes priority over a simultaneous snapshot.
+static void poll_log_controls(uint32_t keys, bool diagnostics, uint32_t ms) {
   if (keys & KEY_START) {
     exit_requested = true;
   }
   if (!exit_requested &&
-      event_log_diagnostic_request(&diagnostic_trigger,
-                                   (keys & (KEY_L | KEY_R)) == (KEY_L | KEY_R),
-                                   ms)) {
-    log_diagnostics("L+R buttons", true);
+      event_log_diagnostic_request(&diagnostic_trigger, diagnostics, ms)) {
+    log_diagnostics("Local controls", true);
   }
 }
 
@@ -163,21 +438,45 @@ static bool pump(void) {
     ++input_count;
   }
   clock_native_poll((uint32_t)(elapsed_ticks / platform_ticks_per_ms()));
-  log_native_input(keys, last_down);
+  if (keys & KEY_START) {
+    exit_requested = true;
+  }
+  touch_native_poll(ui_milliseconds());
+  app_ui_poll(keys, last_down, ui_milliseconds());
+  if (app_ui_logs_focused()) {
+    log_native_input(keys, last_down);
+  } else {
+    log_native_input(0, 0);
+  }
+  AppUiAction ui_action = app_ui_action();
+  if (ui_action == APP_UI_SHUTDOWN) {
+    exit_requested = true;
+  }
+  if (ui_action == APP_UI_REVEAL && !exit_requested) {
+    app_ui_password(ftp_native_config()->password);
+  }
+
   log_native_poll();
   log_discovery();
-  poll_log_controls(keys, (uint32_t)(elapsed_ticks / platform_ticks_per_ms()));
-  if (keys & KEY_B) {
-    stop_requested = true;
-  }
-  if ((stop_requested || exit_requested) && !stop_notice) {
-    stop_notice = true;
+  poll_log_controls(keys,
+                    ui_action == APP_UI_DIAGNOSTICS,
+                    (uint32_t)(elapsed_ticks / platform_ticks_per_ms()));
+  if (exit_requested && !shutdown_notice) {
+    shutdown_notice = true;
     event_log(&runtime_log, LOG_INFO, "service", "Stopping service");
   }
   log_ftp_events();
-  // Stop/shutdown stays authoritative throughout draining, including an X
-  // edge sampled in the same poll or after the stop button is released.
-  if (!stop_requested && !exit_requested && (last_down & KEY_X) &&
+  // Shutdown stays authoritative throughout draining, including a UI unlock
+  // queued in the same poll or after START is released.
+  if (!exit_requested && ui_action == APP_UI_LOCK &&
+      ftp_server_result()->running && ftp_native_config()->unlocked) {
+    ftp_native_lock_writes();
+    event_log(&runtime_log,
+              LOG_INFO,
+              "FTP",
+              "File changes locked; active operations may finish");
+  }
+  if (!exit_requested && ui_action == APP_UI_UNLOCK &&
       ftp_server_result()->running) {
     bool unlocked = ftp_upload_native_unlock();
     event_log(&runtime_log,
@@ -189,8 +488,9 @@ static bool pump(void) {
   }
   if (platform_expired(now, refresh, 250u * platform_ticks_per_ms())) {
     refresh = now;
+    ui_update();
     uint32_t ms = (uint32_t)(elapsed_ticks / platform_ticks_per_ms());
-    ee_printf(
+    status_printf(
         "\x1b[19;1HUptime: %lu.%03lu s  Heartbeat: %c\nInput edges: %lu  Keys: "
         "%03lX  \n",
         (unsigned long)(ms / 1000),
@@ -203,19 +503,19 @@ static bool pump(void) {
     const FtpResult *ftp = ftp_server_result();
     if (ftp->running) {
       const FtpConfig *session_config = ftp_native_config();
-      ee_printf("\x1b[4;1HIP: %u.%u.%u.%u:%u          \n",
-                ip_result->lease[0],
-                ip_result->lease[1],
-                ip_result->lease[2],
-                ip_result->lease[3],
-                session_config->port);
-      ee_printf(
+      status_printf("\x1b[4;1HIP: %u.%u.%u.%u:%u          \n",
+                    ip_result->lease[0],
+                    ip_result->lease[1],
+                    ip_result->lease[2],
+                    ip_result->lease[3],
+                    session_config->port);
+      status_printf(
           "\x1b[10;1HFTP / trusted LAN  Writes: %-12s\nRoot: "
           "%-31.31s%s\nSessions: %u Logins: %lu Uploads: %lu\nTransfers: %lu "
           "ACKed KiB: %lu\n",
           session_config->unlocked
               ? "ON"
-              : (session_config->writes ? "LOCKED (X)" : "OFF"),
+              : (session_config->writes ? "LOCKED" : "OFF"),
           session_config->root,
           strlen(session_config->root) > 31 ? "..." : "   ",
           session_config->sessions,
@@ -224,13 +524,13 @@ static bool pump(void) {
           (unsigned long)ftp->transfers,
           (unsigned long)(ftp->acked / 1024));
     } else if (tcp->started && !tcp->stopped) {
-      ee_printf("\x1b[4;1HIP: %u.%u.%u.%u:%u        \n",
-                ip_result->lease[0],
-                ip_result->lease[1],
-                ip_result->lease[2],
-                ip_result->lease[3],
-                TCP_DIAG_PORT);
-      ee_printf(
+      status_printf("\x1b[4;1HIP: %u.%u.%u.%u:%u        \n",
+                    ip_result->lease[0],
+                    ip_result->lease[1],
+                    ip_result->lease[2],
+                    ip_result->lease[3],
+                    TCP_DIAG_PORT);
+      status_printf(
           "\x1b[10;1HTCP: %-27s\nSeconds: %lu  Goal: >=600\nBlocks: %lu  "
           "Bytes: %lu\nACKed: %lu / %lu bytes\nTrusted LAN / memory test "
           "only\n",
@@ -242,7 +542,7 @@ static bool pump(void) {
           (unsigned long)tcp->queued);
     }
   }
-  if (exit_requested || stop_requested) {
+  if (exit_requested) {
     return true;
   }
   return false;
@@ -313,7 +613,20 @@ static AppNetworkHooks network_hooks(void) {
 
 static bool prepare_network_credentials(void) {
   const AppNetworkHooks hooks = network_hooks();
-  return app_network_prepare(&network, &hooks);
+  bool prepared = app_network_prepare(&network, &hooks);
+  static bool touch_attempted;
+  if (prepared && !touch_attempted) {
+    touch_attempted = true;
+    if (!native_touch_calibration.valid && !network.saved_loaded) {
+      (void)touch_calibration_load_native(network.settings.nand_keys_path,
+                                          pump);
+    }
+    if (!touch_native_init()) {
+      event_log(
+          &runtime_log, LOG_WARN, "input", "Touch unavailable; use buttons");
+    }
+  }
+  return prepared;
 }
 
 static bool reload_settings(void);
@@ -358,8 +671,8 @@ static bool retry_wait(RecoveryStep next, uint32_t *wait_ms) {
   stage(
       next.action == RECOVERY_RESCAN ? "SEEKING NETWORK" : "RADIO RESTART WAIT",
       0);
-  ee_printf("\x1b[4;1HIP: disconnected                          \n");
-  ee_printf(
+  status_printf("\x1b[4;1HIP: disconnected                          \n");
+  status_printf(
       "\x1b[10;1HFTP offline / recovery pending\nWrites: LOCKED                "
       "       \n");
   uint32_t start = platform_ticks();
@@ -449,7 +762,7 @@ static bool reload_settings(void) {
     stage_error("FAIL RECONNECT STORAGE", radio_state.recovery_error);
     return false;
   }
-  if (stop_requested || exit_requested) {
+  if (exit_requested) {
     return false;
   }
   stage("RECONNECT CONFIG",
@@ -486,12 +799,22 @@ static bool storage_before(void) {
   stage("PXI", 0);
   PXI_init();
   stage("SD MOUNT", 0);
+  uint32_t mount_started = platform_ticks();
   Result res = fMount(FS_DRIVE_SDMC);
   if (res) {
     stage_error("FAIL SD MOUNT", res);
     return false;
   }
   mounted = true;
+  uint32_t mount_finished = platform_ticks();
+  if (graphical_ui) {
+    stage("SD SPACE", 0);
+    ui_status_native_prepare_space();
+    if (exit_requested) {
+      return false;
+    }
+  }
+  uint32_t space_finished = platform_ticks();
   stage("CONFIG READ", 0);
   uint32_t n = 0;
   res = read_configuration_file(FF_CONFIG_MAX, &n);
@@ -506,11 +829,13 @@ static bool storage_before(void) {
     stage_error("FAIL CONFIG", E_CONFIG + parsed);
     return false;
   }
+  uint32_t config_finished = platform_ticks();
   stage("EXPORT ROOT", 0);
   if (!ftp_native_root_check(network.settings.ftp.root)) {
     stage_error("FAIL EXPORT ROOT", E_ROOT);
     return false;
   }
+  uint32_t root_finished = platform_ticks();
   clock_native_configure(network.settings.ftp.timezone_offset_minutes);
   config_read_ok = true;
   log_native_configure(network.settings.log_display_level,
@@ -519,74 +844,89 @@ static bool storage_before(void) {
                        network.settings.log_scrollback_bytes,
                        network.settings.log_file_max_bytes,
                        network.settings.log_keep_files);
+  uint32_t logging_finished = platform_ticks();
   log_export_root(network.settings.ftp.root);
-  ee_printf("\x1b[6;1HSD config: PASS  Export root: PASS\n");
+  // Report after configuration so early boot measurements respect both sinks'
+  // final filters. These independent timer reads include synchronous SD waits.
+  uint32_t ticks_per_ms = platform_ticks_per_ms();
+  event_log(&runtime_log,
+            LOG_DEBUG,
+            "boot",
+            "Startup ms: display_ipc=%lu mount=%lu space=%lu config=%lu "
+            "root=%lu logging=%lu",
+            (unsigned long)((mount_started - boot_ticks) / ticks_per_ms),
+            (unsigned long)((mount_finished - mount_started) / ticks_per_ms),
+            (unsigned long)((space_finished - mount_finished) / ticks_per_ms),
+            (unsigned long)((config_finished - space_finished) / ticks_per_ms),
+            (unsigned long)((root_finished - config_finished) / ticks_per_ms),
+            (unsigned long)((logging_finished - root_finished) / ticks_per_ms));
+  status_printf("\x1b[6;1HSD config: PASS  Export root: PASS\n");
   return true;
 }
 
 static void show_radio(void) {
   const RadioResult *radio_result = &transport.result;
   const WifiSessionResult *connection_result = &connection.result;
-  ee_printf("\x1b[9;1HSDIO: %-25s\n", sdio_error_name(sdio_result.error));
-  ee_printf("ID: %04X:%04X Chip: %08lX\n",
-            sdio_result.vendor,
-            sdio_result.device,
-            (unsigned long)sdio_result.chip_id);
-  ee_printf("Radio: %-27s\n",
-            radio_state.connection_attempted
-                ? wifi_error_name(connection_result->error)
-                : radio_error_name(radio_result->error));
-  ee_printf("Last: %-25s\n",
-            radio_state.connection_attempted
-                ? wifi_stage_name(connection_result->stage)
-                : radio_stage_name(radio_result->stage));
+  status_printf("\x1b[9;1HSDIO: %-25s\n", sdio_error_name(sdio_result.error));
+  status_printf("ID: %04X:%04X Chip: %08lX\n",
+                sdio_result.vendor,
+                sdio_result.device,
+                (unsigned long)sdio_result.chip_id);
+  status_printf("Radio: %-27s\n",
+                radio_state.connection_attempted
+                    ? wifi_error_name(connection_result->error)
+                    : radio_error_name(radio_result->error));
+  status_printf("Last: %-25s\n",
+                radio_state.connection_attempted
+                    ? wifi_stage_name(connection_result->stage)
+                    : radio_stage_name(radio_result->stage));
 
-  ee_printf("Selected MHz: %u  Compatible: %u\n",
-            connection_result->selected_frequency,
-            connection_result->security_compatible);
+  status_printf("Selected MHz: %u  Compatible: %u\n",
+                connection_result->selected_frequency,
+                connection_result->security_compatible);
 
-  ee_printf("HTC: %u WMI: %u  FW checked: %u/4\n",
-            radio_result->htc_ready,
-            radio_result->wmi_ready,
-            radio_result->verified_blobs);
-  ee_printf("Assoc: %u  M4 TX: %lu  Keys: %lu\n",
-            connection_result->associated,
-            (unsigned long)authentication.result.m4_submitted,
-            (unsigned long)connection_result->keys_submitted);
-  ee_printf("Reset held: %u  FW I/O: %lu / %u\n",
-            sdio_result.quiesced,
-            (unsigned long)firmware_io,
-            failed_blob);
+  status_printf("HTC: %u WMI: %u  FW checked: %u/4\n",
+                radio_result->htc_ready,
+                radio_result->wmi_ready,
+                radio_result->verified_blobs);
+  status_printf("Assoc: %u  M4 TX: %lu  Keys: %lu\n",
+                connection_result->associated,
+                (unsigned long)authentication.result.m4_submitted,
+                (unsigned long)connection_result->keys_submitted);
+  status_printf("Reset held: %u  FW I/O: %lu / %u\n",
+                sdio_result.quiesced,
+                (unsigned long)firmware_io,
+                failed_blob);
   if (radio_state.connection_attempted) {
     if (connection_result->error == WIFI_DATA_FORMAT) {
-      ee_printf("Frame check: %-23s\n",
-                net_frame_check_name(connection_result->frame.check));
+      status_printf("Frame check: %-23s\n",
+                    net_frame_check_name(connection_result->frame.check));
     } else {
-      ee_printf("Auth: %-18s IPv4: %u\n",
-                wifi_auth_error_name(authentication.result.error),
-                net_ip_result()->lease_obtained);
+      status_printf("Auth: %-18s IPv4: %u\n",
+                    wifi_auth_error_name(authentication.result.error),
+                    net_ip_result()->lease_obtained);
     }
   } else if (radio_result->error == RADIO_CHANNEL_LIST) {
-    ee_printf("CH check: %-22s\n",
-              radio_channel_check_name(radio_result->channel.check));
+    status_printf("CH check: %-22s\n",
+                  radio_channel_check_name(radio_result->channel.check));
   } else {
-    ee_printf("HTC check: %-21s\n",
-              radio_htc_check_name(radio_result->htc.check));
+    status_printf("HTC check: %-21s\n",
+                  radio_htc_check_name(radio_result->htc.check));
   }
 
-  ee_printf("\x1b[18;1HTCP: %-19s Check: %u\n",
-            tcp_diag_error_name(tcp_diag_result()->error),
-            tcp_diag_result()->stream.error);
+  status_printf("\x1b[18;1HTCP: %-19s Check: %u\n",
+                tcp_diag_error_name(tcp_diag_result()->error),
+                tcp_diag_result()->stream.error);
   const NetIpResult *ip_result = net_ip_result();
-  ee_printf("GTK updates: %lu  Replies: %lu\n",
-            (unsigned long)authentication.result.group_keys_submitted,
-            (unsigned long)authentication.result.group2_submitted);
+  status_printf("GTK updates: %lu  Replies: %lu\n",
+                (unsigned long)authentication.result.group_keys_submitted,
+                (unsigned long)authentication.result.group2_submitted);
   if (ip_result->lease_obtained) {
-    ee_printf("\x1b[4;1HLease: %u.%u.%u.%u (closed)    \n",
-              ip_result->lease[0],
-              ip_result->lease[1],
-              ip_result->lease[2],
-              ip_result->lease[3]);
+    status_printf("\x1b[4;1HLease: %u.%u.%u.%u (closed)    \n",
+                  ip_result->lease[0],
+                  ip_result->lease[1],
+                  ip_result->lease[2],
+                  ip_result->lease[3]);
   }
 }
 
@@ -696,8 +1036,8 @@ static void run_application(void) {
   stage("SD ROOT STATUS", 0);
   Result res = 0;
   storage_ready = ftp_native_root_check(ftp_native_config()->root);
-  ee_printf("\x1b[6;1HSD config: PASS  Export root: %-7s\n",
-            storage_ready ? "PASS" : "FAIL");
+  status_printf("\x1b[6;1HSD config: PASS  Export root: %-7s\n",
+                storage_ready ? "PASS" : "FAIL");
   if (!storage_ready) {
     stage_error("FAIL SD ROOT STATUS", res ? res : E_ROOT);
   } else if (radio_state.recovery_error) {
@@ -705,8 +1045,8 @@ static void run_application(void) {
   } else if (network.saved_error) {
     stage_error("FAIL SYSTEM NETWORKS", network.saved_error);
   } else if (network.credentials.error) {
-    ee_printf("\x1b[17;1HAuth input: %-23s\n",
-              wifi_credential_error_name(network.credentials.error));
+    status_printf("\x1b[17;1HAuth input: %-23s\n",
+                  wifi_credential_error_name(network.credentials.error));
     stage_error("FAIL AUTH INPUT",
                 network.credentials.filesystem_error
                     ? network.credentials.filesystem_error
@@ -828,15 +1168,18 @@ int main(void) {
             model_name());
   boot_ticks = last_ticks = refresh = platform_ticks();
   previous_keys = REG_HID_PAD;
-  ee_printf(
+  graphical_ui = app_ui_init(ui_flush, ui_milliseconds);
+  if (graphical_ui &&
+      app_ui_log_init(ui_log_flush, consoleGetDefault()->font.gfx)) {
+    log_native_display(app_ui_log_present, APP_UI_LOG_ROWS);
+  }
+  status_printf(
       "firmftp - FTP\n%s\nModel: %s (MCU %u)\n"
       "Wi-Fi / IPv4 / TCP  IP: --\n",
       FIRMFTP_BUILD_ID,
       model_name(),
       (unsigned)MCU_getSystemModel());
-  ee_printf(
-      "\x1b[21;1HL+R: diagnostics (5s cooldown)\nSTART: power off  B: stop "
-      "service\n");
+  status_printf("\x1b[21;1HServer tab: diagnostics\nSTART: safe power off\n");
   stage("DISPLAY OK", 0);
   run_application();
   wifi_secret_clear(io_buffer, sizeof(io_buffer));
@@ -845,7 +1188,7 @@ int main(void) {
   ftp_native_clear_credentials();
   log_native_flush(false);
   log_native_resume();
-  ee_printf("\x1b[23;1HLog on top; START: safe shutdown\n");
+  status_printf("\x1b[23;1HLog on top; START: safe shutdown\n");
   while (!exit_requested) {
     (void)pump();
     platform_delay_ms(5);

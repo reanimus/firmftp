@@ -124,6 +124,12 @@ typedef struct {
   // this session's inactivity clocks; this also covers waiting for another
   // owner's job. An idle session keeps its normal idle/passive deadlines.
   bool (*storage_busy)(void *);
+  // Optional storage authorization snapshot for one accepted mutating command.
+  // true is issued only while globally unlocked; false follows completion/
+  // cleanup or session reset. No I/O or recursive protocol work in this
+  // callback. Relocking blocks new commands, but must not revoke this
+  // operation's cleanup.
+  void (*write_authorization)(void *, bool authorized);
 } FtpIo;
 
 typedef struct {
@@ -349,6 +355,9 @@ size_t ftp_upload_credit(FtpSession *session);
  */
 void ftp_upload_eof(FtpSession *session);
 bool ftp_upload_native_unlock(void);
+/** Reject new mutations without revoking accepted operations or their buffers.
+ */
+void ftp_native_lock_writes(void);
 bool ftp_upload_unlock(FtpConfig *session_config);
 void ftp_init(FtpSession *session,
               const FtpConfig *session_config,
@@ -403,3 +412,14 @@ bool ftp_native_storage_yield(void);
  * native close (ARM9 retains that handle/lock). Reload must not erase this
  * evidence. Historical write/publish errors alone do not make it false. */
 bool ftp_native_storage_safe(void);
+
+/** Read-only application-context UI view of an occupied connection slot.
+ * Copies only public transfer metadata, never credentials or live pointers.
+ * False means this slot is not currently connected; no owner is advanced. */
+typedef struct {
+  uint8_t peer[4];
+  bool authenticated, transferring, uploading;
+  uint64_t bytes;
+  char path[FTP_PATH];
+} FtpClientView;
+bool ftp_server_client_view(unsigned slot, FtpClientView *view);

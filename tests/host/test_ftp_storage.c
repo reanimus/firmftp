@@ -192,6 +192,12 @@ int main(void) {
     next_result = native_errors[i];
     assert(io->poll(s, &result) && result.error == mapped[i]);
   }
+  // A command accepted before relock keeps native write/publication/cleanup
+  // authority. Neither another slot nor later commands inherit that grant.
+  io->write_authorization(s, true);
+  ftp_native_lock_writes();
+  assert(!ftp_native_config()->unlocked && s->write_authorized);
+  assert(!storage[1].write_authorized);
   const FtpOp ops[] = {
       FTP_UPLOAD_CREATE, FTP_UPLOAD_WRITE, FTP_UPLOAD_PUBLISH, FTP_UPLOAD_DROP};
   for (unsigned i = 0; i < 4; ++i) {
@@ -224,6 +230,9 @@ int main(void) {
     assert(!strcmp(s->path, "sdmc:/Shared files/Nested/from"));
     assert(io->poll(s, &result) && !result.error);
   }
+  io->write_authorization(s, false);
+  assert(!s->write_authorized && !ftp_native_config()->unlocked);
+  assert(ftp_upload_native_unlock());
   const char *bad[] = {"sd:/Shared files/Missing/",
                        "sd:/Shared files/File/",
                        "sd:/SHARED~1/Nested/",

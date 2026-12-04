@@ -93,6 +93,22 @@ int main(void) {
   memset(disk[2], 0xc9, 11);
   disk[2][11] = AM_ARC;
   assert(!fMount(FS_DRIVE_SDMC));
+  // Space presentation uses cached allocation counts only. FAT12 has no
+  // FSInfo: the one startup scan establishes the count, then mutations update
+  // it.
+  StorageSpace space;
+  assert(!firmftp_filesystem_space(&space));
+  assert(space.valid == STORAGE_SPACE_TOTAL_VALID && space.total_bytes);
+  u64 free_bytes;
+  assert(!fGetFree(FS_DRIVE_SDMC, &free_bytes));
+  assert(!firmftp_filesystem_space(&space));
+  assert(space.valid == (STORAGE_SPACE_TOTAL_VALID | STORAGE_SPACE_FREE_VALID));
+  assert(space.free_bytes == free_bytes);
+  put("sdmc:/space-test.bin", "one cluster");
+  assert(!firmftp_filesystem_space(&space));
+  assert(space.free_bytes < free_bytes);
+  assert(!fRemove("sdmc:/space-test.bin", false));
+  assert(!firmftp_filesystem_space(&space) && space.free_bytes == free_bytes);
   FILINFO short_info;
   const char *short_path = "sdmc:/╔╔╔╔╔╔╔╔.╔╔╔";
   assert(!fStat(short_path, &short_info) &&

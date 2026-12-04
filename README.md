@@ -7,10 +7,12 @@ TP-Link Omada EAP660 and controlled Raspberry Pi access points. Coverage differs
 by model, security mode and build; see [support and limits](docs/RELEASE.md).
 
 - IPv4 DHCP or manual address settings and passive FTP, with 1–32 configurable sessions (default four).
-- Browse/download, upload/replace, rename/move, delete and create/remove directories; writes require a local X unlock.
+- Browse/download, upload/replace, rename/move, delete and create/remove directories; writes require a local UI unlock.
 - Configurable SD export directory, including `sd:/` for the whole card.
 - Persistent scanning/reconnection and responsive local shutdown.
-- Filtered chronological logs on the top screen; optional bounded rotating SD logs.
+- Matching LVGL screens: connection dashboard below, chronological logs above.
+- Touch/button navigation, connection details and local server controls.
+- Independently filtered display and optional bounded rotating SD logs.
 
 This is a trusted-LAN tool: FTP passwords and data travel unencrypted. It never
 installs firmware, writes NAND, replaces `boot.firm`, or changes the bootloader.
@@ -57,7 +59,7 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
    With mDNS-capable clients, use `firmftp.local` (default port 2121), or set
    `mdns_hostname` in the INI to choose another name. Empty disables discovery.
    See [discovery coverage](docs/NETWORK.md#local-network-discovery).
-5. Press X to unlock writes when enabled in the INI. Press START for safe shutdown.
+5. Select **Allow changes** on the Connect tab to unlock writes when enabled in the INI. Choose **Protect files** to re-lock new changes. Press START for safe shutdown.
 
 The template exports `sd:/ftp/`. Select `export_root=sd:/` to expose the entire SD.
 Known sensitive roots produce a warning and remain allowed. Missing or ambiguous
@@ -67,11 +69,18 @@ commands, path rules, upload completion and cancellation.
 | Control | Action |
 | --- | --- |
 | START | Drain storage, close logs, unmount and power off |
-| B | Stop service for inspection |
-| X | Unlock configured writes while serving; reconnect relocks writes |
-| L+R | Detailed diagnostic snapshot; release/repress, five-second cooldown |
-| Up/Down | Scroll one display row; hold to repeat |
-| Left / Right | Page backward / return to live log |
+| B | Close a dialog; does not stop the server |
+| Allow changes / Protect files (Connect tab) | Unlock or re-lock configured writes; accepted operations finish safely; reconnect relocks writes |
+| L / R | Previous / next tab; simultaneous L+R does nothing |
+| SELECT | Switch D-pad focus between the dashboard and top-screen logs |
+| D-pad, with dashboard focus | Move between controls in the indicated direction; up/down scrolls text |
+| A, with dashboard focus | Activate the selected control; touch also works |
+| Up/Down, with log focus | Scroll one display row; hold to repeat |
+| Left / Right, with log focus | Page backward / return to live log |
+
+Diagnostics is available on the Server tab, with a five-second cooldown.
+Power off (or START) safely closes the service and shuts down; there is no
+separate Stop action.
 
 ## Build and validation
 
@@ -99,3 +108,6 @@ use LF on SD and NVT CRLF/CR-NUL on the wire; SIZE and resume remain binary-only
 File logs preserve UTF-8. `timezone_offset_minutes` converts local FAT timestamps
 to/from UTC; raw RTC UTC synchronization is supplied independently.
 See [FTP behavior](docs/FTP.md) and [configuration](docs/CONFIGURATION.md).
+
+The [connection dashboard guide](docs/INTERFACE.md) describes SELECT focus switching,
+FTP password reveal, touch calibration and the interface ownership model.

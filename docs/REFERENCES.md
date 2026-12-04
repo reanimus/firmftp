@@ -4,7 +4,7 @@ Exact locks and reuse notes are in [dependencies.json](../dependencies.json).
 Pinned submodules and `*.upstream.json` inventories preserve upstream revisions
 and original selected-file hashes. See [dependency preparation](DEPENDENCIES.md). Local libn3ds
 changes are defined by [the current recipe](../libraries/dependencies.json)
-and reproduced by [libn3ds-platform.patch](../patches/libn3ds-platform.patch); builds compile the
+and reproduced by the checked-in [patches](../patches/); builds compile the
 prepared, hash-verified copies without modifying the submodules. Upstream notices and [licenses](../licenses/) are retained.
 The owned ARM9 dispatcher in `source/arm9/ipc_dispatch.c` is adapted from the
 pinned libn3ds `source/arm9/ipc_handler.c` and retains its original notice. The
@@ -27,6 +27,7 @@ platform patch leaves a forwarding entry point in that donor file.
 | godmode9_reference | [f3b9ec7a50b8](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2) | GPL-3.0; adapted AES register sequence, licenses/godmode9.txt |
 | lwip | [a33328d0ee94](https://github.com/lwip-tcpip/lwip/tree/a33328d0ee94ad4d4656dcf80cc60b83cba941e2) | BSD-3-Clause; licenses/lwip.txt |
 | ftpd_reference | [ac23689a0e65](https://github.com/mtheall/ftpd/tree/ac23689a0e65a7b8b7015fbeda380be36070a4f9) | GPL-3.0; reference only, no source copied or linked |
+| LVGL | [v9.6.0 / 80ca777e37a2](https://github.com/lvgl/lvgl/tree/80ca777e37a2b176770726a02e07a6fb79ef0b39) | MIT; bundled Montserrat/FontAwesome fonts retain OFL notices in licenses/ |
 | wpa_supplicant | [4c3c58ba96d2](https://git.w1.fi/hostap.git) | BSD-3-Clause; licenses/wpa_supplicant.txt |
 
 ## Linked and adapted components
@@ -70,6 +71,10 @@ WPA/RSN state machine and reviewed cryptographic processing; bounded native glue
 adapts timers, heap, RNG and NWM keys. TF-PSA-Crypto supplies selected AES/SHA/RNG
 primitives, including SHA-256 for firmware and SAVE integrity. See
 [the supplicant port](WPA-SUPPLICANT.md) for linked files and excluded modes.
+LVGL supplies both screens' software renderer and widgets; its Montserrat
+fonts include upstream FontAwesome symbols. Their MIT/OFL notices are retained
+in the source selection and release bundles. The top log viewer uses an LVGL adapter for the donor
+bitmap font described above, without copying or modifying the font data. See [the interface port](INTERFACE.md).
 The compiler/newlib/libgcc are external toolchain components with their own notices.
 
 The NAND loader adapts GodMode9’s AES register sequence under GPL-3.0 and uses

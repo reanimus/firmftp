@@ -1,0 +1,185 @@
+# Connection dashboard
+
+Both screens use LVGL with a light, rounded 3DS/Wii-inspired presentation.
+The bottom screen presents connection details and controls; the top displays
+chronological logs with filtering, ring scrollback and independent file logging. UI configuration editing is not provided: networking continues to use
+the INI override or saved system profiles.
+
+Connect gives the IPv4 address visual priority, with port, discoverable hostname,
+Wi-Fi network and username in a separate connection card. The bottom tab bar
+stays in one place: Connect, Transfers and Server. Long values are abbreviated
+on the card; Login details provides the full values and export root in a scrolling
+dialog. Show password is an explicit action in that dialog; the revealed password
+is erased on Close, B, tab changes, SELECT, shutdown, disconnection or after 30 seconds.
+Wi-Fi credentials are never supplied to the UI. An empty SSID reads Not selected;
+only the separate status line reports scanning. The connection card omits an
+empty username, while Login details explicitly says Not configured.
+
+When offline, Connect replaces the address/hostname with a short state heading
+and two lines explaining the next step. It retains the selected network, hides
+the unused port/username rows, and keeps Login details accessible. Settings, SD,
+export-folder, saved-network and firmware failures have distinct advice. Retry
+states say that attempts continue automatically; authentication timeouts suggest
+checking settings and signal without claiming that the password is wrong.
+Terminal failures never claim an automatic retry. Shutdown guidance asks the user
+to leave the SD inserted while files close. Server details retains the build,
+stage and numeric result alongside this guidance. These dashboard messages do
+not add entries to the activity log or change retry/storage behavior.
+
+Allow changes is directly accessible on Connect and shows Read only or Changes
+allowed when appropriate. Transfers lists clients and transfer amounts in B, KiB
+or MiB; idle clients do not show a meaningless zero-byte count. Download amounts
+are TCP-acknowledged bytes and upload amounts are received bytes, not a durability
+claim. Long transfer paths are abbreviated; full paths remain in configured logs.
+Server contains state, permissions, a details dialog for root/build/technical
+information, diagnostics and safe power-off controls.
+
+## Controls
+
+Connect, Transfers and Server share a pill-shaped navigation track; a filled
+segment marks the selected tab, separate from the raised action buttons.
+Touch selects tabs and actions. L/R selects the previous/next tab immediately;
+holding a shoulder does not repeat and pressing both together does nothing.
+A tab change closes any dialog, erases a revealed password and returns D-pad
+focus to the dashboard. Each tab remembers its action selection.
+
+The D-pad moves focus spatially among enabled controls in all four directions,
+preferring the same row/column; edges do not wrap. A activates the selected
+control. On Transfers, Up/Down scrolls the list. In dialogs, Up/Down scrolls text
+and Left/Right chooses among the fixed footer buttons; B closes the dialog.
+Holding a direction repeats. Scrolling stops at content boundaries, including
+when all content fits or updates become shorter. Multiple simultaneous directions
+cancel. Selected tabs use a filled blue background; action focus uses an outline.
+
+Close is selected initially in dialogs. Tapping their body or outside does not
+dismiss them or activate controls underneath. Snapshots update existing labels
+without rebuilding the page or resetting focus.
+
+SELECT switches D-pad focus between the dashboard and top-screen log. A touch
+returns focus to the dashboard. Use Allow changes on the Connect tab to unlock
+writes; X has no unlock action. START remains the shutdown shortcut.
+Diagnostics is a Server-tab action with a five-second cooldown; L+R no longer
+triggers it. B never stops service, and there is no separate Stop server action.
+Power off/START drains work, closes files and shuts down safely. Shutdown
+suppresses unlock and diagnostic actions, including competing inputs in one poll.
+The Connect action toggles between Allow changes and Protect files. Protect files
+immediately blocks new mutations across all sessions; accepted uploads and
+metadata operations finish or clean up normally. It does not abort transfers.
+Recovery relocks writes; graphical unlock cannot override the INI.
+
+## Ownership and port
+
+The application supplies bounded, non-secret snapshots; LVGL callbacks return
+requested actions rather than executing storage/network work. The FTP snapshot
+accessor copies public metadata without advancing clients or retaining pointers.
+UI polling occurs in ARM11 application context at most every 33 milliseconds;
+ordinary status is sampled every 250 milliseconds. No UI work runs in IRQ context.
+
+Each display uses its own RGB565 partial draw buffer (24 rows) and a synchronous
+CPU copy into its libn3ds column-oriented framebuffer, followed by explicit cache
+flushing. Touch stays bound to the bottom display. No GPU or graphics DMA is
+introduced. If graphical log initialization fails, the existing top text console
+remains available; exception output continues to use the donor console.
+
+The top viewer names the display threshold in its header, for example
+`Activity Log (Info)`. A separate line shows `Log File Enabled (Debug)`,
+`Log File Disabled`, `Log File Closed` or `Log File Error`; errors take precedence
+over closed status. The header uses Montserrat 16; status and controls use
+Montserrat 10. Live/History is right-aligned in the footer, opposite the legend:
+`L/R: Tabs / D-pad + A: Navigate / SELECT: Logs`, or with log focus,
+`Up/Down: Scroll / Left: Page Up / Right: Follow Live`. Only activity entries
+use monospace text. The viewer borrows the existing 6x10 donor bitmap through
+an LVGL font adapter, retaining exact 66-column ASCII wrapping. Nineteen rows fit
+below the header. The byte ring and row-scroll offset remain in the native logger;
+LVGL copies only the visible page. File-only events do not invalidate that page,
+and disabled file output does not disable display updates. Status-only changes
+(such as file closing) also refresh the header without requiring another event.
+The existing 1,650-byte minimum scrollback remains conservative for this viewport.
+
+The header groups SD used/total capacity (decimal MB/GB/TB), Wi-Fi bars, battery icon
+and percentage, and local 24-hour time on one line at the top right, beside the
+log title. Clock and battery have fixed-width, centered slots (30 and 42
+pixels). Slot boundaries have six-pixel gaps; changing digits, unavailable
+readings or the charging icon cannot move Wi-Fi or storage. Storage stays
+right-anchored beside Wi-Fi. Both capacity values retain one decimal place,
+truncated to avoid overstating space; decimal units keep large cards compact.
+The log title, file status and viewport retain their positions. Wi-Fi has no text
+label: a red X overlays the bars until connected. The RTC is treated as UTC;
+the existing `timezone_offset_minutes` supplies local time, without automatic DST.
+Battery uses the MCU's checked percentage read every five seconds; a failed or
+invalid read shows `--%`, distinct from 0%. While actively charging, the battery-level icon turns green; its shape still
+shows the current level and the percentage keeps its normal color. The checked read of
+MCU register 0x0f bit 4 distinguishes charging from simply attaching a charger
+(bit 3); a failed status read clears the charging indication.
+Charging status is read once initially. Charging-start/stop interrupts then
+trigger a checked status read on the next UI update (normally within 250 ms).
+Only battery percentage is polled every five seconds; that timer does not read
+charging status. A failed status read clears the indication until another event
+or a new boot provides a successful read.
+The donor ISR only marks work pending; the shared MCU dispatcher performs the
+read in application context and preserves other event bits. firmftp reads pad
+and touch directly rather than calling `hidScanInput()`, so telemetry owns the
+two charging bits that the unused donor HID scanner would otherwise consume.
+Coalesced transitions are resolved by reading current status. No IRQ mask or
+handler changes are needed. Register provenance: [GBATEK MCU Power Status Flags](https://problemkaputt.de/gbatek.htm#3dsi2cmcu02h08h0fh27h58h59hstatus).
+An unavailable clock shows `--:--`.
+Wi-Fi bars use validated average beacon RSSI from the existing bounded five-second
+NWM statistics request, with valid receive-packet RSSI also accepted. This works
+without FTP traffic; it does not initiate scans. Four/three/two/one bars mean at
+least -55/-67/-75 dBm/below -75 dBm respectively; these are display thresholds,
+not connection policy. After 15 seconds without a valid sample, connected Wi-Fi
+shows gray bars without an X. Searching, connecting and offline states show gray
+bars with a red X and do not retain old signal strength. Statistics failures
+leave the connection running and disable that optional sampler for the attempt.
+See [target statistics](WEP-NATIVE-ORDER.md#optional-target-statistics) for the
+validated layout and DEBUG snapshot fields used to diagnose unavailable samples.
+
+SD capacity is the mounted filesystem's usable cluster capacity, excluding its
+reserved metadata area. Startup reads only cached geometry and any valid FSInfo
+count. When usage is unknown, ARM9 counts one FAT sector between filesystem
+requests, so startup and network service do not wait for a full scan. Used space
+shows `--` until counting finishes. The FAT16/32 scan adjusts its counted prefix
+when normal file operations allocate or free clusters; remount resets progress.
+A scan I/O error disables optional counting until remount, leaving usage unknown.
+Each step can read one sector and flush the existing dirty FAT window; native
+per-operation disk deadlines still apply. FAT12/exFAT background counting is not
+implemented (the supported SD layout is FAT32).
+
+A DEBUG startup summary separates display/IPC setup, mounting, cached capacity
+lookup, configuration, export-root validation and logging setup. During service,
+at most once every five seconds and only with both storage owners idle, a
+read-only IPC copies cached counts without scanning or disk I/O. FatFs maintains
+the completed count as files/directories allocate and release clusters. No NAND
+capacity or private-volume data is returned.
+
+LVGL and project UI text live in a separately mapped read-only/executable DSP
+section. Constants follow on a page boundary and remain non-executable; the final
+DSP guard page is preserved. ARM11 startup, stacks and network code remain in AXI.
+Newlib/FCRAM supplies allocations; bounded UI snapshots use the existing FCRAM
+workspace. ELF/FIRM checks account for both DSP segments and older rollback images.
+
+Touch uses the donor codec ADC and a bounded SPI path. Calibration comes from the
+16-byte system configuration block 0x00040000 using the existing validated,
+read-only save extractor. A saved-network extraction also supplies calibration;
+with explicit Wi-Fi configuration, a calibration-only read does not parse network
+profiles. Temporary save buffers are erased. Invalid/missing calibration or SPI
+failure disables touch and leaves button operation available. No calibration is
+written to NAND or SD. These newly exercised hardware paths require hardware
+validation; host calibration arithmetic is not evidence of physical accuracy.
+
+## Dependency and validation
+
+LVGL 9.6.0 is pinned under upstream/lvgl. Selected sources and notices are
+reconstructed through the dependency recipes; normal builds remain offline.
+The minimal software renderer excludes OS/GPU backends, demos and image decoders.
+The native archive uses path-preserving objects to avoid source basename collisions.
+LVGL/UI objects disable LTO in both variants so the linker can reliably assign
+them to DSP; the remaining release application retains LTO.
+
+The host suite renders both real displays in memory, checks control routing and
+compares a full-width log row pixel-for-pixel with the donor bitmap. Native logger
+tests cover adjacent wrapped rows, paging, history anchoring, status-only changes
+and disabled file output through the graphical hook. Optional
+PPM output uses synthetic connection values. Touch mapping tests cover bounds,
+malformed calibration and clamping. Build/layout and hardware validation status
+belongs in the active test request; this guide makes no hardware-pass claim.

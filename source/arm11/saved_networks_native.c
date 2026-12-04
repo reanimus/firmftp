@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "types.h"
+#include "touch_native.h"
 #include "saved_networks.h"
 #include "nwm.h"
 #include "ftp_memory.h"
@@ -10,13 +11,12 @@
 static FTP_WORK NwmContent save_info;
 static FTP_WORK char save_key_path[NWM_KEYS_PATH_MAX];
 
-uint32_t saved_networks_load_native(const char *key_path,
-                                    SavedNetworks *out,
-                                    bool (*cancel)(void)) {
-  if (!out) {
-    return NWM_ARGUMENT;
+static uint32_t load_system_config(const char *key_path,
+                                   SavedNetworks *out,
+                                   bool (*cancel)(void)) {
+  if (out) {
+    memset(out, 0, sizeof(*out));
   }
-  memset(out, 0, sizeof(*out));
   if (!key_path || !nwm_key_path_valid(key_path, strlen(key_path))) {
     return NWM_ARGUMENT;
   }
@@ -62,7 +62,11 @@ uint32_t saved_networks_load_native(const char *key_path,
   error = system_save_config(
       allocation, save_info.size, workspace, aligned_size, config, cancel);
   if (!error) {
-    error = saved_networks_parse(config, SYSTEM_CONFIG_SIZE, out);
+    touch_calibration_parse(
+        config, SYSTEM_CONFIG_SIZE, &native_touch_calibration);
+    if (out) {
+      error = saved_networks_parse(config, SYSTEM_CONFIG_SIZE, out);
+    }
   }
 done:;
   uint32_t closed = nwm_request_native(NULL, 0, NULL, 0, NWM_CLOSE, 0, 0, NULL);
@@ -75,8 +79,21 @@ done:;
   }
   wifi_secret_clear(&save_info, sizeof(save_info));
   wifi_secret_clear(save_key_path, sizeof(save_key_path));
-  if (error) {
+  if (error && out) {
     wifi_secret_clear(out, sizeof(*out));
   }
   return error;
+}
+
+uint32_t saved_networks_load_native(const char *key_path,
+                                    SavedNetworks *out,
+                                    bool (*cancel)(void)) {
+  if (!out) {
+    return NWM_ARGUMENT;
+  }
+  return load_system_config(key_path, out, cancel);
+}
+uint32_t touch_calibration_load_native(const char *key_path,
+                                       bool (*cancel)(void)) {
+  return load_system_config(key_path, NULL, cancel);
 }

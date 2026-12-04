@@ -178,7 +178,7 @@ Use the displayed build ID and a fresh report path:
 python3 tools/reliability_client.py --seconds 0 --workers 2 --upload-mode direct --build-id <displayed-build-id> --report local/my-regression/result.json
 ```
 
-Verify the displayed build and press X when prompted. `--seconds 0` completes one
+Verify the displayed build and select Allow changes on the Connect tab when prompted. `--seconds 0` completes one
 round; `60` runs complete rounds for at least a minute; `1800` requests a 30-minute
 soak. Active fixtures stay below 16 MiB. Successful children remove only their
 exact fixtures/empty directories; failures retain evidence. The parent/sentinel
@@ -245,7 +245,7 @@ hashes, and record actual client/version/settings; restore any temporary setting
 
 ## Logging and NAND checks
 
-Log rotation can be tested with a small configured file limit and explicit L+R
+Log rotation can be tested with a small configured file limit and explicit manual diagnostics
 snapshots. No card-fill test or automatic periodic diagnostic spam is needed.
 Use a dedicated request stating the expected file count/size; the current handoff
 may concern another subsystem. [Logging](LOGGING.md) defines filtering, retention,

@@ -93,8 +93,9 @@ def host_commands(cc, out):
     for name,cpu,sources in (
         ('heap-guard','__ARM11__',['tests/host/test_heap_guard.c']),
         ('runtime-native','__ARM11__',['tests/host/test_runtime_native.c']),
+        ('ui-status-native','__ARM11__',['tests/host/test_ui_status_native.c']),
         ('sdio-native','__ARM11__',['tests/host/test_sdio_native.c']),
-        ('saved-networks-native','__ARM11__',['tests/host/test_saved_networks_native.c','source/nwm_keys.c']),
+        ('saved-networks-native','__ARM11__',['tests/host/test_saved_networks_native.c','source/nwm_keys.c','source/touch_input.c']),
         ('nand-disk','__ARM9__',['tests/host/test_nand_disk.c']),
         ('nwm-loader','__ARM11__',['tests/host/test_nwm_loader.c','source/nwm.c','source/nwm_keys.c',
             'source/radio/radio_profile.c','source/radio/firmware_extract.c',
@@ -151,6 +152,15 @@ def host_commands(cc, out):
             "source/network/recovery.c", "tests/host/test_app_radio.c",
             "-o", str(target)])
         commands.append([str(target)])
+    commands.append([*common, 'source/touch_input.c', 'tests/host/test_touch_input.c', '-o', str(out/'test-touch-input')])
+    commands.append([str(out/'test-touch-input')])
+    lvgl_make = (ROOT / 'arm11/lvgl.mk').read_text()
+    lvgl_files = lvgl_make.split('LVGL_FILES :=', 1)[1].split('LVGL_OBJECTS', 1)[0].replace('\\', '').split()
+    commands.append([*common, '-D_POSIX_C_SOURCE=200809L', '-DLV_CONF_INCLUDE_SIMPLE',
+                     '-Ilibraries/lvgl', '-Ilibraries/lvgl/include', '-Ilibraries/lvgl/src',
+                     *['libraries/lvgl/src/' + name for name in lvgl_files],
+                     'source/ui/app_ui.c', 'source/ui/app_ui_log.c', 'tests/host/test_app_ui.c', '-o', str(out/'test-app-ui')])
+    commands.append([str(out/'test-app-ui')])
     # Include native main.c in a host harness so its actual private handoffs are
     # tested. Discard only the unused hardware entry path; referenced native
     # boundaries have explicit shims and all portable security/network code is real.
@@ -207,7 +217,7 @@ def host_commands(cc, out):
     commands.append([str(out/'test-log-native-debug')])
     commands.append([*common,'source/ftp/ftp.c' ,'source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                     'tests/host/ftp_posix.c','-o',str(out/'ftp-posix')])
-    commands.append([*c2x_flags,"-D__ARM9__","-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
+    commands.append([*c2x_flags,"-D__ARM9__","-Iinclude","-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "tests/host/test_fs_handles.c","-o",str(out/'test-fs-handles')])
     commands.append([str(out/'test-fs-handles')])
     commands.append([*c11_flags,"-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/libraries/fatfs/source",
@@ -218,7 +228,11 @@ def host_commands(cc, out):
                     "tests/host/test_fatfs_geometry.c","libraries/libn3ds/libraries/fatfs/source/ff.c",
                     "libraries/libn3ds/libraries/fatfs/source/ffunicode.c","-o",str(out/'test-fatfs-geometry')])
     commands.append([str(out/'test-fatfs-geometry')])
-    commands.append([*c2x_flags,"-D__ARM9__","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
+    commands.append([*c11_flags,"-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/libraries/fatfs/source",
+                    "tests/host/test_fatfs_space.c","libraries/libn3ds/libraries/fatfs/source/ffunicode.c",
+                    "-o",str(out/'test-fatfs-space')])
+    commands.append([str(out/'test-fatfs-space')])
+    commands.append([*c2x_flags,"-D__ARM9__","-Iinclude","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/libraries/fatfs/source",
                     "tests/host/test_file_management_fs.c","libraries/libn3ds/libraries/fatfs/source/ff.c",
                     "libraries/libn3ds/libraries/fatfs/source/ffunicode.c","-o",str(out/'test-file-management-fs')])

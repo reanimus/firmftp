@@ -53,3 +53,5 @@ essential.exefs
 /docs/history/
 /tests/hardware/*
 !/tests/hardware/result-template.txt
+
+/libraries/lvgl/

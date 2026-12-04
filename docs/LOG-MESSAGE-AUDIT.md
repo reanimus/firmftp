@@ -48,7 +48,7 @@ The shared fallback is overridden independently by `log_display_level` and
 `log_file_level`, regardless of INI order. `log_file=0` disables only the file.
 Before valid configuration, the screen starts with INFO; retained early entries
 replay using the file threshold before the display filter prunes them. File-only
-records bypass screen history and redraws. L+R explicitly forces the full snapshot
+records bypass screen history and redraws. The Diagnostics action explicitly forces the full snapshot
 on both enabled outputs without changing their filters. Exit respects each filter.
 No per-packet/chunk/command producer or periodic statistics/snapshot producer is enabled.
 
@@ -67,14 +67,15 @@ The level expression is shown exactly where a template has conditional severity.
 | --- | --- | --- | --- | --- |
 | E01 | `level` | state | `%s (result %lu)` | Explicit level: progress DEBUG, failure ERROR. See state table. No substring classification. [source](../source/arm11/main.c) |
 | E02 | `INFO` | service | `Stopping service` | Once on B/START request. [source](../source/arm11/main.c) |
-| E03 | `unlocked?INFO:WARN` | FTP | `Local write unlock %s (%s uploads)` | X press while the FTP server is running and no stop/shutdown is latched; INFO on accepted unlock, WARN on refusal. [source](../source/arm11/main.c) |
+| E03 | `unlocked?INFO:WARN` | FTP | `Local write unlock %s (%s uploads)` | Allow changes UI action while the FTP server is running and no shutdown is latched; INFO on accepted unlock, WARN on refusal. [source](../source/arm11/main.c) |
+| E03a | INFO | FTP | `File changes locked; active operations may finish` | Protect files UI action while serving and unlocked; new mutations are refused immediately. [source](../source/arm11/main.c) |
 | E04 | `INFO` | network | `Scanning for Wi-Fi networks` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E05 | `INFO` | network | `Connected; FTP service ready at %u.%u.%u.%u:%u` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E06 | `INFO` | network | `Connecting to configured network` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E07 | `DEBUG` | recovery | `Attempt %llu ended: radio %s, scan %s, session %s; served %s, cleanup %s` | DEBUG per completed attempt; high-level outcome is a separate network message. [source](../source/arm11/main.c) |
 | E08 | `INFO` | network | `Starting Wi-Fi` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E09 | `INFO` | FTP | `%s totals: uploads %llu, transfers %llu; written %llu B, synced %llu B, download ACKed %llu B` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/arm11/app_diagnostics.c) |
-| E10 | `DEBUG` | diagnostics | `BEGIN detailed diagnostics: %s` | Snapshot start: manual L+R bypasses filtering; exit respects configured thresholds. [source](../source/arm11/app_diagnostics.c) |
+| E10 | `DEBUG` | diagnostics | `BEGIN detailed diagnostics: %s` | Snapshot start: manual diagnostics bypasses filtering; exit respects configured thresholds. [source](../source/arm11/app_diagnostics.c) |
 | E11 | `WARN` | diagnostics | `Some diagnostic fields could not be formatted` | Firmware hashing failed while formatting a snapshot; remaining details are skipped, but the snapshot is closed normally. [source](../source/arm11/app_diagnostics.c) |
 | E12 | `DEBUG` | diagnostics | `END detailed diagnostics: %s` | Snapshot end; same manual/exit filtering behavior as BEGIN. [source](../source/arm11/app_diagnostics.c) |
 | E13 | `WARN` | logging | `FTP event queue full; %llu event(s) omitted` | Configuration details once at DEBUG; queue overflow WARN when omitted-event count increases. [source](../source/arm11/main.c) |
@@ -166,6 +167,7 @@ filtered. Application names appear once below even if called at multiple sites.
 | S06 | `AUTH / DEVICE ENTROPY` | DEBUG | [source](../source/arm11/app_network.c) |
 | S07 | `PXI` | DEBUG | [source](../source/arm11/main.c) |
 | S08 | `SD MOUNT` | DEBUG | [source](../source/arm11/main.c) |
+| S08a | `SD SPACE` | DEBUG | Startup cached capacity lookup for the graphical status header. [source](../source/arm11/main.c) |
 | S09 | `CONFIG READ` | DEBUG | [source](../source/arm11/main.c) |
 | S10 | `EXPORT ROOT` | DEBUG | [source](../source/arm11/main.c) |
 | S11 | `FTP CONFIG / ROOT` | DEBUG | [source](../source/arm11/main.c) |
@@ -248,7 +250,7 @@ Special negative-test PASS/FAIL states are not ordinary FTP service events.
 ## Full snapshot fields
 
 Every row below is DEBUG, component `details`. Emitted at DEBUG exit or forced
-L+R only, never periodically. Each newline-delimited format is listed separately.
+manual diagnostics only, never periodically. Each newline-delimited format is listed separately.
 Repeated rows: one per SDIO function (max 7), verified blob (max 4), configured
 endpoint, reported channel, retained sanitized AP, or completed recent attempt
 (max 16; three rows per attempt). Nonce/key fields are flags/masks/counters, not
@@ -471,17 +473,21 @@ versions. The legacy no-compatible-AP enum retains its numeric value; its readab
 error is now `NO_COMPATIBLE_AP`. WEP and saved Open profiles bypass the WPA/EAPOL stages.
 
 
-### WEP target statistics
+### Target statistics
 
-DEBUG snapshots/exit diagnostics now include `target_stats` (enabled, pending,
+DEBUG snapshots/exit diagnostics include `target_stats` (enabled, pending,
 disabled, requests, reports, timeouts, send failures, invalid reports, command
 errors/code, report bytes and last report time) and `target_tx_packets` /
 `target_rx_packets` with failures, retries, CRC errors, key misses and decryption
 errors. These are saturating totals per connection attempt from the target's
 interval reports. Zero reports means unavailable telemetry, not zero radio errors.
-WEP-only five-second sampling updates RAM without periodic log output. INFO and
+Five-second sampling on the known NWM profile updates RAM without periodic log output. INFO and
 normal display responsiveness are unchanged. `wifi_profile` now says
 `configured-cipher` instead of incorrectly labeling every mode `cipher4`.
+
+Target statistics DEBUG snapshots also report `beacon_rssi` (raw last report),
+`signal_valid`, `signal_dbm` and `signal_ms` (last accepted sample time). These
+fields diagnose gray UI bars and stale samples; they emit no periodic INFO logs.
 
 ## Known diagnostic-label limitations
 
@@ -509,3 +515,15 @@ The service-end screen uses `Compatible` for AP/security compatibility and
 `Auth` for the authentication result, covering WPA/WPA2, WEP and Open. Neither
 field identifies a protocol or cipher. The INFO `Connecting with ...` event
 reports the configured security mode.
+
+The input adapter emits `Touch unavailable; use buttons` at WARN once when touch
+initialization fails or the active SPI input path fails. This does not stop FTP.
+The dashboard diagnostic button has a five-second cooldown; its snapshot reason is
+`Local controls`. Interface redraws do not generate routine log events.
+
+Successful startup emits one DEBUG `boot` summary after configuration:
+`Startup ms: display_ipc=%lu mount=%lu space=%lu config=%lu root=%lu logging=%lu`.
+Each duration comes from independent monotonic timer reads around the named
+phase; early measurements are retained until the INI establishes sink filters.
+The space phase reads cached geometry/counts only; it does not wait for the
+incremental ARM9 FAT scan. No routine INFO message is added.

@@ -26,6 +26,7 @@
 #include "drivers/prng.h"
 #include "debug.h"
 #include "nwm_native.h"
+#include "storage_space.h"
 
 extern u32 firmftp_set_clock(u32 address);
 
@@ -58,6 +59,9 @@ uint32_t firmftp_ipc_dispatch(uint32_t command, const uint32_t *arguments) {
     case IPC_CMD9_FGETFREE:
       result = fGetFree(ipc_parameter(arguments, command, 0),
                         (u64 *)ipc_buffer_pointer(arguments, 0));
+      break;
+    case IPC_CMD9_FSPACE:
+      result = firmftp_filesystem_space(ipc_buffer_pointer(arguments, 0));
       break;
     case IPC_CMD9_FOPEN:
       result = fOpen((FHandle *)ipc_buffer_pointer(arguments, 1),

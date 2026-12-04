@@ -141,9 +141,9 @@ and authentication cleanup. No PSA handle or context crosses IPC.
 | ARM11 newlib heap | `.newlib_heap`, NOLOAD FCRAM 0x20200000–0x28000000; 126 MiB shared by ordinary/aligned allocations, initialized before constructors |
 | FTP/network workspace | `.ftp_work`, NOLOAD FCRAM 0x20000000–0x20200000 reserved; linker/ELF checked |
 | Screen history / NAND extraction buffers | Standard malloc/aligned_alloc/free from the same newlib heap; screen history 1650 bytes–8 MiB, NAND IPC buffers aligned to 32 bytes |
-| DSP RAM | Read-only constants/unwind tables loaded at 0x1FF00000; 508 KiB usable plus final 4 KiB guard; mapped read-only and non-executable for occupied pages |
+| DSP RAM | UI code followed by page-aligned constants/unwind tables loaded at 0x1FF00000; 508 KiB usable plus final 4 KiB guard; UI code read-only/executable, constants read-only/non-executable |
 | Exception output | ARM11 exception stack 0x18400000–0x18500000 in VRAM; donor fallback vectors |
-| Display | GFX interrupts and VRAM framebuffers; libn3ds Linux 6x10 bitmap, bottom status and top logs |
+| Display | GFX interrupts and VRAM framebuffers; LVGL dashboard and log viewer; top text uses the donor Linux 6x10 glyphs; see [interface ownership](INTERFACE.md) |
 | ARM11 time | Independent private timer, /256 downcounter, accumulated monotonic uptime |
 | ARM9 time | Timer 0 /1024 cascaded into timer 1; donor timer 3 reservation retained |
 | Radio | ARM11 TMIO2 at 0x10122000, programmed I/O, four-bit SDIO at 4.19 MHz |
@@ -169,12 +169,12 @@ it; full bootstrap resets it. Data submission ensures a stream exists and reserv
 setup plus payload credits without recursively polling RX. See
 [stream lifetime](RADIO.md#implicit-best-effort-stream-lifetime).
 
-The FIRM has three load sections: ARM9 AHB, ARM11 AXI, and ARM11 DSP constants.
-`arm11/arm11.ld` places `.rodata` and optional ARM unwind tables in DSP, while
+The FIRM has three load sections: ARM9 AHB, ARM11 AXI, and ARM11 DSP UI code/constants.
+`arm11/arm11.ld` places page-aligned `.ui_text`, `.rodata` and optional ARM unwind tables in DSP, while
 `.text`, `.data`, constructors and `.bss` remain in AXI. The build extracts two
 separate ARM11 binaries and verifies each against its ELF load segments. DSP
 pages containing constants become read-only/execute-never through the existing
-MMU rodata mapping; unused DSP pages retain donor writable/execute-never mapping.
+MMU rodata mapping; UI text has its own read-only/executable mapping and unused DSP pages retain donor writable/execute-never mapping.
 The last DSP page remains unmapped as the stack guard. The last AXI page is
 excluded from the image, preserving donor fallback vectors and temporary
 secondary-core stacks. Debug retains `-O2`, ARM mode, hard-float ABI, stack
@@ -229,7 +229,7 @@ DSP constant placement and the unified FCRAM newlib heap have scoped
 HARDWARE_PASS coverage in debug and release on New 3DS XL: cold launch, NAND
 firmware loading, byte-verified FTP download, display/scrolling, START shutdown
 and normal boot afterward. Debug coverage also includes aligned allocation
-guards and the L+R snapshot; release uses newlib directly. Original-model
+guards and manual diagnostic snapshots; release uses newlib directly. Original-model
 hardware coverage of this layout/allocator remains pending. These smoke checks
 do not establish whole-heap or cache/pressure behavior or resolve the separate
 radio-recovery issue.
@@ -454,8 +454,9 @@ Recovery discards old sockets/listeners, IP state and keys, reloads credentials,
 obtains fresh on-device entropy and relocks writes. Recent diagnostics use a
 16-attempt ring; cumulative 64-bit transfer totals survive its eviction. Healthy
 FTP service/transfers have no total time cap; idle/progress deadlines still apply.
-B stops service. START drains FTP and log work, unmounts and powers off. L+R appends
-best-effort diagnostics; logging settings/allocation are fixed for the boot.
+START drains FTP and log work, unmounts and powers off. The Server-tab Diagnostics
+action appends best-effort diagnostics; there is no separate Stop action.
+Logging settings/allocation are fixed for the boot.
 
 ## Detailed rationale
 
@@ -519,6 +520,37 @@ fixture manifests, memory/auth protocol magic bytes, and WPA handshake message
 numbering remain intact for compatibility or provenance. These are not current
 implementation-layer names. Download fixture manifests use
 `firmftp-read-fixtures-v1`; the read client also accepts the old schema.
+
+## Local write protection
+
+The Connect action toggles local write permission. X has no unlock action.
+Relocking clears the shared configuration's `unlocked` flag immediately, so all
+sessions reject new STOR, MFMT and management commands. Each accepted mutating
+command snapshots authorization through the optional `FtpIo.write_authorization`
+callback. Native storage retains this private per-slot grant while the operation
+waits, writes, syncs, publishes or cleans up after cancellation. It checks the
+configured write permission plus either current unlock or the retained grant.
+The core clears the grant at idle/completion and session initialization; it never
+revokes an accepted job's buffer ownership. RNFR does not grant write authority;
+RNTO is authorized independently. Shutdown retains precedence over UI actions.
+
+## UI storage telemetry
+
+The UI's separate `IPC_CMD9_FSPACE` (`0x4010`) accepts one exactly 32-byte aligned
+output and returns only SD cached cluster capacity/free-space data. ARM9 reads
+the existing FatFs owner in application context; normal PXI output cache handoff
+publishes the snapshot. ARM11 requests it synchronously only during serving when
+FTP and log storage are idle. It performs no disk work and retains no buffers
+after completion. Startup uses this same cached snapshot rather than `FGETFREE`.
+The ARM9 main loop runs one optional FAT16/32 scan step after each dispatcher
+pass. It uses the existing single filesystem owner with IRQs enabled; pending
+commands wait at most the current step (one FAT-sector read plus any dirty-window
+flush, under existing disk deadlines). There is no recursive IPC servicing,
+second thread, retained IPC buffer or NAND scan. Unmount stops scanning; an I/O
+error disables it until remount. FatFs updates the counted prefix through
+`put_fat`, accounting for allocations/deletions between steps, and publishes
+`free_clst` only on completion. Its normal sync path persists FSInfo afterward.
+See [UI status](INTERFACE.md).
 
 ## Private read-only NAND firmware loader
 

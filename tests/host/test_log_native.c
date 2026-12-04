@@ -34,6 +34,21 @@ static size_t written;
 static unsigned log_writes;
 static unsigned ftp_jobs;
 static unsigned draws;
+static unsigned graphical_draws;
+static size_t graphical_rows;
+static bool graphical_history;
+static LogDisplayStatus graphical_status;
+static void graphical_display(const LogDisplayStatus *status,
+                              const char rows[][LOG_COLUMNS + 1],
+                              size_t row_count,
+                              bool history) {
+  assert(rows == (const char (*)[LOG_COLUMNS + 1]) view);
+  assert(row_count <= LOG_ROWS);
+  ++graphical_draws;
+  graphical_rows = row_count;
+  graphical_history = history;
+  graphical_status = *status;
+}
 static PrintConsole bottom, *selected = &bottom;
 static char allocated_history[LOG_SCROLLBACK_MIN];
 static LogFile allocated_file;
@@ -388,6 +403,72 @@ int main(void) {
   assert(scroll == 2); /* Timer wrap. */
   log_native_input(KEY_DRIGHT, KEY_DRIGHT);
   assert(!scroll);
+  // The LVGL viewport changes only page height, not wrapping or ring ownership.
+  log_native_display(graphical_display, 19);
+  old_draws = draws;
+  log_native_tick(0);
+  assert(graphical_draws && graphical_rows == 19 && !graphical_history);
+  assert(draws == old_draws && selected == &bottom);
+  memcpy(saved, view, sizeof(view));
+  log_native_tick(KEY_DUP);
+  assert(scroll == 1 && graphical_history);
+  assert(!memcmp(view[1], saved, 18 * sizeof(view[0])));
+  log_native_tick(KEY_DDOWN);
+  assert(!scroll && !memcmp(view, saved, 19 * sizeof(view[0])));
+  log_native_tick(KEY_DUP);
+  memcpy(saved, view, sizeof(view));
+  event_log(&runtime_log, LOG_INFO, "test", "graphical new tail");
+  clock_ms += 300;
+  log_native_tick(0);
+  assert(!memcmp(view, saved, 19 * sizeof(view[0])));
+  log_native_tick(KEY_DRIGHT);
+  log_native_tick(KEY_DLEFT);
+  assert(scroll == 19);
+  log_native_tick(KEY_DRIGHT);
+  assert(!scroll);
+  // Header-only changes must not need a new ring entry to become visible.
+  uint64_t unchanged_sequence = runtime_log.next;
+  file->enabled = false;
+  clock_ms += 300;
+  log_native_tick(0);
+  assert(runtime_log.next == unchanged_sequence);
+  assert(graphical_status.file_state == LOG_DISPLAY_FILE_DISABLED);
+  uint64_t unchanged_queue = file->queued;
+  unsigned old_graphical_draws = graphical_draws;
+  event_log(&runtime_log, LOG_INFO, "test", "display without file logging");
+  clock_ms += 300;
+  log_native_tick(0);
+  assert(graphical_draws > old_graphical_draws &&
+         file->queued == unchanged_queue);
+  file->enabled = true;
+  bool was_failed = file->failed;
+  bool was_finished = file->finished;
+  LogLevel old_display_level = runtime_log.level;
+  LogLevel old_file_level = runtime_log.file_level;
+  file->failed = false;
+  file->finished = false;
+  event_log_levels(&runtime_log, LOG_WARN, LOG_DEBUG);
+  clock_ms += 300;
+  log_native_tick(0);
+  assert(graphical_status.display_level == LOG_WARN);
+  assert(graphical_status.file_level == LOG_DEBUG);
+  assert(graphical_status.file_state == LOG_DISPLAY_FILE_ENABLED);
+  unchanged_sequence = runtime_log.next;
+  file->finished = true;
+  clock_ms += 300;
+  log_native_tick(0);
+  assert(graphical_status.file_state == LOG_DISPLAY_FILE_CLOSED);
+  file->failed = true;
+  clock_ms += 300;
+  log_native_tick(0);
+  assert(graphical_status.file_state == LOG_DISPLAY_FILE_ERROR);
+  assert(runtime_log.next == unchanged_sequence);
+  file->failed = was_failed;
+  file->finished = was_finished;
+  event_log_levels(&runtime_log, old_display_level, old_file_level);
+  log_native_display(NULL, 0);
+  log_native_tick(0);
+  assert(visible_rows == LOG_ROWS && draws > old_draws);
   // Actual viewer must show manual DEBUG records after they replace every old
   // INFO line. With one-byte enums the old metadata flag silently disappeared.
   event_log_level(&runtime_log, LOG_INFO);

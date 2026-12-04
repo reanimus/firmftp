@@ -177,7 +177,7 @@ def main():
             print('Checking read-only FTP, concurrency and 32 MiB integrity; leave the console serving until completion.',flush=True)
             report=check(host,a.port,user,password,m,test_id=a.test_id)
             save_report(output, report)
-        print(report['result']+'. Report saved. Logging is automatic when enabled. Press B, then START for safe shutdown.')
+        print(report['result']+'. Report saved. Logging is automatic when enabled. Press START for safe shutdown.')
         if report['result']!='PASS':raise SystemExit(1)
     except (OSError,ValueError,getpass.GetPassWarning):p.exit(1,'Client setup failed; check paths, manifest and private input. No secrets printed.\n')
 if __name__=='__main__':raise SystemExit(run_cli(main))

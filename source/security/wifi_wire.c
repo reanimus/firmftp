@@ -273,6 +273,16 @@ static void decode_target_stats(WifiSession *connection,
   stats->rx_decrypt_errors =
       add_counter(stats->rx_decrypt_errors, le32(packet + 0x94));
   stats->last_report_ms = connection->clock_ms;
+  // Signed, little-endian average beacon RSSI in the native 0xd5-byte layout.
+  // Zero/invalid readings remain unavailable, rather than implying full bars.
+  uint16_t raw_signal = le16(packet + 0xcc);
+  int signal = raw_signal < 0x8000 ? raw_signal : (int)raw_signal - 0x10000;
+  stats->beacon_rssi = (int16_t)signal;
+  if (connection->result.associated && signal >= -127 && signal < 0) {
+    connection->result.signal_dbm = (int16_t)signal;
+    connection->result.signal_ms = connection->clock_ms;
+    connection->result.signal_valid = true;
+  }
   ++stats->reports;
 }
 
@@ -437,6 +447,15 @@ WifiSessionError wifi_decode_data(WifiSession *connection,
   }
   if (check) {
     return WIFI_DATA_FORMAT;
+  }
+  // Pinned Calico Ar6kWmiDataHdr: signed RSSI in byte 0, flags in byte 1.
+  // Only validated frames affect the display; missing/zero readings are not
+  // maximum strength. This telemetry never changes security or link policy.
+  int signal_dbm = p[0] < 128 ? p[0] : (int)p[0] - 256;
+  if (connection_result->associated && signal_dbm >= -127 && signal_dbm < 0) {
+    connection_result->signal_dbm = (int16_t)signal_dbm;
+    connection_result->signal_ms = connection->clock_ms;
+    connection_result->signal_valid = true;
   }
   // Shared framing removes only validated minimum Ethernet padding.
   const uint8_t *eth = p + 2;

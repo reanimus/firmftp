@@ -1,8 +1,9 @@
 # Logging
 
-The top screen always shows filtered chronological history. Optional SD logging is
-independent of FTP write authorization. START drains storage and shuts down; L+R
-requests detailed diagnostics. See the [message audit](LOG-MESSAGE-AUDIT.md) for
+The top screen always shows filtered chronological history. SELECT switches D-pad
+focus between log scrolling and the bottom-screen dashboard. Optional SD logging is
+independent of FTP write authorization. START drains storage and shuts down. The Server tab
+provides a Diagnostics action. See the [message audit](LOG-MESSAGE-AUDIT.md) for
 individual templates and [configuration](CONFIGURATION.md) for validation rules.
 
 ```ini
@@ -38,9 +39,9 @@ is read, the small boot history uses INFO; retained boot entries are replayed to
 the file using its threshold before the display filter is applied. Earlier DEBUG
 events that were never retained cannot be recovered retroactively.
 
-L+R deliberately includes full DEBUG detail on screen and in an enabled file even
-at quiet levels, without changing either filter afterward. It requires
-release/repress and a five-second cooldown. Exit diagnostics respect each output's
+The Diagnostics action deliberately includes full DEBUG detail on screen and in
+an enabled file even at quiet levels, without changing either filter afterward. It requires
+a new activation and observes a five-second cooldown. Exit diagnostics respect each output's
 filter: ERROR/WARN add no summary, INFO adds transfer totals, DEBUG adds
 hardware/network/storage counters. For example, an INFO display gets exit totals
 while a DEBUG file also gets detailed counters. A disabled or failed file sink
@@ -51,7 +52,7 @@ Ordinary logs retain backpressure. No separate A-button save file exists.
 Debug builds additionally retain a bounded [radio metadata recorder](RADIO.md#diagnostic-transport-recorder).
 Its `radio trace` DEBUG records precede other details on a recorded terminal
 radio failure, manual snapshot or exit. Automatic failure/exit output respects
-the display and file filters; L+R retains the explicit override described above.
+the display and file filters; manual diagnostics retain the explicit override described above.
 Release compiles this recorder and its buffer out with `FIRMFTP_RADIO_TRACE=0`;
 existing error reporting and other diagnostic counters remain available.
 
@@ -64,7 +65,8 @@ operator; exception handling does not recursively write through a failing SD pat
 
 `log_scrollback_bytes` allocates a byte ring once from FCRAM, including 8-byte
 metadata per newline-delimited entry. Range: 1650–8388608 bytes. The minimum holds
-22 full-width rows of 66 characters plus newline and metadata. Whole oldest entries
+22 full-width rows of 66 characters plus newline and metadata, exceeding the
+LVGL viewer's 19-row page (the fallback text console uses 22 rows). Whole oldest entries
 are evicted until a new entry fits. An entry larger than the ring occupies it alone
 and ends with `[display truncated]`; the next entry evicts it. File output remains
 independent and receives the full formatted text, subject to file errors/retention.
@@ -78,8 +80,12 @@ and exact-capacity reservations alongside the public scrolling/file tests.
 Up/Down move one rendered row, including inside wrapped entries. Holding repeats
 after 400 ms, then every 75 ms. Left pages backward; Right returns live. New records
 preserve the scrolled view until its contents are evicted. Normal refresh is at
-most 4 Hz. The console patch prevents LF/CR at an exact-width boundary from causing
-an extra deferred wrap; scrollback keeps newline delimiters.
+most 4 Hz. LVGL receives separately positioned, clipped 66-column rows, so a full
+row never introduces another wrap. The fallback console patch handles LF/CR at
+an exact-width boundary. Scrollback keeps newline delimiters in either case.
+The matching header shows display/file thresholds, file status and Live/History;
+its control hint follows SELECT focus. File status can refresh without a new log
+entry. The log renderer neither polls storage nor owns another scrollback ring.
 
 ## Rotating files
 

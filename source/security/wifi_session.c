@@ -376,10 +376,9 @@ static WifiSessionError ip_service(WifiSession *connection) {
                     &connection->ip_config)) {
     return NET_IP_INIT;
   }
-  // Scope the new target telemetry to the unresolved WEP path until its native
-  // report layout/behavior has hardware evidence. No periodic log output.
-  connection->result.target_stats.enabled =
-      connection->config->security == WIFI_SECURITY_WEP;
+  // The validated NWM statistics layout also provides beacon RSSI while idle.
+  // Sampling is optional, skips key transactions and cannot stop the session.
+  connection->result.target_stats.enabled = connection->result.profile_known;
   connection->stats_next_ms = milliseconds(connection);
   while (!net_ip_result()->ready) {
     if (net_ip_result()->address_conflict) {

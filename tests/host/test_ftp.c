@@ -25,6 +25,7 @@ typedef struct {
   char data[8192];
   size_t data_n;
   bool block;
+  bool write_authorized;
   bool close_blocked;
   unsigned close_attempts;
   bool short_read;
@@ -39,6 +40,14 @@ typedef struct {
   uint32_t seek_offset;
   unsigned seeks;
 } Fake;
+
+static void authorize(void *ctx, bool allowed) {
+  Fake *s = ctx;
+  if (allowed) {
+    assert(s->c.writes && s->c.unlocked);
+  }
+  s->write_authorized = allowed;
+}
 
 static bool send_control(void *v, const void *p, size_t n) {
   Fake *s = v;
@@ -210,21 +219,17 @@ static void init(Fake *s) {
                      .first = 50010,
                      .last = 50073,
                      .sessions = 4};
-  FtpIo io = {s,
-              s,
-              begin,
-              poll,
-              send_control,
-              send_data,
-              listen_port,
-              unlisten,
-              close_data,
-              NULL,
-              NULL,
-              NULL,
-              NULL,
-              NULL,
-              storage_busy};
+  FtpIo io = {.ctx = s,
+              .fs_ctx = s,
+              .begin = begin,
+              .poll = poll,
+              .control = send_control,
+              .data = send_data,
+              .listen = listen_port,
+              .unlisten = unlisten,
+              .close_data = close_data,
+              .storage_busy = storage_busy,
+              .write_authorization = authorize};
   ftp_init(&s->f, &s->c, &io);
   assert(ftp_accept(&s->f, UINT32_MAX - 100));
   ticks(s, 1);
@@ -712,6 +717,84 @@ static void orderly_quit(void) {
   line(&s, "QUIT\r\n");
   ticks(&s, 5);
   assert(ftp_session_done(&s.f) && strstr(s.wire, "221"));
+}
+
+// Refresh both metadata paths on one live connection as local protection
+// changes. RDO applies differently to deletion, rename and directory children.
+static void permission_fact_tests(void) {
+  const struct {
+    bool directory;
+    bool read_only;
+    const char *unlocked;
+  } cases[] = {{false, false, "dfrw"},
+               {false, true, "fr"},
+               {true, false, "cdeflmp"},
+               {true, true, "ceflmp"}};
+  for (unsigned index = 0; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+    Fake fake;
+    init(&fake);
+    fake.entry.read_only = cases[index].read_only;
+    strcpy(fake.entry.name, "child");
+    for (unsigned phase = 0; phase < 5; ++phase) {
+      // Disabled, locked, unlocked, relocked, then disabled while unlocked.
+      fake.c.writes = phase > 0 && phase < 4;
+      fake.c.unlocked = phase == 2 || phase == 4;
+      const char *permissions = phase == 2               ? cases[index].unlocked
+                                : cases[index].directory ? "el"
+                                                         : "r";
+      char expected[64];
+      snprintf(expected, sizeof(expected), "perm=%s; /child\r\n", permissions);
+      fake.directory = cases[index].directory;
+      fake.n = 0;
+      fake.wire[0] = 0;
+      line(&fake, "MLST /child\r\n");
+      ticks(&fake, 12);
+      assert(strstr(fake.wire, expected));
+      fake.directory = true;  // MLSD stats the parent, then emits the child.
+      fake.entry.directory = cases[index].directory;
+      fake.dir_next = 0;
+      fake.data_n = 0;
+      fake.data[0] = 0;
+      line(&fake, "EPSV\r\n");
+      ftp_connected(&fake.f);
+      line(&fake, "MLSD /\r\n");
+      ticks(&fake, 30);
+      snprintf(expected, sizeof(expected), "perm=%s; child\r\n", permissions);
+      assert(strstr(fake.data, expected));
+      ftp_acked(&fake.f, fake.data_n);
+      ticks(&fake, 8);
+      assert(fake.f.state == FTP_IDLE);
+    }
+    ftp_stop(&fake.f);
+    ticks(&fake, 10);
+  }
+  Fake fake;
+  init(&fake);
+  fake.directory = true;
+  fake.c.writes = fake.c.unlocked = true;
+  line(&fake, "MLST /\r\n");
+  ticks(&fake, 12);
+  assert(strstr(fake.wire, "perm=celmp; /\r\n"));
+  // Every fact plus a maximum-length UTF-8 leaf must fit without truncation.
+  fake.entry.has_time = true;
+  assert(ftp_calendar(2024, 2, 29, 23, 59, 58, &fake.entry.modified));
+  fake.entry.size = UINT32_MAX;
+  for (unsigned index = 0; index < 255; ++index) {
+    memcpy(fake.entry.name + index * 3, "日", 3);
+  }
+  fake.entry.name[765] = 0;
+  ftp_connected(&fake.f);
+  line(&fake, "MLSD /\r\n");
+  ticks(&fake, 30);
+  assert(strstr(fake.data,
+                "type=file;size=4294967295;modify=20240229235958;perm=dfrw; "));
+  assert(strstr(fake.data, fake.entry.name));
+  assert(!strcmp(fake.data + fake.data_n - 2, "\r\n"));
+  ftp_acked(&fake.f, fake.data_n);
+  ticks(&fake, 8);
+  assert(strstr(fake.wire, "226 Transfer complete"));
+  ftp_stop(&fake.f);
+  ticks(&fake, 10);
 }
 
 static void listing_tests(void) {
@@ -1244,7 +1327,55 @@ static void command_token_consumption_tests(void) {
   }
 }
 
+static void metadata_relock_tests(void) {
+  const char *commands[] = {"MKD /new\r\n",
+                            "DELE /file\r\n",
+                            "RMD /dir\r\n",
+                            "MFMT 20261010142330 /file\r\n",
+                            "RNTO /target\r\n"};
+  for (unsigned i = 0; i < sizeof(commands) / sizeof(commands[0]); ++i) {
+    Fake s;
+    init(&s);
+    s.c.writes = s.c.unlocked = true;
+    s.f.io.manage = manage;
+    s.f.io.set_time = set_time;
+    if (i == 4) {
+      line(&s, "RNFR /file\r\n");
+      ticks(&s, 8);
+      assert(s.f.rename_ready);
+    }
+    s.shared_storage_busy = true;
+    line(&s, commands[i]);
+    assert(s.write_authorized && !s.op);
+    s.c.unlocked = false;
+    s.shared_storage_busy = false;
+    ticks(&s, 12);
+    assert(s.f.state == FTP_IDLE && !s.write_authorized);
+    unsigned jobs = s.jobs_started;
+    s.n = 0;
+    s.wire[0] = 0;
+    line(&s, commands[i]);
+    ticks(&s, 12);
+    assert(strstr(s.wire, "550 Writes disabled") && s.jobs_started == jobs);
+  }
+  Fake s;
+  init(&s);
+  s.c.writes = s.c.unlocked = true;
+  s.f.io.manage = manage;
+  line(&s, "RNFR /file\r\n");
+  ticks(&s, 8);
+  assert(s.f.rename_ready && !s.write_authorized);
+  s.c.unlocked = false;
+  unsigned jobs = s.jobs_started;
+  line(&s, "RNTO /target\r\n");
+  ticks(&s, 8);
+  assert(s.jobs_started == jobs && !s.write_authorized);
+  assert(strstr(s.wire, "550 Writes disabled"));
+}
+
 int main(int argc, char **argv) {
+  metadata_relock_tests();
+  permission_fact_tests();
   if (argc == 2 && !strcmp(argv[1], "--parse-public-fixture")) {
     uint8_t data[513];
     size_t n = fread(data, 1, sizeof(data), stdin);

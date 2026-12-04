@@ -112,7 +112,7 @@ def main():
     with report_file(args.report) as output:
         host, user, password = prompt_credentials()
         def unlock():
-            input('Locked checks passed. Press X on the console to unlock writes, then Return: ')
+            input('Locked checks passed. Select Allow changes on the Connect tab, then Return: ')
         report = check(host, args.port, user, password, unlock)
         save_report(output, report)
     print(report['result']+'; result saved. Use START for safe shutdown.')

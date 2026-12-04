@@ -84,12 +84,15 @@ These describe the current product, not a prohibition on requested extensions.
   closed, with no fallback. Every operation stays within the selected root and
   uses the shared path validation and native FAT alias checks.
 - Writes require configuration plus local per-boot unlock; recovery relocks them.
+  Protect files blocks new mutations; accepted operations retain authorization
+  through completion/cleanup. X has no unlock action.
   Replacement is supported. Staged uploads remain the default; direct uploads
   deliberately retain partial destination files for resume across reconnect or
   reboot. Respect the selected mode rather than enforcing the old no-overwrite
   or temporary-only policy. Keep file/ancestor locking and failure semantics.
-- START drains work and powers off; X unlocks configured writes; L+R requests a
-  debounced diagnostic snapshot; B stops service. Top-screen logs remain usable
+- START drains work and powers off; “Allow changes” unlocks configured writes; L/R switch tabs,
+  D-pad navigates controls and B closes dialogs. Diagnostics is a debounced UI
+  action; there is no separate Stop action or L+R shortcut. Top-screen logs remain usable
   with file logging disabled. Display/file thresholds are independent, with
   `log_level` as their fallback. Exit diagnostics respect filters.
 - Treat raw RTC time as UTC and use the configured offset for local FAT timestamps.

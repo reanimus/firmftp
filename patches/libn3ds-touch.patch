@@ -1,0 +1,120 @@
+--- a/source/arm11/drivers/spi.c
++++ b/source/arm11/drivers/spi.c
+@@ -17,6 +17,13 @@
+  */
+ 
+ #include "types.h"
++#include "platform.h"
++#include <string.h>
++
++static bool failed;
++bool NSPI_failed(void) {
++  return failed;
++}
+ #include "mem_map.h"
+ #include "arm11/drivers/spi.h"
+ #include "arm11/drivers/cfg11.h"
+@@ -48,12 +55,24 @@
+ 
+ static inline void nspiWaitBusy(const NspiBus *const nspiBus)
+ {
+-	while(nspiBus->cnt & NSPI_EN);
++  const u32 start = platform_ticks();
++  while (nspiBus->cnt & NSPI_EN) {
++    if ((uint32_t)(platform_ticks() - start) >= 20 * platform_ticks_per_ms()) {
++      failed = true;
++      break;
++    }
++  }
+ }
+ 
+ static inline void nspiWaitFifoBusy(const NspiBus *const nspiBus)
+ {
+-	while(nspiBus->fifo_stat & NSPI_FIFO_BUSY);
++  const u32 start = platform_ticks();
++  while (nspiBus->fifo_stat & NSPI_FIFO_BUSY) {
++    if ((uint32_t)(platform_ticks() - start) >= 20 * platform_ticks_per_ms()) {
++      failed = true;
++      break;
++    }
++  }
+ }
+ 
+ void NSPI_init(void)
+@@ -91,10 +110,15 @@
+ 	nspiBus->autopoll = NSPI_AP_START | apParams;
+ 
+ 	u32 res;
+-	do
++        const u32 started = platform_ticks();
++        do
+ 	{
+-		__wfi();
+-		res = nspiBus->int_stat;
++          if ((uint32_t)(platform_ticks() - started) >=
++              100 * platform_ticks_per_ms()) {
++            failed = true;
++            return false;
++          }
++                res = nspiBus->int_stat;
+ 	} while(!(res & (NSPI_INT_AP_TMOUT | NSPI_INT_AP_MATCH)));
+ 	nspiBus->int_stat = res; // Aknowledge.
+ 
+@@ -104,7 +128,13 @@
+ // Note: Removing the counter check very slightly reduces performance.
+ void NSPI_sendRecv(const SpiDevice dev, const void *in, void *out, const u32 inSize, const u32 outSize)
+ {
+-	NspiBus *const nspiBus = getBusRegs(g_spiDevTable[dev & 0x7Fu].busId);
++  if (out) {
++    memset(out, 0, outSize);
++  }
++  if (failed) {
++    return;
++  }
++        NspiBus *const nspiBus = getBusRegs(g_spiDevTable[dev & 0x7Fu].busId);
+ 	const u32 cntParams = NSPI_EN | g_spiDevTable[dev & 0x7Fu].csClk;
+ 	const u32 *in32 = in;
+ 	u32 *out32 = out;
+@@ -118,12 +148,18 @@
+ 		do
+ 		{
+ 			if((counter & 31) == 0) nspiWaitFifoBusy(nspiBus);
+-			nspiBus->fifo = *in32++;
++                        if (failed) {
++                          return;
++                        }
++                        nspiBus->fifo = *in32++;
+ 			counter += 4;
+ 		} while(counter < inSize);
+ 
+ 		nspiWaitBusy(nspiBus);
+-	}
++                if (failed) {
++                  return;
++                }
++        }
+ 	if(out32)
+ 	{
+ 		nspiBus->blklen = outSize;
+@@ -133,12 +169,18 @@
+ 		do
+ 		{
+ 			if((counter & 31) == 0) nspiWaitFifoBusy(nspiBus);
+-			*out32++ = nspiBus->fifo;
++                        if (failed) {
++                          return;
++                        }
++                        *out32++ = nspiBus->fifo;
+ 			counter += 4;
+ 		} while(counter < outSize);
+ 
+ 		nspiWaitBusy(nspiBus);
+-	}
++                if (failed) {
++                  return;
++                }
++        }
+ 
+ 	if(dev & NSPI_DEV_CS_HIGH) nspiBus->cs = NSPI_CS_HIGH;
+ }
+\ No newline at end of file

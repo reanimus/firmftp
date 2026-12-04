@@ -9,7 +9,10 @@
       "patches": {
         "patches/libn3ds-platform.patch": "73a9ca434a4486de28b0b13dcba0680aa40892f14fb386826ebf2e594295500f",
         "patches/fatfs-r016-patch2.patch": "4e0785ac6f25751ad89d829507c610272add37aadc41a53c619630c83e529eb2",
-        "patches/fatfs-cluster-validation.patch": "be644186d040a61c9fea6cd1fc90ba2b6a72354cf634790bc10847ec45d3ab59"
+        "patches/fatfs-cluster-validation.patch": "be644186d040a61c9fea6cd1fc90ba2b6a72354cf634790bc10847ec45d3ab59",
+        "patches/libn3ds-lvgl.patch": "c5200bd4e8b801d7b0a6d1981da630ca8f79f33ae390a75c5972ec022a3b9a5a",
+        "patches/libn3ds-touch.patch": "41a126e6f849c839d0573602b55f380e7ff8c4a3040f39da29352fb746f98beb",
+        "patches/fatfs-incremental-space.patch": "8b5b8200acaaa5befc27fb3f57a7b4faecaa4ee63275e7155b3a8f3279df3782"
       },
       "patched_files": {
         "include/drivers/pxi.h": "dd254abac91ecc71c07817428a5459dce9e347cc4943748b5728e5d7817ae224",
@@ -21,7 +24,7 @@
         "source/arm11/drivers/gfx.c": "e443c639d659bc5b169b52f9cb6a9748527b936c508acfffb8c55c384a3420a8",
         "source/arm11/drivers/i2c.c": "dfdb553ee3fa6051d71329d36390a25b6d83b42886925002bf2679f417c22021",
         "source/arm11/drivers/mcu.c": "5766179008e1ff61bcb5c7c033d9d4adad2ab2c9595ec8a4ebfeb42bcd65c065",
-        "source/arm11/drivers/mmu.c": "b778e74030fa8d6a186033389c7cf8727d7f5507fe2a4ed4b358673668bb1bf1",
+        "source/arm11/drivers/mmu.c": "841e0509e217d4c25f86d86a79af55356aa74df7cd997b9d5f78a4526b4defa4",
         "source/arm11/drivers/pdn.c": "75b3430a4db6356870c4af6bff5bb913aa9455483626b8736f8ef859ed7650e5",
         "source/arm11/drivers/timer.c": "ddd0fd8e7cc6b6197455891430847b2d1bca1e58b18e1eb17a5fc911753a00e1",
         "source/arm11/ipc_handler.c": "3aaa3fde308a307d0b361f3f0b3b2baccf3f6da0c5528d9dafc3c62670912444",
@@ -37,8 +40,10 @@
         "source/drivers/corelink_dma-330.c": "684b49ea3e05d40c6f1a8e2562933dc36b599040a37bcbdcfba449f35b90b00f",
         "source/drivers/pxi.c": "a8168a07bdcb5bf8bfa9b74dda3d7bf9a230d0b47980345b88bd4d7b9c7f7dfe",
         "source/drivers/tmio.c": "796514ae90b1a48da0bdac946d65d6c6e29598d94647ef1977e92b33548820e4",
-        "libraries/fatfs/source/ff.c": "37e0f86d158d20c6f478c6a4a390f6ab64968d24f620dc847b249313bf92ad24",
-        "source/arm11/fs.c": "b33ade33cc6a78b390005d9ee352a5827ba60ebeaff065d144186d0c04982dd9"
+        "libraries/fatfs/source/ff.c": "0ad900c5823a6dcaa04904ff991f6349beb0c6cda6fb0568690e7504f3691111",
+        "source/arm11/fs.c": "b33ade33cc6a78b390005d9ee352a5827ba60ebeaff065d144186d0c04982dd9",
+        "source/arm11/drivers/spi.c": "90870cdefe6db89baede204f1e1689400485a0fda84f4966c59ffb8e3f5c2d4b",
+        "libraries/fatfs/source/ff.h": "7d1a645ad88bd6cc2361937e0744acaded8fee5f757a69343899e6a6b4a6c02e"
       }
     },
     {
@@ -72,6 +77,14 @@
       "upstream": "upstream/tf-psa-crypto",
       "dependency": "tf_psa_crypto",
       "inventory": "libraries/tf-psa-crypto.upstream.json",
+      "patches": {},
+      "patched_files": {}
+    },
+    {
+      "name": "lvgl",
+      "upstream": "upstream/lvgl",
+      "dependency": "lvgl",
+      "inventory": "libraries/lvgl.upstream.json",
       "patches": {},
       "patched_files": {}
     }

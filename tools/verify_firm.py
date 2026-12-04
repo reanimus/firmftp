@@ -45,6 +45,30 @@ def verify_work_arena(elf, require_heap=False, expected_heap_size=None):
     return found
 
 
+def ui_code_range(elf):
+    """Return the one page-aligned DSP UI section, if present.
+
+    Older bundles have only DSP constants. Do not make the whole DSP region
+    executable merely because a new image contains UI code.
+    """
+    shoff = struct.unpack_from('<I', elf, 32)[0]
+    entsize, count, names = struct.unpack_from('<HHH', elf, 46)
+    if entsize != 40 or names >= count or shoff + count * 40 > len(elf):
+        raise ValueError('Invalid ELF section table')
+    headers = [struct.unpack_from('<10I', elf, shoff + i * 40) for i in range(count)]
+    table = headers[names]
+    strings = elf[table[4]:table[4] + table[5]]
+    result = None
+    for name, typ, flags, address, offset, size, link, info, align, entry in headers:
+        if strings[name:].split(b'\0', 1)[0] != b'.ui_text':
+            continue
+        if (result or typ != 1 or flags != 6 or address != DSP_BASE or
+                not size or size % 4096 or address + size > DSP_LIMIT):
+            raise ValueError('Invalid DSP UI code section')
+        result = (address, size)
+    return result
+
+
 def verify_elf(elf, data, sections, cpu, entry, modern_layout):
     if len(elf) < 52 or elf[:7] != b'\x7fELF\x01\x01\x01':
         raise ValueError('Not little-endian ELF32')
@@ -57,7 +81,9 @@ def verify_elf(elf, data, sections, cpu, entry, modern_layout):
         raise ValueError('ELF CPU/entry/ABI mismatch')
     if entsize != 32 or not count or phoff + count * entsize > len(elf):
         raise ValueError('ELF program headers invalid')
-    # DSP is data only. Heap and workspace must never become FIRM load segments.
+    # DSP may contain a separately protected UI code section.
+    # Heap and workspace must never become FIRM load segments.
+    ui_range = ui_code_range(elf) if cpu == "arm11" else None
     candidates = [(sections[0], 0x080f0000)] if cpu == 'arm9' else [
         (sections[1], AXI_LIMIT if modern_layout else 0x1ffef000)]
     if cpu == 'arm11' and modern_layout:
@@ -78,8 +104,12 @@ def verify_elf(elf, data, sections, cpu, entry, modern_layout):
         section, _ = matching[0]
         base = int(section['address'], 16)
         if base == DSP_BASE:
-            if perm != 4 or memsz != filesz or not filesz:
-                raise ValueError('DSP segment must be read-only initialized data')
+            if memsz != filesz or not filesz or perm not in (4, 5):
+                raise ValueError('Invalid DSP segment permissions or initialization')
+            if perm == 5 and (vaddr, filesz) != ui_range:
+                raise ValueError('DSP executable segment is not the UI code section')
+            if ui_range and perm == 4 and vaddr % 4096:
+                raise ValueError('DSP constants must start on a protected page')
             dsp_found = True
         if any(vaddr < end and vaddr + memsz > begin for begin, end in loaded_ranges):
             raise ValueError('Overlapping ELF load segments')

@@ -29,6 +29,7 @@ typedef struct {
   uint32_t source;
   FtpOp op;
   bool completed;
+  bool write_authorized;
   u32 completion;
 } Storage;
 
@@ -54,6 +55,16 @@ static bool storage_busy(void *ctx) {
 static FTP_WORK char canonical[FTP_PATH];
 static FTP_WORK FtpConfig config;
 static bool workspace_initialized;
+static void write_authorization(void *ctx, bool authorized) {
+  Storage *storage_slot = ctx;
+  if (authorized && (!config.writes || !config.unlocked)) {
+    platform_fault("FTP_WRITE_AUTHORIZATION");
+  }
+  // Private ARM11 state, retained through write/sync/publication/cleanup.
+  // The core clears this only after draining the accepted operation.
+  storage_slot->write_authorized = authorized;
+}
+
 static bool begin(void *ctx, FtpOp op, const char *path) {
   Storage *storage_slot = ctx;
   if (owner) {
@@ -174,8 +185,9 @@ static bool upload(void *ctx,
     return false;
   }
   const char *leaf = strrchr(temp, '/'), *final_leaf = strrchr(path, '/');
-  if (!config.writes || !config.unlocked || !ftp_path("/", path, canonical) ||
-      strcmp(path, canonical) || bytes > FTP_CHUNK ||
+  if (!config.writes || (!config.unlocked && !storage_slot->write_authorized) ||
+      !ftp_path("/", path, canonical) || strcmp(path, canonical) ||
+      bytes > FTP_CHUNK ||
       (!(config.direct_uploads && op == FTP_UPLOAD_WRITE) &&
        (!leaf || !final_leaf || leaf - temp != final_leaf - path ||
         memcmp(temp, path, (size_t)(leaf - temp) + 1) ||
@@ -244,10 +256,10 @@ static bool manage(void *ctx, FtpOp op, const char *from, const char *to) {
     return false;
   }
 
-  if (!config.writes || !config.unlocked || !ftp_path("/", from, canonical) ||
-      strcmp(from, canonical) || !strcmp(from, "/") ||
-      !ftp_path("/", to, canonical) || strcmp(to, canonical) ||
-      !strcmp(to, "/")) {
+  if (!config.writes || (!config.unlocked && !storage_slot->write_authorized) ||
+      !ftp_path("/", from, canonical) || strcmp(from, canonical) ||
+      !strcmp(from, "/") || !ftp_path("/", to, canonical) ||
+      strcmp(to, canonical) || !strcmp(to, "/")) {
     platform_fault("FTP_MANAGE_INVARIANT");
   }
   snprintf(storage_slot->path,
@@ -291,9 +303,9 @@ static bool open_upload(void *ctx, const char *path, uint32_t offset) {
   if (owner) {
     return false;
   }
-  if (!config.writes || !config.unlocked || !config.direct_uploads ||
-      !ftp_path("/", path, canonical) || strcmp(path, canonical) ||
-      !strcmp(path, "/")) {
+  if (!config.writes || (!config.unlocked && !storage_slot->write_authorized) ||
+      !config.direct_uploads || !ftp_path("/", path, canonical) ||
+      strcmp(path, canonical) || !strcmp(path, "/")) {
     platform_fault("FTP_DIRECT_INVARIANT");
   }
   snprintf(storage_slot->path,
@@ -322,9 +334,9 @@ static bool set_time(void *ctx, const char *path, uint32_t timestamp) {
     return false;
   }
 
-  if (!config.writes || !config.unlocked || !timestamp ||
-      !ftp_path("/", path, canonical) || strcmp(path, canonical) ||
-      !strcmp(path, "/")) {
+  if (!config.writes || (!config.unlocked && !storage_slot->write_authorized) ||
+      !timestamp || !ftp_path("/", path, canonical) ||
+      strcmp(path, canonical) || !strcmp(path, "/")) {
     platform_fault("FTP_TIME_INVARIANT");
   }
   snprintf(storage_slot->path,
@@ -559,6 +571,7 @@ bool ftp_native_load(const FtpConfig *settings, bool (*cancel)(void)) {
     ios[i].set_time = set_time;
     ios[i].open_upload = open_upload;
     ios[i].storage_busy = storage_busy;
+    ios[i].write_authorization = write_authorization;
   }
   return true;
 }
@@ -582,6 +595,10 @@ void ftp_native_clear_credentials(void) {
 
 bool ftp_upload_native_unlock(void) {
   return ftp_upload_unlock(&config);
+}
+
+void ftp_native_lock_writes(void) {
+  config.unlocked = false;
 }
 
 bool ftp_native_storage_safe(void) {

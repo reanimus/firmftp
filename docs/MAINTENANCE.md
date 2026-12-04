@@ -8,8 +8,9 @@ separately describe unverified combinations and optional expansion.
 
 [Whole-file response budgets](STORAGE-TIMEOUTS.md) accommodate slow chain
 traversal. Unusual directory/allocation scans and NAND OPEN's additional
-initialization/key-file work remain unmeasured. An incremental FatFs rewrite or
-cross-CPU progress protocol is not currently planned.
+initialization/key-file work remain unmeasured. Free-space telemetry now uses a bounded incremental FAT16/32 scan; other
+whole-file operations remain synchronous. A broader FatFs rewrite or cross-CPU
+progress protocol is not currently planned.
 
 ## Review coverage
 
@@ -25,7 +26,7 @@ Reproduce new findings before changing behavior.
 | FTP cancellation/completion | The listed cases now have host regressions: metadata/MFMT and management acceptance boundaries, staged/direct close failures during ABOR, control loss after storage completion but before 226 delivery, and resume offsets/seek failures/backpressure. Missing download-seek adapters now reject promptly. Preserve the distinction between storage completion and client receipt of its reply in future changes. |
 | FTP resource pressure | Host regressions now cover retained control pbufs at a two-session limit, reset isolation/reuse, idle 421 under send backpressure, over-ACK cleanup, core close retries/timeouts and real lwIP deferred FIN allocation. Null-PCB accepts and unread-input FIN handling are also covered. These are focused ownership checks, not a maximum-session throughput claim. |
 | Security framing/actions | Host regressions cover short/non-Key/oversized EAPOL during serving, subsequent GTK recovery, key callback validation/copy ownership, and per-callback timer gating. The session now delegates malformed EAPOL to the supplicant discard path, checks explicit active stages, and pauses due timers when an earlier callback queues native work. Native debug/release build checks do not establish new hardware coverage. |
-| Native lifecycle | The native application host harness covers stop/shutdown precedence over unlock, reload refusal before config I/O while FTP/log storage is owned, totals across history eviction, and saved WPA2/WEP/Open credentials through scan selection, material, auth and erasure. Stop requests now suppress unlocks; reconnect checks storage ownership before reading the INI. Hardware boundaries are shimmed; this is not new hardware coverage. |
+| Native lifecycle | The native application host harness covers shutdown precedence over unlock, reload refusal before config I/O while FTP/log storage is owned, totals across history eviction, and saved WPA2/WEP/Open credentials through scan selection, material, auth and erasure. Shutdown requests suppress unlocks; reconnect checks storage ownership before reading the INI. Hardware boundaries are shimmed; this is not new hardware coverage. |
 | Radio/NAND | Host regressions cover cancellation/I/O failure at all four HTC FBR accesses, profile-sized synthetic BMI uploads, multi-command mailbox RX/TX and partial failures, and SDIO faults at response/FIFO/data-end/BUSY waits. FBR cancellation now remains cancellation. Private ARM9 dispatch tests cover bounds, read/seek/short-I/O, key-file/device-init failures and close/unmount cleanup; AES hardware and successful physical NAND mounting remain outside these host checks. |
 | Configuration/logging bounds | Host regressions cover all six saved records, maximum SSIDs, paired static addresses, all-zero WEP keys and invalid padding; native save-size limits, aligned allocation, short final reads and erasure; aggregate INI field limits and full-file bounds. Valid INI combinations fit the existing serialization buffers. Impossible log reservations now reject before eviction; existing whole-entry streaming/truncation and scrolling checks remain. All-zero WEP keys remain valid binary keys. |
 

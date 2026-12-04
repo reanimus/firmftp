@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check literal listings in a unique disposable directory; requires local X unlock."""
+"""Check literal listings in a unique disposable directory; requires local UI unlock."""
 import argparse
 import ftplib
 import hashlib
@@ -106,7 +106,7 @@ def main():
         parser.error('Use a valid port and fresh report path')
     with report_file(args.report) as output:
         host, user, password = prompt_credentials()
-        input('Press X to unlock writes, then Return: ')
+        input('Select Allow changes on the Connect tab, then Return: ')
         result = check(host, args.port, user, password)
         save_report(output, result)
     print(result['result'] + '; report saved. Use START for safe shutdown.')

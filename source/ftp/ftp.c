@@ -18,6 +18,15 @@ enum {
   kTemporaryNameAttempts = 16
 };
 
+// RFC 3659 facts are selected independently for each control connection.
+enum {
+  kFactType = 1u << 0,
+  kFactSize = 1u << 1,
+  kFactModify = 1u << 2,
+  kFactPerm = 1u << 3,
+  kDefaultFacts = kFactType | kFactSize | kFactModify | kFactPerm
+};
+
 static FTP_WORK FtpEvent events[FTP_EVENT_CAPACITY];
 // Serialized event-loop polling, never recursively entered. Keep the enlarged
 // directory/result scratch off the 8 KiB ARM11 application stack.
@@ -196,15 +205,22 @@ static bool start_storage_job(FtpSession *session, FtpOp op) {
   return true;
 }
 
+static void write_authorization(FtpSession *session, bool authorized) {
+  if (session->io.write_authorization) {
+    session->io.write_authorization(session->io.fs_ctx, authorized);
+  }
+}
+
 void ftp_init(FtpSession *session,
               const FtpConfig *session_config,
               const FtpIo *io) {
   memset(session, 0, sizeof(*session));
   session->config = session_config;
   session->io = *io;
+  write_authorization(session, false);
   strcpy(session->cwd, "/");
   session->result.running = true;
-  session->facts = 7;
+  session->facts = kDefaultFacts;
 }
 
 bool ftp_accept(FtpSession *session, uint32_t now) {
@@ -322,10 +338,11 @@ static bool dispatch_public_command(FtpSession *session,
     queue_reply(
         session,
         "211-Features\r\n EPSV\r\n PASV\r\n SIZE\r\n REST STREAM\r\n MDTM\r\n "
-        "MFMT\r\n UTF8\r\n MLST Type%s;Size%s;Modify%s;\r\n211 End\r\n",
-        session->facts & 1 ? "*" : "",
-        session->facts & 2 ? "*" : "",
-        session->facts & 4 ? "*" : "");
+        "MFMT\r\n UTF8\r\n MLST Type%s;Size%s;Modify%s;Perm%s;\r\n211 End\r\n",
+        session->facts & kFactType ? "*" : "",
+        session->facts & kFactSize ? "*" : "",
+        session->facts & kFactModify ? "*" : "",
+        session->facts & kFactPerm ? "*" : "");
     return true;
   }
   if (!strcmp(command, "AUTH") || !strcmp(command, "PBSZ") ||
@@ -367,6 +384,7 @@ static void command_set_modified_time(FtpSession *session, char *argument) {
     return;
   }
   close_transfer_sockets(session);
+  write_authorization(session, true);
   session->state = FTP_MFMT;
   return;
 }
@@ -392,11 +410,13 @@ static void command_set_options(FtpSession *session, char *argument) {
       }
       *end = 0;
       if (!strcasecmp(cursor, "Type")) {
-        facts |= 1;
+        facts |= kFactType;
       } else if (!strcasecmp(cursor, "Size")) {
-        facts |= 2;
+        facts |= kFactSize;
       } else if (!strcasecmp(cursor, "Modify")) {
-        facts |= 4;
+        facts |= kFactModify;
+      } else if (!strcasecmp(cursor, "Perm")) {
+        facts |= kFactPerm;
       }
       for (char *q = cursor; *q; ++q) {
         if (!((*q >= 'A' && *q <= 'Z') || (*q >= 'a' && *q <= 'z') ||
@@ -409,10 +429,11 @@ static void command_set_options(FtpSession *session, char *argument) {
     }
     session->facts = facts;
     queue_reply(session,
-                "200 MLST OPTS %s%s%s\r\n",
-                facts & 1 ? "Type;" : "",
-                facts & 2 ? "Size;" : "",
-                facts & 4 ? "Modify;" : "");
+                "200 MLST OPTS %s%s%s%s\r\n",
+                facts & kFactType ? "Type;" : "",
+                facts & kFactSize ? "Size;" : "",
+                facts & kFactModify ? "Modify;" : "",
+                facts & kFactPerm ? "Perm;" : "");
     return;
   }
   queue_reply(session, "501 Unsupported option\r\n");
@@ -509,6 +530,9 @@ static bool dispatch_management_command(FtpSession *session,
       return true;
     }
     close_transfer_sockets(session);
+    if (mutation) {
+      write_authorization(session, true);
+    }
     session->management = mutation;
     session->rename_pending = rnfr;
     session->state = rnfr ? FTP_RENAME_FROM : FTP_MANAGE;
@@ -597,6 +621,9 @@ static void dispatch_path_command(FtpSession *session,
                                         : FTP_TRANSFER_LIST;
     session->offset = (uint32_t)restart;
     session->machine_listing = !strcmp(command, "MLSD");
+    if (upload) {
+      write_authorization(session, true);
+    }
     session->uploading = upload;
     session->upload_eof = false;
     session->temp_owned = false;
@@ -653,6 +680,7 @@ static void dispatch_command(FtpSession *session) {
     queue_reply(session, "450 Operation in progress\r\n");
     return;
   }
+  write_authorization(session, false);
   if (dispatch_public_command(session, command, argument)) {
     return;
   }
@@ -948,27 +976,59 @@ bool ftp_session_done(const FtpSession *session) {
          session->state == FTP_IDLE && !session->storage_pending;
 }
 
+// Permissions describe new commands, not an accepted operation's retained
+// write grant. FAT read-only objects may be renamed but not deleted; directory
+// RDO does not prevent creating children. Locks, nonempty directories and I/O
+// failures remain command-time checks: these facts are advisory, not promises.
+static const char *permission_fact(const FtpSession *session,
+                                   const FtpFsResult *storage_result,
+                                   bool root) {
+  bool writable = session->config->writes && session->config->unlocked;
+  if (storage_result->directory) {
+    if (!writable) {
+      return "el";
+    }
+    if (root) {
+      return "celmp";
+    }
+    return storage_result->read_only ? "ceflmp" : "cdeflmp";
+  }
+  if (!writable) {
+    return "r";
+  }
+  return storage_result->read_only ? "fr" : "dfrw";
+}
+
 static int facts_line(FtpSession *session,
                       const FtpFsResult *storage_result,
                       const char *name,
                       char *out,
                       size_t capacity) {
-  char type[16] = "", size[32] = "", modify[24] = "", stamp[15];
-  if (session->facts & 1) {
+  char type[16] = "", size[32] = "", modify[24] = "", perm[16] = "", stamp[15];
+  if (session->facts & kFactType) {
     snprintf(type,
              sizeof(type),
              "type=%s;",
              storage_result->directory ? "dir" : "file");
   }
-  if ((session->facts & 2) && !storage_result->directory) {
+  if ((session->facts & kFactSize) && !storage_result->directory) {
     snprintf(
         size, sizeof(size), "size=%lu;", (unsigned long)storage_result->size);
   }
-  if ((session->facts & 4) && storage_result->has_time &&
+  if ((session->facts & kFactModify) && storage_result->has_time &&
       ftp_time_text(storage_result->modified, stamp)) {
     snprintf(modify, sizeof(modify), "modify=%s;", stamp);
   }
-  return snprintf(out, capacity, "%s%s%s %s\r\n", type, size, modify, name);
+  if (session->facts & kFactPerm) {
+    // MLST supplies a canonical absolute path; MLSD supplies validated leaves
+    // (never ".", ".." or "/"), so only MLST can describe the export root.
+    snprintf(perm,
+             sizeof(perm),
+             "perm=%s;",
+             permission_fact(session, storage_result, !strcmp(name, "/")));
+  }
+  return snprintf(
+      out, capacity, "%s%s%s%s %s\r\n", type, size, modify, perm, name);
 }
 
 // LIST permissions describe configured application access, not POSIX ownership.
@@ -1764,6 +1824,9 @@ void ftp_tick(FtpSession *session, uint32_t now) {
       complete_storage_job(session, &poll_result);
     }
   }
+  if (session->state == FTP_IDLE && !session->storage_pending) {
+    write_authorization(session, false);
+  }
   if (!session->result.session && !session->storage_pending) {
     if (!session->result.running) {
       session->result.stopped = true;
@@ -1782,6 +1845,9 @@ void ftp_tick(FtpSession *session, uint32_t now) {
   }
   if (session->state == FTP_CLEANUP && !advance_cleanup(session)) {
     return;
+  }
+  if (session->state == FTP_IDLE) {
+    write_authorization(session, false);
   }
   if (session->quit_pending && session->state == FTP_IDLE &&
       !session->reply_length && !session->dead) {

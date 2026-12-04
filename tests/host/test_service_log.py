@@ -31,10 +31,11 @@ const FtpConfig *ftp_native_config(void) {return &config;}
 static EventLog runtime_log;
 static char history[32768],view[22][513];
 static const char *platform_stage;
+static uint32_t ui_stage_result;
 static uint64_t elapsed_ticks;
 static AppLifecycle lifecycle;
 static unsigned platform_ticks_per_ms(void) {return 1;}
-static void ee_printf(const char *format,...) {(void)format;}
+static void status_printf(const char *format,...) {(void)format;}
 ''' + names + stages + callbacks + r'''
 static void reset(LogLevel level) {event_log_init(&runtime_log,0,history,sizeof(history));event_log_level(&runtime_log,level);}
 static bool contains(const char *s) {

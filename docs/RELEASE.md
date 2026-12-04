@@ -10,12 +10,20 @@ pass. Migration validation is complete at that scope; controlled recovery and a
 release-specific hardware run were not repeated. The broader support evidence
 below predates that change; see [crypto validation](CRYPTO.md).
 
+The LVGL dashboard/log viewer, touch input and DSP executable layout are HOST_TESTED and
+BUILD_VERIFIED in debug and release. Scoped debug hardware observations confirm
+navigation, bounded scrolling and populated Wi-Fi signal readings; a verified
+FTP read also passed. Charging indication was observed with a polling delay;
+the interrupt-driven refresh remains HARDWARE_PENDING. These observations do not
+establish signal calibration, all telemetry accuracy or a release-specific UI
+pass. See [interface](INTERFACE.md) and the [hardware handoff](../TEST_REQUEST.md), when a check is requested.
+
 ## Supported configurations
 
 | Area | Tested coverage | Limits |
 | --- | --- | --- |
-| Console and launcher | Original 3DS XL and New 3DS XL, Luma3DS 13.4; direct cold launch, safe shutdown and normal boot afterward | Current DSP/FCRAM layout and allocator have debug/release coverage on New 3DS XL only. Other retail models are unverified. There is no model whitelist; controller/radio/firmware checks still gate initialization. |
-| Runtime and dependencies | Current selected dependencies and extracted application/IPC/filesystem/FTP owners have scoped New 3DS XL debug/release cold-launch, NAND startup, transfer, diagnostics and shutdown coverage | Not a whole-heap/stack stress test, complete security audit or original-model retest. See [dependency assessment](DEPENDENCY-ASSESSMENT.md) and [architecture](ARCHITECTURE.md). |
+| Console and launcher | Original 3DS XL and New 3DS XL, Luma3DS 13.4; direct cold launch, safe shutdown and normal boot afterward | The previous DSP/FCRAM layout and allocator have debug/release coverage on New 3DS XL only. Other retail models are unverified. There is no model whitelist; controller/radio/firmware checks still gate initialization. |
+| Runtime and dependencies | Pre-dashboard selected dependencies and extracted application/IPC/filesystem/FTP owners have scoped New 3DS XL debug/release cold-launch, NAND startup, transfer, diagnostics and shutdown coverage | Not a whole-heap/stack stress test, complete security audit or original-model retest. See [dependency assessment](DEPENDENCY-ASSESSMENT.md) and [architecture](ARCHITECTURE.md). |
 | Main network | TP-Link Omada EAP660, 2.4 GHz WPA2-CCMP on a WPA2/3 mixed SSID; DHCP, sustained transfers and AP-loss recovery | This is WPA2, not WPA3; no throughput or reconnect-time guarantee. |
 | Legacy networks | FreshTomato WPA1/TKIP and WPA1/AES connection and FTP traffic; explicit WEP-128/open-system/key slot 0/static IPv4. Current-pin saved-network tests additionally cover WPA1/AES and WEP-128/DHCP/recovery on Pi APs. | WPA1/TKIP was not retested on the current supplicant pin. Legacy rekey, WPA2/TKIP, WEP-64/152, shared-key authentication and other WEP slots remain unverified. |
 | Firmware loading | NWM v11264 from SD and read-only NAND; boot-initialized keys and explicit key-file loading; New 3DS XL debug/release cold NAND startup | The key-file test does not prove that the file was necessary. Other NWM/crypto variants remain unverified. |

@@ -25,6 +25,7 @@
 #include "error_codes.h"
 #include "fs.h"
 #include "fatfs/source/ff.h"
+#include "storage_space.h"
 #include <string.h>
 #define FS_TRACKED_PATH 1152u
 
@@ -126,6 +127,36 @@ Result fGetFree(FsDrive drive, u64 *const size) {
   }
 
   return res;
+}
+
+void firmftp_filesystem_space_step(void) {
+  FATFS *fs = &filesystem_state.volumes[FS_DRIVE_SDMC];
+  if (fs->fs_type == FS_FAT16 || fs->fs_type == FS_FAT32) {
+    // Optional telemetry. FatFs retains partial progress and disables further
+    // work on error until remount; unknown usage must not stop FTP service.
+    (void)f_getfree_step(fs);
+  }
+}
+
+uint32_t firmftp_filesystem_space(StorageSpace *space) {
+  if (!space) {
+    return RES_INVALID_ARG;
+  }
+  memset(space, 0, sizeof(*space));
+  const FATFS *fs = &filesystem_state.volumes[FS_DRIVE_SDMC];
+  if (!fs->fs_type || fs->n_fatent < 2 || !fs->csize) {
+    return RES_FR_NOT_READY;
+  }
+  uint64_t cluster_bytes = (uint64_t)fs->csize * 512u;
+  space->total_bytes = (uint64_t)(fs->n_fatent - 2) * cluster_bytes;
+  space->valid = STORAGE_SPACE_TOTAL_VALID;
+  // FatFs updates this count as clusters are allocated/freed. An invalid
+  // FSInfo count stays unknown until the incremental scan completes.
+  if (fs->free_clst <= fs->n_fatent - 2) {
+    space->free_bytes = (uint64_t)fs->free_clst * cluster_bytes;
+    space->valid |= STORAGE_SPACE_FREE_VALID;
+  }
+  return RES_OK;
 }
 
 Result fOpen(FHandle *const hOut, const char *const path, u8 mode) {

@@ -16,3 +16,6 @@
 [submodule "upstream/tf-psa-crypto"]
 	path = upstream/tf-psa-crypto
 	url = https://github.com/Mbed-TLS/TF-PSA-Crypto.git
+[submodule "upstream/lvgl"]
+	path = upstream/lvgl
+	url = https://github.com/lvgl/lvgl.git

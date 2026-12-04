@@ -61,6 +61,10 @@ FRESULT f_mount(FATFS *f, const TCHAR *p, BYTE o) {
   return FR_OK;
 }
 
+FRESULT f_getfree_step(FATFS *fs) {
+  (void)fs;
+  return FR_OK;
+}
 FRESULT f_getfree(const TCHAR *p, DWORD *n, FATFS **f) {
   return FR_DENIED;
 }

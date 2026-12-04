@@ -77,7 +77,7 @@ def main():
     previous=json.loads(a.resume_from.read_text()) if a.resume_from else None
     with report_file(a.report) as output:
         host, user, password = prompt_credentials()
-        input('With upload_mode=direct, press X for write unlock, then Return: ')
+        input('With upload_mode=direct, select Allow changes on the Connect tab, then Return: ')
         result = run(host, a.port, user, password, previous)
         save_report(output, result)
     print(result['result']+'; report saved. Use START for safe shutdown.')

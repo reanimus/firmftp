@@ -24,6 +24,9 @@ FTP_WORK EventLog runtime_log;
 static LogFile *file;
 static FTP_WORK char boot_history[LOG_SCROLLBACK_MIN];
 static PrintConsole top;
+static LogDisplay display_rows;
+static unsigned visible_rows = LOG_ROWS;
+static char last_status[96];
 static bool configured;
 static bool service;
 static bool (*pump_ui)(void);
@@ -214,6 +217,17 @@ void log_native_init(bool (*pump)(void)) {
   last_sequence = UINT64_MAX;
 }
 
+void log_native_display(LogDisplay display, unsigned rows) {
+  if (display && (!rows || rows > LOG_ROWS)) {
+    return;
+  }
+  display_rows = display;
+  visible_rows = display ? rows : LOG_ROWS;
+  scroll = 0;
+  last_sequence = UINT64_MAX;
+  redraw = ms() - 250;
+}
+
 static bool drain(void *ctx) {
   (void)ctx;
   uint32_t start = ms();
@@ -389,7 +403,28 @@ void log_native_tick(uint32_t keys) {
   if (!input && (uint32_t)(now - redraw) < 250) {
     return;
   }
-  if (!input && last_sequence == runtime_log.next) {
+  // Supply values separately so graphical presentation need not parse the
+  // fallback console's text. Check configuration before touching the owner.
+  LogDisplayStatus display_status = {
+      .display_level = runtime_log.level,
+      .file_level = runtime_log.file_level,
+      .file_state = !configured      ? LOG_DISPLAY_FILE_DISABLED
+                    : file->failed   ? LOG_DISPLAY_FILE_ERROR
+                    : !file->enabled ? LOG_DISPLAY_FILE_DISABLED
+                    : file->finished ? LOG_DISPLAY_FILE_CLOSED
+                                     : LOG_DISPLAY_FILE_ENABLED};
+  char status[sizeof(last_status)];
+  snprintf(status,
+           sizeof(status),
+           "Display %s | File %s %s",
+           event_log_level_name(runtime_log.level),
+           event_log_level_name(runtime_log.file_level),
+           display_status.file_state == LOG_DISPLAY_FILE_ERROR     ? "FAILED"
+           : display_status.file_state == LOG_DISPLAY_FILE_CLOSED  ? "closed"
+           : display_status.file_state == LOG_DISPLAY_FILE_ENABLED ? "on"
+                                                                   : "off");
+  if (!input && last_sequence == runtime_log.next &&
+      !strcmp(status, last_status)) {
     return;
   }
   size_t total = event_log_rows(&runtime_log, LOG_COLUMNS);
@@ -401,7 +436,7 @@ void log_native_tick(uint32_t keys) {
     scroll += 1;
   }
   if (keys & KEY_DLEFT) {
-    scroll += 22;
+    scroll += visible_rows;
   }
   if (keys & KEY_DDOWN) {
     scroll = scroll ? scroll - 1 : 0;
@@ -409,32 +444,32 @@ void log_native_tick(uint32_t keys) {
   if (keys & KEY_DRIGHT) {
     scroll = 0;
   }
-  size_t maximum = total > 22 ? total - 22 : 0;
+  size_t maximum = total > visible_rows ? total - visible_rows : 0;
   if (scroll > maximum) {
     scroll = maximum;
   }
   redraw = now;
   last_sequence = runtime_log.next;
+  memcpy(last_status, status, sizeof(last_status));
   event_log_view(&runtime_log,
                  scroll,
-                 LOG_ROWS,
+                 visible_rows,
                  LOG_COLUMNS,
                  &view[0][0],
                  LOG_COLUMNS + 1);
+  if (display_rows) {
+    display_rows(&display_status, view, visible_rows, scroll != 0);
+    return;
+  }
   PrintConsole *saved = consoleSelect(&top);
-  ee_printf("\x1b[1;1HDisplay %-5s | File %-5s %-6s | %-7s                 ",
-            event_log_level_name(runtime_log.level),
-            event_log_level_name(runtime_log.file_level),
-            !configured || !file->enabled ? "off"
-            : file->failed                ? "FAILED"
-            : file->finished              ? "closed"
-                                          : "on",
-            scroll ? "history" : "live");
   ee_printf(
-      "\x1b[2;1HUp/down: hold to scroll  Left: page back  Right: live        "
+      "\x1b[1;1H%-45s | %-7s          ", status, scroll ? "history" : "live");
+  ee_printf(
+      "\x1b[2;1HSELECT: log focus  Up/down: scroll  Left: page  Right: live    "
+      "    "
       " ");
   // Explicit positioning redraws all 66 columns without advancing the last row.
-  for (unsigned i = 0; i < 22; ++i) {
+  for (unsigned i = 0; i < visible_rows; ++i) {
     ee_printf("\x1b[%u;1H%s", i + 3, view[i]);
   }
   consoleSelect(saved);

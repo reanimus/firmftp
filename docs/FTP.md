@@ -182,8 +182,13 @@ slash. Staged uploads also need room for their 12-byte temporary leaf within tha
 limit. Invalid/unrepresentable listing names are skipped and counted. File logs
 preserve UTF-8; the bitmap console replaces each non-ASCII byte with `?`. There are no SD symbolic links. See [root configuration](CONFIGURATION.md).
 
-Uploads require authenticated login, `allow_writes=1`, and local X unlock while
-serving. Reconnect relocks all sessions. Existing files may be replaced; directories may not.
+Uploads require authenticated login, `allow_writes=1`, and local UI unlock while
+serving. Connect's Protect files action immediately rejects new mutating commands
+across all sessions. Already accepted operations retain authorization through
+write/sync/close/publication or cancellation cleanup, including jobs waiting for
+another storage owner. RNFR alone does not authorize a later RNTO after relock.
+Allow changes can unlock again without reconnecting; reconnect relocks all
+sessions. Existing files may be replaced; directories may not.
 `upload_mode=staged` is the default, including when omitted. In this mode,
 concurrent uploads publish serially: the last successful completion wins.
 `upload_mode=direct` enables conventional in-place uploads and reboot resume;
@@ -251,12 +256,28 @@ can require increasing the client's timeout before new network data flows.
 counts filesystem-written resume-prefix bytes, including partial failed writes.
 
 FEAT advertises EPSV, PASV, SIZE, REST STREAM, MDTM, MFMT, UTF8 and MLST with
-Type/Size/Modify facts.
+Type/Size/Modify/Perm facts, all enabled by default.
 MLSD lists a directory; MLST describes one path (default current directory).
-`OPTS MLST Type;Size;Modify;` selects facts per session; unknown facts are ignored,
+`OPTS MLST Type;Size;Modify;Perm;` selects facts per session; unknown facts are ignored,
 empty selection is allowed, malformed selection leaves previous settings intact.
 Directory entries omit Size; unavailable times omit Modify. MDTM returns 550 if
 there is no valid timestamp. `OPTS UTF8 ON` succeeds; UTF8 OFF is unsupported.
+
+`Perm` describes the current user's access for new commands. With writes locked
+or disabled, files report `r` (retrieve), directories `el` (enter/list). When
+unlocked, regular files report `dfrw` (delete/rename/retrieve/store), directories
+`cdeflmp` (create files/delete self/enter/rename/list/create directories/delete
+children). The export root reports `celmp`, never deletion or rename of itself.
+FAT read-only files report `fr` when unlocked: rename remains allowed, but delete
+and overwrite do not. Read-only directories omit `d` while retaining access to
+their children. Unsupported append is never advertised.
+
+These [RFC 3659 permissions](https://www.rfc-editor.org/rfc/rfc3659.html#section-7.5.5)
+are advisory. Directory emptiness, active locks, available space and storage errors
+are checked when a command executes; listings do not scan each child directory.
+Refreshing MLST/MLSD reflects Allow changes / Protect files immediately; clients
+may cache previous listings. An accepted operation's retained write grant does
+not affect these facts.
 
 FAT stores local time without a timezone at two-second resolution. The INI's
 `timezone_offset_minutes` (minutes east of UTC, default 0) converts existing FAT
@@ -279,7 +300,7 @@ explicitly because FatFs `f_utime` itself does not enforce sharing locks.
 ## File management and locking
 
 `MKD` (`XMKD`) creates one directory; `DELE` removes a file; `RMD` (`XRMD`) removes
-an empty directory. Every mutation requires login, configured writes and local X
+an empty directory. Every mutation requires login, configured writes and local UI
 unlock. All commands share the canonical path checks and refuse the virtual root.
 There is no server-side recursive deletion. A client can explicitly traverse and
 remove a directory tree within the configured export.

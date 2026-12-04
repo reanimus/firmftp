@@ -90,6 +90,8 @@ typedef struct {
   uint32_t requests, reports, timeouts, send_failures, invalid_reports;
   uint32_t command_errors, last_report_ms;
   uint16_t last_report_bytes;
+  int16_t
+      beacon_rssi;  // Last report's raw average beacon RSSI; zero is unknown.
   uint8_t command_error;
   bool enabled, pending, disabled;
 } WifiTargetStats;
@@ -116,6 +118,10 @@ typedef struct {
   uint16_t selected_frequency;
   uint16_t rsn_capabilities;
   int16_t selected_rssi;
+  // Latest valid beacon-statistics or RX-data signal, not a stale scan peak.
+  int16_t signal_dbm;
+  uint32_t signal_ms;
+  bool signal_valid;
   uint16_t last_command;
   uint16_t last_command_bytes;
   uint16_t last_event;

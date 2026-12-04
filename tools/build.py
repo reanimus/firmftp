@@ -24,7 +24,7 @@ def source_files():
     if (ROOT/'libraries/dependencies.json').is_file():
         from dependencies import prepare
         prepare(ROOT)
-    paths = [ROOT / n for n in ("Makefile", "dependencies.json", "LICENSE.txt", "AGENTS.md", ".gitignore", ".gitattributes", ".gitmodules", ".clang-format", ".clang-format-ignore", "README.md")]
+    paths = [ROOT / "arm11/lvgl.mk"] + [ROOT / n for n in ("Makefile", "dependencies.json", "LICENSE.txt", "AGENTS.md", ".gitignore", ".gitattributes", ".gitmodules", ".clang-format", ".clang-format-ignore", "README.md")]
     for d in ("source", "include", "tools", "config", "libraries", "patches", "tests/host", "licenses", ".github"):
         paths += [p for p in (ROOT/d).rglob("*") if p.is_file() and "__pycache__" not in p.parts
                   and p.suffix != ".pyc" and p.name != ".DS_Store"]

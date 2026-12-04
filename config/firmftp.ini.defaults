@@ -152,7 +152,7 @@
 # max_sessions=4
 
 # Default: 0. Possible values: 0, 1.
-# 0 disables FTP writes. 1 permits writes only after local X unlock each boot;
+# 0 disables FTP writes. 1 permits writes only after local UI unlock each boot;
 # network recovery relocks writes. Applies to uploads and file management.
 # allow_writes=0
 

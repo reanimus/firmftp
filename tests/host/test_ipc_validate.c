@@ -4,6 +4,7 @@
 #include "ipc_timeout.h"
 #include "fs.h"
 #include "nwm.h"
+#include "storage_space.h"
 #include "debug.h"
 #include "drivers/cache.h"
 #include <assert.h>
@@ -33,6 +34,10 @@ Result fUnmount(FsDrive drive) {
   return RES_OK;
 }
 Result fGetFree(FsDrive drive, u64 *const size) {
+  ++storage_calls;
+  return RES_OK;
+}
+uint32_t firmftp_filesystem_space(StorageSpace *space) {
   ++storage_calls;
   return RES_OK;
 }
@@ -238,6 +243,19 @@ static void argument_layout(void) {
 
 int main(void) {
   argument_layout();
+  uint32_t space_words[] = {0x20000100, 32};
+  assert(FIRMFTP_IPC_WORDS(IPC_CMD9_FSPACE) == 2);
+  assert(IPC_handleCmd(IPC_CMD9_FSPACE, space_words) == RES_OK);
+  assert(storage_calls == 1 && flushes == 1 && !invalidations);
+  space_words[0] += 8;
+  rejected(IPC_CMD9_FSPACE, space_words);
+  space_words[0] -= 8;
+  space_words[1] = 31;
+  rejected(IPC_CMD9_FSPACE, space_words);
+  space_words[1] = 64;
+  rejected(IPC_CMD9_FSPACE, space_words);
+  space_words[1] = 32;
+  rejected(IPC_CMD9_FSPACE | IPC_CMD_RESP_FLAG, space_words);
   const uint32_t long_commands[] = {IPC_CMD9_FGETFREE,
                                     IPC_CMD9_FOPEN,
                                     IPC_CMD9_FLSEEK,

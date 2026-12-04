@@ -4,6 +4,7 @@
 | --- | --- |
 | [Setup](../README.md) | Installation, configuration and controls |
 | [Support and release guidance](RELEASE.md) | Tested configurations, limitations and upgrades |
+| [Connection dashboard](INTERFACE.md) | LVGL interface, controls, touch and display ownership |
 | [Configuration](CONFIGURATION.md) | INI settings and defaults |
 | [FTP and storage](FTP.md) | Commands, paths, uploads, locks and client behavior |
 | [Storage timeouts](STORAGE-TIMEOUTS.md) | Operation budgets and coordinated waits |

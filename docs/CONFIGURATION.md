@@ -40,7 +40,7 @@ adapters are not used when decoding the saved NAND profiles.
 | `passive_first` / `passive_last` | Template 50010 / 50073; 1024–65535, ordered, at most 256 ports and enough for max_sessions |
 | `max_sessions` | Template 4; 1–32 |
 | `upload_mode` | `staged` when omitted; `direct` retains partial files for resume but overwrites in place; see [FTP](FTP.md) |
-| `allow_writes` | 0 when omitted; 1 permits local X unlock, not automatic writes |
+| `allow_writes` | 0 when omitted; 1 permits local UI unlock, not automatic writes |
 | `timezone_offset_minutes` | 0; fixed minutes east of UTC, -840 through 840; see clock behavior below |
 | `log_level` | `info`; shared fallback for both outputs: `error`, `warn`, `info`, `debug` |
 | `log_display_level` | Inherits `log_level`; overrides the screen threshold independently of INI order |

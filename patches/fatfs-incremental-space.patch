@@ -1,0 +1,132 @@
+--- a/libraries/fatfs/source/ff.c
++++ b/libraries/fatfs/source/ff.c
+@@ -1325,6 +1325,21 @@
+ /* FAT access - Change value of an FAT entry                             */
+ /*-----------------------------------------------------------------------*/
+ 
++// Maintain the counted prefix when ordinary allocation/deletion changes it.
++// Called with the old entry still in the window, only after move_window succeeds.
++// Changes to unscanned entries need no adjustment; they will be read later.
++static void space_scan_changed(FATFS *fs, DWORD cluster, DWORD before,
++                               DWORD after) {
++  if (fs->space_scan_next >= 2 && fs->space_scan_next < fs->n_fatent &&
++      cluster < fs->space_scan_next) {
++    if (before == 0 && after != 0) {
++      fs->space_scan_free--;
++    } else if (before != 0 && after == 0) {
++      fs->space_scan_free++;
++    }
++  }
++}
++
+ static FRESULT put_fat (	/* FR_OK(0):succeeded, !=0:error */
+ 	FATFS* fs,		/* Corresponding filesystem object */
+ 	DWORD clst,		/* FAT index number (cluster number) to be changed */
+@@ -1355,6 +1370,8 @@
+ 		case FS_FAT16:
+ 			res = move_window(fs, fs->fatbase + (clst / (SS(fs) / 2)));
+ 			if (res != FR_OK) break;
++      space_scan_changed(fs, clst, lda_16(fs->win + clst * 2 % SS(fs)),
++                         (WORD)val);
+ 			sta_16(fs->win + clst * 2 % SS(fs), (WORD)val);	/* Simple WORD array */
+ 			fs->wflag = 1;
+ 			break;
+@@ -1366,6 +1383,9 @@
+ 			res = move_window(fs, fs->fatbase + (clst / (SS(fs) / 4)));
+ 			if (res != FR_OK) break;
+ 			if (!FF_FS_EXFAT || fs->fs_type != FS_EXFAT) {
++        space_scan_changed(fs, clst,
++                           lda_32(fs->win + clst * 4 % SS(fs)) & 0x0FFFFFFF,
++                           val & 0x0FFFFFFF);
+ 				val = (val & 0x0FFFFFFF) | (lda_32(fs->win + clst * 4 % SS(fs)) & 0xF0000000);
+ 			}
+ 			sta_32(fs->win + clst * 4 % SS(fs), val);
+@@ -3592,6 +3612,10 @@
+ 	/* Following code attempts to mount the volume. (find an FAT volume, analyze the BPB and initialize the filesystem object) */
+ 
+ 	fs->fs_type = 0;					/* Invalidate the filesystem object */
++#if !FF_FS_READONLY
++  fs->space_scan_next = 0;
++  fs->space_scan_free = 0;
++#endif
+ 	stat = disk_initialize(fs->pdrv);	/* Initialize the volume hosting physical drive */
+ 	if (stat & STA_NOINIT) { 			/* Check if the initialization succeeded */
+ 		return FR_NOT_READY;			/* Failed to initialize due to no medium or hard error */
+@@ -5119,6 +5143,53 @@
+ /*-----------------------------------------------------------------------*/
+ /* API: Get Number of Free Clusters                                      */
+ /*-----------------------------------------------------------------------*/
++
++// firmftp extension: count one sector without holding the filesystem owner
++// across calls. Only the final count is published to normal FatFs accounting.
++// FAT12/exFAT are deliberately unsupported by this SD telemetry extension.
++FRESULT f_getfree_step(FATFS *fs) {
++  if (!fs || (fs->fs_type != FS_FAT16 && fs->fs_type != FS_FAT32) ||
++      fs->n_fatent < 2) {
++    return FR_INVALID_OBJECT;
++  }
++  if (fs->free_clst <= fs->n_fatent - 2 ||
++      fs->space_scan_next == 0xFFFFFFFF) {
++    return FR_OK;
++  }
++  if (fs->space_scan_next == 0) {
++    fs->space_scan_next = 2;
++    fs->space_scan_free = 0;
++  }
++  const UINT entry_bytes = fs->fs_type == FS_FAT16 ? 2 : 4;
++  const DWORD entries_per_sector = SS(fs) / entry_bytes;
++  const DWORD first = fs->space_scan_next;
++  const LBA_t sector = fs->fatbase + first / entries_per_sector;
++  FRESULT result = move_window(fs, sector);
++  if (result != FR_OK) {
++    fs->space_scan_next = 0xFFFFFFFF;
++    fs->space_scan_free = 0;
++    return result;
++  }
++  DWORD end = first + entries_per_sector - first % entries_per_sector;
++  if (end > fs->n_fatent) {
++    end = fs->n_fatent;
++  }
++  for (DWORD cluster = first; cluster < end; ++cluster) {
++    const BYTE *entry = fs->win + cluster % entries_per_sector * entry_bytes;
++    const DWORD value = entry_bytes == 2 ? lda_16(entry)
++                                        : lda_32(entry) & 0x0FFFFFFF;
++    if (value == 0) {
++      fs->space_scan_free++;
++    }
++  }
++  fs->space_scan_next = end;
++  if (end == fs->n_fatent) {
++    fs->free_clst = fs->space_scan_free;
++    // Persist through the normal sync path, never a separate background sync.
++    fs->fsi_flag |= 1;
++  }
++  return FR_OK;
++}
+ 
+ FRESULT f_getfree (
+ 	const TCHAR* path,	/* Logical drive number */
+--- a/libraries/fatfs/source/ff.h
++++ b/libraries/fatfs/source/ff.h
+@@ -168,6 +168,8 @@
+ #endif
+ #if !FF_FS_READONLY
+ 	DWORD	last_clst;	/* Last allocated cluster (invalid if >=n_fatent) */
++	DWORD space_scan_next; /* Next uncounted cluster; 0 starts, UINT32_MAX disables. */
++	DWORD space_scan_free; /* Free entries strictly before space_scan_next. */
+ 	DWORD	free_clst;	/* Number of free clusters (invalid if >=fs->n_fatent-2) */
+ #endif
+ #if FF_FS_RPATH
+@@ -350,6 +352,12 @@
+ FRESULT f_chdir (const TCHAR* path);								/* Change current directory */
+ FRESULT f_chdrive (const TCHAR* path);								/* Change current drive */
+ FRESULT f_getcwd (TCHAR* buff, UINT len);							/* Get current directory */
++/* firmftp extension: mounted FAT16/32 only, one FAT sector per call.
++ * Call in the same application context as every other FatFs operation.
++ * FR_OK may mean still counting; free_clst remains unknown until complete.
++ * No mount, allocation or explicit sync; move_window may flush dirty metadata.
++ * A failure disables this optional scan until remount. */
++FRESULT f_getfree_step(FATFS *fs);
+ FRESULT f_getfree (const TCHAR* path, DWORD* nclst, FATFS** fatfs);	/* Get number of free clusters on the drive */
+ FRESULT f_getlabel (const TCHAR* path, TCHAR* label, DWORD* vsn);	/* Get volume label */
+ FRESULT f_setlabel (const TCHAR* label);							/* Set volume label */

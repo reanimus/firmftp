@@ -30,8 +30,11 @@ const char *platform_stage;
 static FtpResult test_ftp;
 static FtpConfig native_config;
 static bool storage_safe = true, logger_busy;
+static bool status_refresh_storage;
+static AppUiSystemStatus presented_system_status;
 static FtpIo test_storage;
-static unsigned unlocks, opens, root_loads, saved_loads;
+static unsigned unlocks, locks, opens, root_loads, saved_loads;
+static AppUiAction test_ui_action;
 static unsigned logger_pauses, credential_loads;
 static uint32_t saved_load_error;
 static uint32_t test_clock;
@@ -97,7 +100,12 @@ bool ftp_native_memory(void) {
 }
 bool ftp_upload_native_unlock(void) {
   ++unlocks;
+  native_config.unlocked = true;
   return true;
+}
+void ftp_native_lock_writes(void) {
+  ++locks;
+  native_config.unlocked = false;
 }
 bool ftp_native_load(const FtpConfig *config, bool (*cancel)(void)) {
   ++root_loads;
@@ -187,33 +195,51 @@ static bool all_zero(const void *data, size_t size) {
 }
 static void reset_input(void) {
   test_keys = previous_keys = last_down = 0;
-  exit_requested = stop_requested = stop_notice = false;
-  unlocks = 0;
+  exit_requested = shutdown_notice = false;
+  unlocks = locks = 0;
+  native_config.unlocked = false;
+  test_ui_action = APP_UI_NONE;
   memset(&diagnostic_trigger, 0, sizeof(diagnostic_trigger));
   memset(&test_ftp, 0, sizeof(test_ftp));
 }
 static void input_priority(void) {
   const unsigned stopping[] = {
-      KEY_START, KEY_B, KEY_START | KEY_B, KEY_START | KEY_L | KEY_R};
+      KEY_START, KEY_START | KEY_B, KEY_START | KEY_L | KEY_R};
   for (unsigned i = 0; i < sizeof(stopping) / sizeof(stopping[0]); ++i) {
     reset_input();
     test_ftp.running = true;
     test_keys = stopping[i] | KEY_X;
+    test_ui_action = APP_UI_UNLOCK;
     assert(pump());
     assert(!unlocks);
     if (stopping[i] & KEY_START) {
       assert(!diagnostic_trigger.emitted);
     }
     test_keys = 0;
-    assert(pump());  // Stop remains latched after release.
+    assert(pump());  // Shutdown remains latched after release.
     test_keys = KEY_X;
+    test_ui_action = APP_UI_UNLOCK;
     assert(pump() && !unlocks);
   }
   reset_input();
   test_ftp.running = true;
+  test_keys = KEY_B | KEY_L | KEY_R;
+  assert(!pump() && !exit_requested && !diagnostic_trigger.emitted);
   test_keys = KEY_X;
+  assert(!pump() && !unlocks);  // X has no write-unlock action.
+  assert(!pump() && !unlocks);  // Nor does holding it.
+  test_keys = 0;
+  test_ui_action = APP_UI_UNLOCK;
   assert(!pump() && unlocks == 1);
-  assert(!pump() && unlocks == 1);  // Held X is not another edge.
+  assert(!pump() && unlocks == 1);  // UI actions are consumed once.
+  test_ui_action = APP_UI_LOCK;
+  assert(!pump() && locks == 1 && !native_config.unlocked);
+  assert(!pump() && locks == 1);
+  test_ui_action = APP_UI_UNLOCK;
+  assert(!pump() && unlocks == 2 && native_config.unlocked);
+  reset_input();
+  test_ui_action = APP_UI_UNLOCK;
+  assert(!pump() && !unlocks);  // Not serving: refuse even a queued UI action.
   reset_input();
 }
 static void reload_ownership(void) {
@@ -247,12 +273,9 @@ static void reload_ownership(void) {
     assert(all_zero(io_buffer, sizeof(io_buffer)));
   }
   read_error = close_error = 0;
-  for (unsigned poweroff = 0; poweroff < 2; ++poweroff) {
-    stop_requested = !poweroff;
-    exit_requested = poweroff;
-    unsigned before = opens;
-    assert(!reload_settings() && opens == before);
-  }
+  exit_requested = true;
+  unsigned before_exit = opens;
+  assert(!reload_settings() && opens == before_exit);
   reset_input();
 }
 static void history_accounting(void) {
@@ -571,10 +594,10 @@ static void diagnostic_snapshots(void) {
   assert(strstr(text, "END detailed diagnostics: exit"));
 
   diagnostic_reset(LOG_ERROR, LOG_ERROR);
-  log_diagnostics("L+R buttons", true);
+  log_diagnostics("Local controls", true);
   text = diagnostic_output();
   assert(runtime_log.next &&
-         strstr(text, "END detailed diagnostics: L+R buttons"));
+         strstr(text, "END detailed diagnostics: Local controls"));
   uint64_t queued = diagnostic_file.queued;
   log_diagnostics("exit", false);
   assert(diagnostic_file.queued == queued);  // Forced levels did not persist.
@@ -654,6 +677,128 @@ static void saved_scan_diagnostics(void) {
   assert(!diagnostic_file.queued);
 }
 
+static void ui_telemetry_ownership(void) {
+  graphical_ui = true;
+  exit_requested = false;
+  test_ftp.running = true;
+  storage_safe = true;
+  logger_busy = false;
+  platform_stage = "FTP SERVING";
+  static const WifiLink link = {0};
+  connection.link = &link;
+  connection.result.error = WIFI_OK;
+  connection.result.associated = true;
+  connection.result.signal_valid = true;
+  connection.result.signal_dbm = -61;
+  connection.result.signal_ms = 100;
+  connection.clock_ms = 1000;
+  ui_update();
+  assert(status_refresh_storage);
+  assert(presented_system_status.wifi == APP_UI_WIFI_CONNECTED);
+  assert(presented_system_status.signal_valid &&
+         presented_system_status.signal_dbm == -61);
+  storage_safe = false;
+  ui_update();
+  assert(!status_refresh_storage);
+  storage_safe = true;
+  logger_busy = true;
+  ui_update();
+  assert(!status_refresh_storage);
+  logger_busy = false;
+  connection.clock_ms = 15101;
+  ui_update();
+  assert(!presented_system_status.signal_valid);
+  connection.link = NULL;
+  test_ftp.running = false;
+  platform_stage = "SCAN";
+  ui_update();
+  assert(!status_refresh_storage &&
+         presented_system_status.wifi == APP_UI_WIFI_SEARCHING);
+  platform_stage = "FAIL CONFIG READ";
+  ui_update();
+  assert(presented_system_status.wifi == APP_UI_WIFI_OFFLINE);
+  graphical_ui = false;
+}
+
+static void ui_failure_messages(void) {
+  graphical_ui = true;
+  exit_requested = false;
+  connection.result.error = WIFI_OK;
+  struct {
+    const char *stage;
+    const char *heading;
+    const char *advice;
+  } cases[] = {
+      {"FAIL SD MOUNT", "SD card unavailable", "Power off"},
+      {"FAIL CONFIG READ", "Settings unavailable", "3ds/firmftp/firmftp.ini"},
+      {"FAIL CONFIG", "Check settings", "firmftp.ini"},
+      {"FAIL EXPORT ROOT", "Folder unavailable", "export_root"},
+      {"FAIL RECONNECT ROOT", "Folder unavailable", "already exist"},
+      {"FAIL SYSTEM NETWORKS", "Wi-Fi settings unavailable", "System Settings"},
+      {"FAIL AUTH INPUT", "Wi-Fi setup failed", "Server details"},
+      {"FAIL FW LOAD", "Wi-Fi firmware unavailable", "firmware setup guide"},
+      {"FAIL RECONNECT STORAGE", "Storage unavailable", "START"},
+      {"RADIO SAFE STOP", "Wi-Fi stopped", "Server details"},
+      {"NETWORK SAFE STOP", "Wi-Fi stopped", "Power off fully"},
+  };
+  network.credentials.error = WIFI_CREDENTIAL_ENTROPY;
+  for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    platform_stage = cases[i].stage;
+    // A stale running result must never override a terminal failure.
+    test_ftp.running = true;
+    ui_update();
+    assert(!ui_snapshot.ready && !ui_snapshot.address[0]);
+    assert(!strcmp(ui_snapshot.status, cases[i].heading));
+    assert(strstr(ui_snapshot.guidance, cases[i].advice));
+    assert(!strstr(ui_snapshot.guidance, "Retrying automatically"));
+    assert(strstr(ui_snapshot.details, cases[i].stage));
+    assert(presented_system_status.wifi == APP_UI_WIFI_OFFLINE);
+  }
+  platform_stage = "FAIL AUTH INPUT";
+  network.credentials.error = WIFI_CREDENTIAL_PASSPHRASE;
+  network.settings.wifi.ssid_length = 0;
+  ui_update();
+  assert(strstr(ui_snapshot.guidance, "System Settings"));
+  network.settings.wifi.ssid_length = 1;
+  ui_update();
+  assert(strstr(ui_snapshot.guidance, "firmftp.ini"));
+  network.settings.wifi.ssid_length = 0;
+  test_ftp.running = false;
+  platform_stage = "SEEKING NETWORK";
+  connection.result.error = WIFI_AUTH_TIMEOUT;
+  ui_update();
+  assert(!strcmp(ui_snapshot.status, "Wi-Fi connection failed"));
+  assert(strstr(ui_snapshot.guidance, "Retrying automatically"));
+  assert(!strstr(ui_snapshot.guidance, "password"));
+  connection.result.error = WIFI_DHCP_TIMEOUT;
+  ui_update();
+  assert(!strcmp(ui_snapshot.status, "No network address"));
+  connection.result.error = NET_IP_CONFLICT;
+  ui_update();
+  assert(!strcmp(ui_snapshot.status, "Address already in use"));
+  connection.result.error = WIFI_OK;
+  platform_stage = "DHCP WAIT";
+  ui_update();
+  assert(!strcmp(ui_snapshot.status, "Getting an address..."));
+  platform_stage = "SCAN";
+  ui_update();
+  assert(!strcmp(ui_snapshot.status, "Searching for Wi-Fi..."));
+  platform_stage = "SD SPACE";
+  ui_update();
+  assert(!strcmp(ui_snapshot.status, "Reading SD capacity..."));
+  assert(strstr(ui_snapshot.guidance, "Reading card capacity"));
+  platform_stage = "FAIL CONFIG READ";
+  exit_requested = true;
+  ui_update();
+  assert(!strcmp(ui_snapshot.status, "Shutting down..."));
+  exit_requested = false;
+  test_ftp.running = true;
+  platform_stage = "FTP SERVING";
+  ui_update();
+  assert(ui_snapshot.ready && !strcmp(ui_snapshot.status, "Ready to connect"));
+  graphical_ui = false;
+}
+
 int main(void) {
   static char scrollback[LOG_SCROLLBACK_MIN];
   event_log_init(&runtime_log, 0, scrollback, sizeof(scrollback));
@@ -664,7 +809,66 @@ int main(void) {
   network_configuration_lifetimes();
   diagnostic_snapshots();
   saved_scan_diagnostics();
+  ui_telemetry_ownership();
+  ui_failure_messages();
   puts(
-      "Native lifecycle: stop priority, reload ownership, evicted-history "
+      "Native lifecycle: shutdown priority, reload ownership, evicted-history "
       "totals, saved credential handoff and diagnostic snapshots PASS");
+}
+
+TouchCalibration native_touch_calibration;
+uint32_t touch_calibration_load_native(const char *path, bool (*cancel)(void)) {
+  (void)path;
+  (void)cancel;
+  return 1;
+}
+bool touch_native_init(void) {
+  return false;
+}
+void touch_native_poll(uint32_t ms) {
+  (void)ms;
+}
+bool app_ui_init(AppUiFlush flush, uint32_t (*ms)(void)) {
+  (void)flush;
+  (void)ms;
+  return false;
+}
+void app_ui_present(const AppUiSnapshot *snapshot) {
+  (void)snapshot;
+}
+void app_ui_system_present(const AppUiSystemStatus *status) {
+  presented_system_status = *status;
+}
+void ui_status_native_sample(uint32_t now,
+                             int timezone_minutes,
+                             bool refresh_storage,
+                             AppUiSystemStatus *out) {
+  (void)now;
+  (void)timezone_minutes;
+  status_refresh_storage = refresh_storage;
+  memset(out, 0, sizeof(*out));
+}
+void ui_status_native_prepare_space(void) {
+}
+void app_ui_poll(uint32_t held, uint32_t down, uint32_t ms) {
+  (void)held;
+  (void)down;
+  (void)ms;
+}
+bool app_ui_logs_focused(void) {
+  return true;
+}
+AppUiAction app_ui_action(void) {
+  AppUiAction action = test_ui_action;
+  test_ui_action = APP_UI_NONE;
+  return action;
+}
+void app_ui_password(const char *password) {
+  (void)password;
+}
+
+bool ftp_server_client_view(unsigned slot, FtpClientView *view) {
+  (void)slot;
+  (void)view;
+  return false;
 }

@@ -85,7 +85,7 @@ def main():
     if a.report.exists():p.error('Choose a fresh report destination')
     with report_file(a.report) as output:
         host, user, password = prompt_credentials()
-        input('Press X to unlock writes on the console, then Return: ')
+        input('Select Allow changes on the Connect tab, then Return: ')
         result = check(host, a.port, user, password)
         save_report(output, result)
     detail=''
