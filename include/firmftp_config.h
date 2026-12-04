@@ -7,7 +7,7 @@
 #include "net_config.h"
 #include "settings.h"
 #define FF_CONFIG_MAX SETTINGS_CONFIG_MAX
-// One private SD file; no secrets belong in the public blank template.
+// One optional private SD file; public defaults contain no private secrets.
 typedef struct {
   char nand_keys_path[NWM_KEYS_PATH_MAX];
   WifiConfig wifi;

@@ -12,7 +12,9 @@ static const char initial[] =
     "passive_first=50010\npassive_last=50073\n";
 static char disk_config[SETTINGS_CONFIG_MAX + 1],
     disk_temp[SETTINGS_CONFIG_MAX + 1];
-static bool temporary_exists, backup_exists;
+static bool temporary_exists, backup_exists, missing_config, parent_file;
+static bool arrive_on_publish;
+static unsigned directories;
 static unsigned step, fail_step, close_count, publish_count;
 static bool short_read, short_write;
 static Result failure_result;
@@ -20,9 +22,14 @@ static Result operation(void) {
   return ++step == fail_step ? failure_result : RES_OK;
 }
 Result fStat(const char *path, FILINFO *info) {
-  (void)info;
-  assert(strstr(path, "settings.bak"));
-  return backup_exists ? RES_OK : RES_FR_NO_FILE;
+  if (strstr(path, "settings.bak")) {
+    return !(directories & 2) ? RES_FR_NO_PATH
+           : backup_exists    ? RES_OK
+                              : RES_FR_NO_FILE;
+  }
+  memset(info, 0, sizeof(*info));
+  info->fattrib = parent_file ? 0 : AM_DIR;
+  return RES_OK;
 }
 Result fOpen(FHandle *handle, const char *path, u8 mode) {
   Result result = operation();
@@ -31,6 +38,9 @@ Result fOpen(FHandle *handle, const char *path, u8 mode) {
   }
   if (strstr(path, "firmftp.ini")) {
     assert(mode == (FA_READ | FA_OPEN_EXISTING));
+    if (missing_config) {
+      return (directories & 2) ? RES_FR_NO_FILE : RES_FR_NO_PATH;
+    }
     *handle = 1;
   } else {
     assert(strstr(path, "settings.tmp") && mode == (FA_WRITE | FA_CREATE_NEW));
@@ -88,7 +98,38 @@ Result fReplace(const char *temporary,
   }
   return result;
 }
+Result fMkdir(const char *path) {
+  Result result = operation();
+  if (result) {
+    return result;
+  }
+  unsigned bit = !strcmp(path, "sdmc:/3ds") ? 1 : 2;
+  if (directories & bit) {
+    return RES_FR_EXIST;
+  }
+  directories |= bit;
+  return RES_OK;
+}
+Result fRename(const char *source, const char *destination) {
+  assert(strstr(source, "settings.tmp") && strstr(destination, "firmftp.ini"));
+  ++publish_count;
+  Result result = operation();
+  if (arrive_on_publish) {
+    missing_config = false;
+    strcpy(disk_config, "foreign arrival");
+  }
+  if (!result && !missing_config) {
+    result = RES_FR_EXIST;
+  }
+  if (!result) {
+    strcpy(disk_config, disk_temp);
+    temporary_exists = missing_config = false;
+  }
+  return result;
+}
 static void reset(void) {
+  directories = 3;
+  missing_config = parent_file = arrive_on_publish = false;
   strcpy(disk_config, initial);
   memset(disk_temp, 0, sizeof(disk_temp));
   temporary_exists = backup_exists = short_read = short_write = false;
@@ -167,6 +208,39 @@ int main(void) {
   reset();
   request.login.password[0] = '\n';
   assert(settings_save_native(&request) == RES_INVALID_ARG && !step);
+  // First save creates only the two application directories and publishes a
+  // fully synchronized new INI; no existing configuration is needed.
+  request.login = (SettingsLogin){0};
+  reset();
+  directories = 0;
+  missing_config = true;
+  assert(!settings_save_native(&request));
+  assert(directories == 3 && !missing_config && close_count == 1);
+  assert(strstr(disk_config, "username=root\n") &&
+         strstr(disk_config, "password=alpine\n"));
+  operations = step;
+  for (unsigned failure = 1; failure <= operations; ++failure) {
+    reset();
+    missing_config = true;
+    directories = 0;
+    fail_step = failure;
+    assert(settings_save_native(&request));
+    assert(missing_config && !strcmp(disk_config, initial));
+  }
+  reset();
+  missing_config = parent_file = true;
+  assert(settings_save_native(&request) == RES_FR_DENIED && !publish_count);
+  reset();
+  missing_config = arrive_on_publish = true;
+  assert(settings_save_native(&request) == RES_FR_EXIST);
+  assert(!strcmp(disk_config, "foreign arrival") && temporary_exists);
+  reset();
+  missing_config = true;
+  request.login =
+      (SettingsLogin){.fields = SETTINGS_PASSWORD, .password = "chosen"};
+  assert(!settings_save_native(&request));
+  assert(strstr(disk_config, "username=root\n") &&
+         strstr(disk_config, "password=chosen\n"));
   puts(
       "Settings storage: short IO, write/sync/close/publication errors, "
       "collision refusal PASS");

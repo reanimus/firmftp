@@ -18,6 +18,8 @@ release UI was reported to look good by the operator. No additional cold-launch
 or settings-persistence scope is inferred. Manual NIST time sync has a
 HARDWARE_PASS based on operator feedback; reboot persistence and network-failure
 behavior are not separately hardware-confirmed.
+Missing-INI startup with public defaults and first-save creation are
+HARDWARE_PENDING. Version-tag release publishing awaits its first tagged run.
 It is usable on the documented hardware; no public release has been published.
 
 - [Support and limitations](RELEASE.md): tested configurations and coverage gaps.

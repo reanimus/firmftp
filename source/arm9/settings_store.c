@@ -17,6 +17,18 @@ static void erase(void *buffer, size_t size) {
   }
 }
 
+static Result ensure_directory(const char *path) {
+  Result result = fMkdir(path);
+  if (result == RES_FR_EXIST) {
+    FILINFO info;
+    result = fStat(path, &info);
+    if (!result && !(info.fattrib & AM_DIR)) {
+      result = RES_FR_DENIED;
+    }
+  }
+  return result;
+}
+
 uint32_t settings_save_native(const SettingsRequest *request) {
   if (!request || !settings_values_valid(&request->values) ||
       !settings_ports_valid(&request->values) ||
@@ -25,26 +37,34 @@ uint32_t settings_save_native(const SettingsRequest *request) {
   }
   FILINFO info;
   Result result = fStat(backup_path, &info);
-  if (result != RES_FR_NO_FILE) {
+  if (result != RES_FR_NO_FILE && result != RES_FR_NO_PATH) {
     return result ? result : RES_FR_EXIST;
   }
   FHandle handle;
   result = fOpen(&handle, config_path, FA_READ | FA_OPEN_EXISTING);
-  if (result) {
-    return result;
-  }
-  uint32_t size = fSize(handle), received = 0;
-  if (!size || size > sizeof(original)) {
-    result = RES_INVALID_ARG;
-  } else {
-    result = fRead(handle, original, size, &received);
-    if (!result && received != size) {
-      result = RES_FR_DISK_ERR;
+  bool creating = result == RES_FR_NO_FILE || result == RES_FR_NO_PATH;
+  uint32_t size = 0, received = 0;
+  Result closed = RES_OK;
+  if (creating) {
+    size = settings_default_config(original, sizeof(original));
+    result = size ? ensure_directory("sdmc:/3ds") : RES_INVALID_ARG;
+    if (!result) {
+      result = ensure_directory("sdmc:/3ds/firmftp");
     }
-  }
-  Result closed = fClose(handle);
-  if (!result) {
-    result = closed;
+  } else if (!result) {
+    size = fSize(handle);
+    if (!size || size > sizeof(original)) {
+      result = RES_INVALID_ARG;
+    } else {
+      result = fRead(handle, original, size, &received);
+      if (!result && received != size) {
+        result = RES_FR_DISK_ERR;
+      }
+    }
+    closed = fClose(handle);
+    if (!result) {
+      result = closed;
+    }
   }
   size_t bytes = 0;
   if (!result && !settings_rewrite_login(original,
@@ -76,7 +96,8 @@ uint32_t settings_save_native(const SettingsRequest *request) {
       if (!result) {
         // Shared publication checks honor FTP file/ancestor locks. On an
         // ambiguous failure retain the temporary/backup for manual recovery.
-        result = fReplace(temporary_path, config_path, backup_path);
+        result = creating ? fRename(temporary_path, config_path)
+                          : fReplace(temporary_path, config_path, backup_path);
         if (result == RES_FR_LOCKED) {
           // A pre-existing reader/writer prevents the first rename. No other
           // command can create a lock during this serialized transaction.

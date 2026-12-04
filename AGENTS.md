@@ -51,7 +51,7 @@ current subsystem guide rather than accumulating a chronological diary here.
 | Build/layout | `Makefile`, `arm9/`, `arm11/`, `tools/build.py`, `tools/verify_firm.py` | CPU builds, linker layout, input identity and FIRM validation |
 | Host tests | `tests/host/`, `tools/test_host.py` | Sanitizers, fake devices/filesystems, actual protocol core and tool tests |
 | Hardware tooling | `tools/prepare_sd.py`, `tools/reliability_client.py`, other `tools/*client.py` | Verified deployment and scoped client checks; use each tool's `--help` |
-| Public configuration | `config/firmftp.ini`, `tools/firmftp_config.py` | Blank safe template and host-side validation/provisioning |
+| Public configuration | `config/firmftp.ini`, `tools/firmftp_config.py` | Public defaults template and host-side validation/provisioning |
 | Dependency preparation | `upstream/`, `libraries/dependencies.json`, `tools/dependencies.py`, `patches/` | Pinned submodules, selected sources and reproducible local patches |
 
 `include/` holds cross-layer contracts. `tests/host/ftp_posix.c` adapts the actual
@@ -73,8 +73,10 @@ These describe the current product, not a prohibition on requested extensions.
   network loss both retry until recovery or local cancellation. Individual
   operations retain deadlines. Unsafe teardown and unsupported hardware/firmware
   stop visibly rather than retrying speculative operations.
-- The single runtime INI is `sd:/3ds/firmftp/firmftp.ini`. Defaults come from the
-  public template. Keep native parsing, host validation, examples and tests in
+- The optional runtime INI is `sd:/3ds/firmftp/firmftp.ini`. An absent file uses
+  public root/alpine credentials, protected writes, and saved NAND networks.
+  Existing malformed/unreadable files still fail; local Save creates a missing INI.
+  Defaults agree with the public template. Keep native parsing, host validation, examples and tests in
   agreement when adding a setting; preserve intentional legacy aliases.
 - FTP supports configurable parallel sessions, binary/ASCII transfers, resume,
   metadata/listings and file management. Each session has one outstanding

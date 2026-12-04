@@ -6,8 +6,11 @@
 # This annotated reference exceeds the runtime INI's 1536-byte size limit.
 # Copy only the settings you need; do not rename this entire file to firmftp.ini.
 #
+# If firmftp.ini itself is absent, built-in defaults use root/alpine, NAND
+# networks/firmware, protected writes, and the template preferences. Save
+# settings creates the file. Existing invalid/unreadable files fail visibly.
 # "Default" means the value used when a setting is absent. "Required" means
-# there is no runtime default; "Template" identifies the supplied starter value.
+# the field is required in an explicit INI; "Template" identifies the supplied starter value.
 # <required>, <optional> and <log_level> are explanations, not literal values.
 #
 # Syntax: key=value; no sections, quotes, escapes or inline comments.
@@ -132,13 +135,14 @@
 # The other required FTP configuration fields are still required in memory mode.
 # mode=ftp
 
-# Required; no default. Possible values: 1-32 printable ASCII characters,
-# excluding colon (:). No compiled-in account or anonymous-access setting.
-# username=<required>
+# Required in an explicit INI. No-file/template value: root.
+# Possible values: 1-32 printable ASCII characters, excluding colon (:).
+# username=root
 
-# Required; no default. Possible values: 1-64 printable ASCII characters.
+# Required in an explicit INI. No-file/template value: alpine.
+# Possible values: 1-64 printable ASCII characters.
 # Spaces, #, = and colon are literal. Ordinary FTP sends credentials in plaintext.
-# password=<required>
+# password=alpine
 
 # Required. Possible values: integer 1024-65535. Template: 2121.
 # The control port must not fall within passive_first through passive_last.

@@ -500,6 +500,6 @@ class UnifiedConfig(unittest.TestCase):
     def test_public_template_and_source_exclusion(self):
         import build
         self.assertEqual((ROOT/'config/firmftp.ini').read_text(),cfg.DEFAULTS)
-        self.assertFalse(self.target(cfg.DEFAULTS.encode()))
+        self.assertTrue(self.target(cfg.DEFAULTS.encode()))
         (self.root/'source').mkdir();(self.root/'source/firmftp.ini').write_text('private sentinel')
         with patch.object(build,'ROOT',self.root),self.assertRaisesRegex(RuntimeError,'Private console inputs'):build.source_files()

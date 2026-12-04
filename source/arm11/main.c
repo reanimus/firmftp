@@ -943,11 +943,19 @@ static void radio_continue(const SdioLink *link,
   app_radio_run(&app, &hooks, link, probe_result);
 }
 
+static bool configuration_defaulted;
+
 static Result read_configuration_file(uint32_t capacity, uint32_t *size) {
   // ARM9 cannot access ARM11-mapped DSP constants. Keep this IPC path in AXI
   // writable data; other storage paths already live in stack/FCRAM buffers.
   static char path[] = "sdmc:/3ds/firmftp/firmftp.ini";
+  configuration_defaulted = false;
   Result res = fOpen(handle, path, FA_READ | FA_OPEN_EXISTING);
+  if (res == RES_FR_NO_FILE || res == RES_FR_NO_PATH) {
+    *size = settings_default_config(io_buffer, capacity);
+    configuration_defaulted = *size != 0;
+    return configuration_defaulted ? RES_OK : RES_OUT_OF_RANGE;
+  }
   if (res != RES_OK) {
     return res;
   }
@@ -1125,6 +1133,10 @@ static bool storage_before(void) {
                        network.settings.log_keep_files);
   uint32_t logging_finished = platform_ticks();
   initialize_preferences();
+  if (configuration_defaulted) {
+    event_log(
+        &runtime_log, LOG_INFO, "config", "No settings file; using defaults");
+  }
   log_export_root(network.settings.ftp.root);
   // Report after configuration so early boot measurements respect both sinks'
   // final filters. These independent timer reads include synchronous SD waits.

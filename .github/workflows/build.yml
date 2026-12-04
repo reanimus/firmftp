@@ -1,5 +1,7 @@
 name: host-and-native
 on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
 jobs:
   formatting:
     runs-on: ubuntu-26.04
@@ -52,3 +54,55 @@ jobs:
           BUILD
       - name: Report both memory budgets
         run: python3 tools/memory_report.py --output "$GITHUB_STEP_SUMMARY"
+      - name: Stage tagged release assets
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9][A-Za-z0-9.-]*)?$ ]]
+          mkdir -p build/release-assets
+          cp build/release/firmftp.firm "build/release-assets/firmftp-${RELEASE_TAG}.firm"
+          cp dist/firmftp-debug-*.zip dist/firmftp-release-*.zip build/release-assets/
+          cd build/release-assets
+          sha256sum -- *.firm *.zip > SHA256SUMS
+      - name: Retain verified release assets
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-assets
+          path: build/release-assets/
+          if-no-files-found: error
+          retention-days: 7
+  publish_release:
+    needs: [formatting, native_diagnostics]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum --check --strict SHA256SUMS
+          flags=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+          # Upload everything while still a draft. Do not replace an existing
+          # release or clobber assets when rerunning an already published tag.
+          gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes \
+            --title "firmftp $RELEASE_TAG" "${flags[@]}" -- *.firm *.zip SHA256SUMS
+          gh release edit "$RELEASE_TAG" --draft=false

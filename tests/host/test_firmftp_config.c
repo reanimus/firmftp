@@ -25,6 +25,18 @@ int main(int argc, char **argv) {
       "2121\npassive_first=50010\npassive_last=50073\nmax_sessions=4\nallow_"
       "writes=1\n";
   FirmftpConfig c;
+  uint8_t defaults[FF_CONFIG_MAX];
+  size_t default_size = settings_default_config(defaults, sizeof(defaults));
+  assert(default_size && firmftp_config(defaults, default_size, &c));
+  assert(!strcmp(c.ftp.user, "root") && !strcmp(c.ftp.password, "alpine"));
+  assert(c.ftp.writes && !c.ftp.unlocked && !c.ftp.always_writable);
+  assert(c.ftp.port == 2121 && c.ftp.first == 50010 && c.ftp.last == 50073 &&
+         c.ftp.sessions == 4 && !c.ftp.direct_uploads && !c.ftp.memory);
+  assert(!c.wifi.ssid_length && !c.ip.manual && !c.log_file);
+  assert(!strcmp(c.ftp.root, "sd:/") &&
+         !strcmp(c.ftp.mdns_hostname, "firmftp"));
+  assert(!settings_default_config(defaults, default_size - 1));
+  assert(!settings_default_config(NULL, sizeof(defaults)));
   assert(firmftp_config((void *)base, strlen(base), &c));
   assert(c.brightness == 0.4f);
   assert(!strcmp(c.nand_keys_path, NWM_KEYS_DEFAULT));

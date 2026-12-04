@@ -1,8 +1,17 @@
 # Configuration
 
-The runtime INI is `sd:/3ds/firmftp/firmftp.ini`. Start from the public
-[template](../config/firmftp.ini), filling private values locally. It deliberately
-has no usable credentials. The complete commented
+The optional runtime INI is `sd:/3ds/firmftp/firmftp.ini`. If the file or its
+parent directory is absent, startup and reconnect use built-in defaults:
+NAND firmware and saved networks (including their paired IP settings), FTP at
+`firmftp.local:2121`, username `root`, password `alpine`, passive ports
+50010–50073, four sessions, protected writes and staged uploads. Brightness is
+0.4, display/file thresholds are INFO, file logging is off, history is 192 KiB,
+and local time defaults to UTC. Other optional values match the public
+[template](../config/firmftp.ini). No file is written just by starting the app.
+An existing empty, invalid, or unreadable file still fails visibly; only an
+absent file selects defaults. Required fields below remain required in an
+explicit file. Change credentials and preferences in Settings; Save creates
+an INI and subsequent boots use it. The complete commented
 [firmftp.ini.defaults reference](../config/firmftp.ini.defaults) lists every
 setting, accepted values, omission defaults and required/template values. It is
 reference-only, not a loadable configuration. Firmware remains a separate runtime input.
@@ -308,12 +317,17 @@ After successful publication, new login attempts use the new credentials.
 Existing authenticated sessions/transfers continue; a pending USER/PASS exchange
 must restart with USER. Save failure does not change the runtime credentials;
 the staged edit remains available to retry. Credentials are stored in plaintext
-in the existing INI, just as when edited on a computer.
+in the INI, just as when edited on a computer.
 It works independently of FTP's local write unlock and never unlocks FTP.
 Unsaved previews last until shutdown and survive network recovery. Save may
 report busy during another storage operation or private NAND access; retry it.
 A normal AP scan does not prevent saving.
 
+For a first save, the writer creates missing `3ds` and `3ds/firmftp` directories,
+rejects non-directory conflicts, and uses the same built-in default INI as
+startup. Unedited defaults, including login, are preserved. It publishes the
+new file with a non-replacing rename; an unexpected arrival is retained.
+Existing INIs keep their unrelated settings and credentials.
 The writer exclusively creates `3ds/firmftp/settings.tmp`, checks the full write,
 synchronizes and closes it, then publishes through the existing replacement
 transaction using `settings.bak`. File/ancestor locks apply. An unknown leftover

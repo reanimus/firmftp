@@ -560,3 +560,9 @@ Source `time`; messages occur once per requested operation or observed outcome.
 
 Malformed or unrelated packets are silently discarded; no packet/nonce details
 are logged. NTP never changes monotonic log timestamps.
+
+## Missing configuration
+
+| Level | Component | Message / trigger |
+| --- | --- | --- |
+| INFO | `config` | `No settings file; using defaults` after startup uses the absent-file defaults. No credentials are logged. |

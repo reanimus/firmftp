@@ -13,7 +13,7 @@ from prepare_sd import safe_path
 from wifi_config import parse as wifi_parse,ssid_setting
 from setup_ftp import parse as ftp_parse
 
-DEFAULTS='''# Private trusted-LAN settings. Fill in credentials locally; no defaults.
+DEFAULTS='''# Trusted-LAN defaults. Credentials can be changed in Settings.
 schema=firmftp-v1
 # FTP always shares the whole SD card.
 firmware_profile=ar6014-nwm-11264
@@ -47,8 +47,8 @@ wifi_passphrase=
 mode=ftp
 # Connect to firmftp.local; empty disables mDNS and FTP discovery.
 mdns_hostname=firmftp
-username=
-password=
+username=root
+password=alpine
 port=2121
 passive_first=50010
 passive_last=50073

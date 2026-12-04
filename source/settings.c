@@ -6,6 +6,21 @@
 #include <stdio.h>
 #include <string.h>
 
+size_t settings_default_config(uint8_t *output, size_t capacity) {
+  // Non-secret public defaults. Optional preferences retain parser defaults;
+  // saved NAND profiles own Wi-Fi credentials and paired IPv4 configuration.
+  static const char defaults[] =
+      "schema=firmftp-v1\nmode=ftp\nusername=root\npassword=alpine\n"
+      "port=2121\npassive_first=50010\npassive_last=50073\n"
+      "max_sessions=4\nwrite_protect=1\nupload_mode=staged\n";
+  size_t size = sizeof(defaults) - 1;
+  if (!output || capacity < size) {
+    return 0;
+  }
+  memcpy(output, defaults, size);
+  return size;
+}
+
 void settings_erase(void *buffer, size_t size) {
   volatile uint8_t *bytes = buffer;
   while (size--) {

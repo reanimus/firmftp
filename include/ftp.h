@@ -393,7 +393,7 @@ void ftp_stop(FtpSession *session);
 
 /** True once control replies, accepted jobs and owned handles have drained. */
 bool ftp_session_done(const FtpSession *session);
-// Native binding / raw lwIP. select before radio start; no default credentials.
+// Native binding / raw lwIP. Select effective settings before radio start.
 void ftp_native_workspace_init(void);
 // Synchronous SD availability check; caller must serialize filesystem owners.
 bool ftp_native_sd_check(void);

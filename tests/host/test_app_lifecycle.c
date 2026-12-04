@@ -51,7 +51,7 @@ static AppUiAction test_ui_action;
 static unsigned logger_pauses, credential_loads;
 static uint32_t saved_load_error;
 static uint32_t test_clock;
-static Result read_error, close_error;
+static Result open_error, read_error, close_error;
 static const char *configuration =
     "schema=firmftp-v1\nexport_root=sd:/ftp/\nssid=Test\n"
     "wifi_passphrase=TestPassword\nmode=ftp\nusername=user\npassword=test\n"
@@ -149,7 +149,7 @@ Result fOpen(FHandle *out, const char *path, u8 mode) {
   (void)mode;
   ++opens;
   *out = 1;
-  return 0;
+  return open_error;
 }
 u32 fSize(FHandle h) {
   assert(h == 1);
@@ -271,6 +271,26 @@ static void input_priority(void) {
   assert(!pump() && !unlocks);  // Not serving: refuse even a queued UI action.
   reset_input();
 }
+static void configuration_fallback(void) {
+  uint32_t size = 0;
+  for (unsigned i = 0; i < 2; ++i) {
+    open_error = i ? RES_FR_NO_PATH : RES_FR_NO_FILE;
+    assert(read_configuration_file(FF_CONFIG_MAX, &size) == RES_OK);
+    FirmftpConfig settings;
+    assert(configuration_defaulted &&
+           firmftp_config(io_buffer, size, &settings));
+    assert(!strcmp(settings.ftp.user, "root") && !settings.wifi.ssid_length);
+  }
+  open_error = RES_FR_DISK_ERR;
+  assert(read_configuration_file(FF_CONFIG_MAX, &size) == RES_FR_DISK_ERR);
+  assert(!configuration_defaulted);
+  open_error = RES_OK;
+  assert(read_configuration_file(FF_CONFIG_MAX, &size) == RES_OK);
+  assert(!configuration_defaulted && size == strlen(configuration));
+  assert(!memcmp(io_buffer, configuration, size));
+  wifi_secret_clear(io_buffer, sizeof(io_buffer));
+}
+
 static void reload_ownership(void) {
   opens = root_loads = 0;
   storage_safe = false;
@@ -1017,6 +1037,7 @@ static void service_settings_stay_staged(void) {
 int main(void) {
   static char scrollback[LOG_SCROLLBACK_MIN];
   event_log_init(&runtime_log, 0, scrollback, sizeof(scrollback));
+  configuration_fallback();
   reload_ownership();
   input_priority();
   history_accounting();

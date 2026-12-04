@@ -122,11 +122,41 @@ python3 tools/prepare_sd.py --bundle dist/<build-id> --sd-root <mounted-card> --
 
 Keep a verified bundle for rollback. Do not replace `boot.firm`. The deployment
 helper's exact-hash payload inventory is operational cleanup metadata and remains
-part of the project. Fresh installations use the blank template with writes
-disabled. See [setup](../README.md), [configuration](CONFIGURATION.md) and
+part of the project. Fresh installations may omit the INI and use `root` / `alpine` with writes
+protected; the public template uses the same values. See [setup](../README.md), [configuration](CONFIGURATION.md) and
 [maintenance](MAINTENANCE.md).
 
 Manual NIST time sync from the Server tab is HARDWARE_PASS based on operator
 feedback on the release variant. Reboot persistence and failure paths have not
 been separately confirmed on hardware.
 It sets raw RTC UTC and preserves Nintendo's separate OS offset.
+
+## Tagged GitHub releases
+
+Push an annotated `vMAJOR.MINOR.PATCH` tag on the commit to release, for example:
+
+```sh
+git tag -a v1.0.0 -m "firmftp 1.0.0"
+git push origin v1.0.0
+```
+
+Use an unused version; do not move published tags. Tags such as `v1.0.0-rc.1`
+are marked as prereleases. The tag's workflow runs formatting, host tests,
+both native builds and both package checks. Only when all succeed does the
+publish job use its scoped `contents: write` token to create a GitHub Release.
+No personal access token is required. Ordinary branch/PR runs cannot publish.
+
+Assets include `firmftp-vVERSION.firm` (the release variant), both immutable
+bundle ZIPs with symbols/source/license information, and `SHA256SUMS`. The FIRM
+is copied from the verified release build; its embedded build ID still identifies
+its content rather than being rewritten to the tag. Download the FIRM to
+`sd:/luma/payloads/`; existing private settings remain on SD. This publishes a
+GitHub asset, not an automatic update of a running console.
+
+The workflow uploads to a draft before publishing, verifies the transferred
+checksums, and refuses to replace an existing release. A failed upload can leave
+a draft: inspect/remove that incomplete draft before rerunning the tag workflow.
+Never delete a published release to retry it; use a new version. CI artifact
+retention is seven days; published release assets are separate.
+
+No tag/release is created merely by editing this workflow or pushing a branch.

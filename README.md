@@ -44,8 +44,13 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
    `nand_keys_path` defaults to `sd:/gm9/out/aeskeydb.bin`; see
    [firmware loading and overrides](docs/FIRMWARE.md). Firmware and keys are not
    included in builds.
-2. Fill in [config/firmftp.ini](config/firmftp.ini) locally and place it at
-   `sd:/3ds/firmftp/firmftp.ini`. See [configuration](docs/CONFIGURATION.md).
+2. The settings file is optional. With only the FIRM on SD, saved NAND networks
+   are used and FTP starts at `firmftp.local:2121` with login `root` / `alpine`,
+   writes protected, staged uploads and UTC display. **Save settings** creates
+   `sd:/3ds/firmftp/firmftp.ini`; credentials can be changed in Settings.
+   Alternatively, copy/edit [config/firmftp.ini](config/firmftp.ini). Existing
+   files are validated; invalid or unreadable settings do not fall back.
+   See [configuration](docs/CONFIGURATION.md).
    Omit or leave `ssid` empty to use saved system networks and their paired IP
    settings. An explicit SSID and Wi-Fi key
    bypass saved-network loading. See [saved networks](docs/SYSTEM-NETWORKS.md).
@@ -62,11 +67,13 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
 
    ```sh
    make package
+   # Use --reuse-config when the card already has your private INI.
    python3 tools/prepare_sd.py --bundle dist/<build-id> --sd-root /Volumes/Depth --reuse-config
    ```
 
 4. Eject normally, launch the payload through Luma, and wait for the displayed
-   FTP address. Connect using passive FTP and your configured credentials.
+   FTP address. Connect using passive FTP and your configured credentials
+   (or `root` / `alpine` with the defaults).
    With mDNS-capable clients, use `firmftp.local` (default port 2121), or set
    `mdns_hostname` in the INI to choose another name. Empty disables discovery.
    See [discovery coverage](docs/NETWORK.md#local-network-discovery).
@@ -124,3 +131,6 @@ See [FTP behavior](docs/FTP.md) and [configuration](docs/CONFIGURATION.md).
 
 The [connection dashboard guide](docs/INTERFACE.md) describes SELECT focus switching,
 FTP password reveal, touch calibration and the interface ownership model.
+
+Release maintainers can publish verified assets by pushing a version tag; see
+[tagged releases](docs/RELEASE.md#tagged-github-releases).

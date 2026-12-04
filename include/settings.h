@@ -38,6 +38,10 @@ typedef struct {
 _Static_assert(sizeof(SettingsLogin) == 128, "Login owns complete cache lines");
 _Static_assert(sizeof(SettingsRequest) == 320,
                "Request owns complete cache lines");
+// Complete startup INI for an absent file, also used as the first-save base.
+// Copies no terminator; returns bytes written, or zero if capacity is too
+// small.
+size_t settings_default_config(uint8_t *output, size_t capacity);
 void settings_erase(void *buffer, size_t size);
 bool settings_login_valid(const SettingsLogin *login);
 // Per-field checks permit temporarily inconsistent port edits in the UI.
