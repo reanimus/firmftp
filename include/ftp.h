@@ -402,6 +402,9 @@ bool ftp_native_memory(void);
 void ftp_native_clear_credentials(void);
 const FtpConfig *ftp_native_config(void);
 const FtpIo *ftp_native_storage(unsigned i);
+// Borrows configuration until stop has fully drained; storage adapters and
+// their contexts must also remain valid during that interval. A failed start
+// retains no new borrow. Result counters remain readable after drain.
 bool ftp_server_start(uint32_t now,
                       const FtpConfig *session_config,
                       const FtpIo *storage);

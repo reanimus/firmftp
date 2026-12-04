@@ -9,6 +9,7 @@
 #include "lwip/stats.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const uint8_t mac[6] = {2, 1, 2, 3, 4, 5};
@@ -737,6 +738,13 @@ int main(int argc, char **argv) {
     tick(1);
   }
   assert(ftp_server_drained());
+  FtpResult completed = *ftp_server_result();
+  assert(completed.stopped && !completed.running && completed.transfers);
+  uint16_t saved_sessions = cfg.sessions;
+  cfg.sessions = 0;  // The drained server must no longer consult its old owner.
+  assert(ftp_server_result()->transfers == completed.transfers &&
+         ftp_server_result()->written == completed.written);
+  cfg.sessions = saved_sessions;
   assert(disks[0].opens == disks[0].closes &&
          disks[1].opens == disks[1].closes);
   net_ip_stop();
@@ -816,6 +824,19 @@ int main(int argc, char **argv) {
     tick(1);
   }
   assert(ftp_server_drained());
+  completed = *ftp_server_result();
+  // A failed listener bind must not retain the attempted configuration or
+  // destroy the prior completed service's diagnostic counters.
+  FtpConfig *failed_config = malloc(sizeof(*failed_config));
+  assert(failed_config);
+  *failed_config = cfg;
+  struct tcp_pcb *blocker = tcp_new();
+  assert(blocker && tcp_bind(blocker, IP_ANY_TYPE, cfg.port) == ERR_OK);
+  assert(!ftp_server_start(now, failed_config, io));
+  free(failed_config);
+  assert(ftp_server_result()->stopped &&
+         ftp_server_result()->commands == completed.commands);
+  tcp_abort(blocker);
   net_ip_stop();
   r = net_ip_result();
   assert(!r->mem_used && !r->pbuf_used && !r->tcp_used && !r->tcp_listen_used &&

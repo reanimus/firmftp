@@ -289,9 +289,14 @@ def main(argv=None):
     # checkout. Rebuild and validate the exact commands we will execute.
     commands = host_commands(cc, out)
     inventory = validate_commands(ROOT, out, cc, commands)
+    # ASan defaults differ across hosts (notably macOS versus Linux). Keep
+    # expired stack-owner checks enabled for C tests and Python-driven helpers.
+    env = dict(os.environ)
+    options = env.get('ASAN_OPTIONS', '')
+    env['ASAN_OPTIONS'] = (options + ':' if options else '') + 'detect_stack_use_after_return=1'
     for command in commands:
-        subprocess.run(command, check=True)
-    env = dict(os.environ, PYTHONPATH=str(ROOT / 'tools'))
+        subprocess.run(command, env=env, check=True)
+    env['PYTHONPATH'] = str(ROOT / 'tools')
     subprocess.run([sys.executable, '-m', 'unittest', 'discover',
                     '-s', 'tests/host', '-p', 'test_*.py', '-v'],
                    env=env, check=True)

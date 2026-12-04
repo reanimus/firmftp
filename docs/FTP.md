@@ -349,6 +349,11 @@ Never remove mounted media or deliberately interrupt writes.
 
 ## Core dispatch and completion boundaries
 
+The raw lwIP server borrows configuration through shutdown draining. After
+`ftp_server_drained()` succeeds, it retains only the final counter snapshot for
+diagnostics; the caller may release or replace configuration. Failed starts
+retain no new configuration reference.
+
 The private handlers in `source/ftp/ftp.c` share the same session owner and
 application-thread execution. `dispatch_command` consumes REST/RNFR tokens and
 normalizes the command first, handles QUIT/NOOP/ABOR before the busy gate, then

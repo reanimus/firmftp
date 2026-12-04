@@ -75,7 +75,9 @@ holes and DSP protection-page rounding. They are static budgets, not runtime
 heap availability or measured stack peaks. Both manifests must describe the same
 source inputs.
 
-Host tests use ASan/UBSan, production protocol code, actual lwIP flows,
+Host tests explicitly enable ASan stack-use-after-return detection on every host,
+including Python-driven protocol helpers, rather than relying on platform defaults.
+They use ASan/UBSan, production protocol code, actual lwIP flows,
 FatFs RAM disks and native bindings with fake devices. They cannot establish
 physical cache/SD/radio behavior. `make format` and `make check-format` use the
 pinned formatter on owned C/C++; see [style](CODING_STYLE.md).

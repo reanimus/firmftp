@@ -350,6 +350,19 @@ bool ftp_server_start(uint32_t now,
       session_config->sessions > FTP_MAX_SESSIONS || !net_ip_result()->ready) {
     return false;
   }
+  struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_V4);
+  if (!pcb) {
+    return false;
+  }
+  if (tcp_bind(pcb, IP_ANY_TYPE, session_config->port)) {
+    tcp_abort(pcb);
+    return false;
+  }
+  listener = tcp_listen(pcb);
+  if (!listener) {
+    tcp_abort(pcb);
+    return false;
+  }
   config = session_config;
   memset(clients, 0, sizeof(clients));
   memset(&total, 0, sizeof(total));
@@ -365,19 +378,6 @@ bool ftp_server_start(uint32_t now,
     io.close_data = close_data;
     ftp_init(&clients[i].ftp, session_config, &io);
     memcpy(clients[i].ftp.address, net_ip_result()->lease, 4);
-  }
-  struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_V4);
-  if (!pcb) {
-    return false;
-  }
-  if (tcp_bind(pcb, IP_ANY_TYPE, session_config->port)) {
-    tcp_abort(pcb);
-    return false;
-  }
-  listener = tcp_listen(pcb);
-  if (!listener) {
-    tcp_abort(pcb);
-    return false;
   }
   tcp_accept(listener, control_accept);
   active = true;
@@ -537,12 +537,23 @@ bool ftp_server_drained(void) {
       return false;
     }
   }
+  // Capture counters while the borrowed configuration is still alive. Once
+  // drained, callers may release or replace it before reading diagnostics.
+  (void)ftp_server_result();
+  for (unsigned i = 0; i < config->sessions; ++i) {
+    clients[i].ftp.config = NULL;
+  }
+  config = NULL;
   active = false;
+  total.running = false;
   total.stopped = true;
   return true;
 }
 
 const FtpResult *ftp_server_result(void) {
+  if (!active) {
+    return &total;
+  }
   FtpResult r = {0};
   r.running = active && !stopping;
   r.stopped = total.stopped;

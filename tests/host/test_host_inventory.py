@@ -143,6 +143,9 @@ class HostInventoryTests(unittest.TestCase):
         prepare.assert_called_once()
         generate.assert_called_once()
         self.assertIn('unittest', run.call_args.args[0])
+        for call in run.call_args_list:
+            self.assertTrue(call.kwargs['env']['ASAN_OPTIONS'].endswith(
+                'detect_stack_use_after_return=1'))
         stamp = json.loads((self.out / 'verified.json').read_text())
         self.assertEqual(stamp['result'], 'HOST_TESTED')
         self.assertEqual(stamp['build_input_sha256'], 'test-digest')
