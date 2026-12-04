@@ -128,7 +128,7 @@ def host_commands(cc, out):
              *[str(p) for p in sorted((ROOT/'libraries/lwip/src/core').glob('*.c'))],
              *[str(p) for p in sorted((ROOT/'libraries/lwip/src/core/ipv4').glob('*.c'))],
              *[str(p) for p in sorted((ROOT/'libraries/lwip/src/apps/mdns').glob('*.c'))],
-             'libraries/lwip/src/netif/ethernet.c','tests/host/lwip_platform.c']
+             'libraries/lwip/src/apps/sntp/sntp.c', 'libraries/lwip/src/netif/ethernet.c','tests/host/lwip_platform.c']
     common=[*c11_flags,"-Iinclude","-Itests/host","-Ibuild/generated",
             *crypto_flags,"-Ilibraries/lwip/src/include","-Ilibraries/wpa_supplicant/src","-Ilibraries/wpa_supplicant/src/utils", "-Wno-unused-parameter"]
     for layer, sources in (
@@ -139,6 +139,7 @@ def host_commands(cc, out):
         ('recovery',['source/network/recovery.c']),
         ('ip',network),
         ('mdns',network),
+        ('net_time',network),
         ('stream',network),
         ('tcp',network),
         ('ftp_lwip',network),
@@ -167,7 +168,7 @@ def host_commands(cc, out):
     commands.append([*common, '-D_POSIX_C_SOURCE=200809L', '-DLV_CONF_INCLUDE_SIMPLE',
                      '-Ilibraries/lvgl', '-Ilibraries/lvgl/include', '-Ilibraries/lvgl/src',
                      *['libraries/lvgl/src/' + name for name in lvgl_files],
-                     'source/settings.c', 'source/ui/app_ui.c', 'source/ui/app_ui_log.c', 'tests/host/test_app_ui.c', '-o', str(out/'test-app-ui')])
+                     'source/settings.c', *[str(p) for p in sorted((ROOT/'source/ui').glob('app_ui*.c'))], 'tests/host/test_app_ui.c', '-o', str(out/'test-app-ui')])
     commands.append([str(out/'test-app-ui')])
     # Include native main.c in a host harness so its actual private handoffs are
     # tested. Discard only the unused hardware entry path; referenced native

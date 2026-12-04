@@ -10,8 +10,14 @@ are HARDWARE_PENDING. Settings submenu navigation, unit-aware size editing,
 retention stepper and IANA timezone selection are also HARDWARE_PENDING.
 Timezone data is now embedded in a fourth FIRM section, removing the SD file
 dependency. The operator reported that the deployed debug build works well;
-release-specific validation, explicit cold-launch scope and the full settings
-persistence checklist remain pending.
+explicit cold-launch scope and the full settings persistence checklist remain
+pending.
+The follow-up UI module split and relocation of immutable font tables into the
+existing FCRAM data section are BUILD_VERIFIED for both variants; the
+release UI was reported to look good by the operator. No additional cold-launch
+or settings-persistence scope is inferred. Manual NIST time sync has a
+HARDWARE_PASS based on operator feedback; reboot persistence and network-failure
+behavior are not separately hardware-confirmed.
 It is usable on the documented hardware; no public release has been published.
 
 - [Support and limitations](RELEASE.md): tested configurations and coverage gaps.

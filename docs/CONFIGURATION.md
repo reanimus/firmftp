@@ -147,8 +147,8 @@ continue scanning until a network appears or the operator exits.
 **Without an explicit SSID, all INI Wi-Fi security/key options and `ip_mode`, `ip_address`,
 `ip_netmask`, `ip_gateway` values are ignored**, including incomplete or invalid
 IP values. Syntax/size/duplicate-key rules still apply. They never supplement a
-saved profile. Saved DNS/proxy/MTU settings are not applied: the FTP server needs
-no DNS/proxy client and retains its normal interface MTU.
+saved profile. Saved DNS/proxy/MTU settings are not applied. NTP lookup uses DHCP
+DNS or its documented public-resolver fallback; the interface retains its normal MTU.
 
 A nonempty SSID selects only that INI network and bypasses system-network reads,
 even when that AP is absent or its credentials are wrong. It may independently
@@ -234,10 +234,10 @@ offset until a named zone is selected. FAT has no zone or repeated-hour marker;
 repeated local times choose the earlier UTC occurrence, and nonexistent local
 times produce unknown metadata. See [timezone data](TIMEZONES.md).
 
-The raw MCU RTC is assumed to contain UTC, as intended for the operator's future
-NTP synchronization. The FIRM only reads it, once per second. Nintendo's saved
-OS clock adjustment is not read, and no second RTC correction setting exists.
-Before that independent synchronization, plausible RTC values may still be wrong.
+The raw MCU RTC is treated as UTC and read once per second. **Server → Sync time**
+can set it from NIST; no additional INI setting is needed. Nintendo's
+saved OS clock adjustment is neither read nor changed, and no second RTC
+correction setting exists. Before synchronization, plausible RTC values may still be wrong.
 Unknown/invalid dates are omitted from machine-readable facts rather than invented.
 Older payloads reject this new key; remove it or restore the previous INI to roll back.
 

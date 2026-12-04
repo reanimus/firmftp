@@ -12,6 +12,8 @@
  * may be retained by the renderer. Strings are copied during presentation. */
 typedef struct {
   bool ready, writes_allowed, writes_configured, always_writable;
+  bool time_sync_available;
+  char time_sync_status[80];
   char network[129], address[16], hostname[70], username[33], root[112];
   // Short state heading plus two lines of user guidance; no secrets.
   char status[80], guidance[160], details[256], activity[4096];
@@ -49,7 +51,8 @@ typedef enum {
   APP_UI_EDIT_SETTINGS,
   APP_UI_FILE_TOGGLE,
   APP_UI_WRITE_PROTECT,
-  APP_UI_UPLOAD_MODE
+  APP_UI_UPLOAD_MODE,
+  APP_UI_SYNC_TIME
 } AppUiAction;
 /* Flush is synchronous and must not reenter LVGL or poll application owners. */
 typedef void (*AppUiFlush)(

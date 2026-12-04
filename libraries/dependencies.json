@@ -53,11 +53,13 @@
       "inventory": "libraries/lwip.upstream.json",
       "patches": {
         "patches/lwip-mdns.patch": "f4467b39b6e09fb952f152310c557df51d8e12cfb406719c86a5e4017c0fef03",
-        "patches/lwip-ip4-stats.patch": "724e33a7ea996e64a43e83e592fabed72ecf1243526aae320444762c0cf14aa1"
+        "patches/lwip-ip4-stats.patch": "724e33a7ea996e64a43e83e592fabed72ecf1243526aae320444762c0cf14aa1",
+        "patches/lwip-sntp-validation.patch": "39ea8550e51aaff1b499ee6b1173a15364151100cee7c2632b7a510844caaa1f"
       },
       "patched_files": {
         "src/apps/mdns/mdns.c": "001fb5fb55ab4f7046b0741e94a9bebd94ce5928ff55a2b0acb8529efe880b73",
-        "src/core/ipv4/ip4.c": "bfed5baf5f35b2264495b6d15e686acf78ea4ed521fa69cee0b0be0ffbc2bcfb"
+        "src/core/ipv4/ip4.c": "bfed5baf5f35b2264495b6d15e686acf78ea4ed521fa69cee0b0be0ffbc2bcfb",
+        "src/apps/sntp/sntp.c": "9aa0b0de5637c91c683f338107922b19b6c2c1e639a708ea087a6b82662f5f60"
       }
     },
     {

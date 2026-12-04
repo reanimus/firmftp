@@ -139,7 +139,7 @@ and authentication cleanup. No PSA handle or context crosses IPC.
 | ARM11 stacks | Core 0 0x1FF80000–0x1FF82000; core 1 0x1FF82000–0x1FF84000 |
 | MMU tables | Donor tables from 0x1FF84000, below image |
 | ARM11 newlib heap | `.newlib_heap`, NOLOAD FCRAM 0x20200000–0x27F00000; 125 MiB shared by ordinary/aligned allocations, initialized before constructors |
-| Embedded timezone data | `.timezone`, loaded at FCRAM 0x27F00000, limited to 0x27F80000; immutable TZif data/index outside heap and cleared workspace |
+| FCRAM constants | `.fcram_rodata`, loaded at 0x27F00000, limited to 0x27F80000; immutable TZif data/index and Montserrat font tables outside heap and cleared workspace |
 | FTP/network workspace | `.ftp_work`, NOLOAD FCRAM 0x20000000–0x20200000 reserved; linker/ELF checked |
 | Screen history / NAND extraction buffers | Standard malloc/aligned_alloc/free from the same newlib heap; screen history 1650 bytes–8 MiB, NAND IPC buffers aligned to 32 bytes |
 | DSP RAM | UI code followed by page-aligned constants/unwind tables loaded at 0x1FF00000; 508 KiB usable plus final 4 KiB guard; UI code read-only/executable, constants read-only/non-executable |
@@ -196,7 +196,7 @@ memory, while calloc still clears its allocation.
 
 The first 2 MiB remain reserved for `.ftp_work`; newlib owns 125 MiB of baseline
 FCRAM, from 0x20200000 to 0x27F00000. The upper 1 MiB is excluded: embedded TZif
-data/index occupy at most the first 512 KiB; the rest stays unused. Ordinary `malloc`/`calloc` and
+data/index and font constants occupy at most the first 512 KiB; the rest stays unused. Ordinary `malloc`/`calloc` and
 32-byte `aligned_alloc` calls use this one heap, including screen history and
 NAND extraction/save buffers. IPC allocations are rounded to complete cache lines
 by their callers; configuration parsing retains existing per-allocation limits.

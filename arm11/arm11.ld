@@ -7,7 +7,7 @@ PHDRS
 	ui     PT_LOAD FLAGS(5) /* DSP UI code: Read | Execute */;
 	code   PT_LOAD FLAGS(5) /* Read | Execute */;
 	rodata PT_LOAD FLAGS(4) /* Read */;
-	timezone PT_LOAD FLAGS(4) /* Embedded TZif data in reserved FCRAM */;
+	fcram  PT_LOAD FLAGS(4) /* Fonts and TZif data in reserved FCRAM */;
 	data   PT_LOAD FLAGS(6) /* Read | Write */;
 }
 
@@ -20,8 +20,7 @@ SECTIONS
     __ui_start__ = .;
     .ui_text : {
         *libfirmftp_lvgl.a:*(.text .text.*)
-        *app_ui.o(.text .text.*)
-        *app_ui_log.o(.text .text.*)
+        *app_ui*.o(.text .text.*)
         . = ALIGN(0x1000);
     } : ui
     __ui_pages__ = (. - __ui_start__) / 0x1000;
@@ -62,9 +61,8 @@ SECTIONS
 	__rodata_start__ = .;
 	.rodata :
 	{
-		*(.rodata)
+		*(EXCLUDE_FILE (*lv_font_montserrat_*.o) .rodata .rodata.*)
 		*(.roda)
-		*(.rodata.*)
 		*all.rodata*(*)
 		*(.gnu.linkonce.r*)
 		SORT(CONSTRUCTORS)
@@ -192,18 +190,30 @@ SECTIONS
     ASSERT(__newlib_heap_start >= __ftp_work_end, "FCRAM arenas overlap")
     ASSERT(__newlib_heap_end == 0x27F00000, "Unexpected newlib heap bounds")
 
-    /* Fourth FIRM section: deduplicated timezone bytes and index. Keep clear
+    /* Fourth FIRM section: deduplicated TZif data plus immutable fonts. Keep clear
        of Luma's low-FCRAM staging image and its upper-FCRAM chainloader/args.
        Neither startup BSS clearing nor the allocator owns this reservation. */
-    .timezone 0x27F00000 : ALIGN(4096) {
+    .fcram_rodata 0x27F00000 : ALIGN(4096) {
+        __fcram_rodata_start__ = .;
         __timezone_start__ = .;
         KEEP(*(.timezone))
-        . = ALIGN(512);
         __timezone_end__ = .;
-    } :timezone
-    ASSERT(SIZEOF(.timezone) > 0, "Missing embedded timezone database")
+        . = ALIGN(4);
+        __font_rodata_start__ = .;
+        *libfirmftp_lvgl.a:lv_font_montserrat_*.o(.rodata .rodata.*)
+        __font_rodata_end__ = .;
+        . = ALIGN(512);
+        __fcram_rodata_end__ = .;
+    } :fcram
+    ASSERT(__timezone_end__ > __timezone_start__, "Missing embedded timezone database")
+    ASSERT(__font_rodata_end__ > __font_rodata_start__, "Missing FCRAM font constants")
+    ASSERT(lv_font_montserrat_10 >= __font_rodata_start__ && lv_font_montserrat_10 < __font_rodata_end__, "Font 10 is outside FCRAM constants")
+    ASSERT(lv_font_montserrat_12 >= __font_rodata_start__ && lv_font_montserrat_12 < __font_rodata_end__, "Font 12 is outside FCRAM constants")
+    ASSERT(lv_font_montserrat_14 >= __font_rodata_start__ && lv_font_montserrat_14 < __font_rodata_end__, "Font 14 is outside FCRAM constants")
+    ASSERT(lv_font_montserrat_16 >= __font_rodata_start__ && lv_font_montserrat_16 < __font_rodata_end__, "Font 16 is outside FCRAM constants")
+    ASSERT(lv_font_montserrat_20 >= __font_rodata_start__ && lv_font_montserrat_20 < __font_rodata_end__, "Font 20 is outside FCRAM constants")
     ASSERT(__timezone_start__ >= __newlib_heap_end, "Timezone overlaps heap")
-    ASSERT(__timezone_end__ <= 0x27F80000, "Timezone exceeds 512 KiB reservation")
+    ASSERT(__fcram_rodata_end__ <= 0x27F80000, "Constants exceed 512 KiB reservation")
 
 	/* ==================
 	   ==== Metadata ====

@@ -14,7 +14,7 @@ class NetworkProvenance(unittest.TestCase):
         self.assertEqual(files,set(index['files']))
         recipe=json.loads((ROOT/'libraries/dependencies.json').read_text())
         patched=next(item for item in recipe['libraries'] if item['name']=='lwip')['patched_files']
-        self.assertEqual(set(patched),{'src/apps/mdns/mdns.c', 'src/core/ipv4/ip4.c'})
+        self.assertEqual(set(patched),{'src/apps/mdns/mdns.c', 'src/core/ipv4/ip4.c', 'src/apps/sntp/sntp.c'})
         for name,digest in index['files'].items():
             digest=patched.get(name,digest)
             self.assertEqual(hashlib.sha256((ROOT/'libraries/lwip'/name).read_bytes()).hexdigest(),digest,name)

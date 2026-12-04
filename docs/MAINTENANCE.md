@@ -42,6 +42,10 @@ IPC dispatch, ARM11 synchronous IPC senders, and FTP command/completion/tick
 handlers have explicit boundaries and host regressions. The host-test inventory
 checks registration and execution; client tools share private report handling.
 SD deployment stages, syncs and verifies files before exclusive publication.
+The UI separates shared widgets, settings, editors and timezone navigation while
+keeping dialog lifetime and actions in one application-context owner. CI reports
+static regional memory budgets for both variants; immutable font tables share
+the bounded FCRAM constants section with timezone data to preserve DSP headroom.
 These are completed changes, not an outstanding refactor plan.
 
 Preserve those boundaries when extending behavior. Use the
@@ -114,7 +118,8 @@ coverage for a changed behavior or newly supported combination. Request a
 repeatable observation or trace before attributing an intermittent failure to a
 specific cause.
 
-IPv6, WPA3/PMF, active FTP, FTPS/SFTP, enterprise Wi-Fi, AP mode, NTP and general
+IPv6, WPA3/PMF, active FTP, FTPS/SFTP, enterprise Wi-Fi, AP mode and general
 ordered command pipelining are optional feature work, not unfinished promises of
 the current native FTP implementation. Current time handling assumes an RTC
-already synchronized to UTC and an IANA timezone or legacy fixed FAT offset.
+synchronized to UTC (manually or with Server → Sync time) and an IANA timezone
+or legacy fixed FAT offset; see [network behavior](NETWORK.md#manual-ntp-clock-sync).

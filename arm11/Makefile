@@ -19,7 +19,7 @@ include $(TOPDIR)/../libraries/libn3ds/libn3ds11.mk
 #---------------------------------------------------------------------------------
 #TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
-SOURCES		+=	../source ../source/arm11 ../source/ui ../source/sdio ../source/radio ../source/security ../source/network ../source/ftp ../source/wpa_upstream ../source/wpa_port ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-generated ../libraries/lwip/src/core ../libraries/lwip/src/core/ipv4 ../libraries/lwip/src/netif ../libraries/lwip/src/apps/mdns
+SOURCES		+=	../source ../source/arm11 ../source/ui ../source/sdio ../source/radio ../source/security ../source/network ../source/ftp ../source/wpa_upstream ../source/wpa_port ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-generated ../libraries/lwip/src/core ../libraries/lwip/src/core/ipv4 ../libraries/lwip/src/netif ../libraries/lwip/src/apps/mdns ../libraries/lwip/src/apps/sntp
 DATA		:=
 INCLUDES	+=	../libraries/lvgl ../libraries/lvgl/include 	../include ../libraries ../build/generated ../libraries/tf-psa-generated ../libraries/tf-psa-crypto/include ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/dispatch ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/drivers/builtin/include ../libraries/tf-psa-crypto/drivers/pqcp/include ../libraries/lwip/src/include ../libraries/wpa_supplicant/src ../libraries/wpa_supplicant/src/utils
 DEFINES		:=	-D__ARM11__ -D__3DS__ -DLV_CONF_INCLUDE_SIMPLE -DTF_PSA_CRYPTO_CONFIG_FILE=\"wifi_crypto_config.h\"
@@ -136,7 +136,7 @@ endif
 #---------------------------------------------------------------------------------
 clean:
 	@echo clean ...
-	@rm -fr $(BUILD) $(OUTPUT)11.bin $(OUTPUT)11.dsp.bin $(OUTPUT)11.timezone.bin $(OUTPUT)11.elf
+	@rm -fr $(BUILD) $(OUTPUT)11.bin $(OUTPUT)11.dsp.bin $(OUTPUT)11.fcram.bin $(OUTPUT)11.elf
 
 #---------------------------------------------------------------------------------
 else
@@ -146,16 +146,16 @@ else
 #---------------------------------------------------------------------------------
 # Produce separate images, never a flat binary spanning DSP and AXI addresses.
 # Make the DSP side artifact an explicit prerequisite so deleting it is repaired.
-$(OUTPUT)11.bin : $(OUTPUT)11.elf $(OUTPUT)11.dsp.bin $(OUTPUT)11.timezone.bin
-	@$(OBJCOPY) -O binary -R .timezone -R .ui_text -R .rodata -R .ARM.extab -R ARM.exidx $< $@
+$(OUTPUT)11.bin : $(OUTPUT)11.elf $(OUTPUT)11.dsp.bin $(OUTPUT)11.fcram.bin
+	@$(OBJCOPY) -O binary -R .fcram_rodata -R .ui_text -R .rodata -R .ARM.extab -R ARM.exidx $< $@
 	@echo built ... $(notdir $@)
 
 $(OUTPUT)11.dsp.bin : $(OUTPUT)11.elf
 	@$(OBJCOPY) -O binary -j .ui_text -j .rodata -j .ARM.extab -j ARM.exidx $< $@
 	@echo built ... $(notdir $@)
 
-$(OUTPUT)11.timezone.bin : $(OUTPUT)11.elf
-	@$(OBJCOPY) -O binary -j .timezone $< $@
+$(OUTPUT)11.fcram.bin : $(OUTPUT)11.elf
+	@$(OBJCOPY) -O binary -j .fcram_rodata $< $@
 	@echo built ... $(notdir $@)
 
 $(OFILES_SOURCES) : $(HFILES)

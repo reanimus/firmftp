@@ -967,6 +967,17 @@ int main(int argc, char **argv) {
   tap(80, 170);
   assert(app_ui_action() == APP_UI_NONE);
   assert(!has_label(lv_screen_active(), "Stop server"));
+  assert(has_label(lv_screen_active(), "Sync time"));
+  status.time_sync_available = true;
+  strcpy(status.time_sync_status, "Clock synced");
+  app_ui_present(&status);
+  tap_button("Sync time");
+  assert(app_ui_action() == APP_UI_SYNC_TIME);
+  assert(has_label(lv_screen_active(), "Clock synced"));
+  status.time_sync_available = false;
+  app_ui_present(&status);
+  tap_button("Sync time");
+  assert(app_ui_action() == APP_UI_NONE);
   tap(240, 170);
   assert(app_ui_action() == APP_UI_SHUTDOWN);
   /* Tab updates must not reset keyboard focus every 250 ms. */
@@ -1200,6 +1211,8 @@ int main(int argc, char **argv) {
       app_ui_system_present(&system_status);
     }
     if (!strcmp(argv[3], "server")) {
+      status.time_sync_available = true;
+      app_ui_present(&status);
       tap(195, 218);
     }
     if (!strcmp(argv[3], "transfers")) {

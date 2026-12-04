@@ -120,7 +120,7 @@ Pinned libn3ds `MCU_getRtcTimeDate` supplies seven raw RTC bytes;
 was inspected locally at the pinned donor revision in dependencies.json and uses
 BCD fields/year 2000. The Nintendo OS adjustment is separate (operator-supplied
 platform correction); it is not read. Treating the raw RTC as UTC is an explicit
-future-NTP convention, not a claim about its factory or current contents.
+NTP synchronization convention, not a claim about its factory or current contents.
 
 ## Timestamp updates and direct upload recovery
 

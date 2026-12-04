@@ -50,3 +50,5 @@ jobs:
           python3 tools/package.py --mode debug
           python3 tools/package.py --mode release
           BUILD
+      - name: Report both memory budgets
+        run: python3 tools/memory_report.py --output "$GITHUB_STEP_SUMMARY"

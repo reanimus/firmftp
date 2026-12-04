@@ -287,8 +287,9 @@ FAT stores local time without a timezone at two-second resolution. A named
 MDTM/Modify, LIST, MFMT and new timestamps. A repeated local hour maps to its
 earlier UTC occurrence; a nonexistent local time is unknown. FAT cannot preserve
 the original zone or disambiguate a repeated hour. See [timezone data](TIMEZONES.md).
-The raw MCU RTC is read as UTC once per second; firmftp never writes it, reads
-Nintendo's OS adjustment, or implements NTP. Until it is set to UTC independently,
+The raw MCU RTC is read as UTC once per second. **Server → Sync time** sets it
+using NTP and immediately updates the clock used for new FAT timestamps. It does
+not rewrite existing timestamps or Nintendo's OS adjustment. Before synchronization,
 new timestamps may be inaccurate. Invalid RTC/calendar values remain unknown.
 
 `MFMT YYYYMMDDhhmmss[.fraction] path` sets modification time in UTC after the same

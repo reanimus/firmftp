@@ -7,7 +7,7 @@ from pathlib import Path
 DSP_BASE, DSP_LIMIT = 0x1ff00000, 0x1ff7f000
 AXI_BASE, AXI_LIMIT = 0x1ff89000, 0x1ffff000
 HEAP_BASE, HEAP_SIZE = 0x20200000, 0x7d00000
-TIMEZONE_BASE, TIMEZONE_LIMIT = 0x27f00000, 0x27f80000
+FCRAM_DATA_BASE, FCRAM_DATA_LIMIT = 0x27f00000, 0x27f80000
 PRE_TIMEZONE_HEAP_SIZE = 0x7e00000
 LEGACY_HEAP_SIZE = 0x100000
 
@@ -41,10 +41,10 @@ def verify_work_arena(elf, require_heap=False, expected_heap_size=None, require_
                     (require_timezone and size != HEAP_SIZE) or align < 32):
                 raise ValueError('Invalid newlib NOLOAD heap')
             heap_found = True
-        elif label == b'.timezone':
+        elif label in (b'.timezone', b'.fcram_rodata'):
             if (timezone_found or not require_timezone or typ != 1 or flags != 2 or
-                    address != TIMEZONE_BASE or not size or size % 512 or
-                    address + size > TIMEZONE_LIMIT or offset + size > len(elf) or align < 4096):
+                    address != FCRAM_DATA_BASE or not size or size % 512 or
+                    address + size > FCRAM_DATA_LIMIT or offset + size > len(elf) or align < 4096):
                 raise ValueError('Invalid embedded timezone section')
             timezone_found = True
         elif flags & 2 and address >= 0x20000000:
@@ -100,7 +100,7 @@ def verify_elf(elf, data, sections, cpu, entry, modern_layout):
     if cpu == 'arm11' and modern_layout:
         candidates.append((sections[2], DSP_LIMIT))
     if cpu == 'arm11' and len(sections) == 4:
-        candidates.append((sections[3], TIMEZONE_LIMIT))
+        candidates.append((sections[3], FCRAM_DATA_LIMIT))
     entry_found = dsp_found = timezone_found = False
     loaded_ranges = []
     for n in range(count):
@@ -124,8 +124,8 @@ def verify_elf(elf, data, sections, cpu, entry, modern_layout):
             if ui_range and perm == 4 and vaddr % 4096:
                 raise ValueError('DSP constants must start on a protected page')
             dsp_found = True
-        if base == TIMEZONE_BASE:
-            if (timezone_found or vaddr != TIMEZONE_BASE or memsz != filesz or
+        if base == FCRAM_DATA_BASE:
+            if (timezone_found or vaddr != FCRAM_DATA_BASE or memsz != filesz or
                     not filesz or perm != 4 or align < 4096):
                 raise ValueError('Invalid timezone segment permissions or initialization')
             timezone_found = True
@@ -164,7 +164,7 @@ def verify(path, elf_dir=None, expected_heap_size=None, require_timezone=False):
     if require_timezone and not embedded_timezone:
         raise ValueError('Missing embedded timezone load section')
     if embedded_timezone and modern_layout:
-        expected.append((TIMEZONE_BASE, 1, TIMEZONE_LIMIT))
+        expected.append((FCRAM_DATA_BASE, 1, FCRAM_DATA_LIMIT))
     ranges, destinations, sections = [], [], []
     for i in range(4):
         off, address, size, method = struct.unpack_from('<IIII', data, 0x40 + i * 0x30)
@@ -189,7 +189,7 @@ def verify(path, elf_dir=None, expected_heap_size=None, require_timezone=False):
         sections.append({'address': hex(address), 'size': size, 'method': method, 'offset': off})
     if max(b for a, b in ranges) != len(data):
         raise ValueError('Trailing bytes')
-    if embedded_timezone and 0x20001000 + len(data) >= TIMEZONE_BASE:
+    if embedded_timezone and 0x20001000 + len(data) >= FCRAM_DATA_BASE:
         raise ValueError('Timezone overlaps chainloader staging image')
     if elf_dir:
         for cpu, entry in (('arm9', entry9), ('arm11', entry11)):

@@ -117,8 +117,9 @@ Client compatibility includes binary resume, MLSD/MLST/MDTM/MFMT, and UTF-8 path
 up to 1,023 bytes with FAT long filename support. Direct uploads retain partial
 files for resume across reboot; staged uploads remain the default. ASCII transfers
 use LF on SD and NVT CRLF/CR-NUL on the wire; SIZE and resume remain binary-only.
-File logs preserve UTF-8. `timezone_offset_minutes` converts local FAT timestamps
-to/from UTC; raw RTC UTC synchronization is supplied independently.
+File logs preserve UTF-8. The selected IANA timezone converts local FAT timestamps
+to/from UTC with daylight-saving changes; `timezone_offset_minutes` is the legacy
+fixed-offset fallback. **Server → Sync time** sets the UTC clock using NIST; the operation reports its result without interrupting FTP.
 See [FTP behavior](docs/FTP.md) and [configuration](docs/CONFIGURATION.md).
 
 The [connection dashboard guide](docs/INTERFACE.md) describes SELECT focus switching,

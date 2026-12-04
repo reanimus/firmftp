@@ -2,7 +2,7 @@
   "repository": "https://github.com/lwip-tcpip/lwip",
   "commit": "a33328d0ee94ad4d4656dcf80cc60b83cba941e2",
   "license": "BSD-3-Clause",
-  "use": "IPv4 TCP/UDP, DHCP, ARP/ACD/ICMP, IGMP and mDNS/DNS-SD in NO_SYS=1 raw API mode. Local retained-question teardown and IPv4 statistics patches; no sockets, DNS resolver or IPv6.",
+  "use": "IPv4 TCP/UDP, DHCP, ARP/ACD/ICMP, IGMP and mDNS/DNS-SD in NO_SYS=1 raw API mode. Local retained-question teardown and IPv4 statistics patches; DNS resolver and manual SNTP; no sockets or IPv6.",
   "files": {
     "COPYING": "ef4aac92e05e87cd1cdc140870ed52206ba03d4a7fe46c1e11d7ffa6c87d252b",
     "README": "382adcbaff80ccbcabbee4e0a747eeb914453d4e7f9c97ed7ba872a1a49835d1",
@@ -203,7 +203,8 @@
     "doc/mdns.txt": "230cf15e5613c676dc7035bf1b61d9294a92e2ff31419904dfacab7dc93ac7c3",
     "src/apps/mdns/mdns_domain.c": "e273ff4e4e1a4b9a96a8e1cded5ff240f14f89d9ab6cacf233a8eba49ab51642",
     "src/apps/mdns/mdns.c": "6e5ffe5c465336001098ced3ec5876d3a53c44d8189a93681b9fb6ea58ce8cd0",
-    "src/apps/mdns/mdns_out.c": "722ff35f55d9f8f3695663e1f1d16b2cf0e5ca6445798bd07ba0a1221ca2f135"
+    "src/apps/mdns/mdns_out.c": "722ff35f55d9f8f3695663e1f1d16b2cf0e5ca6445798bd07ba0a1221ca2f135",
+    "src/apps/sntp/sntp.c": "fae3e164e413d5f8181de9759317b6900d8a3b3a83db07cb1698c7ab85641ae6"
   },
   "version": "2.2.2-dev"
 }

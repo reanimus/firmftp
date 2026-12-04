@@ -57,3 +57,29 @@ void clock_native_configure(int fat_offset) {
     platform_fault("FS_CLOCK_SETUP");
   }
 }
+
+bool clock_native_set_utc(int64_t seconds, uint32_t now_ms) {
+  if (!enabled || seconds < 946684800ll || seconds >= 4102444800ll) {
+    return false;
+  }
+  char text[15];
+  if (!ftp_time_text(seconds, text)) {
+    return false;
+  }
+  // Calendar formatter and RTC reader share UTC arithmetic. Packed BCD order:
+  // seconds, minutes, hours, unused weekday, day, month, two-digit year.
+  const unsigned positions[7] = {12, 10, 8, 0, 6, 4, 2};
+  RtcTimeDate rtc;
+  uint8_t *bytes = (uint8_t *)&rtc;
+  for (unsigned i = 0; i < 7; ++i) {
+    unsigned pos = positions[i];
+    bytes[i] =
+        i == 3 ? 0 : (uint8_t)((text[pos] - '0') * 16 + text[pos + 1] - '0');
+  }
+  bool written = MCU_setRtcTimeDate(&rtc);
+  polled = false;
+  clock_native_poll(now_ms);
+  // A one-second rollover between write and read is legitimate.
+  return written && valid_utc && cached_utc >= seconds &&
+         cached_utc <= seconds + 1;
+}

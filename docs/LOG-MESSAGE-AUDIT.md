@@ -540,3 +540,23 @@ configuration text or calibration bytes enter these messages.
 
 `FAIL TIMEZONE` uses the existing ERROR stage-failure formatter when a selected
 embedded zoneinfo entry is invalid. It never falls back silently to a fixed offset.
+
+
+## Manual time sync
+
+Source `time`; messages occur once per requested operation or observed outcome.
+
+| Level | Message | Meaning |
+| --- | --- | --- |
+| INFO | `Syncing clock using NIST` | Manual action accepted. |
+| INFO | `Clock synced to UTC` | RTC write and readback succeeded. |
+| WARN | `Time server lookup failed` | DNS failed or returned an unusable address. |
+| WARN | `Time service unavailable` | SNTP could not allocate its PCB. |
+| WARN | `Time sync timed out; try again` | The 20-second operation deadline expired. |
+| WARN | `Time server declined; try later` | Matching KoD; pause for an hour. |
+| WARN | `Time is outside the clock range` | Rounded response exceeds RTC range. |
+| ERROR | `Clock update failed` | RTC write or verification failed. |
+| DEBUG | `Time sync cancelled` | Shutdown or address loss cancelled pending work. |
+
+Malformed or unrelated packets are silently discarded; no packet/nonce details
+are logged. NTP never changes monotonic log timestamps.

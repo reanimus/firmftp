@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "net_ip.h"
+#include "net_time.h"
+#include "lwip/dns.h"
 #include "tcp_diag.h"
 #include "ftp.h"
 #include "ftp_memory.h"
@@ -183,6 +185,7 @@ static void changed(struct netif *n) {
                        memcmp(result.lease, &ip->addr, 4))) {
     ftp_server_stop();
     net_ip_mdns_stop();
+    net_time_cancel();
   }
   unsigned first = ip4_addr1(ip);
   result.ready = active && netif_is_up(n) && netif_is_link_up(n) &&
@@ -275,6 +278,13 @@ bool net_ip_start(const uint8_t mac[6],
     sys_restart_timeouts(); /* Port was stopped; resume cyclic timers at this
                                clock epoch. */
   }
+  // DHCP replaces these with supplied resolvers. Static/no-DNS networks use
+  // public recursive DNS; never mistake a gateway for a DNS service.
+  ip_addr_t resolver;
+  IP_ADDR4(&resolver, 1, 1, 1, 1);
+  dns_setserver(0, &resolver);
+  IP_ADDR4(&resolver, 1, 0, 0, 1);
+  dns_setserver(1, &resolver);
   configuration = config ? *config : (NetIpConfig){0};
   memset(&result, 0, sizeof(result));
   result.static_address = configuration.manual;
@@ -400,6 +410,7 @@ void net_ip_tx_submitted(void) {
 }
 
 void net_ip_stop(void) {
+  net_time_cancel();
   ftp_server_stop();
   net_ip_mdns_stop();
   if (!active) {

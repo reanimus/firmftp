@@ -2,18 +2,18 @@
 
 Both screens use LVGL with a light, rounded 3DS/Wii-inspired presentation.
 The bottom screen presents connection details and controls; the top displays
-chronological logs with filtering, ring scrollback and independent file logging. UI configuration editing is not provided: networking continues to use
+chronological logs with filtering, ring scrollback and independent file logging. Network configuration is not edited in the UI: it continues to use
 the INI override or saved system profiles.
 
 Connect gives the IPv4 address visual priority, with port, discoverable hostname,
 Wi-Fi network in a separate connection card. The username is not shown there.
-The bottom tab bar stays in one place: Connect, Transfers and Server. Long values are abbreviated
+The bottom tab bar stays in one place: Connect, Transfers, Server and Settings. Long values are abbreviated
 on the card. Login details initially shows only the FTP username. Show password
 reveals the password alongside the username in the same titled dialog; the password
 is erased on Close, B, tab changes, SELECT, shutdown, disconnection or after 30 seconds.
 Wi-Fi credentials are never supplied to the UI. An empty SSID reads Not selected;
 only the separate status line reports scanning. Login details explicitly says
-Not configured when the username is empty. The export root remains in Server details.
+Not configured when the username is empty. Server details identifies the shared SD root.
 
 When offline, Connect replaces the address/hostname with a short state heading
 and two lines explaining the next step. It retains the selected network, hides
@@ -32,7 +32,11 @@ or MiB; idle clients do not show a meaningless zero-byte count. Download amounts
 are TCP-acknowledged bytes and upload amounts are received bytes, not a durability
 claim. Long transfer paths are abbreviated; full paths remain in configured logs.
 Server contains state, permissions, a details dialog for root/build/technical
-information, diagnostics and safe power-off controls.
+information, diagnostics, Sync time and safe power-off controls.
+Sync time uses NIST and shows progress/result below the buttons. It is
+disabled offline, while pending and during the retry cooldown. The RTC is set
+to UTC; the selected timezone still controls local display and file timestamps.
+See [manual NTP](NETWORK.md#manual-ntp-clock-sync).
 
 Settings has four sections selected by touch or D-pad/A: **Screen**, **FTP**,
 **Files** and **Logs**. Screen previews brightness and the display log threshold
@@ -197,7 +201,19 @@ LVGL and project UI text live in a separately mapped read-only/executable DSP
 section. Constants follow on a page boundary and remain non-executable; the final
 DSP guard page is preserved. ARM11 startup, stacks and network code remain in AXI.
 Newlib/FCRAM supplies allocations; bounded UI snapshots use the existing FCRAM
-workspace. ELF/FIRM checks account for both DSP segments and older rollback images.
+workspace. Immutable Montserrat font descriptors/glyph tables share the fourth
+FCRAM load section with timezone data; mutable font caches stay in AXI. Font
+rendering code stays in DSP. ELF/FIRM checks account for all segments and older
+rollback images. See [memory ownership](ARCHITECTURE.md#memory-and-platform-ownership).
+
+`app_ui.c` owns the single private context, screen/dialog lifetime, action routing
+and application-facing API. `app_ui_settings.c` builds and refreshes settings;
+`app_ui_keyboard.c` owns text/numeric/size editor presentation;
+`app_ui_timezone.c` owns the scrollable zone picker; `app_ui_widgets.c` provides
+shared styles. Their private declarations are in `app_ui_internal.h`.
+`app_ui_log.c` remains the independent top-screen viewer. These modules borrow
+the same application-context state; none performs storage or network work.
+Closing a dialog centrally deletes its widget tree and erases editor secrets.
 
 Touch uses the donor codec ADC and a bounded SPI path. Calibration comes from the
 16-byte system configuration block 0x00040000 using the existing validated,

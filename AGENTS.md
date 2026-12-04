@@ -30,6 +30,7 @@ current subsystem guide rather than accumulating a chronological diary here.
 | Area | Start with | Responsibility |
 | --- | --- | --- |
 | Application lifecycle/UI | `source/arm11/main.c` | Startup, configuration, connection attempts, status, controls and shutdown |
+| Graphical interface | `source/ui/app_ui.c`, `source/ui/app_ui_internal.h`, `source/ui/app_ui_*.c` | Core owns screen/dialog lifetime and actions; private modules handle settings, editors, timezone navigation and widgets; `app_ui_log.c` owns the top viewer |
 | Radio/session orchestration | `source/arm11/app_radio.c`, `include/app_radio.h` | Bootstrap, authentication handoff, serving/rescans and transient cleanup inside one live SDIO session; main owns quiesce/restart |
 | Attempt lifecycle | `source/arm11/app_lifecycle.c`, `include/app_lifecycle.h` | Attempt timing/history, completed totals, owner-drain checks and retry bookkeeping; main executes hardware actions |
 | Application network configuration | `source/arm11/app_network.c`, `include/app_network.h` | Private settings/cache/material owner, credential preparation and persistent scan plans; main retains configuration IPC and storage gates |

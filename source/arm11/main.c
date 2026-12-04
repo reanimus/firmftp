@@ -31,6 +31,7 @@
 #include "firmftp_config.h"
 #include "saved_networks.h"
 #include "clock_native.h"
+#include "net_time.h"
 #include "recovery.h"
 #include "service_log.h"
 #include "build_id.h"
@@ -267,6 +268,14 @@ static void ui_update(void) {
   bool failed =
       strstr(platform_stage, "FAIL") || strstr(platform_stage, "SAFE STOP");
   ui_snapshot.ready = ftp->running && !exit_requested && !failed;
+  ui_snapshot.time_sync_available =
+      ui_snapshot.ready && net_time_available(ui_milliseconds());
+  const NetTimeResult *time_result = net_time_result();
+  snprintf(ui_snapshot.time_sync_status,
+           sizeof(ui_snapshot.time_sync_status),
+           "%s",
+           time_result->message ? time_result->message
+                                : "Sync UTC clock using NIST");
   if (config) {
     ui_snapshot.port = config->port;
     ui_snapshot.writes_allowed = ui_snapshot.ready && config->unlocked;
@@ -605,6 +614,39 @@ static void log_discovery(void) {
   }
 }
 
+// UI and lwIP callbacks only stage work. RTC access stays here in application
+// context, and START/link loss suppresses even a received-but-unapplied result.
+static void time_controls(AppUiAction action) {
+  static NetTimeState reported;
+  uint32_t now = ui_milliseconds();
+  if (exit_requested) {
+    net_time_cancel();
+  } else {
+    net_time_poll(now);
+    if (action == APP_UI_SYNC_TIME && ftp_server_result()->running &&
+        net_time_start(now)) {
+      event_log(&runtime_log, LOG_INFO, "time", "Syncing clock using NIST");
+    }
+    int64_t utc;
+    if (net_time_take(&utc)) {
+      net_time_applied(clock_native_set_utc(utc, now));
+    }
+  }
+  const NetTimeResult *result = net_time_result();
+  if (result->state != reported) {
+    if (result->state == NET_TIME_SYNCED) {
+      event_log(&runtime_log, LOG_INFO, "time", "Clock synced to UTC");
+    } else if (result->state == NET_TIME_CLOCK_FAILED) {
+      event_log(&runtime_log, LOG_ERROR, "time", "Clock update failed");
+    } else if (result->state == NET_TIME_FAILED) {
+      event_log(&runtime_log, LOG_WARN, "time", "%s", result->message);
+    } else if (result->state == NET_TIME_CANCELLED) {
+      event_log(&runtime_log, LOG_DEBUG, "time", "Time sync cancelled");
+    }
+    reported = result->state;
+  }
+}
+
 static bool pump(void) {
   uint32_t now = platform_ticks();
   elapsed_ticks += (uint32_t)(now - last_ticks);
@@ -636,6 +678,7 @@ static bool pump(void) {
 
   log_native_poll();
   settings_controls(ui_action);
+  time_controls(ui_action);
   log_discovery();
   poll_log_controls(keys,
                     ui_action == APP_UI_DIAGNOSTICS,

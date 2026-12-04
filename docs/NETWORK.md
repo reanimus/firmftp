@@ -209,3 +209,56 @@ of the advertised target/port/TXT path have a `HARDWARE_PASS` on the documented
 console/AP. Transmit connection and download using the hostname also passed.
 Physical network-loss recovery and custom-name/conflict behavior have not yet
 been confirmed on hardware.
+
+
+## Manual NTP clock sync
+
+**Server → Sync time** starts one bounded asynchronous operation using the pinned
+lwIP SNTP client. `source/network/net_time.c` owns DNS lookup, request matching,
+result capture and cancellation. Main applies a successful UTC result through
+`clock_native_set_utc()` only after callbacks return, verifies the hardware
+readback, then immediately refreshes the shared FAT clock. No RTC write occurs in
+an IRQ, DNS or UDP callback. Monotonic deadlines, uptime and log timestamps do not
+change. Nintendo's saved OS clock offset is neither read nor modified.
+
+The client uses NIST's recommended load-balanced hostname, `time.nist.gov`,
+resolved through lwIP's TTL-aware DNS cache; it never pins an individual server IP. DHCP-provided DNS
+servers replace the initial Cloudflare resolver fallback (`1.1.1.1`, `1.0.0.1`).
+Static-IP configurations and DHCP offers without DNS retain that fallback.
+Saved Nintendo DNS/proxy settings remain unused. Internet access and outbound
+DNS/UDP 123 are needed; failure leaves FTP serving normally.
+
+No synchronization runs automatically at boot, reconnect or in the background.
+Each action has a 20-second monotonic deadline covering DNS and NTP, with no
+automatic NTP retransmission. Attempts are at least one minute apart. A matching
+Kiss-of-Death reply stops the transaction and blocks new attempts for an hour.
+Shutdown/address loss cancels even a received-but-unapplied result. Uncancellable
+DNS callbacks carry generation tokens; stale callbacks cannot restart SNTP or
+set the clock. The DNS resolver can finish a bounded outstanding lookup after
+cancellation; it holds no UI/RTC pointers. SNTP timers/PCB are removed after
+callback return. The seven-PCB budget covers DHCP, mDNS, two DNS source ports,
+SNTP and spare capacity; allocation failure is reported, not asserted.
+
+`patches/lwip-sntp-validation.patch` adds a validation hook before upstream reply
+processing and makes its PCB allocation failure recoverable. The port requires
+an exact 48-byte response, the selected source IP/UDP port, NTP version 3/4,
+server mode, matching originate nonce, synchronized leap state, stratum 1–15,
+nonzero receive/transmit timestamps, bounded server processing/dispersion and
+at most three seconds elapsed since sending. Only matching replies can trigger
+KoD handling. Era unfolding supports the RTC's unambiguous 2000–2099 range,
+including 2036. The server transmit timestamp is rounded to whole seconds;
+this is occasional clock setting, not a precision clock-discipline service.
+Transport latency still limits accuracy. NTP is unauthenticated; there is no NTS.
+
+Host tests use the real DNS, UDP and SNTP implementations with synthetic packets,
+including invalid/stale replies, KoD, resource pressure, late lookup cancellation,
+link loss before application, era rollover and monotonic wrap. Native RTC tests
+cover BCD encoding, readback, failure and immediate FAT cache publication.
+Manual NIST sync is HARDWARE_PASS based on operator feedback on the release
+variant. Reboot persistence and network-failure behavior remain separately
+unconfirmed on hardware.
+
+Sources: [SNTP protocol and client behavior](https://www.rfc-editor.org/rfc/rfc4330),
+[NIST Internet Time Service guidance](https://www.nist.gov/pml/time-and-frequency-division/time-distribution/internet-time-service-its).
+NIST requests no more than one query every four seconds; the manual one-minute
+cooldown is more conservative.

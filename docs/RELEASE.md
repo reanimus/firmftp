@@ -78,7 +78,7 @@ wireless exchange remains unverified. Firmware idle keepalive remains disabled.
 Keep packet recording for focused debugging: the USB monitor has reception gaps
 during longer runs.
 
-WPA3/PMF, IPv6, active FTP, FTPS/SFTP, enterprise Wi-Fi, AP mode and NTP are not
+WPA3/PMF, IPv6, active FTP, FTPS/SFTP, enterprise Wi-Fi and AP mode are not
 implemented. They are optional extensions. The RTC is treated as UTC; FAT uses a
 selected IANA timezone, or the legacy fixed offset when no zone is selected. A DHCP address change follows normal link recovery;
 clients must reconnect to the current address. General ordered FTP command
@@ -125,3 +125,8 @@ helper's exact-hash payload inventory is operational cleanup metadata and remain
 part of the project. Fresh installations use the blank template with writes
 disabled. See [setup](../README.md), [configuration](CONFIGURATION.md) and
 [maintenance](MAINTENANCE.md).
+
+Manual NIST time sync from the Server tab is HARDWARE_PASS based on operator
+feedback on the release variant. Reboot persistence and failure paths have not
+been separately confirmed on hardware.
+It sets raw RTC UTC and preserves Nintendo's separate OS offset.

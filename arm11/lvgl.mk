@@ -165,4 +165,4 @@ lvgl/%.o: ../../libraries/lvgl/src/%.c
 	$(CC) $(CFLAGS) -fno-lto -D_POSIX_C_SOURCE=200809L -DLV_CONF_INCLUDE_SIMPLE -I../../libraries/lvgl -I../../libraries/lvgl/include -I../../libraries/lvgl/src -c $< -o $@
 
 # Preserve object identity for the DSP section selectors under release LTO.
-app_ui.o app_ui_log.o: CFLAGS += -fno-lto
+app_ui.o app_ui_log.o app_ui_widgets.o app_ui_keyboard.o app_ui_timezone.o app_ui_settings.o: CFLAGS += -fno-lto

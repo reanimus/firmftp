@@ -69,6 +69,11 @@ u32 ee_printf(const char *fmt, ...) {
   (void)fmt;
   return 0;
 }
+bool clock_native_set_utc(int64_t seconds, uint32_t now) {
+  (void)seconds;
+  (void)now;
+  return false;
+}
 void clock_native_poll(uint32_t now) {
   (void)now;
 }

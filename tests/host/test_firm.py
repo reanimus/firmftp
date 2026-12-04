@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
-from verify_firm import HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, TIMEZONE_BASE, TIMEZONE_LIMIT, verify, verify_work_arena
+from verify_firm import HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, FCRAM_DATA_BASE, FCRAM_DATA_LIMIT, verify, verify_work_arena
 
 class FirmTests(unittest.TestCase):
     def image(self):
@@ -170,7 +170,7 @@ class EmbeddedTimezoneLayoutTests(unittest.TestCase):
         image = self.image()
         offset = len(image)
         image.extend(bytes(512))
-        struct.pack_into('<4I', image, 0xd0, offset, TIMEZONE_BASE, 512, 1)
+        struct.pack_into('<4I', image, 0xd0, offset, FCRAM_DATA_BASE, 512, 1)
         image[0xe0:0x100] = hashlib.sha256(image[offset:]).digest()
         return image
 
@@ -178,15 +178,41 @@ class EmbeddedTimezoneLayoutTests(unittest.TestCase):
         elf = self.elf('arm11')
         struct.pack_into('<H', elf, 44, 4)  # Program headers.
         struct.pack_into('<H', elf, 48, 5)  # Section headers.
-        struct.pack_into('<8I', elf, 52 + 96, 1, 1536, TIMEZONE_BASE,
-                         TIMEZONE_BASE, 512, 512, 4, 4096)
+        struct.pack_into('<8I', elf, 52 + 96, 1, 1536, FCRAM_DATA_BASE,
+                         FCRAM_DATA_BASE, 512, 512, 4, 4096)
         names = b'\0.shstrtab\0.ftp_work\0.newlib_heap\0.timezone\0'
         elf[512:512 + len(names)] = names
         struct.pack_into('<I', elf, 296 + 20, len(names))
         struct.pack_into('<I', elf, 396, HEAP_SIZE)
         struct.pack_into('<10I', elf, 416, names.index(b'.timezone'), 1, 2,
-                         TIMEZONE_BASE, 1536, 512, 0, 0, 4096, 0)
+                         FCRAM_DATA_BASE, 1536, 512, 0, 0, 4096, 0)
         return elf
+
+    def test_fcram_constants_section_and_budget_report(self):
+        from memory_report import measure, render
+        elf = self.embedded_elf()
+        names = b'\0.shstrtab\0.ftp_work\0.newlib_heap\0.fcram_rodata\0'
+        elf[512:512 + len(names)] = names
+        struct.pack_into('<I', elf, 316, len(names))
+        self.check(self.embedded_image(), elf)
+        report = measure(self.elf('arm9'), elf)
+        regions = report['regions']
+        self.assertEqual(regions['ARM9 AHB']['used'], 16)
+        # Includes the gap to the second AXI segment and its BSS, not just file bytes.
+        self.assertEqual(regions['ARM11 AXI']['used'], 0x1080)
+        self.assertEqual(regions['DSP']['used'], 4096)
+        self.assertEqual(regions['FCRAM constants']['used'], 512)
+        self.assertEqual(regions['FCRAM workspace']['free'], 0)
+        self.assertEqual(report['heap_capacity'], HEAP_SIZE)
+        for region in regions.values():
+            self.assertEqual(region['used'] + region['free'], region['capacity'])
+        text = render([dict(mode=mode, memory=report, validation={'bytes': 1234},
+                            build_id=mode) for mode in ('debug', 'release')])
+        self.assertIn('1,234 bytes; heap capacity 125 MiB', text)
+        self.assertIn('not measured runtime availability', text)
+        struct.pack_into('<I', elf, 52 + 64 + 20, 0x80000)
+        with self.assertRaisesRegex(ValueError, 'Memory budget exceeded: DSP'):
+            measure(self.elf('arm9'), elf)
 
     def test_current_build_cannot_omit_embedded_section(self):
         with tempfile.TemporaryDirectory(prefix='firmftp-timezone-') as directory:
@@ -198,13 +224,13 @@ class EmbeddedTimezoneLayoutTests(unittest.TestCase):
     def test_embedded_section_and_excluded_heap(self):
         result = self.check(self.embedded_image(), self.embedded_elf())
         self.assertEqual(len(result['sections']), 4)
-        self.assertEqual(result['sections'][3]['address'], hex(TIMEZONE_BASE))
+        self.assertEqual(result['sections'][3]['address'], hex(FCRAM_DATA_BASE))
         self.assertTrue(verify_work_arena(self.embedded_elf(), require_heap=True,
                                          require_timezone=True))
 
     def test_timezone_cannot_be_writable_executable_or_noload(self):
         for offset, value in ((172, 6), (172, 5), (168, 1024), (148, 0),
-                              (420, 8), (424, 3), (428, TIMEZONE_BASE + 32), (448, 32)):
+                              (420, 8), (424, 3), (428, FCRAM_DATA_BASE + 32), (448, 32)):
             elf = self.embedded_elf()
             struct.pack_into('<I', elf, offset, value)
             with self.subTest(offset=offset, value=value), self.assertRaises(ValueError):
@@ -230,7 +256,7 @@ class EmbeddedTimezoneLayoutTests(unittest.TestCase):
         struct.pack_into('<I', elf, 396, PRE_TIMEZONE_HEAP_SIZE)
         with self.assertRaisesRegex(ValueError, 'newlib'):
             self.check(self.embedded_image(), elf)
-        for address in (0x20000000, 0x20200000, TIMEZONE_LIMIT):
+        for address in (0x20000000, 0x20200000, FCRAM_DATA_LIMIT):
             image = self.embedded_image()
             struct.pack_into('<I', image, 0xd4, address)
             with self.subTest(address=address), self.assertRaises(ValueError):

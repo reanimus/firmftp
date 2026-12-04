@@ -18,7 +18,9 @@ static u32 reply;
 static unsigned calls;
 static unsigned cleans;
 static bool rtc_valid = true;
-static unsigned rtc_reads;
+static unsigned rtc_reads, rtc_writes;
+static bool rtc_write_ok = true, rtc_use_written;
+static RtcTimeDate rtc_written;
 static bool expect_fault;
 static jmp_buf fault_return;
 
@@ -91,7 +93,15 @@ bool MCU_getRtcTimeDate(RtcTimeDate *rtc) {
                        .day = 0x02,
                        .mon = 0x12,
                        .year = 0x26};
+  if (rtc_use_written) {
+    *rtc = rtc_written;
+  }
   return rtc_valid;
+}
+bool MCU_setRtcTimeDate(const RtcTimeDate *rtc) {
+  ++rtc_writes;
+  rtc_written = *rtc;
+  return rtc_write_ok;
 }
 
 uint32_t platform_ticks(void) {
@@ -225,6 +235,26 @@ static void test_clock_registration(void) {
   clock_native_poll(1000);
   assert(!clock_native_utc(&seconds) && fat_clock[0] == 0);
   rtc_valid = true;
+  rtc_use_written = true;
+  assert(ftp_calendar(2040, 2, 29, 12, 34, 56, &seconds));
+  assert(clock_native_set_utc(seconds, 1234));
+  assert(rtc_written.year == 0x40 && rtc_written.mon == 2 &&
+         rtc_written.day == 0x29 && rtc_written.hour == 0x12 &&
+         rtc_written.min == 0x34 && rtc_written.sec == 0x56 &&
+         rtc_written.unused == 0);
+  assert(fat_clock[0] == ftp_utc_fat(seconds, 0));
+  unsigned writes = rtc_writes;
+  assert(!clock_native_set_utc(946684799, 1234));
+  assert(!clock_native_set_utc(4102444800ll, 1234));
+  assert(rtc_writes == writes);
+  rtc_write_ok = false;
+  assert(!clock_native_set_utc(seconds, 2000));
+  rtc_write_ok = true;
+  rtc_valid = false;
+  assert(!clock_native_set_utc(seconds, 2100));
+  assert(!clock_native_utc(&seconds) && fat_clock[0] == 0);
+  rtc_valid = true;
+  rtc_use_written = false;
   reply = RES_FR_DISK_ERR;
   expect_fault = true;
   if (!setjmp(fault_return)) {

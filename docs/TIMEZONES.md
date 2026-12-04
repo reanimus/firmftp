@@ -31,7 +31,9 @@ unique TZif blobs: 336,744 data bytes plus a 4,776-byte index, padded to a
 The existing bounded parser validates the selected view directly in memory.
 
 The fourth FIRM load section places the database at `0x27F00000`, with a
-512 KiB bound. The newlib heap ends there, leaving 125 MiB, and the remaining
+512 KiB shared bound for timezone data and immutable Montserrat font tables
+(`.fcram_rodata`). The timezone component remains about 334 KiB; font data uses
+about 71 KiB. The newlib heap ends there, leaving 125 MiB, and the remaining
 upper FCRAM is left unused. This is outside startup-cleared workspace/BSS and
 Luma's staging/chainloader memory. Linker and ELF/FIRM checks enforce the region,
 initialization, read-only ELF permissions and heap separation. See

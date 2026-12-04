@@ -73,8 +73,8 @@ with a visible error rather than joining an unconfigured network or reusing a st
 The auto-IP byte at slot offset 0x340 selects DHCP; manual address, gateway and
 mask come from offsets 0x344, 0x348 and 0x34C. Manual addressing uses the same
 validation and address-conflict checking as explicit INI settings. DNS, HTTP proxy
-and saved MTU are not applied; the FTP service needs no DNS/proxy client and keeps
-its normal MTU. Nintendo DS compatibility slots and Nintendo Zone are not read.
+and saved MTU are not applied; NTP uses DHCP DNS or its public-resolver fallback,
+and the interface keeps its normal MTU. Nintendo DS compatibility slots and Nintendo Zone are not read.
 
 Every scan feeds each eligible profile through the existing production
 explicit WPA/WPA2 cipher, PSK, BSSID, channel and WPA/RSN/PMF filters. Unfailed

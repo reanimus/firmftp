@@ -60,12 +60,20 @@ Ubuntu x64 CI pass or a new hardware test.
 
 Debug and release share intermediates: **build them sequentially**. Native checks
 validate FIRM headers/hashes, entry points, load destinations, maps and memory
-budgets. Current images contain ARM9 AHB, ARM11 AXI and ARM11 DSP-constant
-sections. `arm11.bin` and `arm11.dsp.bin` are separate load images, not a flattened
-binary across the address gap. Verification checks DSP read-only/non-executable
-ELF permissions, the final DSP/AXI reserved pages, and both disjoint FCRAM NOLOAD
-arenas. Current builds require the 126 MiB unified heap. Older two-section
-bundles and the earlier three-section/1 MiB heap layout remain valid for rollback.
+budgets. Current images contain ARM9 AHB, ARM11 AXI, ARM11 DSP and FCRAM constant
+sections. `arm11.bin`, `arm11.dsp.bin` and `arm11.fcram.bin` are separate load images,
+not a flattened binary across the address gaps. Verification checks read-only
+DSP UI code, non-executable constants, the final DSP/AXI reserved pages, and both
+disjoint FCRAM NOLOAD arenas. Current builds require the 125 MiB unified heap;
+the fourth section contains embedded timezone and font data. Older two/three-section
+bundles and earlier heap layouts remain valid for rollback.
+
+After both builds, `python3 tools/memory_report.py` prints regional used/free
+bytes in KiB, FIRM sizes and heap capacity. CI appends this table to its job summary.
+The figures come from verified ELF segments/sections and include BSS, alignment
+holes and DSP protection-page rounding. They are static budgets, not runtime
+heap availability or measured stack peaks. Both manifests must describe the same
+source inputs.
 
 Host tests use ASan/UBSan, production protocol code, actual lwIP flows,
 FatFs RAM disks and native bindings with fake devices. They cannot establish

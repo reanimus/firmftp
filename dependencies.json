@@ -86,7 +86,7 @@
     "commit": "a33328d0ee94ad4d4656dcf80cc60b83cba941e2",
     "version": "2.2.2-dev",
     "license": "BSD-3-Clause; licenses/lwip.txt",
-    "use": "Selected core/IPv4/Ethernet, mDNS and headers; original hashes in libraries/lwip.upstream.json, local mDNS retained-question cleanup and IPv4 statistics patches. NO_SYS=1 raw API IPv4/UDP/DHCP/ARP/ACD/ICMP/TCP/IGMP and mDNS/DNS-SD responder. IPv6, sockets, netconn, DNS resolver and mDNS service search disabled."
+    "use": "Selected core/IPv4/Ethernet, mDNS, SNTP and headers; original hashes in libraries/lwip.upstream.json, local mDNS retained-question cleanup and IPv4 statistics patches, plus a checked SNTP validation/allocation patch. NO_SYS=1 raw API IPv4/UDP/DHCP/ARP/ACD/ICMP/TCP/IGMP mDNS/DNS-SD responder, DNS resolution and manual SNTP. IPv6, sockets, netconn and mDNS service search disabled."
   },
   "ftpd_reference": {
     "url": "https://github.com/mtheall/ftpd",
