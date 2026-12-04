@@ -7,11 +7,17 @@
 #undef REG_HID_PAD
 static unsigned test_keys;
 #define REG_HID_PAD test_keys
+// Rename application-boundary fakes in this translation unit only. The real
+// adapter is linked for the radio path; dead stripping is not symbol isolation.
 #define ftp_server_result test_ftp_server_result
+#define ftp_server_client_view test_ftp_server_client_view
+#define ftp_server_credentials_changed test_ftp_server_credentials_changed
 #define main firmftp_native_main
 #include "../../source/arm11/main.c"
 #undef main
 #undef ftp_server_result
+#undef ftp_server_client_view
+#undef ftp_server_credentials_changed
 
 static bool initialize_network_authentication(void) {
   const AppRadio app = radio_context();
@@ -1078,7 +1084,7 @@ void app_ui_password(const char *password) {
   (void)password;
 }
 
-bool ftp_server_client_view(unsigned slot, FtpClientView *view) {
+bool test_ftp_server_client_view(unsigned slot, FtpClientView *view) {
   (void)slot;
   (void)view;
   return false;
@@ -1131,7 +1137,7 @@ bool ftp_native_set_login(const SettingsLogin *login) {
   }
   return true;
 }
-void ftp_server_credentials_changed(void) {
+void test_ftp_server_credentials_changed(void) {
   ++credential_updates;
 }
 
