@@ -28,6 +28,13 @@ static const RadioScanPlan *network_scan_plan(void) {
 EventLog runtime_log;
 const char *platform_stage;
 static FtpResult test_ftp;
+static bool settings_accept, settings_completion;
+static SettingsLogin keyboard_edit, submitted_login;
+static unsigned credential_updates;
+static uint32_t settings_error;
+static unsigned brightness_applied;
+static SettingsValues submitted_settings, edited_settings;
+static bool edited_settings_ready;
 static FtpConfig native_config;
 static bool storage_safe = true, logger_busy;
 static bool status_refresh_storage;
@@ -64,6 +71,17 @@ u32 ee_printf(const char *fmt, ...) {
 }
 void clock_native_poll(uint32_t now) {
   (void)now;
+}
+bool timezone_load_native(const char *name, const TimeZone **zone) {
+  *zone = NULL;
+  return timezone_name_valid(name);
+}
+bool clock_native_utc(int64_t *utc) {
+  (void)utc;
+  return false;
+}
+void clock_native_timezone(const TimeZone *zone) {
+  (void)zone;
 }
 void clock_native_configure(int offset) {
   (void)offset;
@@ -732,8 +750,8 @@ static void ui_failure_messages(void) {
       {"FAIL SD MOUNT", "SD card unavailable", "Power off"},
       {"FAIL CONFIG READ", "Settings unavailable", "3ds/firmftp/firmftp.ini"},
       {"FAIL CONFIG", "Check settings", "firmftp.ini"},
-      {"FAIL EXPORT ROOT", "Folder unavailable", "export_root"},
-      {"FAIL RECONNECT ROOT", "Folder unavailable", "already exist"},
+      {"FAIL EXPORT ROOT", "Folder unavailable", "SD card"},
+      {"FAIL RECONNECT ROOT", "Folder unavailable", "SD card"},
       {"FAIL SYSTEM NETWORKS", "Wi-Fi settings unavailable", "System Settings"},
       {"FAIL AUTH INPUT", "Wi-Fi setup failed", "Server details"},
       {"FAIL FW LOAD", "Wi-Fi firmware unavailable", "firmware setup guide"},
@@ -799,6 +817,192 @@ static void ui_failure_messages(void) {
   graphical_ui = false;
 }
 
+static void settings_preview_and_save(void) {
+  static char history[LOG_SCROLLBACK_MIN];
+  event_log_init(&runtime_log, 0, history, sizeof(history));
+  preferences_initialized = true;
+  exit_requested = false;
+  ui_settings = (AppUiSettings){.values = {.brightness = 0.4f,
+                                           .passive_first = 50010,
+                                           .passive_last = 50073,
+                                           .display_level = 2,
+                                           .file_level = 3,
+                                           .port = 2121,
+                                           .mdns_hostname = "firmftp",
+                                           .log_file_max_bytes = 1048576,
+                                           .log_keep_files = 8,
+                                           .write_protect = 1,
+                                           .max_sessions = 4,
+                                           .scrollback_bytes = 196608},
+                                .brightness = {20, 117, true},
+                                .available = true};
+  saved_preferences = boot_preferences = ui_settings.values;
+  edited_settings = ui_settings.values;
+  edited_settings.brightness = 0.35f;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  edited_settings_ready = false;
+  assert(brightness_applied == 54 && ui_settings.dirty);
+  edited_settings = ui_settings.values;
+  edited_settings.brightness = 0.4f;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  edited_settings_ready = false;
+  assert(brightness_applied == 59 && !ui_settings.dirty);
+  settings_controls(APP_UI_FILE_LEVEL);
+  assert(runtime_log.file_level == LOG_ERROR && runtime_log.level == LOG_INFO);
+  settings_controls(APP_UI_DISPLAY_LEVEL);
+  assert(runtime_log.level == LOG_DEBUG && runtime_log.file_level == LOG_ERROR);
+  settings_accept = false;
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  assert(!ui_settings.saving && ui_settings.dirty);
+  settings_accept = true;
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  assert(ui_settings.saving && submitted_settings.brightness == 0.4f);
+  edited_settings = ui_settings.values;
+  edited_settings.brightness = 0.35f;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  edited_settings_ready = false;
+  assert(ui_settings.values.brightness ==
+         0.4f);  // No edits race an accepted save.
+  settings_completion = true;
+  settings_error = RES_FR_DISK_ERR;
+  settings_controls(APP_UI_NONE);
+  assert(!ui_settings.saving && ui_settings.dirty);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  settings_completion = true;
+  settings_error = 0;
+  settings_controls(APP_UI_NONE);
+  assert(!ui_settings.saving && !ui_settings.dirty);
+  assert(!memcmp(
+      &saved_preferences, &ui_settings.values, sizeof(saved_preferences)));
+  strcpy(native_config.user, "old-user");
+  strcpy(native_config.password, "old-password");
+  native_config.writes = true;
+  native_config.unlocked = false;
+  keyboard_edit =
+      (SettingsLogin){.fields = SETTINGS_USERNAME, .username = "new-user"};
+  settings_controls(APP_UI_EDIT_LOGIN);
+  keyboard_edit =
+      (SettingsLogin){.fields = SETTINGS_PASSWORD, .password = "new-password"};
+  settings_controls(APP_UI_EDIT_LOGIN);
+  assert(ui_settings.dirty && pending_login.fields == 3);
+  assert(!strcmp(native_config.user, "old-user") && !credential_updates);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  assert(!strcmp(submitted_login.password, "new-password"));
+  settings_error = RES_FR_DISK_ERR;
+  settings_completion = true;
+  settings_controls(APP_UI_NONE);
+  assert(ui_settings.dirty && pending_login.fields == 3);
+  assert(!strcmp(native_config.password, "old-password") &&
+         !credential_updates);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  settings_error = 0;
+  settings_completion = true;
+  settings_controls(APP_UI_NONE);
+  assert(!ui_settings.dirty && !pending_login.fields &&
+         credential_updates == 1);
+  assert(!strcmp(native_config.user, "new-user"));
+  assert(!strcmp(native_config.password, "new-password"));
+  assert(!strcmp(ui_settings.username, "new-user"));
+  assert(native_config.writes && !native_config.unlocked);
+  keyboard_edit =
+      (SettingsLogin){.fields = SETTINGS_PASSWORD, .password = "unsaved"};
+  settings_controls(APP_UI_EDIT_LOGIN);
+  exit_requested = true;
+  edited_settings = ui_settings.values;
+  edited_settings.brightness = 0.35f;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  edited_settings_ready = false;
+  assert(ui_settings.values.brightness == 0.4f);
+  const SettingsLogin empty_login = {0};
+  assert(!memcmp(&pending_login, &empty_login, sizeof(pending_login)));
+}
+
+static void service_settings_stay_staged(void) {
+  exit_requested = false;
+  preferences_initialized = true;
+  settings_accept = true;
+  ui_settings.values = (SettingsValues){.brightness = 0.4f,
+                                        .passive_first = 50010,
+                                        .passive_last = 50073,
+                                        .display_level = 2,
+                                        .file_level = 3,
+                                        .port = 2121,
+                                        .mdns_hostname = "firmftp",
+                                        .log_file_max_bytes = 1048576,
+                                        .log_keep_files = 8,
+                                        .write_protect = 1,
+                                        .max_sessions = 4,
+                                        .scrollback_bytes = 196608};
+  saved_preferences = boot_preferences = ui_settings.values;
+  ui_settings.dirty = ui_settings.saving = ui_settings.restart_required = false;
+  native_config.sessions = 4;
+  native_config.port = 2121;
+  native_config.first = 50010;
+  native_config.last = 50073;
+  strcpy(native_config.mdns_hostname, "firmftp");
+  ui_settings.values.passive_first = 50010;
+  ui_settings.values.passive_last = 50073;
+  native_config.unlocked = false;
+  native_config.port = native_config.first = native_config.last = 0;
+  settings_controls(APP_UI_NONE);
+  assert(ui_settings.values.passive_first == 50010 &&
+         ui_settings.values.passive_last == 50073);
+  native_config.sessions = 4;
+  native_config.port = 2121;
+  native_config.first = 50010;
+  native_config.last = 50073;
+  LogFile *file_owner = runtime_log.file;
+  edited_settings = ui_settings.values;
+  edited_settings.port = 50010;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  assert(ui_settings.dirty && ui_settings.values.port == 50010);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  assert(!ui_settings.saving && strstr(ui_settings.status, "Invalid ports"));
+  edited_settings.passive_first = 51000;
+  edited_settings.passive_last = 51001;  // Not enough for four sessions.
+  edited_settings.port = 2222;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  assert(!ui_settings.saving && strstr(ui_settings.status, "Invalid ports"));
+  edited_settings.passive_last = 51031;
+  strcpy(edited_settings.mdns_hostname, "other-console");
+  edited_settings.log_file_max_bytes = 8192;
+  edited_settings.log_keep_files = 2;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  settings_controls(APP_UI_FILE_TOGGLE);
+  assert(ui_settings.dirty && ui_settings.values.log_file);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  assert(ui_settings.saving && submitted_settings.port == 2222);
+  settings_completion = true;
+  settings_error = RES_FR_DISK_ERR;
+  settings_controls(APP_UI_NONE);
+  assert(ui_settings.dirty && native_config.port == 2121);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  settings_completion = true;
+  settings_error = 0;
+  settings_controls(APP_UI_NONE);
+  assert(!ui_settings.dirty && ui_settings.restart_required);
+  assert(native_config.port == 2121 &&
+         !strcmp(native_config.mdns_hostname, "firmftp"));
+  assert(!native_config.unlocked && runtime_log.file == file_owner);
+  assert(saved_preferences.log_keep_files == 2);
+  // A reconnect can apply endpoints; file rotation still waits for reboot.
+  native_config.first = 51000;
+  native_config.last = 51031;
+  native_config.port = 2222;
+  strcpy(native_config.mdns_hostname, "other-console");
+  assert(settings_need_restart(&saved_preferences));
+  boot_preferences = saved_preferences;
+  assert(!settings_need_restart(&saved_preferences));
+}
+
 int main(void) {
   static char scrollback[LOG_SCROLLBACK_MIN];
   event_log_init(&runtime_log, 0, scrollback, sizeof(scrollback));
@@ -811,6 +1015,8 @@ int main(void) {
   saved_scan_diagnostics();
   ui_telemetry_ownership();
   ui_failure_messages();
+  settings_preview_and_save();
+  service_settings_stay_staged();
   puts(
       "Native lifecycle: shutdown priority, reload ownership, evicted-history "
       "totals, saved credential handoff and diagnostic snapshots PASS");
@@ -871,4 +1077,64 @@ bool ftp_server_client_view(unsigned slot, FtpClientView *view) {
   (void)slot;
   (void)view;
   return false;
+}
+
+void app_ui_settings_present(const AppUiSettings *settings) {
+  (void)settings;
+}
+bool settings_result_native(uint32_t *result) {
+  if (!settings_completion) {
+    return false;
+  }
+  settings_completion = false;
+  *result = settings_error;
+  return true;
+}
+bool settings_submit_login_native(const SettingsValues *values,
+                                  const SettingsLogin *login) {
+  submitted_login = *login;
+  submitted_settings = *values;
+  return settings_accept;
+}
+void brightness_apply_native(unsigned luminance) {
+  brightness_applied = luminance;
+}
+BrightnessLimits brightness_load_native(const char *path,
+                                        bool (*cancel)(void)) {
+  (void)path;
+  (void)cancel;
+  return brightness_fallback();
+}
+
+bool app_ui_take_login(SettingsLogin *login) {
+  if (!keyboard_edit.fields) {
+    return false;
+  }
+  *login = keyboard_edit;
+  settings_erase(&keyboard_edit, sizeof(keyboard_edit));
+  return true;
+}
+bool ftp_native_set_login(const SettingsLogin *login) {
+  assert(settings_login_valid(login));
+  if (login->fields & SETTINGS_USERNAME) {
+    memcpy(native_config.user, login->username, sizeof(native_config.user));
+  }
+  if (login->fields & SETTINGS_PASSWORD) {
+    memcpy(native_config.password,
+           login->password,
+           sizeof(native_config.password));
+  }
+  return true;
+}
+void ftp_server_credentials_changed(void) {
+  ++credential_updates;
+}
+
+bool app_ui_take_settings(SettingsValues *values) {
+  if (!edited_settings_ready) {
+    return false;
+  }
+  *values = edited_settings;
+  edited_settings_ready = false;
+  return true;
 }

@@ -5,6 +5,11 @@
 #include "fs.h"
 #include "nwm.h"
 #include "storage_space.h"
+#include "settings.h"
+uint32_t settings_save_native(const SettingsRequest *values) {
+  (void)values;
+  return 0;
+}
 #include "debug.h"
 #include "drivers/cache.h"
 #include <assert.h>
@@ -243,6 +248,18 @@ static void argument_layout(void) {
 
 int main(void) {
   argument_layout();
+  uint32_t settings_words[] = {
+      0x20000100, sizeof(SettingsRequest), 0x20000200, 32};
+  assert(FIRMFTP_IPC_WORDS(IPC_CMD9_SETTINGS_SAVE) == 4);
+  assert(firmftp_ipc_valid(IPC_CMD9_SETTINGS_SAVE, settings_words));
+  settings_words[1] = 31;
+  rejected(IPC_CMD9_SETTINGS_SAVE, settings_words);
+  settings_words[1] = sizeof(SettingsRequest);
+  settings_words[2] += 4;
+  rejected(IPC_CMD9_SETTINGS_SAVE, settings_words);
+  settings_words[2] -= 4;
+  settings_words[3] = 64;
+  rejected(IPC_CMD9_SETTINGS_SAVE, settings_words);
   uint32_t space_words[] = {0x20000100, 32};
   assert(FIRMFTP_IPC_WORDS(IPC_CMD9_FSPACE) == 2);
   assert(IPC_handleCmd(IPC_CMD9_FSPACE, space_words) == RES_OK);
@@ -256,7 +273,8 @@ int main(void) {
   rejected(IPC_CMD9_FSPACE, space_words);
   space_words[1] = 32;
   rejected(IPC_CMD9_FSPACE | IPC_CMD_RESP_FLAG, space_words);
-  const uint32_t long_commands[] = {IPC_CMD9_FGETFREE,
+  const uint32_t long_commands[] = {IPC_CMD9_SETTINGS_SAVE,
+                                    IPC_CMD9_FGETFREE,
                                     IPC_CMD9_FOPEN,
                                     IPC_CMD9_FLSEEK,
                                     IPC_CMD9_FUNLINK,

@@ -6,8 +6,9 @@
 
 // Internal read-only NWM loader. No NAND filenames, writes or other titles are
 // exposed through its IPC interface. The fixed system config save is also
-// readable. All offsets are bytes unless named sectors. GodMode9 BuildKeyDb
-// writes an unencrypted database here.
+// readable, along with the two fixed LCD calibration files. All offsets are
+// bytes unless named sectors. GodMode9 BuildKeyDb writes an unencrypted
+// database here.
 #define NWM_KEYS_DEFAULT "sd:/gm9/out/aeskeydb.bin"
 enum {
   NWM_KEYS_PATH_MAX = 112,
@@ -20,7 +21,9 @@ enum {
   NWM_READ,
   NWM_CRYPT,
   NWM_CLOSE,
-  NWM_OPEN_CONFIG
+  NWM_OPEN_CONFIG,
+  NWM_OPEN_CAL0,
+  NWM_OPEN_CAL1
 };
 typedef enum {
   NWM_OK = 0,

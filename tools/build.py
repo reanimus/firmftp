@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline, fail-closed native build; Python 3.9+. No system installation."""
+"""Pinned, fail-closed native build; Python 3.9+. No system installation."""
 import argparse
 import hashlib
 import json
@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 FIRM_NAME = "firmftp.firm"
 sys.path.insert(0, str(ROOT / "tools"))
-from verify_firm import HEAP_SIZE, verify
+from verify_firm import HEAP_SIZE, TIMEZONE_BASE, verify
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -111,22 +111,24 @@ def build(mode):
     firm = out/FIRM_NAME
     run(["firm_builder", firm, "0x08000040", "0x1FF89034", "0x08000040", "0", ROOT/"arm9/firmftp9.bin",
          "0x1FF89000", "1", ROOT/"arm11/firmftp11.bin",
-         "0x1FF00000", "1", ROOT/"arm11/firmftp11.dsp.bin"])
+         "0x1FF00000", "1", ROOT/"arm11/firmftp11.dsp.bin",
+         hex(TIMEZONE_BASE), "1", ROOT/"arm11/firmftp11.timezone.bin"])
     for cpu, n in (("arm9", "9"), ("arm11", "11")):
         for suffix in ("elf", "bin"):
             shutil.copyfile(ROOT/cpu/("firmftp"+n+"."+suffix), out/(cpu+"."+suffix))
         for suffix in ("map", "lst"):
             shutil.copyfile(ROOT/cpu/"build"/("firmftp"+n+"."+suffix), out/(cpu+"."+suffix))
     shutil.copyfile(ROOT/"arm11/firmftp11.dsp.bin", out/"arm11.dsp.bin")
-    checked = verify(firm, out, expected_heap_size=HEAP_SIZE)
+    shutil.copyfile(ROOT/"arm11/firmftp11.timezone.bin", out/"arm11.timezone.bin")
+    checked = verify(firm, out, expected_heap_size=HEAP_SIZE, require_timezone=True)
     for cpu,arch in (("arm9","v5TE"),("arm11","v6K")):
         attrs=subprocess.check_output([str(Path(os.environ["DEVKITARM"])/"bin/arm-none-eabi-readelf"),"-A",str(out/(cpu+".elf"))],text=True)
         if "Tag_CPU_arch: "+arch+"\n" not in attrs: raise RuntimeError(cpu+" CPU architecture mismatch")
         versions[cpu+"_attributes"]=attrs
     revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, capture_output=True)
     dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, text=True, capture_output=True)
-    artifact_names=[FIRM_NAME,"arm11.dsp.bin"]+[cpu+"."+suffix for cpu in ("arm9","arm11") for suffix in ("elf","bin","map","lst")]
-    manifest = {"build_id": build_id, "product": "firmftp", "runtime_config": "firmftp-v1", "configurable_export_root": True, "default_export_root": "sd:/", "startup_fixture": False, "mode": mode, "source_revision": revision.stdout.strip() if revision.returncode==0 else "UNBORN",
+    artifact_names=[FIRM_NAME,"arm11.dsp.bin","arm11.timezone.bin"]+[cpu+"."+suffix for cpu in ("arm9","arm11") for suffix in ("elf","bin","map","lst")]
+    manifest = {"build_id": build_id, "product": "firmftp", "runtime_config": "firmftp-v1", "configurable_export_root": False, "fixed_sd_root": True, "default_export_root": "sd:/", "startup_fixture": False, "mode": mode, "source_revision": revision.stdout.strip() if revision.returncode==0 else "UNBORN",
                 "dirty": bool(dirty.stdout) or revision.returncode!=0, "build_input_sha256": digest,
                 "input_hashes": index, "tools": versions, "validation": checked,
                 "artifacts": {name: sha(out/name) for name in artifact_names}}
@@ -141,6 +143,9 @@ def main():
     os.chdir(ROOT)
     if args.action == "build":
         (ROOT/"build"/args.mode/"verified.json").unlink(missing_ok=True)
+    if args.action == "build":
+        from timezone_data import prepare as prepare_timezone
+        prepare_timezone(fetch=True)
     if not os.environ.get("DEVKITARM"):
         container_dispatch(sys.argv[1:])
     elif args.action == "doctor": doctor()

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "ipc_validate.h"
 #include "ipc_arguments.h"
+#include "settings.h"
 #include "fs.h"
 #include "nwm.h"
 #include "storage_space.h"
@@ -56,6 +57,7 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
     case IPC_CMD9_FMOUNT:
     case IPC_CMD9_FUNMOUNT:
     case IPC_CMD9_FGETFREE:
+    case IPC_CMD9_SETTINGS_SAVE:
     case IPC_CMD9_FSPACE:
     case IPC_CMD9_FOPEN:
     case IPC_CMD9_FREAD:
@@ -107,6 +109,11 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
     }
   }
   switch (command) {
+    case IPC_CMD9_SETTINGS_SAVE:
+      return ipc_buffer_size(arguments, 0) == sizeof(SettingsRequest) &&
+             !(ipc_buffer_address(arguments, 0) & 31) &&
+             output_fits(arguments, 1, 32, 32) &&
+             ipc_buffer_size(arguments, 1) == 32;
     case IPC_CMD9_FSPACE:
       return ipc_buffer_size(arguments, 0) == sizeof(StorageSpace) &&
              output_fits(arguments, 0, sizeof(StorageSpace), 32);

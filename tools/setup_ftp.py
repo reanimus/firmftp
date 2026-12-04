@@ -26,7 +26,7 @@ def parse(data, *, public=False, configurable_root=False):
         if not sep or k in values: raise ValueError('Invalid or duplicate FTP setting')
         values[k]=v
     expected={line.split('=',1)[0].encode() for line in DEFAULTS.splitlines()}
-    if set(values)-{b'upload_mode',b'mdns_hostname'} not in (expected,expected-{b'allow_writes'}) or values[b'schema']!=b'm4-v1' or (not configurable_root and values[b'export_root']!=b'sd:/ftp/') or values[b'mode'] not in (b'ftp',b'memory'):
+    if set(values)-{b'upload_mode',b'mdns_hostname',b'write_protect'} not in (expected,expected-{b'allow_writes'}) or values[b'schema']!=b'm4-v1' or (not configurable_root and values[b'export_root']!=b'sd:/ftp/') or values[b'mode'] not in (b'ftp',b'memory'):
         raise ValueError('Unsupported FTP configuration')
     if configurable_root:
         from export_root import relative
@@ -37,6 +37,8 @@ def parse(data, *, public=False, configurable_root=False):
     values.setdefault(b'allow_writes',b'0')
     if values[b'allow_writes'] not in (b'0',b'1') or (public and values[b'allow_writes']!=b'0'):
         raise ValueError('Invalid upload authorization setting')
+    if b'write_protect' in values and (values[b'write_protect'] not in (b'0',b'1') or (public and values[b'write_protect']!=b'1')):
+        raise ValueError('Invalid write protection setting')
     for key,maximum in ((b'username',32),(b'password',64)):
         if not (0 if public else 1)<=len(values[key])<=maximum: raise ValueError('Invalid FTP credential length')
         if public and values[key]: raise ValueError('Public config must not contain credentials')

@@ -21,7 +21,7 @@ BUNDLE_TOOLS = (
     'upload_resume_client.py', 'ftp_interop_client.py', 'ftp_listing_client.py',
     'ftp_ascii_client.py', 'reliability_client.py', 'ftp_capture.py',
     'export_root.py', 'firmftp_config.py', 'prepare_sd.py', 'setup_auth.py',
-    'wifi_config.py', 'memory_client.py', 'firmware.py',
+    'wifi_config.py', 'memory_client.py', 'firmware.py', 'timezone_data.py',
 )
 
 def checked_manifest(mode):
@@ -33,7 +33,7 @@ def checked_manifest(mode):
     if tests["build_input_sha256"]!=digest: raise ValueError("Source changed: rerun make test-host")
     for name,h in m["artifacts"].items():
         if sha(out/name)!=h: raise ValueError("Artifact changed: "+name)
-    verify(out/FIRM_NAME,out)
+    verify(out/FIRM_NAME,out,require_timezone=True)
     return out,m
 
 from hardware_request import request
@@ -83,6 +83,12 @@ def package(mode):
     files['firmware-profiles.json']=(ROOT/'config/firmware-profiles.json').read_bytes()
     files['dependencies.json']=(ROOT/'dependencies.json').read_bytes()
     files['host-tests.json']=(ROOT/'build/host/verified.json').read_bytes()
+    from timezone_data import prepare as prepare_timezone
+    cache, tz = prepare_timezone()
+    m['timezone_database'] = dict(tz['pin'], storage='embedded')
+    files['config/timezones.json'] = (json.dumps(tz['zones']) + '\n').encode()
+    files['config/tzdb.json'] = (ROOT/'config/tzdb.json').read_bytes()
+    files['licenses/LICENSE-tzdb.txt'] = (cache/'LICENSE').read_bytes()
     public_docs = documentation_files()
     for p in public_docs:
         files[str(p.relative_to(ROOT))]=p.read_bytes()

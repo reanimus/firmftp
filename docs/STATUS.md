@@ -2,6 +2,16 @@
 
 firmftp provides native Wi-Fi and passive FTP on a chainloaded 3DS, including
 file management, resume, ASCII/binary transfers, logging and network recovery.
+The Settings tab previews/saves brightness and independent log thresholds; the
+operator reported the focused settings check looking good. The new masked
+username/password keyboard, live login updates, endpoint/file-log settings, whole-SD sharing, write-protection policy, and
+advanced preferences, passive-range editing and the normalized brightness slider
+are HARDWARE_PENDING. Settings submenu navigation, unit-aware size editing,
+retention stepper and IANA timezone selection are also HARDWARE_PENDING.
+Timezone data is now embedded in a fourth FIRM section, removing the SD file
+dependency. The operator reported that the deployed debug build works well;
+release-specific validation, explicit cold-launch scope and the full settings
+persistence checklist remain pending.
 It is usable on the documented hardware; no public release has been published.
 
 - [Support and limitations](RELEASE.md): tested configurations and coverage gaps.

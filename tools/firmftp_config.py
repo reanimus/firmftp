@@ -15,10 +15,10 @@ from setup_ftp import parse as ftp_parse
 
 DEFAULTS='''# Private trusted-LAN settings. Fill in credentials locally; no defaults.
 schema=firmftp-v1
-# Optional: default is the whole SD; set an existing directory to restrict it.
-#export_root=sd:/
+# FTP always shares the whole SD card.
 firmware_profile=ar6014-nwm-11264
 nand_keys_path=sd:/gm9/out/aeskeydb.bin
+brightness=0.4
 log_level=info
 # Optional per-output overrides (otherwise inherit log_level):
 #log_display_level=info
@@ -27,6 +27,7 @@ log_file=0
 log_scrollback_bytes=196608
 log_file_max_bytes=1048576
 log_keep_files=8
+timezone=
 timezone_offset_minutes=0
 ip_mode=dhcp
 # IPv4 fields below apply only to an explicit SSID.
@@ -52,7 +53,7 @@ port=2121
 passive_first=50010
 passive_last=50073
 max_sessions=4
-allow_writes=0
+write_protect=1
 upload_mode=staged
 '''
 MAX_BYTES=1536
@@ -67,12 +68,16 @@ def parse(data):
         k,sep,v=line.partition(b'=')
         if not sep or k in values:raise ValueError('Invalid or duplicate unified setting')
         values[k]=v
-    allowed={b'mdns_hostname',b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
+    allowed={b'timezone',b'brightness',b'backlight',b'mdns_hostname',b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'write_protect',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
     if values.get(b'schema')!=b'firmftp-v1' or set(values)-allowed:raise ValueError('Unsupported unified configuration')
-    # Only omission selects the default; empty/invalid explicit values fail below.
-    values.setdefault(b'export_root',b'sd:/')
+    # Current payloads always export SD, including when reading an older INI.
+    values[b'export_root']=b'sd:/'  # Obsolete input is ignored; fixed whole-SD export.
     hostname=values.get(b'mdns_hostname',b'firmftp')
     if hostname and not re.fullmatch(rb'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?',hostname):raise ValueError('Invalid mDNS hostname')
+    brightness=values.get(b'brightness',b'0.4')
+    if not re.fullmatch(rb'[01](?:\.[0-9]{1,6})?',brightness) or float(brightness)>1:raise ValueError('Invalid brightness fraction')
+    backlight=values.get(b'backlight',b'64')
+    if not re.fullmatch(rb'[0-9]{1,3}',backlight) or not 16<=int(backlight)<=142:raise ValueError('Invalid backlight luminance')
     for key in (b'log_level',b'log_display_level',b'log_file_level'):
         if values.get(key,b'info') not in (b'error',b'warn',b'info',b'debug'):raise ValueError('Invalid log level')
     if b'log_file' in values and b'allow_log_write' in values:raise ValueError('Duplicate file logging setting')
@@ -82,6 +87,11 @@ def parse(data):
     for key,default,low,high in ((b'log_file_max_bytes',b'1048576',4096,16777216),(b'log_keep_files',b'8',1,32)):
         value=values.get(key,default)
         if not re.fullmatch(b'[0-9]+',value) or not low<=int(value)<=high:raise ValueError('Invalid log rotation limit')
+    zone = values.get(b'timezone', b'')
+    if zone:
+        from timezone_data import names as timezone_names
+        if zone.decode('ascii') not in timezone_names():
+            raise ValueError('Unknown IANA timezone')
     for key,limit in ((b'timezone_offset_minutes',840),):
         value=values.get(key,b'0')
         if not re.fullmatch(b'-?[0-9]+',value) or not -limit<=int(value)<=limit:raise ValueError('Invalid clock offset')
@@ -91,7 +101,7 @@ def parse(data):
         or any(not part or part in (b'.',b'..') or part.endswith((b'.',b' ')) for part in path[4:].split(b'/'))):
         raise ValueError('Invalid NAND key database path')
     wk={b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex'}
-    fk={b'export_root',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'upload_mode'}
+    fk={b'export_root',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'write_protect',b'upload_mode'}
     wifi=b'schema=m3-preflight-v1\nwifi_auth=passphrase\nexport_root=sd:/ftp/\n'+b''.join(k+b'='+v+b'\n' for k,v in values.items() if k in wk)
     ftp=b'schema=m4-v1\n'+b''.join(k+b'='+v+b'\n' for k,v in values.items() if k in fk)
     if b'firmware_profile' not in values:wifi+=b'firmware_profile=ar6014-nwm-11264\n'
@@ -177,7 +187,7 @@ def migrate(root):
     if not safe_path(root,'ftp').is_dir():raise ValueError('Select legacy SD root with its ftp directory')
     wp=safe_path(root,'3ds/firmftp/m3.ini');fp=safe_path(root,'3ds/firmftp/m4.ini')
     wb=bounded_read(wp,512);fb=bounded_read(fp,512);wifi,ssid=wifi_parse(wb,'m3-preflight-v1');ftp=ftp_parse(fb)
-    lines=[b'schema=firmftp-v1',b'export_root=sd:/ftp/',b'firmware_profile=ar6014-nwm-11264',b'allow_log_write='+wifi.get('allow_log_write','0').encode(),ssid_setting(ssid),legacy_key(root,wifi,ssid)]
+    lines=[b'schema=firmftp-v1',b'firmware_profile=ar6014-nwm-11264',b'allow_log_write='+wifi.get('allow_log_write','0').encode(),ssid_setting(ssid),legacy_key(root,wifi,ssid)]
     lines += [(k+'='+ftp[k]).encode('ascii') for k in ('mode','username','password','port','passive_first','passive_last','max_sessions','allow_writes')]
     data=b'\n'.join(lines)+b'\n';parse(data)
     identity=None;ok=False

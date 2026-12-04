@@ -78,6 +78,9 @@ def host_commands(cc, out):
                     'tests/host/test_ipc_validate.c','source/arm9/ipc_validate.c',
                     '-o',str(out/'test-ipc-validate')])
     commands.append([str(out/'test-ipc-validate')])
+    commands.append([*native_flags,'-D__ARM9__','tests/host/test_settings_store.c',
+                    'source/settings.c','source/arm9/settings_store.c','-o',str(out/'test-settings-store')])
+    commands.append([str(out/'test-settings-store')])
     commands.append([*native_flags, '-D__ARM9__', '-Wno-int-to-pointer-cast',
                     'tests/host/test_nwm_dispatch.c', 'source/nwm.c', 'source/nwm_keys.c',
                     *digest_sources,
@@ -93,6 +96,7 @@ def host_commands(cc, out):
     for name,cpu,sources in (
         ('heap-guard','__ARM11__',['tests/host/test_heap_guard.c']),
         ('runtime-native','__ARM11__',['tests/host/test_runtime_native.c']),
+        ('brightness-native','__ARM11__',['tests/host/test_brightness_native.c','source/brightness.c','source/nwm_keys.c']),
         ('ui-status-native','__ARM11__',['tests/host/test_ui_status_native.c']),
         ('sdio-native','__ARM11__',['tests/host/test_sdio_native.c']),
         ('saved-networks-native','__ARM11__',['tests/host/test_saved_networks_native.c','source/nwm_keys.c','source/touch_input.c']),
@@ -106,8 +110,11 @@ def host_commands(cc, out):
         commands.append([str(out/('test-'+name))])
 
     commands.append([*c11_flags,"-Iinclude","source/firmftp_config.c","source/network/net_config.c","source/nwm_keys.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c",
-                    "tests/host/test_firmftp_config.c","-o",str(out/'test-firmftp-config')])
+                    "source/settings.c","tests/host/test_firmftp_config.c","-o",str(out/'test-firmftp-config')])
     commands.append([str(out/'test-firmftp-config')])
+    commands.append([*c11_flags,"-Iinclude","source/settings.c","source/brightness.c",
+                    "tests/host/test_settings.c","-o",str(out/'test-settings')])
+    commands.append([str(out/'test-settings')])
     commands.append([*c11_flags,"-Iinclude","tests/host/test_event_log.c","-o",str(out/'test-event-log')])
     commands.append([str(out/'test-event-log')])
     commands.append([*c11_flags,"-fshort-enums","-DLOG_TEST_SHORT_ENUMS","-Iinclude","tests/host/test_event_log.c",
@@ -126,6 +133,7 @@ def host_commands(cc, out):
             *crypto_flags,"-Ilibraries/lwip/src/include","-Ilibraries/wpa_supplicant/src","-Ilibraries/wpa_supplicant/src/utils", "-Wno-unused-parameter"]
     for layer, sources in (
         ('ftp_time',['source/ftp/ftp_time.c']),
+        ('timezone',['source/ftp/ftp_time.c']),
         ('preflight',['source/security/saved_networks.c',"source/radio/wifi_config.c","source/radio/radio_wire.c","source/security/wifi_wire.c","source/security/wifi_session.c",*network]),
         ('wpa',[]),
         ('recovery',['source/network/recovery.c']),
@@ -135,7 +143,7 @@ def host_commands(cc, out):
         ('tcp',network),
         ('ftp_lwip',network),
         ('entropy',["source/security/wifi_entropy.c","source/radio/radio_profile.c"]),
-        ('credentials',["source/firmftp_config.c","source/network/net_config.c","source/nwm_keys.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","source/security/wifi_entropy.c","source/security/wifi_credentials.c","source/security/wifi_psk.c","source/radio/radio_profile.c"]),
+        ('credentials',["source/firmftp_config.c","source/settings.c","source/network/net_config.c","source/nwm_keys.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","source/security/wifi_entropy.c","source/security/wifi_credentials.c","source/security/wifi_psk.c","source/radio/radio_profile.c"]),
     ):
         commands.append([*common,*security,*sources,'tests/host/test_'+layer+'.c','-o',str(out/('test-'+layer))])
         commands.append([str(out/('test-'+layer))])
@@ -159,14 +167,14 @@ def host_commands(cc, out):
     commands.append([*common, '-D_POSIX_C_SOURCE=200809L', '-DLV_CONF_INCLUDE_SIMPLE',
                      '-Ilibraries/lvgl', '-Ilibraries/lvgl/include', '-Ilibraries/lvgl/src',
                      *['libraries/lvgl/src/' + name for name in lvgl_files],
-                     'source/ui/app_ui.c', 'source/ui/app_ui_log.c', 'tests/host/test_app_ui.c', '-o', str(out/'test-app-ui')])
+                     'source/settings.c', 'source/ui/app_ui.c', 'source/ui/app_ui_log.c', 'tests/host/test_app_ui.c', '-o', str(out/'test-app-ui')])
     commands.append([str(out/'test-app-ui')])
     # Include native main.c in a host harness so its actual private handoffs are
     # tested. Discard only the unused hardware entry path; referenced native
     # boundaries have explicit shims and all portable security/network code is real.
     app_sources = list(dict.fromkeys([
         *security, *network, "source/firmftp_config.c", "source/nwm_keys.c",
-        "source/event_log.c", "source/service_log.c", "source/sdio/sdio.c",
+        "source/event_log.c", "source/service_log.c", "source/sdio/sdio.c", "source/brightness.c", "source/settings.c",
         "source/arm11/app_diagnostics.c", "source/arm11/app_lifecycle.c",
         "source/arm11/app_network.c", "source/arm11/app_radio.c",
         *[str(p) for p in sorted(Path("source/radio").glob("*.c"))],
@@ -194,26 +202,26 @@ def host_commands(cc, out):
     commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
                     "-D__ARM11__",
                     "-Iinclude","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
-                    "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_ftp_storage.c",
+                    "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_ftp_storage.c","source/settings.c",
                     "source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-ftp-storage')])
     commands.append([str(out/'test-ftp-storage')])
     commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
                     "-D__ARM11__",
                     "-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
-                    "source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native')])
+                    "source/settings.c","source/arm11/settings_native.c","source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native')])
     commands.append([str(out/'test-log-native')])
     commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
                     "-fshort-enums","-D__ARM11__",
                     "-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
-                    "source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-short-enums')])
+                    "source/settings.c","source/arm11/settings_native.c","source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-short-enums')])
     commands.append([str(out/'test-log-native-short-enums')])
     commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
                     "-DFIRMFTP_RADIO_TRACE=1","-D__ARM11__",
                     "-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
-                    "source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-debug')])
+                    "source/settings.c","source/arm11/settings_native.c","source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-debug')])
     commands.append([str(out/'test-log-native-debug')])
     commands.append([*common,'source/ftp/ftp.c' ,'source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                     'tests/host/ftp_posix.c','-o',str(out/'ftp-posix')])
@@ -239,6 +247,15 @@ def host_commands(cc, out):
     commands.append([str(out/'test-file-management-fs')])
     commands.append([*common,'source/network/test_stream.c',*digest_sources,'tests/host/stream_adapter.c',
                     '-o',str(out/'stream-adapter')])
+    commands.append([*c2x_flags, '-D__ARM11__', '-Iinclude', '-Ibuild/generated',
+                     '-Ilibraries/libn3ds/include', '-Ilibraries/libn3ds/libraries',
+                     '-Ilibraries/libn3ds/source/arm9/fatfs',
+                     'source/timezone.c', 'tests/host/test_timezone_native.c',
+                     '-o', str(out/'test-timezone-native')])
+    commands.append([str(out/'test-timezone-native')])
+    for command in commands:
+        if any(Path(arg).name in ('settings.c', 'ftp_time.c', 'firmftp_config.c') for arg in command):
+            command[-2:-2] = ['-Ibuild/generated', 'source/timezone.c']
     return commands
 
 
@@ -260,6 +277,8 @@ def main(argv=None):
         print(json.dumps(inventory, indent=2))
         return
 
+    from timezone_data import prepare as prepare_timezone
+    prepare_timezone(fetch=True)
     from dependencies import prepare
     prepare(ROOT)
     from profile_header import generate

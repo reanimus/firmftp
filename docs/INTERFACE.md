@@ -34,9 +34,48 @@ claim. Long transfer paths are abbreviated; full paths remain in configured logs
 Server contains state, permissions, a details dialog for root/build/technical
 information, diagnostics and safe power-off controls.
 
+Settings has four sections selected by touch or D-pad/A: **Screen**, **FTP**,
+**Files** and **Logs**. Screen previews brightness and the display log threshold
+and selects an IANA timezone from a continuous scrollable region/city list.
+Touch drags scroll; Up/Down follows entries beyond the screen edge automatically.
+B returns to the parent region with the previous row focused.
+Brightness uses a touch slider showing percentage. When focused, Left/Right
+adjust by one percentage point (hold to repeat); Up/Down move to other controls.
+There are no separate minus/plus buttons. 0% is the minimum
+backlight, not screen-off. The calibrated model range bounds both LCDs. FTP edits username, password, discovery name and
+listening port and maximum sessions. **Login...** groups username/password edits,
+showing only the username. **Data ports...** contains only the passive endpoints.
+B returns from either submenu to FTP settings. Files selects write protection and upload
+mode; the whole SD is always shared. Logs selects on/off, threshold, size per
+file, retained file count and scrollback size. Save settings is available in every section and saves all staged
+changes. Controls are disabled during an accepted save. Local saving never
+unlocks FTP writes. See [configuration](CONFIGURATION.md#settings-menu-and-brightness).
+
+The name editor accepts one DNS label, without `.local`; clearing it disables
+discovery. Numeric editors show a keypad and valid range. Save checks that the control port excludes the passive range, that the range
+is ordered and contains 1–256 ports and enough ports for all sessions; size editors have Bytes/KiB/MiB selectors and a decimal numpad, with an exact byte
+summary. Unit changes preserve the byte count; sub-byte fractions round down.
+Retained-file count uses a bounded +/- editor (1–32, including the current file). Invalid individual values leave Done disabled. Conflicting port drafts may be
+staged in any order, but Save refuses them with guidance.
+Restart after saving endpoint, file storage, write policy, upload mode,
+session limit, timezone or scrollback changes. A restart notice distinguishes them from immediate brightness/log-level
+previews and saved credentials. Changing sections or tabs preserves staged edits.
+
+Username and Password open a full-screen keyboard: touch a key or navigate with
+D-pad and press A. Shift changes case; Symbols exposes punctuation; Space,
+Back and Clear edit the text. Input is printable ASCII, up to 32 characters for
+the username (no colon) and 64 for the password. Password entry always starts
+blank and masked; it does not reveal the old password. Neither field may be
+empty. The character count and trailing text remain visible for long entries.
+Done stages the edit and returns to Settings; **Save settings** publishes it.
+Cancel/B discards the current keyboard draft; switching tabs or powering off
+also closes it. Unsaved staged edits are lost on shutdown. Successful saving
+updates new logins immediately, leaves existing authenticated sessions/transfers
+running and does not unlock FTP writes. See [save semantics](CONFIGURATION.md#settings-menu-and-brightness).
+
 ## Controls
 
-Connect, Transfers and Server share a pill-shaped navigation track; a filled
+Connect, Transfers, Server and Settings share a pill-shaped navigation track; a filled
 segment marks the selected tab, separate from the raised action buttons.
 Touch selects tabs and actions. L/R selects the previous/next tab immediately;
 holding a shoulder does not repeat and pressing both together does nothing.
@@ -65,7 +104,8 @@ suppresses unlock and diagnostic actions, including competing inputs in one poll
 The Connect action toggles between Allow changes and Protect files. Protect files
 immediately blocks new mutations across all sessions; accepted uploads and
 metadata operations finish or clean up normally. It does not abort transfers.
-Recovery relocks writes; graphical unlock cannot override the INI.
+Recovery relocks writes when protection is on. The current policy remains in
+force until the saved configuration is loaded on restart or recovery.
 
 ## Ownership and port
 
@@ -105,7 +145,8 @@ right-anchored beside Wi-Fi. Both capacity values retain one decimal place,
 truncated to avoid overstating space; decimal units keep large cards compact.
 The log title, file status and viewport retain their positions. Wi-Fi has no text
 label: a red X overlays the bars until connected. The RTC is treated as UTC;
-the existing `timezone_offset_minutes` supplies local time, without automatic DST.
+the selected IANA timezone supplies local time with automatic DST. Without one,
+`timezone_offset_minutes` remains the fixed-offset fallback.
 Battery uses the MCU's checked percentage read every five seconds; a failed or
 invalid read shows `--%`, distinct from 0%. While actively charging, the battery-level icon turns green; its shape still
 shows the current level and the percentage keeps its normal color. The checked read of
@@ -183,3 +224,11 @@ and disabled file output through the graphical hook. Optional
 PPM output uses synthetic connection values. Touch mapping tests cover bounds,
 malformed calibration and clamping. Build/layout and hardware validation status
 belongs in the active test request; this guide makes no hardware-pass claim.
+
+With write protection off, Connect shows a disabled **Writes allowed** button;
+new authenticated sessions can mutate files without a local unlock. With it on,
+**Allow changes** and **Protect files** retain their existing per-boot behavior.
+The timezone picker browses region/subregion folders in continuous scrollable
+lists. Touch drags scroll; Up/Down keeps the focused row visible. B returns one
+level and restores the parent selection; Back at the root cancels. Selection is staged until Save.
+Network profiles and IP configuration have no GUI overrides.

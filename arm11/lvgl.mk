@@ -70,6 +70,7 @@ LVGL_FILES := themes/lv_theme.c draw/convert/lv_draw_buf_convert.c  core/lv_grou
   font/lv_font.c \
   font/lv_font_dejavu_16_persian_hebrew.c \
   font/lv_font_montserrat_10.c \
+  font/lv_font_montserrat_12.c \
   font/lv_font_montserrat_14.c \
   font/lv_font_montserrat_16.c \
   font/lv_font_montserrat_20.c \
@@ -150,6 +151,8 @@ LVGL_FILES := themes/lv_theme.c draw/convert/lv_draw_buf_convert.c  core/lv_grou
   stdlib/clib/lv_string_clib.c \
   stdlib/lv_mem.c \
   tick/lv_tick.c \
+  widgets/slider/lv_slider.c \
+  widgets/bar/lv_bar.c \
   widgets/button/lv_button.c \
   widgets/label/lv_label.c
 LVGL_OBJECTS := $(addprefix lvgl/,$(LVGL_FILES:.c=.o))

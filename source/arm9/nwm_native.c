@@ -325,9 +325,9 @@ static NwmError mount_nand(const char *key_path) {
 
 // Exactly one 32-hex ID0 directory is accepted. Multiple installations are
 // ambiguous; do not pick a private network configuration by directory order.
-static bool config_open;
+static bool plain_file_open;
 static NwmError open_config(void) {
-  config_open = true;
+  plain_file_open = true;
   DIR directory;
   if (f_opendir(&directory, "1:/data")) {
     return NWM_NOT_FOUND;
@@ -377,7 +377,7 @@ static NwmError open_config(void) {
 }
 
 static NwmError open_nwm(void) {
-  config_open = false;
+  plain_file_open = false;
   uint32_t keys_loaded = content.keys_loaded;
   NwmError error;
   static const char directory[] = "1:/title/00040130/00002d02/content";
@@ -451,6 +451,17 @@ static NwmError open_nwm(void) {
   return nwm_ncch(ncch_header, content.size, &layout);
 }
 
+// Only these calibration records are readable; no caller-supplied NAND path.
+static NwmError open_calibration(bool second) {
+  const char *path = second ? "1:/ro/sys/HWCAL1.dat" : "1:/ro/sys/HWCAL0.dat";
+  if (f_open(&nwm_file, path, FA_READ)) {
+    return NWM_NOT_FOUND;
+  }
+  file_open = plain_file_open = true;
+  content.size = f_size(&nwm_file);
+  return NWM_OK;
+}
+
 static bool shared_buffer(const void *pointer, size_t bytes) {
   uintptr_t address = (uintptr_t)pointer;
   return pointer && !(address & 31) && address >= 0x20000000u &&
@@ -476,7 +487,8 @@ static uint32_t dispatch_command(const void *input,
   if (!output || !output_size || output_size > NWM_IO_MAX) {
     return NWM_ARGUMENT;
   }
-  if (operation == NWM_OPEN || operation == NWM_OPEN_CONFIG) {
+  if (operation == NWM_OPEN || operation == NWM_OPEN_CONFIG ||
+      operation == NWM_OPEN_CAL0 || operation == NWM_OPEN_CAL1) {
     if (output_size != sizeof(NwmContent) || !input_size ||
         input_size > NWM_KEYS_PATH_MAX || !input ||
         ((const char *)input)[input_size - 1] ||
@@ -485,7 +497,11 @@ static uint32_t dispatch_command(const void *input,
     }
     error = mount_nand(input);
     if (!error) {
-      error = operation == NWM_OPEN_CONFIG ? open_config() : open_nwm();
+      if (operation == NWM_OPEN_CAL0 || operation == NWM_OPEN_CAL1) {
+        error = open_calibration(operation == NWM_OPEN_CAL1);
+      } else {
+        error = operation == NWM_OPEN_CONFIG ? open_config() : open_nwm();
+      }
     }
     if (!error) {
       memcpy(output, &content, sizeof(content));
@@ -510,9 +526,9 @@ static uint32_t dispatch_command(const void *input,
     }
     return NWM_OK;
   }
-  if (config_open || operation != NWM_CRYPT || input_size != 512 || !input ||
-      memcmp(input, ncch_header, 512) || output_size % 16 || offset % 16 ||
-      (section != 1 && section != 2)) {
+  if (plain_file_open || operation != NWM_CRYPT || input_size != 512 ||
+      !input || memcmp(input, ncch_header, 512) || output_size % 16 ||
+      offset % 16 || (section != 1 && section != 2)) {
     return NWM_ARGUMENT;
   }
   NwmLayout layout;

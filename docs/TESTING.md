@@ -121,9 +121,9 @@ python3 tools/prepare_sd.py --bundle dist/<build-id> --sd-root /Volumes/Depth --
 
 Prepare the private [configuration](CONFIGURATION.md) first. [Firmware](FIRMWARE.md)
 loads from NAND unless SD blobs override it. The helper preserves existing INI,
-firmware, boot.firm and unrelated payloads, validates the existing export
-directory, and verifies copies. Omitted `export_root` selects the SD root for
-bundles that declare this default; older payloads still require the setting. Without `--keep-old`, it prunes only recognized
+firmware, boot.firm and unrelated payloads, verifies copies and preserves the private INI. Current payloads always share
+the whole SD, ignoring legacy `export_root` entries; older bundles retain their
+original directory-validation rules. Without `--keep-old`, it prunes only recognized
 payloads matching exact filename/size/hash in that bundle's history. Keep a
 verified host bundle and compatible private INI for rollback.
 
@@ -226,7 +226,7 @@ own disposable-file, upload-mode and unlock/recovery rules. The shared helper is
 included in standalone bundles.
 
 For the older staged client, prepare fresh SD/host fixtures before running. This
-example assumes full-SD export; use the actual configured root:
+example uses the fixed full-SD export:
 
 ```sh
 python3 tools/ftp_client.py prepare --sd-root /Volumes/Depth --export-root sd:/ --host-dir local/my-staged-test
@@ -274,3 +274,13 @@ without copying a run chronology or claiming untested combinations.
 An active `TEST_REQUEST.md` should identify the artifact, changed uncertainty,
 permitted writes, steps, pass/failure conditions, safe shutdown and rollback.
 Move the completed request to `local/` and reset the handoff when finished.
+
+
+## Timezone build inputs
+
+The first build/test run fetches pinned IANA archives over HTTPS, verifies their
+SHA-256 hashes, and compiles the host `zic` tool with `make` and a C compiler.
+`python3 tools/timezone_data.py` explicitly prepares the same cache. Further
+builds verify and reuse it offline. The source database is not checked into Git.
+The FIRM embeds deduplicated zoneinfo; deployment needs no separate timezone
+files. Native layout checks cover the fourth load section and reduced heap. See [timezone data](TIMEZONES.md).

@@ -10,3 +10,6 @@ void clock_native_poll(uint32_t now);
 
 // Cached UTC sample; no I/O, false before a valid RTC sample or after failure.
 bool clock_native_utc(int64_t *seconds);
+
+#include "timezone.h"
+void clock_native_timezone(const TimeZone *zone);

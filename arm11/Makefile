@@ -136,7 +136,7 @@ endif
 #---------------------------------------------------------------------------------
 clean:
 	@echo clean ...
-	@rm -fr $(BUILD) $(OUTPUT)11.bin $(OUTPUT)11.dsp.bin $(OUTPUT)11.elf
+	@rm -fr $(BUILD) $(OUTPUT)11.bin $(OUTPUT)11.dsp.bin $(OUTPUT)11.timezone.bin $(OUTPUT)11.elf
 
 #---------------------------------------------------------------------------------
 else
@@ -146,12 +146,16 @@ else
 #---------------------------------------------------------------------------------
 # Produce separate images, never a flat binary spanning DSP and AXI addresses.
 # Make the DSP side artifact an explicit prerequisite so deleting it is repaired.
-$(OUTPUT)11.bin : $(OUTPUT)11.elf $(OUTPUT)11.dsp.bin
-	@$(OBJCOPY) -O binary -R .ui_text -R .rodata -R .ARM.extab -R ARM.exidx $< $@
+$(OUTPUT)11.bin : $(OUTPUT)11.elf $(OUTPUT)11.dsp.bin $(OUTPUT)11.timezone.bin
+	@$(OBJCOPY) -O binary -R .timezone -R .ui_text -R .rodata -R .ARM.extab -R ARM.exidx $< $@
 	@echo built ... $(notdir $@)
 
 $(OUTPUT)11.dsp.bin : $(OUTPUT)11.elf
 	@$(OBJCOPY) -O binary -j .ui_text -j .rodata -j .ARM.extab -j ARM.exidx $< $@
+	@echo built ... $(notdir $@)
+
+$(OUTPUT)11.timezone.bin : $(OUTPUT)11.elf
+	@$(OBJCOPY) -O binary -j .timezone $< $@
 	@echo built ... $(notdir $@)
 
 $(OFILES_SOURCES) : $(HFILES)

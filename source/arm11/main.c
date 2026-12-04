@@ -72,6 +72,10 @@ static uint32_t ui_stage_result;
       ee_printf(__VA_ARGS__); \
   } while (0)
 static FTP_WORK AppUiSnapshot ui_snapshot;
+static AppUiSettings ui_settings;
+static SettingsValues saved_preferences, boot_preferences;
+static FTP_WORK SettingsLogin pending_login;
+static bool preferences_initialized;
 static AppUiSystemStatus ui_system_status;
 static uint32_t ui_milliseconds(void);
 static bool config_read_ok;
@@ -133,8 +137,7 @@ static void ui_describe_status(bool failed) {
           "Power off, then check the SD card.\nKeep it inserted while running.";
     } else if (strstr(platform_stage, "ROOT")) {
       message = "Folder unavailable";
-      guidance =
-          "Check export_root in firmftp.ini.\nThe folder must already exist.";
+      guidance = "Check that the SD card is inserted and readable.";
     } else if (strstr(platform_stage, "CONFIG READ")) {
       message = "Settings unavailable";
       guidance = "Check 3ds/firmftp/firmftp.ini\non the SD card, then restart.";
@@ -229,8 +232,15 @@ static void ui_update(void) {
   // Only the serving loop may refresh the cached SD counters, and only when
   // neither asynchronous filesystem owner has a pending job. Other states
   // display the last sample without competing with configuration/NAND IPC.
+  int timezone_minutes = config ? config->timezone_offset_minutes : 0;
+  int64_t utc;
+  int32_t offset_seconds;
+  if (config && config->zone && clock_native_utc(&utc) &&
+      timezone_offset(config->zone, utc, &offset_seconds)) {
+    timezone_minutes = offset_seconds / 60;
+  }
   ui_status_native_sample(ui_milliseconds(),
-                          config ? config->timezone_offset_minutes : 0,
+                          timezone_minutes,
                           ftp->running && !exit_requested &&
                               ftp_native_storage_safe() &&
                               !log_native_storage_busy(),
@@ -261,6 +271,7 @@ static void ui_update(void) {
     ui_snapshot.port = config->port;
     ui_snapshot.writes_allowed = ui_snapshot.ready && config->unlocked;
     ui_snapshot.writes_configured = config->writes;
+    ui_snapshot.always_writable = config->always_writable;
     snprintf(
         ui_snapshot.username, sizeof(ui_snapshot.username), "%s", config->user);
     snprintf(ui_snapshot.root, sizeof(ui_snapshot.root), "%s", config->root);
@@ -387,6 +398,173 @@ static const char *model_name(void) {
   return model < 6 ? names[model] : "UNKNOWN";
 }
 
+// File logging is configured once per boot. Endpoints may already have
+// changed during a reconnect, so compare against the current native listener
+// configuration rather than promising that an old address/port is still live.
+static bool settings_need_restart(const SettingsValues *values) {
+  SettingsValues active = boot_preferences;
+  const FtpConfig *ftp = ftp_native_config();
+  if (ftp->port) {
+    active.port = ftp->port;
+    active.passive_first = ftp->first;
+    active.passive_last = ftp->last;
+    active.write_protect = !ftp->always_writable;
+    active.direct_uploads = ftp->direct_uploads;
+    active.max_sessions = ftp->sessions;
+    active.timezone_offset_minutes = ftp->timezone_offset_minutes;
+    snprintf(active.timezone, sizeof(active.timezone), "%s", ftp->timezone);
+    snprintf(active.mdns_hostname,
+             sizeof(active.mdns_hostname),
+             "%s",
+             ftp->mdns_hostname);
+  }
+  return settings_restart_required(values, &active);
+}
+
+static void settings_controls(AppUiAction action) {
+  uint32_t result;
+  if (settings_result_native(&result)) {
+    ui_settings.saving = false;
+    if (!result) {
+      bool login_changed = pending_login.fields != 0;
+      bool login_applied =
+          !login_changed || ftp_native_set_login(&pending_login);
+      if (login_changed && login_applied) {
+        ftp_server_credentials_changed();
+      }
+      settings_erase(&pending_login, sizeof(pending_login));
+      saved_preferences = ui_settings.values;
+      ui_settings.restart_required = settings_need_restart(&saved_preferences);
+      ui_settings.dirty = false;
+      snprintf(ui_settings.status,
+               sizeof(ui_settings.status),
+               "%s",
+               ui_settings.restart_required ? "Saved. Restart for server/log."
+               : login_changed
+                   ? (login_applied ? "Saved. New logins updated."
+                                    : "Saved. Restart to use login.")
+                   : "Saved for next boot.");
+      event_log(&runtime_log, LOG_INFO, "settings", "Settings saved");
+    } else {
+      snprintf(ui_settings.status,
+               sizeof(ui_settings.status),
+               "Save failed (%lu). Changes not saved.",
+               (unsigned long)result);
+      event_log(&runtime_log,
+                LOG_ERROR,
+                "settings",
+                "Save failed (result %lu)",
+                (unsigned long)result);
+    }
+  }
+  if (exit_requested) {
+    settings_erase(&pending_login, sizeof(pending_login));
+    SettingsLogin discarded;
+    (void)app_ui_take_login(&discarded);
+    settings_erase(&discarded, sizeof(discarded));
+  }
+  if (!preferences_initialized || exit_requested || ui_settings.saving) {
+    app_ui_settings_present(&ui_settings);
+    return;
+  }
+  bool changed = true;
+  switch (action) {
+    case APP_UI_EDIT_LOGIN: {
+      SettingsLogin edit = {0};
+      if (app_ui_take_login(&edit) && settings_login_valid(&edit)) {
+        if (edit.fields & SETTINGS_USERNAME) {
+          settings_erase(pending_login.username,
+                         sizeof(pending_login.username));
+          memcpy(pending_login.username, edit.username, sizeof(edit.username));
+        }
+        if (edit.fields & SETTINGS_PASSWORD) {
+          settings_erase(pending_login.password,
+                         sizeof(pending_login.password));
+          memcpy(pending_login.password, edit.password, sizeof(edit.password));
+        }
+        pending_login.fields |= edit.fields;
+      }
+      settings_erase(&edit, sizeof(edit));
+      break;
+    }
+    case APP_UI_EDIT_SETTINGS: {
+      SettingsValues edited;
+      if (app_ui_take_settings(&edited) && settings_values_valid(&edited)) {
+        ui_settings.values = edited;
+      } else {
+        changed = false;
+      }
+      break;
+    }
+    case APP_UI_WRITE_PROTECT:
+      ui_settings.values.write_protect = !ui_settings.values.write_protect;
+      break;
+    case APP_UI_UPLOAD_MODE:
+      ui_settings.values.direct_uploads = !ui_settings.values.direct_uploads;
+      break;
+    case APP_UI_FILE_TOGGLE:
+      ui_settings.values.log_file = !ui_settings.values.log_file;
+      break;
+    case APP_UI_DISPLAY_LEVEL:
+      ui_settings.values.display_level =
+          (ui_settings.values.display_level + 1) % 4;
+      break;
+    case APP_UI_FILE_LEVEL:
+      ui_settings.values.file_level = (ui_settings.values.file_level + 1) % 4;
+      break;
+    default:
+      changed = false;
+      break;
+  }
+  if (changed) {
+    brightness_apply_native(brightness_luminance(ui_settings.values.brightness,
+                                                 ui_settings.brightness));
+    event_log_levels(&runtime_log,
+                     ui_settings.values.display_level,
+                     ui_settings.values.file_level);
+    ui_settings.dirty =
+        pending_login.fields || memcmp(&saved_preferences,
+                                       &ui_settings.values,
+                                       sizeof(saved_preferences)) != 0;
+    snprintf(ui_settings.status,
+             sizeof(ui_settings.status),
+             "%s",
+             settings_need_restart(&ui_settings.values) && ui_settings.dirty
+                 ? "Save, then restart to apply."
+             : pending_login.fields         ? "Login edited. Save to apply."
+             : ui_settings.dirty            ? "Preview only. Save to keep."
+             : ui_settings.restart_required ? "Saved. Restart for server/log."
+                                            : "No unsaved changes.");
+  }
+  if (action == APP_UI_SAVE_SETTINGS && ui_settings.dirty) {
+    // NAND/configuration access occurs outside normal service. Do not start a
+    // local save while those synchronous owners or a shutdown are active.
+    if (!settings_ports_valid(&ui_settings.values)) {
+      snprintf(ui_settings.status,
+               sizeof(ui_settings.status),
+               "Invalid ports: ordered, 1-256; enough for sessions; exclude "
+               "FTP port.");
+    } else if (!settings_submit_login_native(&ui_settings.values,
+                                             &pending_login)) {
+      snprintf(ui_settings.status,
+               sizeof(ui_settings.status),
+               "Storage busy. Try Save again.");
+    } else {
+      ui_settings.saving = true;
+      snprintf(ui_settings.status,
+               sizeof(ui_settings.status),
+               "Saving to SD card...");
+    }
+  }
+  snprintf(ui_settings.username,
+           sizeof(ui_settings.username),
+           "%s",
+           pending_login.fields & SETTINGS_USERNAME
+               ? pending_login.username
+               : ftp_native_config()->user);
+  app_ui_settings_present(&ui_settings);
+}
+
 // Diagnostics is a UI action; physical shoulders belong exclusively to tabs.
 // Shutdown takes priority over a simultaneous snapshot.
 static void poll_log_controls(uint32_t keys, bool diagnostics, uint32_t ms) {
@@ -457,6 +635,7 @@ static bool pump(void) {
   }
 
   log_native_poll();
+  settings_controls(ui_action);
   log_discovery();
   poll_log_controls(keys,
                     ui_action == APP_UI_DIAGNOSTICS,
@@ -469,7 +648,8 @@ static bool pump(void) {
   // Shutdown stays authoritative throughout draining, including a UI unlock
   // queued in the same poll or after START is released.
   if (!exit_requested && ui_action == APP_UI_LOCK &&
-      ftp_server_result()->running && ftp_native_config()->unlocked) {
+      ftp_server_result()->running && ftp_native_config()->unlocked &&
+      !ftp_native_config()->always_writable) {
     ftp_native_lock_writes();
     event_log(&runtime_log,
               LOG_INFO,
@@ -561,12 +741,6 @@ static void network_stage(RadioStage s) {
 
 static void log_export_root(const char *root) {
   event_log(&runtime_log, LOG_INFO, "FTP", "Export directory: %s", root);
-  if (ftp_root_sensitive(root)) {
-    event_log(&runtime_log,
-              LOG_WARN,
-              "FTP",
-              "Export root may expose configuration, logs or boot files");
-  }
 }
 
 static void preflight_stage(WifiSessionStage s) {
@@ -776,9 +950,13 @@ static bool reload_settings(void) {
     stage_error("FAIL RECONNECT CONFIG", radio_state.recovery_error);
     return false;
   }
+  if (!timezone_load_native(network.settings.ftp.timezone,
+                            &network.settings.ftp.zone)) {
+    stage_error("FAIL TIMEZONE", E_CONFIG);
+    return false;
+  }
+  clock_native_timezone(network.settings.ftp.zone);
   clock_native_configure(network.settings.ftp.timezone_offset_minutes);
-  bool root_changed =
-      strcmp(network.settings.ftp.root, ftp_native_config()->root) != 0;
   network.wifi = network.settings.wifi;
   if (network.settings.ftp.memory ||
       !ftp_native_load(&network.settings.ftp, pump)) {
@@ -786,13 +964,65 @@ static bool reload_settings(void) {
     stage_error("FAIL RECONNECT ROOT", radio_state.recovery_error);
     return false;
   }
-  if (root_changed) {
-    log_export_root(network.settings.ftp.root);
-  }
   bool ready = prepare_network_credentials();
   firmftp_config_clear_key(&network.settings);
   wifi_secret_clear(&network.settings.ftp, sizeof(network.settings.ftp));
   return ready;
+}
+
+static void initialize_preferences(void) {
+  if (preferences_initialized) {
+    return;
+  }
+  log_native_pause();
+  ui_settings.brightness =
+      brightness_load_native(network.settings.nand_keys_path, pump);
+  ui_settings.values = (SettingsValues){
+      .brightness = network.settings.legacy_backlight
+                        ? brightness_fraction(network.settings.legacy_backlight,
+                                              ui_settings.brightness)
+                        : network.settings.brightness,
+      .passive_first = network.settings.ftp.first,
+      .passive_last = network.settings.ftp.last,
+      .display_level = network.settings.log_display_level,
+      .file_level = network.settings.log_file_level,
+      .port = network.settings.ftp.port,
+      .log_file = network.settings.log_file,
+      .log_file_max_bytes = network.settings.log_file_max_bytes,
+      .log_keep_files = network.settings.log_keep_files,
+      .write_protect = !network.settings.ftp.always_writable,
+      .direct_uploads = network.settings.ftp.direct_uploads,
+      .max_sessions = network.settings.ftp.sessions,
+      .scrollback_bytes = network.settings.log_scrollback_bytes,
+      .timezone_offset_minutes = network.settings.ftp.timezone_offset_minutes};
+  snprintf(ui_settings.values.mdns_hostname,
+           sizeof(ui_settings.values.mdns_hostname),
+           "%s",
+           network.settings.ftp.mdns_hostname);
+  snprintf(ui_settings.values.timezone,
+           sizeof(ui_settings.values.timezone),
+           "%s",
+           network.settings.ftp.timezone);
+  boot_preferences = ui_settings.values;
+  saved_preferences = ui_settings.values;
+  snprintf(ui_settings.username,
+           sizeof(ui_settings.username),
+           "%s",
+           network.settings.ftp.user);
+  ui_settings.available = true;
+  preferences_initialized = true;
+  brightness_apply_native(brightness_luminance(ui_settings.values.brightness,
+                                               ui_settings.brightness));
+  snprintf(ui_settings.status,
+           sizeof(ui_settings.status),
+           "Changes preview immediately.");
+  if (!ui_settings.brightness.calibrated) {
+    event_log(&runtime_log,
+              LOG_WARN,
+              "display",
+              "LCD calibration unavailable; brightness limited to 20-64");
+  }
+  app_ui_settings_present(&ui_settings);
 }
 
 static bool storage_before(void) {
@@ -831,11 +1061,17 @@ static bool storage_before(void) {
   }
   uint32_t config_finished = platform_ticks();
   stage("EXPORT ROOT", 0);
-  if (!ftp_native_root_check(network.settings.ftp.root)) {
+  if (!ftp_native_sd_check()) {
     stage_error("FAIL EXPORT ROOT", E_ROOT);
     return false;
   }
   uint32_t root_finished = platform_ticks();
+  if (!timezone_load_native(network.settings.ftp.timezone,
+                            &network.settings.ftp.zone)) {
+    stage_error("FAIL TIMEZONE", E_CONFIG);
+    return false;
+  }
+  clock_native_timezone(network.settings.ftp.zone);
   clock_native_configure(network.settings.ftp.timezone_offset_minutes);
   config_read_ok = true;
   log_native_configure(network.settings.log_display_level,
@@ -845,6 +1081,7 @@ static bool storage_before(void) {
                        network.settings.log_file_max_bytes,
                        network.settings.log_keep_files);
   uint32_t logging_finished = platform_ticks();
+  initialize_preferences();
   log_export_root(network.settings.ftp.root);
   // Report after configuration so early boot measurements respect both sinks'
   // final filters. These independent timer reads include synchronous SD waits.
@@ -1035,7 +1272,7 @@ static void run_application(void) {
   // Probe always quiesces its own controller before ARM9 storage is touched.
   stage("SD ROOT STATUS", 0);
   Result res = 0;
-  storage_ready = ftp_native_root_check(ftp_native_config()->root);
+  storage_ready = ftp_native_sd_check();
   status_printf("\x1b[6;1HSD config: PASS  Export root: %-7s\n",
                 storage_ready ? "PASS" : "FAIL");
   if (!storage_ready) {

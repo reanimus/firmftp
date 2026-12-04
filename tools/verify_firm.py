@@ -6,12 +6,14 @@ from pathlib import Path
 
 DSP_BASE, DSP_LIMIT = 0x1ff00000, 0x1ff7f000
 AXI_BASE, AXI_LIMIT = 0x1ff89000, 0x1ffff000
-HEAP_BASE, HEAP_SIZE = 0x20200000, 0x7e00000
+HEAP_BASE, HEAP_SIZE = 0x20200000, 0x7d00000
+TIMEZONE_BASE, TIMEZONE_LIMIT = 0x27f00000, 0x27f80000
+PRE_TIMEZONE_HEAP_SIZE = 0x7e00000
 LEGACY_HEAP_SIZE = 0x100000
 
 
-def verify_work_arena(elf, require_heap=False, expected_heap_size=None):
-    """Validate NOLOAD reservations; preserve support for older two-section ELFs."""
+def verify_work_arena(elf, require_heap=False, expected_heap_size=None, require_timezone=False):
+    """Validate FCRAM data/NOLOAD reservations, including archived layouts."""
     shoff = struct.unpack_from('<I', elf, 32)[0]
     entsize, count, names = struct.unpack_from('<HHH', elf, 46)
     if entsize != 40 or not count or names >= count or shoff + count * 40 > len(elf):
@@ -21,7 +23,7 @@ def verify_work_arena(elf, require_heap=False, expected_heap_size=None):
     strings = elf[nh[4]:nh[4] + nh[5]]
     if nh[4] + nh[5] > len(elf):
         raise ValueError('Invalid ELF section names')
-    found = heap_found = False
+    found = heap_found = timezone_found = False
     for h in headers:
         name, typ, flags, address, offset, size, link, info, align, entry = h
         if name >= len(strings):
@@ -34,14 +36,23 @@ def verify_work_arena(elf, require_heap=False, expected_heap_size=None):
             found = True
         elif label == b'.newlib_heap':
             if (heap_found or not require_heap or typ != 8 or flags != 3 or
-                    address != HEAP_BASE or size not in (LEGACY_HEAP_SIZE, HEAP_SIZE) or
-                    (expected_heap_size is not None and size != expected_heap_size) or align < 32):
+                    address != HEAP_BASE or size not in (LEGACY_HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, HEAP_SIZE) or
+                    (expected_heap_size is not None and size != expected_heap_size) or
+                    (require_timezone and size != HEAP_SIZE) or align < 32):
                 raise ValueError('Invalid newlib NOLOAD heap')
             heap_found = True
+        elif label == b'.timezone':
+            if (timezone_found or not require_timezone or typ != 1 or flags != 2 or
+                    address != TIMEZONE_BASE or not size or size % 512 or
+                    address + size > TIMEZONE_LIMIT or offset + size > len(elf) or align < 4096):
+                raise ValueError('Invalid embedded timezone section')
+            timezone_found = True
         elif flags & 2 and address >= 0x20000000:
             raise ValueError('Unaccounted FCRAM allocation')
     if require_heap and not heap_found:
         raise ValueError('Missing newlib heap')
+    if require_timezone and not timezone_found:
+        raise ValueError('Missing embedded timezone section')
     return found
 
 
@@ -88,7 +99,9 @@ def verify_elf(elf, data, sections, cpu, entry, modern_layout):
         (sections[1], AXI_LIMIT if modern_layout else 0x1ffef000)]
     if cpu == 'arm11' and modern_layout:
         candidates.append((sections[2], DSP_LIMIT))
-    entry_found = dsp_found = False
+    if cpu == 'arm11' and len(sections) == 4:
+        candidates.append((sections[3], TIMEZONE_LIMIT))
+    entry_found = dsp_found = timezone_found = False
     loaded_ranges = []
     for n in range(count):
         typ, offset, vaddr, paddr, filesz, memsz, perm, align = struct.unpack_from(
@@ -111,6 +124,11 @@ def verify_elf(elf, data, sections, cpu, entry, modern_layout):
             if ui_range and perm == 4 and vaddr % 4096:
                 raise ValueError('DSP constants must start on a protected page')
             dsp_found = True
+        if base == TIMEZONE_BASE:
+            if (timezone_found or vaddr != TIMEZONE_BASE or memsz != filesz or
+                    not filesz or perm != 4 or align < 4096):
+                raise ValueError('Invalid timezone segment permissions or initialization')
+            timezone_found = True
         if any(vaddr < end and vaddr + memsz > begin for begin, end in loaded_ranges):
             raise ValueError('Overlapping ELF load segments')
         loaded_ranges.append((vaddr, vaddr + memsz))
@@ -124,9 +142,11 @@ def verify_elf(elf, data, sections, cpu, entry, modern_layout):
         raise ValueError('CPU entry not in executable ELF segment')
     if cpu == 'arm11' and modern_layout and not dsp_found:
         raise ValueError('Missing DSP constants segment')
+    if cpu == 'arm11' and len(sections) == 4 and not timezone_found:
+        raise ValueError('Missing timezone load segment')
 
 
-def verify(path, elf_dir=None, expected_heap_size=None):
+def verify(path, elf_dir=None, expected_heap_size=None, require_timezone=False):
     data = Path(path).read_bytes()
     if len(data) < 512 or data[:4] != b'FIRM':
         raise ValueError('Bad FIRM header')
@@ -140,6 +160,11 @@ def verify(path, elf_dir=None, expected_heap_size=None):
                 (AXI_BASE, 1, AXI_LIMIT if modern_layout else 0x1ffffe00)]
     if modern_layout:
         expected.append((DSP_BASE, 1, DSP_LIMIT))
+    embedded_timezone = any(data[0xd0:0x100])
+    if require_timezone and not embedded_timezone:
+        raise ValueError('Missing embedded timezone load section')
+    if embedded_timezone and modern_layout:
+        expected.append((TIMEZONE_BASE, 1, TIMEZONE_LIMIT))
     ranges, destinations, sections = [], [], []
     for i in range(4):
         off, address, size, method = struct.unpack_from('<IIII', data, 0x40 + i * 0x30)
@@ -164,13 +189,16 @@ def verify(path, elf_dir=None, expected_heap_size=None):
         sections.append({'address': hex(address), 'size': size, 'method': method, 'offset': off})
     if max(b for a, b in ranges) != len(data):
         raise ValueError('Trailing bytes')
+    if embedded_timezone and 0x20001000 + len(data) >= TIMEZONE_BASE:
+        raise ValueError('Timezone overlaps chainloader staging image')
     if elf_dir:
         for cpu, entry in (('arm9', entry9), ('arm11', entry11)):
             elf = Path(elf_dir, cpu + '.elf').read_bytes()
             verify_elf(elf, data, sections, cpu, entry, modern_layout)
             if cpu == 'arm11':
                 arena = verify_work_arena(elf, require_heap=modern_layout,
-                                          expected_heap_size=expected_heap_size)
+                                          expected_heap_size=expected_heap_size,
+                                          require_timezone=embedded_timezone)
                 if (modern_layout or Path(path).name == 'firmftp.firm' or
                         Path(path).name.startswith(('firmftp-m4', 'firmftp-m5'))) and not arena:
                     raise ValueError('Missing FTP arena')

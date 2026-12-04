@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "ftp.h"
+#include "hostname.h"
 #include <string.h>
 
 static bool number(const char *p, uint16_t *out) {
@@ -21,21 +22,7 @@ static bool number(const char *p, uint16_t *out) {
 }
 
 bool ftp_hostname(const char *name) {
-  if (!name) {
-    return false;
-  }
-  size_t length = strlen(name);
-  if (!length || length > 63 || name[0] == '-' || name[length - 1] == '-') {
-    return false;
-  }
-  for (size_t i = 0; i < length; ++i) {
-    unsigned char c = (unsigned char)name[i];
-    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-          (c >= '0' && c <= '9') || c == '-')) {
-      return false;
-    }
-  }
-  return true;
+  return hostname_valid(name);
 }
 
 bool ftp_config(const uint8_t *p, size_t n, FtpConfig *out) {
@@ -134,6 +121,12 @@ bool ftp_config(const uint8_t *p, size_t n, FtpConfig *out) {
         goto done;
       }
       c.writes = *v == '1';
+    } else if (!strcmp(line, "write_protect")) {
+      bit = 4096;
+      if (strcmp(v, "0") && strcmp(v, "1")) {
+        goto done;
+      }
+      c.always_writable = *v == '0';
     } else if (!strcmp(line, "mdns_hostname")) {
       bit = 2048;
       if (*v && !ftp_hostname(v)) {
@@ -159,6 +152,10 @@ bool ftp_config(const uint8_t *p, size_t n, FtpConfig *out) {
       c.last - c.first > 255 || c.last - c.first + 1 < c.sessions ||
       (c.port >= c.first && c.port <= c.last)) {
     goto done;
+  }
+  if (seen & 4096) {
+    c.writes = true;
+    c.unlocked = c.always_writable;
   }
   *out = c;
   ok = true;

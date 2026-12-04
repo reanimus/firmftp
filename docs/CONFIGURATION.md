@@ -19,8 +19,10 @@ adapters are not used when decoding the saved NAND profiles.
 
 | Setting | Default / requirement |
 | --- | --- |
+| `brightness` | `0.4`; normalized 0.0–1.0 mapped over the calibrated model range |
+| `backlight` | Legacy nits (16–142); used only without `brightness`; migrated on GUI Save |
 | `schema` | Required: `firmftp-v1` |
-| `export_root` | `sd:/` (whole SD) when omitted; explicit values must name an existing directory |
+| `export_root` | Obsolete; ignored. FTP always exposes `sd:/` |
 | `firmware_profile` | `ar6014-nwm-11264` (only supported profile) |
 | `nand_keys_path` | `sd:/gm9/out/aeskeydb.bin`; optional SD AES key database for NAND loading; see [firmware](FIRMWARE.md) |
 | `ssid` | Empty/omitted: saved NAND networks; otherwise 1–32 UTF-8 bytes |
@@ -40,8 +42,10 @@ adapters are not used when decoding the saved NAND profiles.
 | `passive_first` / `passive_last` | Template 50010 / 50073; 1024–65535, ordered, at most 256 ports and enough for max_sessions |
 | `max_sessions` | Template 4; 1–32 |
 | `upload_mode` | `staged` when omitted; `direct` retains partial files for resume but overwrites in place; see [FTP](FTP.md) |
-| `allow_writes` | 0 when omitted; 1 permits local UI unlock, not automatic writes |
-| `timezone_offset_minutes` | 0; fixed minutes east of UTC, -840 through 840; see clock behavior below |
+| `write_protect` | 1: local unlock/re-lock; 0: authenticated writes always allowed |
+| `allow_writes` | Legacy fallback only: 0 disables writes; 1 permits local unlock |
+| `timezone` | Empty; IANA zone name selected in Settings, e.g. `America/Los_Angeles`; overrides the fixed offset |
+| `timezone_offset_minutes` | Legacy fallback: 0; fixed minutes east of UTC, -840 through 840, used only without a named timezone |
 | `log_level` | `info`; shared fallback for both outputs: `error`, `warn`, `info`, `debug` |
 | `log_display_level` | Inherits `log_level`; overrides the screen threshold independently of INI order |
 | `log_file_level` | Inherits `log_level`; overrides the file threshold independently of INI order; does not enable file logging |
@@ -182,28 +186,27 @@ logs a warning; normal recovery retries until the address becomes available or
 the user exits. Reconnection reloads and reapplies the configured mode, address,
 mask and gateway. The ready message and PASV responses use the current address.
 
-## SD export root
+## SD sharing
 
-Omitting `export_root` selects `sd:/`, exposing the entire SD. An explicitly
-configured root is preserved; empty values are invalid. Any existing SD directory is allowed, including
-configuration, firmware, log and payload locations. These known sensitive roots
-and ancestors warn at startup: `sd:/`, `sd:/3ds/`, `sd:/luma/`, and directories
-inside `sd:/3ds/firmftp/` or `sd:/luma/payloads/` (case insensitive).
+FTP `/` always maps to `sd:/`, including configuration, logs and payloads.
+The obsolete `export_root` key is accepted but ignored, regardless of its value;
+duplicate keys still fail validation. Saving GUI settings removes that key.
+No other volume or virtual filesystem is exposed. Per-operation path validation,
+FAT alias checks and file/ancestor locking remain in place.
 
-Use a canonical ASCII path ending in `/`, at most 111 characters. Dot components,
-repeated separators, drive/device syntax, backslashes, trailing dots/spaces and
-wildcards are invalid. Use actual directory names, not generated FAT short aliases;
-the payload checks every component's directory entry. Missing/non-directory roots
-fail closed with no fallback. FTP `/` maps to precisely this selected root.
-
-Both the deployment helper and running payload reject missing configured
-directories; create a desired subdirectory before selecting it. An explicit
-invalid, missing or ambiguous directory never falls back to `sd:/`. Write opt-in and local unlock apply
-also when exporting the entire SD. No other volume or virtual filesystem is exposed to FTP.
+`write_protect=1` enables local **Allow changes** / **Protect files** controls;
+startup and recovery lock new writes. `write_protect=0` allows authenticated
+writes immediately, including after reconnection; the local write button is
+disabled. Accepted mutations retain authorization through cleanup in either mode.
+The template uses protection on. Without the new key, legacy `allow_writes`
+retains its old semantics (omitted/0: read only; 1: local unlock). An explicit
+`write_protect` overrides that legacy gate regardless of INI ordering. GUI Save
+replaces `allow_writes` with the selected protection policy; a legacy read-only
+configuration initially selects protection on. No save immediately unlocks writes.
 
 ## Reload and compatibility
 
-Network recovery reloads INI Wi-Fi/FTP settings and relocks writes. Saved profiles
+Network recovery reloads INI Wi-Fi/FTP settings and reapplies write protection. Saved profiles
 and their failure order are cached privately during rescans; each scan applies
 the security/failure priority and selects the paired IP settings. Switching to an
 explicit SSID clears that cache. A full radio restart preserves the cache and
@@ -218,11 +221,18 @@ retention and the distinction between screen history and file output.
 
 ## Clock and FAT timestamps
 
-`timezone_offset_minutes=0` is optional and defaults to UTC. Set minutes east of
-UTC: `120` for UTC+2 or `-420` for UTC−7; accepted range is -840 through 840.
-This single offset converts UTC RTC time to local FAT time for writes, and local
-FAT time to UTC for FTP MDTM/MLST/MLSD. It is fixed: update it manually for DST.
-Older timestamps lack timezone/DST history and may be ambiguous.
+Choose **Settings → Screen → Timezone** and browse regions/subregions to a city,
+then Save and restart. `timezone=America/Los_Angeles`, for example, uses the
+selected location's rules for the header clock and FAT/FTP conversions, including
+automatic daylight-saving changes. The matching database is embedded in the FIRM; no SD zoneinfo files are needed.
+Invalid embedded data stops startup with `FAIL TIMEZONE`.
+No files are rewritten merely by changing timezone.
+
+Empty/omitted `timezone` retains the legacy `timezone_offset_minutes` behavior:
+fixed minutes east of UTC, -840 through 840, default 0. Existing INIs retain their
+offset until a named zone is selected. FAT has no zone or repeated-hour marker;
+repeated local times choose the earlier UTC occurrence, and nonexistent local
+times produce unknown metadata. See [timezone data](TIMEZONES.md).
 
 The raw MCU RTC is assumed to contain UTC, as intended for the operator's future
 NTP synchronization. The FIRM only reads it, once per second. Nintendo's saved
@@ -230,3 +240,99 @@ OS clock adjustment is not read, and no second RTC correction setting exists.
 Before that independent synchronization, plausible RTC values may still be wrong.
 Unknown/invalid dates are omitted from machine-readable facts rather than invented.
 Older payloads reject this new key; remove it or restore the previous INI to roll back.
+
+## Settings menu and brightness
+
+The Settings tab previews brightness and separate display/file log thresholds.
+Use **Save settings** to keep changes across reboot. Levels use the existing
+`error`, `warn`, `info`, `debug` order. Saving writes explicit
+`log_display_level` and `log_file_level` overrides; `log_level` continues to act
+as the fallback for either omitted override. Changing the file threshold does
+not enable a disabled file log; use the File Log section to change `log_file`
+for the next launch.
+
+`brightness` is a floating-point fraction, default **0.4**. Decimal syntax accepts
+`0` or `1`, optionally followed by a decimal point and one to six digits; values
+must be 0.0–1.0. Signs, exponents, NaN and infinity are rejected. The slider shows
+percentage only. Zero means minimum luminance, not screen-off.
+
+Luminance is rounded to the nearest integer using `min + brightness * (max-min)`.
+Old 3DS/3DS XL/2DS bounds are 20–117 nits; New models use 16–142. Validated LCD
+calibration may narrow these limits. Thus 0.0 and 1.0 always select the console's
+usable minimum and maximum; 0.4 normally produces 59 nits on Old and 66 on New.
+Values up to 64 nits remain recommended. Without calibration, the existing safe
+fallback range is 20–64, and the fraction maps over that range.
+
+Existing `backlight` integer values in nits still load, clamped to the model's
+usable bounds and converted to a fraction. Explicit `brightness` takes precedence
+regardless of order. Saving removes `backlight` and writes `brightness` with six
+decimal places. The selected brightness previews immediately and persists only
+on Save; the normalization does not alter stored LCD calibration.
+
+At startup the private read-only NAND loader reads `ro/sys/HWCAL0.dat` and
+`HWCAL1.dat`, using the configured AES key path just like other NAND reads.
+The newest usable revision supplies the separate LCD polynomial coefficients.
+Validation checks the record bounds, aging flag, CRC, finite coefficients and
+safe PWM output across the selectable range. CRC is a corruption check, not
+cryptographic authentication. Missing/invalid calibration leaves the donor
+fallback in place, warns, and restricts nominal brightness to 20–64. No NAND
+calibration or system settings are changed.
+
+The FTP section also edits `mdns_hostname` and `port`. Enter a single name without
+`.local`, or clear it to disable discovery. Port accepts 1024–65535 and must stay
+outside `passive_first`–`passive_last`. **Data ports...** edits both endpoints.
+Individual editors enforce 1024–65535; drafts may temporarily conflict so either
+endpoint can be changed first. Save validates the complete set: ordered range,
+at most 256 ports, at least `max_sessions` ports, and no control-port overlap.
+Invalid drafts stay editable, show an error, and never reach SD. ARM9 independently
+repeats this validation before reading/writing the INI.
+The Logs section edits `log_file`, `log_file_max_bytes` (4096–16777216 bytes)
+and `log_keep_files` (1–32 including the current file), plus the file threshold.
+Numeric fields use a keypad and reject out-of-range values before Done.
+
+Name/port changes take effect on the next service start, including reconnection;
+file enablement and rotation are fixed for the boot and take effect on the next
+launch. Save does not disconnect clients or reopen/rotate the active log. Restart
+after saving to apply all changes. The dashboard/header continue to show the
+active endpoint and logger state; Settings shows the staged/saved values and a
+restart notice. Lowering retention may prune old owned logs on the next launch.
+
+Saving writes these sixteen preferences plus any username/password explicitly
+edited in the software keyboard. The legacy `allow_log_write` alias is replaced
+with `log_file`, never emitted alongside it. Unedited credentials, Wi-Fi/IP settings and unrelated comments are preserved
+byte-for-byte. Obsolete root and legacy write-gate entries are removed.
+Username/password limits match INI parsing: nonempty printable ASCII, at most
+32/64 characters; usernames cannot contain `:`. Spaces and punctuation are
+literal, with no trimming or escaping. Done stages an edit; Save applies it.
+After successful publication, new login attempts use the new credentials.
+Existing authenticated sessions/transfers continue; a pending USER/PASS exchange
+must restart with USER. Save failure does not change the runtime credentials;
+the staged edit remains available to retry. Credentials are stored in plaintext
+in the existing INI, just as when edited on a computer.
+It works independently of FTP's local write unlock and never unlocks FTP.
+Unsaved previews last until shutdown and survive network recovery. Save may
+report busy during another storage operation or private NAND access; retry it.
+A normal AP scan does not prevent saving.
+
+The writer exclusively creates `3ds/firmftp/settings.tmp`, checks the full write,
+synchronizes and closes it, then publishes through the existing replacement
+transaction using `settings.bak`. File/ancestor locks apply. An unknown leftover
+at either name is never overwritten. A failed save leaves the preview active and
+reports an error; an ambiguous publication failure retains recovery files.
+FAT replacement is not power-loss atomic: use safe shutdown, and retain a backup
+of your INI. If recovery files remain, inspect/copy them before manually removing
+only those files; restore the valid INI if its final name is missing. The total
+INI limit remains 1536 bytes including comments; make room for new overrides if
+saving a nearly full configuration fails. Do not edit the INI concurrently with
+saving settings.
+
+The Files section selects write protection and staged/direct uploads. FTP also
+sets maximum sessions (1–32, bounded by the INI passive range). Screen sets the
+UTC offset in minutes (-840 to 840); Logs sets scrollback bytes (1650–8388608).
+These changes require Save and restart; changes to FTP policy/session limits and
+timezone may also take effect during the next network recovery. Scrollback is
+allocated once per boot. Wi-Fi and IP settings remain NAND/INI-only.
+
+Saving a named timezone writes its IANA identifier and removes
+`timezone_offset_minutes`. Offset-only configurations retain their fixed offset
+until a zone is selected; a region cannot be inferred from an offset alone.

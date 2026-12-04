@@ -398,15 +398,13 @@ Service-ready INFO now includes the acquired IPv4 and FTP port; client-connected
 INFO includes the accepted control peer IPv4. These are deliberately local-log
 fields; sanitize addresses along with private paths before exporting evidence.
 
-## Configurable-root messages
+## SD sharing message
 
 | Level | Message | Trigger |
 | --- | --- | --- |
-| INFO | `FTP: Export directory: <root>` | After valid startup configuration; again only if a reload changes the root. |
-| WARN | `FTP: Export root may expose configuration, logs or boot files` | Same configuration event when root is sd:/, sd:/3ds/, sd:/luma/, or within sd:/3ds/firmftp/ or sd:/luma/payloads/ (case insensitive). |
+| INFO | `FTP: Export directory: sd:/` | After valid startup configuration. |
 
-These respect the level filter. Sensitive roots are allowed; routine rekey does
-not repeat them. The status screen also shows the root (long values abbreviated).
+Whole-SD sharing is unconditional. No sensitive-root warning is emitted.
 
 ## Rotation failure reporting
 
@@ -527,3 +525,18 @@ Each duration comes from independent monotonic timer reads around the named
 phase; early measurements are retained until the INI establishes sink filters.
 The space phase reads cached geometry/counts only; it does not wait for the
 incremental ARM9 FAT scan. No routine INFO message is added.
+
+## Settings and brightness
+
+| Level | Source | Message / trigger |
+| --- | --- | --- |
+| WARN | `display` | `LCD calibration unavailable; brightness limited to 20-64` when neither NAND copy is usable |
+| INFO | `settings` | `Settings saved` after checked publication succeeds |
+| ERROR | `settings` | `Save failed (result %lu)` after an accepted save fails |
+
+Brightness/level previews and busy save attempts update the UI without logging.
+All messages respect the currently previewed display/file thresholds. No
+configuration text or calibration bytes enter these messages.
+
+`FAIL TIMEZONE` uses the existing ERROR stage-failure formatter when a selected
+embedded zoneinfo entry is invalid. It never falls back silently to a fixed offset.

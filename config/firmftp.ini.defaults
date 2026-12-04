@@ -22,15 +22,7 @@
 # Required. Possible values: firmftp-v1 only. Template: firmftp-v1.
 # schema=firmftp-v1
 
-# Default: sd:/ (the whole SD) when omitted. Empty is invalid.
-# Possible values: an existing SD directory, including sd:/, in canonical form.
-# Use the exact lowercase sd:/ prefix, a trailing /, and at most 111 ASCII bytes.
-# No empty/dot components, trailing dots/spaces, alternate drive prefixes,
-# backslashes, wildcards, quotes or : < > | within path components.
-# Use actual directory names, not generated FAT short aliases.
-# Missing or ambiguous directories fail; there is no fallback to the SD root.
-# Sensitive locations, including sd:/, are allowed with a startup warning.
-# export_root=sd:/
+# FTP always shares the whole SD. Obsolete export_root entries are ignored.
 
 # Default: ar6014-nwm-11264. Possible values: ar6014-nwm-11264 only.
 # This selects the radio profile, not an alternate firmware source or filename.
@@ -44,6 +36,20 @@
 # Used for NAND loading. An absent file leaves boot-initialized AES keys intact;
 # a present malformed/unreadable file causes a visible error.
 # nand_keys_path=sd:/gm9/out/aeskeydb.bin
+
+# --- Display brightness ---
+
+# Default: 0.4. Possible values: normalized decimal 0.0 through 1.0.
+# Syntax: 0 or 1, optionally a dot and 1-6 digits. No signs/exponents/NaN/Inf.
+# 0 selects minimum brightness (not off); 1 selects maximum. Runtime computes
+# min + brightness * (max-min), rounded to the nearest integer luminance.
+# Model ranges: Old models 20-117 nits, New models 16-142; validated LCD
+# calibration may narrow the range. Missing calibration uses nominal 20-64.
+# NAND HWCAL is read-only; values <=64 nits remain recommended.
+# GUI slider previews immediately; Save settings persists across reboot.
+# brightness=0.4
+# Legacy: backlight=16..142 integer nits, used only if brightness is absent.
+# GUI Save converts it to brightness and removes the old key.
 
 # --- Wi-Fi security ---
 
@@ -140,6 +146,7 @@
 
 # Required. Possible values: integer 1024-65535. Template: 50010.
 # First port of the inclusive passive data-port range.
+# GUI: Settings -> FTP -> Data ports. Save validates both endpoints together.
 # passive_first=50010
 
 # Required. Possible values: integer 1024-65535. Template: 50073.
@@ -151,16 +158,20 @@
 # Maximum concurrent FTP control sessions; one transfer per session.
 # max_sessions=4
 
-# Default: 0. Possible values: 0, 1.
-# 0 disables FTP writes. 1 permits writes only after local UI unlock each boot;
-# network recovery relocks writes. Applies to uploads and file management.
-# allow_writes=0
+# Template: 1. Possible values: 0, 1.
+# 1 enables local Allow changes / Protect files; startup/recovery lock writes.
+# 0 allows authenticated writes immediately, including after reconnection.
+# GUI: Settings -> Files. Save and restart to apply.
+# write_protect=1
+# Legacy fallback when write_protect is absent: allow_writes=0 disables writes;
+# allow_writes=1 permits local unlock. Omitted legacy gate also means read only.
+# GUI Save replaces this gate with write_protect; explicit write_protect wins.
 
 # Default: staged. Possible values: staged, direct.
 # staged writes a temporary file and publishes after successful sync/close.
 # direct writes the destination in place and retains partial uploads for resume
 # across disconnections/reboots; existing contents may be overwritten.
-# Both modes require write permission and local unlock.
+# Both modes obey the selected write-protection policy.
 # upload_mode=staged
 
 # --- Local network discovery ---
@@ -171,6 +182,7 @@
 # Resolves as <hostname>.local and advertises _ftp._tcp on the configured port
 # while FTP is listening. Applies to saved-system and explicit Wi-Fi profiles.
 # A name conflict disables discovery for that attempt; FTP by IP still works.
+# GUI: Settings -> FTP. Save and restart to apply name/port changes.
 # mdns_hostname=firmftp
 
 # --- Logging ---
@@ -197,6 +209,7 @@
 # Default: 0. Possible values: 0, 1.
 # 1 enables rotating SD file logs; independent of FTP write permission/unlock.
 # 0 disables file logging without disabling the top-screen log.
+# GUI: Settings -> Logs. Enable/rotation apply after Save and restart.
 # log_file=0
 
 # Legacy alias for log_file. Default: 0. Possible values: 0, 1.
@@ -220,14 +233,22 @@
 
 # --- Clock ---
 
+# Default: empty, preserving timezone_offset_minutes (UTC when omitted).
+# Possible values: names in the bundled IANA database, e.g. America/Los_Angeles
+# or Etc/UTC. Settings offers region/subregion/city selection. Named zones use
+# the timestamp's DST/history rules and override timezone_offset_minutes.
+# GUI Save stores this zone name and removes timezone_offset_minutes.
+# Uses the database embedded in the FIRM; no separate SD files are required.
+# timezone=
+
 # Default: 0. Possible values: integer -840 through 840, minutes east of UTC.
-# Converts UTC RTC time to/from local FAT timestamps. No automatic DST rules.
+# Legacy fallback only when timezone is empty. No automatic DST rules.
 # Pacific examples: -480 for standard time, -420 for daylight time.
 # This does not set or synchronize the RTC, or read Nintendo's OS clock offset.
 # timezone_offset_minutes=0
 
 # --- Reload behavior ---
-# Network recovery reloads Wi-Fi/IP/FTP settings and relocks writes.
-# Logging settings are chosen at boot; restart to change their limits/levels.
+# Network recovery reloads Wi-Fi/IP/FTP settings and applies write protection.
+# Log storage settings are chosen at boot; GUI thresholds preview immediately.
 # Older payloads may reject newer keys; keep a matching private INI for rollback.
 # See docs/CONFIGURATION.md for configuration and docs/LOGGING.md for logging.

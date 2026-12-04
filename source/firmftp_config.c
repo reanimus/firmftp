@@ -55,14 +55,15 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   // compatibility constant. Only the FTP configuration owns the real root.
   FirmftpConfig parsed = {.nand_keys_path = NWM_KEYS_DEFAULT,
                           .log_level = LOG_INFO,
+                          .brightness = 0.4f,
                           .log_scrollback_bytes = LOG_SCROLLBACK_DEFAULT,
                           .log_file_max_bytes = LOG_FILE_DEFAULT_BYTES,
                           .log_keep_files = LOG_FILE_DEFAULT_COUNT};
   char wifi_text[512] =
       "schema=m3-preflight-v1\nwifi_auth=passphrase\nexport_root=sd:/ftp/\n";
   char ftp_text[512] = "schema=m4-v1\n";
-  bool schema_seen = false;
   bool root_seen = false;
+  bool schema_seen = false;
   bool profile_seen = false;
   bool key_seen = false;
   bool key_valid = true;
@@ -74,6 +75,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   bool wep_shared = false, wep_options_valid = true;
   bool ip_valid = true;
   bool valid = false;
+  bool backlight_seen = false, brightness_seen = false;
   bool level_seen = false;
   bool display_level_seen = false;
   bool file_level_seen = false;
@@ -81,7 +83,8 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   bool scroll_seen = false;
   bool max_seen = false;
   bool keep_seen = false;
-  bool fat_seen = false;
+  bool fat_seen = false, timezone_seen = false;
+  char timezone[64] = "";
   bool nand_keys_seen = false;
   bool hostname_seen = false;
   char hostname[64] = "firmftp";
@@ -238,6 +241,16 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       nand_keys_seen = true;
       memcpy(parsed.nand_keys_path, value_bytes, value_length);
       parsed.nand_keys_path[value_length] = 0;
+    } else if (IS("timezone")) {
+      if (timezone_seen || value_length >= sizeof(timezone)) {
+        goto done;
+      }
+      timezone_seen = true;
+      memcpy(timezone, value_bytes, value_length);
+      timezone[value_length] = 0;
+      if (!timezone_name_valid(timezone)) {
+        goto done;
+      }
     } else if (IS("timezone_offset_minutes")) {
       bool *seen = &fat_seen;
       if (*seen || !value_length) {
@@ -262,10 +275,11 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       }
       parsed.ftp.timezone_offset_minutes = (int)value;
     } else if (IS("export_root")) {
-      root_seen = true;
-      if (!append(ftp_text, sizeof(ftp_text), line, line_length)) {
+      if (root_seen) {
         goto done;
       }
+      root_seen = true;
+      // Obsolete setting: all current payloads share the whole SD card.
     } else if (IS("log_scrollback_bytes")) {
       if (scroll_seen || !value_length) {
         goto done;
@@ -307,6 +321,29 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       } else {
         parsed.log_keep_files = (unsigned)value;
       }
+    } else if (IS("brightness")) {
+      if (brightness_seen ||
+          !settings_brightness_parse(
+              (const char *)value_bytes, value_length, &parsed.brightness)) {
+        goto done;
+      }
+      brightness_seen = true;
+    } else if (IS("backlight")) {
+      if (backlight_seen || !value_length || value_length > 3) {
+        goto done;
+      }
+      backlight_seen = true;
+      unsigned luminance = 0;
+      for (size_t i = 0; i < value_length; ++i) {
+        if (value_bytes[i] < '0' || value_bytes[i] > '9') {
+          goto done;
+        }
+        luminance = luminance * 10 + value_bytes[i] - '0';
+      }
+      if (luminance < 16 || luminance > 142) {
+        goto done;
+      }
+      parsed.legacy_backlight = luminance;
     } else if (IS("log_level") || IS("log_display_level") ||
                IS("log_file_level")) {
       bool *seen = IS("log_level")           ? &level_seen
@@ -344,7 +381,8 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       }
     } else if (IS("mode") || IS("username") || IS("password") || IS("port") ||
                IS("passive_first") || IS("passive_last") ||
-               IS("max_sessions") || IS("allow_writes") || IS("upload_mode")) {
+               IS("max_sessions") || IS("allow_writes") ||
+               IS("write_protect") || IS("upload_mode")) {
       if (!append(ftp_text, sizeof(ftp_text), line, line_length)) {
         goto done;
       }
@@ -360,13 +398,14 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
                                sizeof(default_profile) - 1)) {
     goto done;
   }
-  // Default only an absent setting. Explicit empty/invalid values still pass
-  // through the strict FTP parser; native storage validates directory identity.
+  // Keep the legacy adapter schema internal; callers cannot select a subtree.
   static const char default_root[] = "export_root=sd:/";
-  if (!root_seen &&
-      !append(
+  if (!append(
           ftp_text, sizeof(ftp_text), default_root, sizeof(default_root) - 1)) {
     goto done;
+  }
+  if (brightness_seen) {
+    parsed.legacy_backlight = 0;
   }
   int fat_offset = parsed.ftp.timezone_offset_minutes;
   if (!schema_seen ||
@@ -397,6 +436,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
     memset(&parsed.ip, 0, sizeof(parsed.ip));
   }
   parsed.ftp.timezone_offset_minutes = fat_offset;
+  memcpy(parsed.ftp.timezone, timezone, sizeof(timezone));
   memcpy(parsed.ftp.mdns_hostname, hostname, sizeof(hostname));
   if (!display_level_seen) {
     parsed.log_display_level = parsed.log_level;

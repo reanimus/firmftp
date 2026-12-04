@@ -27,3 +27,7 @@ bool log_native_storage_busy(void);
 void log_native_flush(bool finish);
 void log_native_poll(
     void); /* Called at the shared storage scheduling boundary. */
+
+// Local settings may share the asynchronous storage phase even while scanning.
+// False during private NAND/configuration ownership and shutdown draining.
+bool log_native_storage_available(void);

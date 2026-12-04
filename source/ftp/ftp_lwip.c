@@ -609,3 +609,11 @@ bool ftp_server_client_view(unsigned slot, FtpClientView *view) {
   view->path[sizeof(view->path) - 1] = 0;
   return true;
 }
+
+void ftp_server_credentials_changed(void) {
+  // USER was checked against the previous username. It must not authorize a
+  // PASS using the new password, even if the control socket stays connected.
+  for (unsigned i = 0; i < FTP_MAX_SESSIONS; ++i) {
+    clients[i].ftp.user_ok = false;
+  }
+}

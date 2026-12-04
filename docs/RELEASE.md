@@ -17,7 +17,14 @@ username-first Login details dialog with explicit password reveal; a verified
 FTP read also passed. Charging indication was observed with a polling delay;
 the interrupt-driven refresh remains HARDWARE_PENDING. These observations do not
 establish signal calibration, all telemetry accuracy or a release-specific UI
-pass. See [interface](INTERFACE.md) and the [hardware handoff](../TEST_REQUEST.md), when a check is requested.
+pass. The operator reported the focused Settings brightness/log-level/save check
+looking good. This is not a photometric calibration measurement or coverage of
+all panel models. The username/password keyboard, live credential updates and endpoint/file-log
+settings, fixed whole-SD sharing, write policy, advanced preferences, passive-range editing and the normalized
+brightness slider remain
+HARDWARE_PENDING. The operator reported that the embedded-timezone debug build
+works well; this does not establish a release-specific pass, explicit cold-boot
+scope, or every settings editor/persistence path. See [interface](INTERFACE.md) and the [hardware handoff](../TEST_REQUEST.md), when a check is requested.
 
 ## Supported configurations
 
@@ -44,8 +51,9 @@ retain operator observations at their actual scope.
 
 FTP is plaintext and intended for a trusted LAN. Credentials and file contents
 are not encrypted. Full-SD export can expose private configuration and key files;
-choose the export root accordingly. Writes require configuration and local unlock;
-recovery relocks them. [FTP behavior](FTP.md) defines path, upload and completion
+keep access on a trusted LAN. With write protection enabled, writes require
+local unlock and recovery relocks them. Disabling protection allows authenticated
+writes without a local unlock. [FTP behavior](FTP.md) defines path, upload and completion
 semantics.
 
 Whole-file storage operations receive a ten-minute response allowance, while
@@ -72,7 +80,7 @@ during longer runs.
 
 WPA3/PMF, IPv6, active FTP, FTPS/SFTP, enterprise Wi-Fi, AP mode and NTP are not
 implemented. They are optional extensions. The RTC is treated as UTC; FAT uses a
-configured fixed offset. A DHCP address change follows normal link recovery;
+selected IANA timezone, or the legacy fixed offset when no zone is selected. A DHCP address change follows normal link recovery;
 clients must reconnect to the current address. General ordered FTP command
 pipelining is deliberately not promised; use parallel sessions.
 

@@ -16,6 +16,13 @@ log_file_max_bytes=1048576
 log_keep_files=8
 ```
 
+Logs under Settings can change the file enable flag, threshold, size per
+file and retained-file count. The threshold previews immediately. Choose Save
+settings and restart to apply enablement/rotation; the active log remains open
+with its original limits until shutdown. Lower retention prunes only owned
+rotation files under the existing rules on the next launch. Scrollback capacity
+remains an INI-only display setting.
+
 ## Levels and diagnostics
 
 Records use `[000012.345][I] component: message`, with elapsed monotonic seconds
@@ -176,3 +183,5 @@ non-ASCII byte for the existing bitmap font. Row counting and single-row scrolli
 use those rendered byte positions. Display truncation cuts are padded at UTF-8
 boundaries so replay does not end with a partial character. The attached file
 writer receives full entries independently of display truncation.
+
+Logs also edits the scrollback allocation in bytes; Save and restart applies it.

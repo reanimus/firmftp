@@ -372,8 +372,8 @@ static void command_set_modified_time(FtpSession *session, char *argument) {
     queue_reply(session, "501 Invalid timestamp\r\n");
     return;
   }
-  session->fat_time =
-      ftp_utc_fat(utc, session->config->timezone_offset_minutes);
+  session->fat_time = ftp_zone_utc_fat(
+      utc, session->config->timezone_offset_minutes, session->config->zone);
   if (!session->fat_time) {
     queue_reply(session, "550 Timestamp outside FAT range\r\n");
     return;
@@ -1046,13 +1046,15 @@ static bool listing_line(FtpSession *session,
         session, storage_result, name, (char *)session->chunk, FTP_CHUNK);
   } else {
     char date[24] = "??? ?? ????", stamp[15], check[15];
+    int64_t local;
     // Validate UTC first, bounding arithmetic even for malformed adapter input.
     if (storage_result->has_time &&
         ftp_time_text(storage_result->modified, check) &&
-        ftp_time_text(
-            storage_result->modified +
-                (int64_t)session->config->timezone_offset_minutes * 60,
-            stamp)) {
+        ftp_zone_local(storage_result->modified,
+                       session->config->timezone_offset_minutes,
+                       session->config->zone,
+                       &local) &&
+        ftp_time_text(local, stamp)) {
       static const char *months[] = {"Jan",
                                      "Feb",
                                      "Mar",
@@ -1329,9 +1331,10 @@ static bool complete_metadata_job(FtpSession *session,
     case FTP_MFMT: {
       int64_t utc;
       char stamp[15];
-      if (!ftp_fat_utc(session->fat_time,
-                       session->config->timezone_offset_minutes,
-                       &utc) ||
+      if (!ftp_zone_fat_utc(session->fat_time,
+                            session->config->timezone_offset_minutes,
+                            session->config->zone,
+                            &utc) ||
           !ftp_time_text(utc, stamp)) {
         begin_transfer_cleanup(session, 451);
         break;

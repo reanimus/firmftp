@@ -475,6 +475,24 @@ int main(int argc, char **argv) {
   assert(connections == handshake_connections + 3);
   unsigned established_controls = connections;
   command(0, "USER user\r\nPASS password\r\nTYPE I\r\n");
+  // Changing stored credentials keeps the authenticated first client alive,
+  // but invalidates a USER accepted under the previous credential pair.
+  command(1, "USER user\r\n");
+  strcpy(cfg.user, "edited-user");
+  strcpy(cfg.password, "edited-password");
+  ftp_server_credentials_changed();
+  peers[1].n = 0;
+  command(1, "PASS edited-password\r\n");
+  assert(strstr((char *)peers[1].data, "530"));
+  peers[1].n = 0;
+  command(1, "USER edited-user\r\nPASS edited-password\r\n");
+  assert(strstr((char *)peers[1].data, "230"));
+  peers[0].n = 0;
+  command(0, "PWD\r\n");
+  assert(strstr((char *)peers[0].data, "257"));
+  strcpy(cfg.user, "user");
+  strcpy(cfg.password, "password");
+  ftp_server_credentials_changed();
   command(1, "USER user\r\nPASS password\r\nTYPE I\r\n");
   command(0, "PASV\r\n");
   assert(strstr((char *)peers[0].data, "(192,0,2,42,"));

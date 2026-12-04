@@ -71,18 +71,13 @@ static bool begin(void *ctx, FtpOp op, const char *path) {
     return false;
   }
   // Defense at the filesystem boundary: only canonical virtual paths resolve
-  // within the validated configured root. FAT has no symbolic links;
+  // within the SD root. FAT has no symbolic links;
   // trailing-dot/space/drive aliases are rejected by the same resolver used for
   // every operation.
   if (!ftp_path("/", path, canonical) || strcmp(path, canonical)) {
     platform_fault("FTP_PATH_INVARIANT");
   }
-  snprintf(storage_slot->path,
-           sizeof(storage_slot->path),
-           "sdmc:%.*s%s",
-           (int)strlen(config.root) - 4,
-           config.root + 3,
-           !strcmp(path, "/") && strlen(config.root) > 4 ? "" : path);
+  snprintf(storage_slot->path, sizeof(storage_slot->path), "sdmc:%s", path);
   u32 command = 0;
   uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_FREAD_DIR)] = {0};
   switch (op) {
@@ -194,17 +189,10 @@ static bool upload(void *ctx,
         !ftp_upload_temp_name(leaf + 1) || strlen(temp) >= FTP_PATH))) {
     platform_fault("FTP_UPLOAD_INVARIANT");
   }
-  snprintf(storage_slot->path,
-           sizeof(storage_slot->path),
-           "sdmc:%.*s%s",
-           (int)strlen(config.root) - 4,
-           config.root + 3,
-           path);
+  snprintf(storage_slot->path, sizeof(storage_slot->path), "sdmc:%s", path);
   snprintf(storage_slot->temporary,
            sizeof(storage_slot->temporary),
-           "sdmc:%.*s%s",
-           (int)strlen(config.root) - 4,
-           config.root + 3,
+           "sdmc:%s",
            temp);
   u32 cmd = 0;
   uint32_t args[FIRMFTP_IPC_WORDS(IPC_CMD9_FREPLACE)] = {0};
@@ -262,18 +250,9 @@ static bool manage(void *ctx, FtpOp op, const char *from, const char *to) {
       strcmp(to, canonical) || !strcmp(to, "/")) {
     platform_fault("FTP_MANAGE_INVARIANT");
   }
-  snprintf(storage_slot->path,
-           sizeof(storage_slot->path),
-           "sdmc:%.*s%s",
-           (int)strlen(config.root) - 4,
-           config.root + 3,
-           from);
-  snprintf(storage_slot->temporary,
-           sizeof(storage_slot->temporary),
-           "sdmc:%.*s%s",
-           (int)strlen(config.root) - 4,
-           config.root + 3,
-           to);
+  snprintf(storage_slot->path, sizeof(storage_slot->path), "sdmc:%s", from);
+  snprintf(
+      storage_slot->temporary, sizeof(storage_slot->temporary), "sdmc:%s", to);
   uint32_t args[FIRMFTP_IPC_WORDS(IPC_CMD9_FRENAME)] = {0};
   ipc_set_buffer(args, 0, storage_slot->path, sizeof(storage_slot->path));
   u32 cmd;
@@ -308,12 +287,7 @@ static bool open_upload(void *ctx, const char *path, uint32_t offset) {
       strcmp(path, canonical) || !strcmp(path, "/")) {
     platform_fault("FTP_DIRECT_INVARIANT");
   }
-  snprintf(storage_slot->path,
-           sizeof(storage_slot->path),
-           "sdmc:%.*s%s",
-           (int)strlen(config.root) - 4,
-           config.root + 3,
-           path);
+  snprintf(storage_slot->path, sizeof(storage_slot->path), "sdmc:%s", path);
   uint32_t args[FIRMFTP_IPC_WORDS(IPC_CMD9_FUPLOAD_OPEN)] = {0};
   ipc_set_buffer(args, 0, storage_slot->path, sizeof(storage_slot->path));
   ipc_set_buffer(args, 1, &storage_slot->handle, 32);
@@ -339,12 +313,7 @@ static bool set_time(void *ctx, const char *path, uint32_t timestamp) {
       strcmp(path, canonical) || !strcmp(path, "/")) {
     platform_fault("FTP_TIME_INVARIANT");
   }
-  snprintf(storage_slot->path,
-           sizeof(storage_slot->path),
-           "sdmc:%.*s%s",
-           (int)strlen(config.root) - 4,
-           config.root + 3,
-           path);
+  snprintf(storage_slot->path, sizeof(storage_slot->path), "sdmc:%s", path);
   uint32_t args[FIRMFTP_IPC_WORDS(IPC_CMD9_FUTIME)] = {0};
   ipc_set_buffer(args, 0, storage_slot->path, sizeof(storage_slot->path));
   ipc_set_parameter(args, IPC_CMD9_FUTIME, 0, timestamp);
@@ -400,9 +369,10 @@ static bool poll(void *ctx, FtpFsResult *out) {
       (storage_slot->op == FTP_STAT || storage_slot->op == FTP_DIRNEXT)) {
     out->read_only = !!(storage_slot->info.fattrib & AM_RDO);
     out->has_clock = clock_native_utc(&out->observed_at);
-    out->has_time = ftp_fat_utc(
+    out->has_time = ftp_zone_fat_utc(
         (uint32_t)storage_slot->info.fdate << 16 | storage_slot->info.ftime,
         config.timezone_offset_minutes,
+        config.zone,
         &out->modified);
   }
   if (!result) {
@@ -480,74 +450,19 @@ void ftp_native_workspace_init(void) {
   }
 }
 
-// f_stat() may echo a short alias instead of its LFN. Compare each component
-// against directory enumeration, which returns the actual long name.
-// FAT directories contain at most 65536 raw entries (FatFs MAX_DIR / 32).
-static bool root_long_name(Storage *storage_slot, const char *part) {
-  size_t parent = (size_t)(part - storage_slot->path);
-  memcpy(storage_slot->temporary, storage_slot->path, parent);
-  storage_slot->temporary[parent] = 0;
-  if (fOpenDir(&storage_slot->handle, storage_slot->temporary)) {
+// Shared scratch buffers may be used only while the asynchronous owner is idle.
+bool ftp_native_sd_check(void) {
+  if (owner) {
     return false;
   }
-  bool found = false;
-  for (unsigned i = 0; i < 65536; ++i) {
-    if (fReadDir(storage_slot->handle,
-                 &storage_slot->info,
-                 1,
-                 &storage_slot->count) ||
-        !storage_slot->count) {
-      break;
-    }
-    if (!memchr(
-            storage_slot->info.fname, 0, sizeof(storage_slot->info.fname))) {
-      break;
-    }
-    if (!strcasecmp(part, storage_slot->info.fname)) {
-      found = (storage_slot->info.fattrib & AM_DIR) != 0;
-      break;
-    }
-  }
-  if (fCloseDir(storage_slot->handle)) {
-    close_failed = true;
-    return false;
-  }
-  return found;
-}
-
-bool ftp_native_root_check(const char *root) {
-  if (owner || !ftp_root(root)) {
-    return false;
-  }
-  // Check each component's returned long name, not just the final string.
-  // Short aliases do not identify the explicitly configured long path. FAT has
-  // no links.
   Storage *storage_slot = &storage[0];
-  char *path = storage_slot->path;
-  FILINFO *entry = &storage_slot->info;
-  snprintf(path, sizeof(storage_slot->path), "sdmc:%s", root + 3);
-  if (!strcmp(root, "sd:/")) {
-    return !fStat(path, entry) && (entry->fattrib & AM_DIR);
-  }
-  for (char *part = path + 6, *end = strchr(part, '/'); end;
-       part = end + 1, end = strchr(part, '/')) {
-    *end = 0;
-    if (fStat(path, entry) || !(entry->fattrib & AM_DIR) ||
-        !memchr(entry->fname, 0, sizeof(entry->fname)) ||
-        strcasecmp(part, entry->fname)) {
-      return false;
-    }
-    if (!root_long_name(storage_slot, part)) {
-      return false;
-    }
-    *end = '/';
-  }
-  return true;
+  strcpy(storage_slot->path, "sdmc:/");
+  return !fStat(storage_slot->path, &storage_slot->info) &&
+         (storage_slot->info.fattrib & AM_DIR);
 }
 
 bool ftp_native_load(const FtpConfig *settings, bool (*cancel)(void)) {
-  if (!ftp_native_storage_safe() || !settings ||
-      !ftp_native_root_check(settings->root)) {
+  if (!ftp_native_storage_safe() || !settings || !ftp_native_sd_check()) {
     return false;
   }
   ftp_native_workspace_init();
@@ -560,7 +475,8 @@ bool ftp_native_load(const FtpConfig *settings, bool (*cancel)(void)) {
     return false;
   }
   config = *settings;
-  config.unlocked = false;
+  strcpy(config.root, "sd:/");
+  config.unlocked = config.writes && config.always_writable;
   for (unsigned i = 0; i < FTP_MAX_SESSIONS; ++i) {
     ios[i].fs_ctx = &storage[i];
     ios[i].begin = begin;
@@ -598,9 +514,24 @@ bool ftp_upload_native_unlock(void) {
 }
 
 void ftp_native_lock_writes(void) {
-  config.unlocked = false;
+  config.unlocked = config.writes && config.always_writable;
 }
 
 bool ftp_native_storage_safe(void) {
   return !owner && !close_failed;
+}
+
+bool ftp_native_set_login(const SettingsLogin *login) {
+  if (!settings_login_valid(login)) {
+    return false;
+  }
+  if (login->fields & SETTINGS_USERNAME) {
+    wifi_secret_clear(config.user, sizeof(config.user));
+    memcpy(config.user, login->username, sizeof(config.user));
+  }
+  if (login->fields & SETTINGS_PASSWORD) {
+    wifi_secret_clear(config.password, sizeof(config.password));
+    memcpy(config.password, login->password, sizeof(config.password));
+  }
+  return true;
 }

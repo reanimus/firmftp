@@ -180,20 +180,21 @@ conversion. Each component supports up to 255 UTF-16 code units (up to 765 UTF-8
 bytes); the complete virtual path supports 1,023 UTF-8 bytes including its leading
 slash. Staged uploads also need room for their 12-byte temporary leaf within that
 limit. Invalid/unrepresentable listing names are skipped and counted. File logs
-preserve UTF-8; the bitmap console replaces each non-ASCII byte with `?`. There are no SD symbolic links. Omitted `export_root` defaults to `sd:/`; explicitly selected roots remain subject
-to validation without fallback. See [root configuration](CONFIGURATION.md).
+preserve UTF-8; the bitmap console replaces each non-ASCII byte with `?`. There are no SD symbolic links. FTP always shares the whole SD; legacy `export_root` values are ignored.
 
-Uploads require authenticated login, `allow_writes=1`, and local UI unlock while
-serving. Connect's Protect files action immediately rejects new mutating commands
+Uploads require authenticated login and the selected write policy. With
+`write_protect=1`, a local UI unlock is required. With `write_protect=0`, writes
+are automatically allowed; legacy `allow_writes` remains a fallback when the new
+key is absent. Protect files action immediately rejects new mutating commands
 across all sessions. Already accepted operations retain authorization through
 write/sync/close/publication or cancellation cleanup, including jobs waiting for
 another storage owner. RNFR alone does not authorize a later RNTO after relock.
-Allow changes can unlock again without reconnecting; reconnect relocks all
+Allow changes can unlock again without reconnecting; reconnect relocks protected
 sessions. Existing files may be replaced; directories may not.
 `upload_mode=staged` is the default, including when omitted. In this mode,
 concurrent uploads publish serially: the last successful completion wins.
 `upload_mode=direct` enables conventional in-place uploads and reboot resume;
-see below. Both modes retain the same authentication and local unlock.
+see below. Both modes retain the same authentication and write-protection policy.
 
 
 Each staged upload exclusively creates `Fxxxxxxx.TMP` in its destination directory,
@@ -280,14 +281,15 @@ Refreshing MLST/MLSD reflects Allow changes / Protect files immediately; clients
 may cache previous listings. An accepted operation's retained write grant does
 not affect these facts.
 
-FAT stores local time without a timezone at two-second resolution. The INI's
-`timezone_offset_minutes` (minutes east of UTC, default 0) converts existing FAT
-values to UTC for MDTM and Modify. New FAT timestamps convert the raw UTC MCU RTC
-in the other direction. The RTC is refreshed each second; the FIRM never writes
-it, reads Nintendo's OS adjustment, or implements NTP. Until the raw RTC has been
-set to UTC independently, new timestamps may be inaccurate. Invalid RTC/calendar
-values produce unknown timestamps. The offset is fixed, not a DST rule; historical
-FAT times cannot identify their original zone or daylight-saving offset.
+FAT stores local time without a timezone at two-second resolution. A named
+`timezone` uses IANA rules for the date being converted; without one,
+`timezone_offset_minutes` remains a fixed fallback (default UTC). This applies to
+MDTM/Modify, LIST, MFMT and new timestamps. A repeated local hour maps to its
+earlier UTC occurrence; a nonexistent local time is unknown. FAT cannot preserve
+the original zone or disambiguate a repeated hour. See [timezone data](TIMEZONES.md).
+The raw MCU RTC is read as UTC once per second; firmftp never writes it, reads
+Nintendo's OS adjustment, or implements NTP. Until it is set to UTC independently,
+new timestamps may be inaccurate. Invalid RTC/calendar values remain unknown.
 
 `MFMT YYYYMMDDhhmmss[.fraction] path` sets modification time in UTC after the same
 write authorization/unlock as STOR. It changes metadata only and preserves file

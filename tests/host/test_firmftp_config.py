@@ -19,6 +19,37 @@ class UnifiedConfig(unittest.TestCase):
         (self.private/'m3.ini').write_bytes(self.wifi);(self.private/'m4.ini').write_bytes(self.ftp);(self.private/'m3-psk.txt').write_bytes(b' passphrase #= \r\n')
     def target(self,data):
         return subprocess.check_output([str(ROOT/'build/host/test-firmftp-config'),'--parse'],input=data)==b'\0'
+    def test_backlight(self):
+        base=cfg.DEFAULTS.encode().replace(b'username=\n',b'username=user\n').replace(b'password=\n',b'password=test\n').replace(b'backlight=64\n',b'')
+        self.assertTrue(self.target(base))
+        for value,valid in ((b'16',True),(b'20',True),(b'64',True),(b'117',True),
+                            (b'142',True),(b'064',True),(b'15',False),(b'143',False),
+                            (b'',False),(b'-1',False),(b'1.5',False),(b'0064',False)):
+            data=base+b'backlight='+value+b'\n'
+            self.assertEqual(self.target(data),valid,value)
+            if valid:
+                self.assertEqual(cfg.parse(data)[b'backlight'],value)
+            else:
+                with self.assertRaises(ValueError):cfg.parse(data)
+        duplicate=base+b'backlight=64\nbacklight=32\n'
+        self.assertFalse(self.target(duplicate))
+        with self.assertRaises(ValueError):cfg.parse(duplicate)
+
+    def test_normalized_brightness(self):
+        base=cfg.DEFAULTS.encode().replace(b'username=\n',b'username=user\n').replace(b'password=\n',b'password=test\n').replace(b'brightness=0.4\n',b'')
+        for value,valid in ((b'0',True),(b'1',True),(b'0.0',True),(b'1.000000',True),
+                            (b'0.123456',True),(b'1.000001',False),(b'NaN',False),
+                            (b'inf',False),(b'-0.1',False),(b'.5',False),(b'0.',False),
+                            (b'1e0',False),(b'0.1234567',False),(b'64',False)):
+            data=base+b'brightness='+value+b'\n'
+            self.assertEqual(self.target(data),valid,value)
+            if valid:cfg.parse(data)
+            else:
+                with self.assertRaises(ValueError):cfg.parse(data)
+        data=base+b'brightness=0.2\nbrightness=0.4\n'
+        self.assertFalse(self.target(data))
+        with self.assertRaises(ValueError):cfg.parse(data)
+
     def test_aggregate_field_bounds(self):
         # Exercise the actual native parser alongside host validation. Saved
         # NAND profiles are the default; INI IP/key values must not leak into it.
@@ -114,42 +145,27 @@ class UnifiedConfig(unittest.TestCase):
         saved=base.replace(b'ssid=Cafe #=\n',b'ssid=\n')+b'mdns_hostname=saved-3ds\n'
         self.assertTrue(self.target(saved));cfg.parse(saved)
 
-    def test_configurable_export_root(self):
-        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
-        good=['sd:/','sd:/3DS/','sd:/3ds/FirmFTP/child/','sd:/LUMA/payloads/','sd:/luma/','sd:/F0000001.TMP/','sd:/ftp/','sd:/Shared files/Nested/','sd:/FTP/','sd:/3ds/shared/','sd:/luma/shared/','sd:/3ds/firmftp-other/','sd:/'+('a'*106)+'/']
-        bad=['','sdmc:/ftp/','nand:/ftp/','sd:/ftp','sd://ftp/','sd:/ftp/../','sd:/ftp/./','sd:/path./','sd:/path /','sd:/a\\b/','sd:/a:b/','sd:/'+('a'*107)+'/']
-        for value in good+bad:
-            with self.subTest(root=value):
-                data=base.replace(b'sd:/ftp/',value.encode())
-                self.assertEqual(self.target(data),value in good)
-                if value in good:self.assertEqual(cfg.parse(data)[b'export_root'],value.encode())
-                else:
-                    with self.assertRaises(ValueError):cfg.parse(data)
-
-    def test_omitted_export_root_and_explicit_override(self):
+    def test_fixed_sd_root(self):
         cfg.migrate(self.root)
-        path=self.private/'firmftp.ini';original=path.read_bytes()
-        omitted=original.replace(b'export_root=sd:/ftp/\n',b'')
-        for data in (omitted,omitted.replace(b'\n',b'\r\n')):
-            self.assertTrue(self.target(data))
-            self.assertEqual(cfg.parse(data)[b'export_root'],b'sd:/')
-        self.assertEqual(cfg.parse(original)[b'export_root'],b'sd:/ftp/')
-        for value in (b'sd:/Shared files/',b'sd:/Missing/'):
-            data=omitted+b'export_root='+value+b'\n'
-            self.assertTrue(self.target(data))
-            self.assertEqual(cfg.parse(data)[b'export_root'],value)
-        for extra in (b'export_root=\n',b'export_root=nand:/\n',
-                      b'export_root=sd:/\nexport_root=sd:/ftp/\n'):
-            data=omitted+extra
-            self.assertFalse(self.target(data))
-            with self.assertRaises(ValueError):cfg.parse(data)
-        # Migration/validation never silently rewrites an existing selection.
-        self.assertFalse(cfg.migrate(self.root))
-        self.assertEqual(path.read_bytes(),original)
-        path.write_bytes(omitted)
-        (self.root/'ftp').rmdir()  # Whole-SD configurations need no legacy folder.
-        self.assertFalse(cfg.migrate(self.root))
-        self.assertEqual(path.read_bytes(),omitted)
+        base=(self.private/'firmftp.ini').read_bytes()
+        self.assertNotIn(b'export_root=', base)
+        for value in (None,b'',b'sd:/',b'sd:/Missing/',b'sd:/Shared/',b'nand:/',b'sd:/../'):
+            data=base if value is None else base+b'export_root='+value+b'\n'
+            with self.subTest(value=value):
+                self.assertTrue(self.target(data))
+                self.assertEqual(cfg.parse(data)[b'export_root'],b'sd:/')
+        data=base+b'export_root=sd:/\nexport_root=sd:/ftp/\n'
+        self.assertFalse(self.target(data))
+        with self.assertRaises(ValueError):cfg.parse(data)
+
+    def test_write_protection(self):
+        cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
+        for value in (b'0',b'1',b'',b'2',b'-1'):
+            data=base+b'write_protect='+value+b'\n'
+            self.assertEqual(self.target(data),value in (b'0',b'1'))
+            if value in (b'0',b'1'):cfg.parse(data)
+            else:
+                with self.assertRaises(ValueError):cfg.parse(data)
 
     def test_system_network_fallback_parity(self):
         cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
@@ -246,6 +262,18 @@ class UnifiedConfig(unittest.TestCase):
         data=base+b'upload_mode=direct\nupload_mode=staged\n'
         self.assertFalse(self.target(data))
         with self.assertRaises(ValueError):cfg.parse(data)
+    def test_named_timezone(self):
+        from firmftp_config import parse
+        base = cfg.DEFAULTS.encode().replace(b'username=\n', b'username=user\n').replace(b'password=\n', b'password=test\n').replace(b'timezone=\n', b'')
+        for name in (b'America/Los_Angeles', b'Etc/UTC', b''):
+            data = base + b'timezone=' + name + b'\n'
+            parse(data)
+            self.assertTrue(self.target(data))
+        for name in (b'../Etc/UTC', b'America/Missing', b'America/Los Angeles'):
+            with self.assertRaises(ValueError):
+                parse(base + b'timezone=' + name + b'\n')
+            self.assertFalse(self.target(base + b'timezone=' + name + b'\n'))
+
     def test_timezone_offset_parity(self):
         cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
         for value,valid in ((b'0',True),(b'-420',True),(b'840',True),(b'-840',True),(b'841',False),(b'-841',False),(b'',False),(b'+60',False),(b'1.5',False),(b'9999999999999999999',False)):
@@ -260,7 +288,7 @@ class UnifiedConfig(unittest.TestCase):
     def test_parser_parity_and_invalid_inputs(self):
         cfg.migrate(self.root);base=(self.private/'firmftp.ini').read_bytes()
         cases=[base,base.replace(b'\n',b'\r\n'),base.replace(b'allow_writes=1\n',b''),base.replace(b'ssid=Cafe #=',b'ssid=Caf\xc3\xa9'),base.replace(b'ssid=Cafe #=',b'scan_ssid_hex=00ff'),base.replace(b'wifi_passphrase= passphrase #= ',b'wifi_pmk='+b'ab'*32),cfg.DEFAULTS.encode(),b'',b'x'*1537]
-        for key in (b'schema',b'export_root',b'firmware_profile',b'ssid',b'wifi_passphrase',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions'):
+        for key in (b'schema',b'firmware_profile',b'ssid',b'wifi_passphrase',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions'):
             line=next(x for x in base.splitlines() if x.startswith(key+b'='));cases += [base+line+b'\n',base.replace(line+b'\n',b'')]
         for extra in (b'unlocked=1\n',b'wifi_pmk='+b'ff'*32+b'\n',b'scan_ssid_hex=4142\n',b'wifi_auth=passphrase\n',b'#'+b'x'*128+b'\n'):
             cases.append(base+extra)
@@ -325,7 +353,7 @@ class UnifiedConfig(unittest.TestCase):
         with self.assertRaises(ValueError):cfg.migrate(self.root)
         self.assertEqual(outside.read_bytes(),b'preserve')
     def test_unified_bundle_deployment_requires_valid_reused_configuration(self):
-        cfg.migrate(self.root);dest=self.private/'firmftp.ini';before=dest.read_bytes()
+        cfg.migrate(self.root);dest=self.private/'firmftp.ini';before=dest.read_bytes()+b'export_root=sd:/ftp/\n';dest.write_bytes(before)
         bundle=self.root/'bundle';(bundle/'sd/3ds/firmftp').mkdir(parents=True)
         files={'sd/3ds/firmftp/firmftp.ini':cfg.DEFAULTS.encode(),'sd/3ds/firmftp/m0-test.bin':b'fixture','firmftp-m5.firm':b'payload'}
         for name,data in files.items():(bundle/name).write_bytes(data)
@@ -334,8 +362,62 @@ class UnifiedConfig(unittest.TestCase):
         self.assertEqual(dest.read_bytes(),before)
         dest.write_bytes(b'schema=bad\n')
         with self.assertRaises(ValueError):prepare(bundle,self.root,reuse_config=True)
+    def test_timezone_bundle_deployment(self):
+        cfg.migrate(self.root)
+        before = (self.private/'firmftp.ini').read_bytes()
+        bundle = self.root/'timezone-bundle'
+        zone = 'sd/3ds/firmftp/zoneinfo/2026f/Etc/UTC'
+        files = {'sd/3ds/firmftp/firmftp.ini': cfg.DEFAULTS.encode(),
+                 'firmftp.firm': b'payload', zone: b'synthetic TZif fixture'}
+        for name, data in files.items():
+            path = bundle/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        manifest = {'product':'firmftp', 'startup_fixture':False,
+                    'runtime_config':'firmftp-v1', 'fixed_sd_root':True,
+                    'build_id':'firmftp-debug-test', 'timezone_database':{'version':'2026f'},
+                    'bundle_files':{name:hashlib.sha256(data).hexdigest() for name,data in files.items()}}
+        (bundle/'manifest.json').write_text(json.dumps(manifest))
+        prepare(bundle, self.root, reuse_config=True, keep_old=True)
+        self.assertEqual((self.root/zone[3:]).read_bytes(), files[zone])
+        self.assertEqual((self.private/'firmftp.ini').read_bytes(), before)
+        (self.root/zone[3:]).write_bytes(b'operator file')
+        with self.assertRaises(ValueError):
+            prepare(bundle, self.root, reuse_config=True, keep_old=True)
+        self.assertEqual((self.root/zone[3:]).read_bytes(), b'operator file')
+
+    def test_embedded_timezone_bundle_needs_no_sd_database(self):
+        cfg.migrate(self.root)
+        before = (self.private/'firmftp.ini').read_bytes()
+        bundle = self.root/'embedded-timezone-bundle'
+        files = {'sd/3ds/firmftp/firmftp.ini': cfg.DEFAULTS.encode(),
+                 'firmftp.firm': b'embedded TZif payload'}
+        for name, data in files.items():
+            path = bundle/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        manifest = {'product':'firmftp', 'startup_fixture':False,
+                    'runtime_config':'firmftp-v1', 'fixed_sd_root':True,
+                    'build_id':'firmftp-debug-test',
+                    'timezone_database':{'version':'2026f', 'storage':'embedded'},
+                    'bundle_files':{name:hashlib.sha256(data).hexdigest() for name,data in files.items()}}
+        (bundle/'manifest.json').write_text(json.dumps(manifest))
+        prepare(bundle, self.root, reuse_config=True, keep_old=True)
+        self.assertFalse((self.private/'zoneinfo').exists())
+        self.assertEqual((self.private/'firmftp.ini').read_bytes(), before)
+        # An old deployment's private/rollback contents must not be swept up.
+        legacy = self.private/'zoneinfo/2026f/Etc/UTC'
+        legacy.parent.mkdir(parents=True)
+        legacy.write_bytes(b'old rollback data')
+        prepare(bundle, self.root, reuse_config=True, keep_old=True)
+        self.assertEqual(legacy.read_bytes(), b'old rollback data')
+        manifest['timezone_database']['storage'] = 'unknown'
+        (bundle/'manifest.json').write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, 'timezone storage'):
+            prepare(bundle, self.root, reuse_config=True, keep_old=True)
+
     def test_stable_payload_name_and_configuration(self):
-        cfg.migrate(self.root);dest=self.private/'firmftp.ini';before=dest.read_bytes()
+        cfg.migrate(self.root);dest=self.private/'firmftp.ini';before=dest.read_bytes()+b'export_root=sd:/ftp/\n';dest.write_bytes(before)
         bundle=self.root/'bundle';(bundle/'sd/3ds/firmftp').mkdir(parents=True)
         files={'sd/3ds/firmftp/firmftp.ini':cfg.DEFAULTS.encode(),'firmftp.firm':b'payload'}
         for name,data in files.items():(bundle/name).write_bytes(data)
@@ -398,6 +480,22 @@ class UnifiedConfig(unittest.TestCase):
             self.assertFalse(payload.exists())
             self.assertEqual(dest.read_bytes(),data)
             self.assertFalse((self.root/'Missing').exists())
+
+    def test_deploy_fixed_sd_ignores_legacy_root(self):
+        cfg.migrate(self.root);dest=self.private/'firmftp.ini'
+        base=dest.read_bytes()
+        bundle=self.root/'bundle';(bundle/'sd/3ds/firmftp').mkdir(parents=True)
+        files={'sd/3ds/firmftp/firmftp.ini':cfg.DEFAULTS.encode(),'firmftp.firm':b'payload'}
+        for name,data in files.items():(bundle/name).write_bytes(data)
+        manifest={'product':'firmftp','startup_fixture':False,'runtime_config':'firmftp-v1',
+                  'fixed_sd_root':True,'configurable_export_root':False,'build_id':'firmftp-debug-test',
+                  'bundle_files':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}
+        (bundle/'manifest.json').write_text(json.dumps(manifest))
+        for value in (b'',b'sd:/Missing/',b'nand:/',b'sd:/../'):
+            data=base+b'export_root='+value+b'\n';dest.write_bytes(data)
+            prepare(bundle,self.root,reuse_config=True)
+            self.assertEqual(dest.read_bytes(),data)
+        self.assertFalse((self.root/'Missing').exists())
 
     def test_public_template_and_source_exclusion(self):
         import build

@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
+#include "settings.h"
+#include "timezone.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -10,7 +12,7 @@
 // 255 UTF-16 code units: at most 765 UTF-8 bytes plus NUL.
 #define FTP_NAME 766
 // Includes NUL; canonical sd:/directory/ spelling.
-#define FTP_ROOT_MAX 112
+#define FTP_ROOT_MAX 112u
 #define FTP_LINE (FTP_PATH + 64)
 #define FTP_CHUNK 1024
 
@@ -28,8 +30,11 @@ typedef struct {
   bool memory;
   bool writes;
   bool unlocked;
+  bool always_writable;  // Explicit write_protect=0; survives restart/recovery.
   bool direct_uploads;
   int timezone_offset_minutes;
+  char timezone[64];
+  const TimeZone *zone;  // Borrowed native view; retained until sessions drain.
 } FtpConfig;
 
 typedef enum {
@@ -390,7 +395,8 @@ void ftp_stop(FtpSession *session);
 bool ftp_session_done(const FtpSession *session);
 // Native binding / raw lwIP. select before radio start; no default credentials.
 void ftp_native_workspace_init(void);
-bool ftp_native_root_check(const char *root);
+// Synchronous SD availability check; caller must serialize filesystem owners.
+bool ftp_native_sd_check(void);
 bool ftp_native_load(const FtpConfig *settings, bool (*cancel)(void));
 bool ftp_native_memory(void);
 void ftp_native_clear_credentials(void);
@@ -423,3 +429,11 @@ typedef struct {
   char path[FTP_PATH];
 } FtpClientView;
 bool ftp_server_client_view(unsigned slot, FtpClientView *view);
+
+// Application context, after a successful local settings publication. Updates
+// only the selected credential fields; never grants/revokes write
+// authorization.
+bool ftp_native_set_login(const SettingsLogin *login);
+// Invalidate partial USER/PASS exchanges after updating the shared credentials.
+// Already authenticated sessions and accepted transfers remain authorized.
+void ftp_server_credentials_changed(void);

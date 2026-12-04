@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
-from verify_firm import HEAP_SIZE, verify, verify_work_arena
+from verify_firm import HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, TIMEZONE_BASE, TIMEZONE_LIMIT, verify, verify_work_arena
 
 class FirmTests(unittest.TestCase):
     def image(self):
@@ -95,6 +95,9 @@ class MemoryLayoutTests(unittest.TestCase):
         self.assertTrue(verify_work_arena(legacy, require_heap=True))
         with self.assertRaisesRegex(ValueError, 'newlib'):
             verify_work_arena(legacy, require_heap=True, expected_heap_size=HEAP_SIZE)
+        previous = bytearray(legacy)
+        struct.pack_into('<I', previous, 396, PRE_TIMEZONE_HEAP_SIZE)
+        self.check(elf=previous)  # Existing 126 MiB archives remain valid.
         unified = bytearray(legacy)
         struct.pack_into('<I', unified, 396, HEAP_SIZE)
         self.assertTrue(verify_work_arena(unified, require_heap=True,
@@ -150,11 +153,97 @@ class MemoryLayoutTests(unittest.TestCase):
             with self.subTest(offset=offset), self.assertRaises(ValueError):
                 self.check(image=image)
 
-    def test_fourth_section_is_rejected(self):
+    def test_malformed_fourth_section_is_rejected(self):
         image = self.image()
         image[0xd0] = 1
-        with self.assertRaisesRegex(ValueError, 'extra section'):
+        with self.assertRaises(ValueError):
             self.check(image=image)
+
+
+class EmbeddedTimezoneLayoutTests(unittest.TestCase):
+    image = MemoryLayoutTests.image
+    elf = MemoryLayoutTests.elf
+    check = MemoryLayoutTests.check
+
+    # Add the fourth section to the existing fixtures; keep old archive coverage.
+    def embedded_image(self):
+        image = self.image()
+        offset = len(image)
+        image.extend(bytes(512))
+        struct.pack_into('<4I', image, 0xd0, offset, TIMEZONE_BASE, 512, 1)
+        image[0xe0:0x100] = hashlib.sha256(image[offset:]).digest()
+        return image
+
+    def embedded_elf(self):
+        elf = self.elf('arm11')
+        struct.pack_into('<H', elf, 44, 4)  # Program headers.
+        struct.pack_into('<H', elf, 48, 5)  # Section headers.
+        struct.pack_into('<8I', elf, 52 + 96, 1, 1536, TIMEZONE_BASE,
+                         TIMEZONE_BASE, 512, 512, 4, 4096)
+        names = b'\0.shstrtab\0.ftp_work\0.newlib_heap\0.timezone\0'
+        elf[512:512 + len(names)] = names
+        struct.pack_into('<I', elf, 296 + 20, len(names))
+        struct.pack_into('<I', elf, 396, HEAP_SIZE)
+        struct.pack_into('<10I', elf, 416, names.index(b'.timezone'), 1, 2,
+                         TIMEZONE_BASE, 1536, 512, 0, 0, 4096, 0)
+        return elf
+
+    def test_current_build_cannot_omit_embedded_section(self):
+        with tempfile.TemporaryDirectory(prefix='firmftp-timezone-') as directory:
+            path = Path(directory)/'firmftp.firm'
+            path.write_bytes(self.image())
+            with self.assertRaisesRegex(ValueError, 'Missing embedded timezone'):
+                verify(path, require_timezone=True)
+
+    def test_embedded_section_and_excluded_heap(self):
+        result = self.check(self.embedded_image(), self.embedded_elf())
+        self.assertEqual(len(result['sections']), 4)
+        self.assertEqual(result['sections'][3]['address'], hex(TIMEZONE_BASE))
+        self.assertTrue(verify_work_arena(self.embedded_elf(), require_heap=True,
+                                         require_timezone=True))
+
+    def test_timezone_cannot_be_writable_executable_or_noload(self):
+        for offset, value in ((172, 6), (172, 5), (168, 1024), (148, 0),
+                              (420, 8), (424, 3), (428, TIMEZONE_BASE + 32), (448, 32)):
+            elf = self.embedded_elf()
+            struct.pack_into('<I', elf, offset, value)
+            with self.subTest(offset=offset, value=value), self.assertRaises(ValueError):
+                self.check(self.embedded_image(), elf)
+
+    def test_timezone_must_be_present_in_elf_and_match_firm(self):
+        for offset in (1536, 1024):
+            elf = self.embedded_elf()
+            elf[offset] ^= 1
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                self.check(self.embedded_image(), elf)
+        elf = self.embedded_elf()
+        struct.pack_into('<H', elf, 44, 3)
+        with self.assertRaisesRegex(ValueError, 'timezone load'):
+            self.check(self.embedded_image(), elf)
+        elf = self.embedded_elf()
+        struct.pack_into('<H', elf, 48, 4)
+        with self.assertRaisesRegex(ValueError, 'timezone section'):
+            self.check(self.embedded_image(), elf)
+
+    def test_timezone_does_not_share_workspace_or_old_heap(self):
+        elf = self.embedded_elf()
+        struct.pack_into('<I', elf, 396, PRE_TIMEZONE_HEAP_SIZE)
+        with self.assertRaisesRegex(ValueError, 'newlib'):
+            self.check(self.embedded_image(), elf)
+        for address in (0x20000000, 0x20200000, TIMEZONE_LIMIT):
+            image = self.embedded_image()
+            struct.pack_into('<I', image, 0xd4, address)
+            with self.subTest(address=address), self.assertRaises(ValueError):
+                self.check(image, self.embedded_elf())
+
+    def test_database_hash_and_truncation(self):
+        image = self.embedded_image()
+        image[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, 'hash'):
+            self.check(image, self.embedded_elf())
+        with self.assertRaises(ValueError):
+            self.check(self.embedded_image()[:-1], self.embedded_elf())
+
 
 if __name__ == "__main__":
     unittest.main()

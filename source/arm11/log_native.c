@@ -11,6 +11,7 @@
 #include "legacy_config.h"
 #include "ftp_memory.h"
 #include "log_native.h"
+#include "settings.h"
 #include "build_id.h"
 #include "ftp.h"
 #include <stdlib.h>
@@ -203,8 +204,12 @@ static void timeout(void *ctx) {
   platform_fault("LOG_IPC_TIMEOUT");
 }
 
+bool log_native_storage_available(void) {
+  return configured && service && !log_native_storage_busy();
+}
+
 bool log_native_storage_busy(void) {
-  return configured && file->pending;
+  return settings_busy_native() || (configured && file->pending);
 }
 
 void log_native_init(bool (*pump)(void)) {
@@ -242,7 +247,9 @@ static bool drain(void *ctx) {
       // its in-flight buffers remain owned and are drained by normal ticks.
       return false;
     }
-    if (!file->pending && !ftp_native_storage_yield()) {
+    settings_poll_native();
+    if (settings_busy_native() ||
+        (!file->pending && !ftp_native_storage_yield())) {
       continue;
     }
     log_file_tick(file, now, true);
@@ -292,6 +299,10 @@ void log_native_configure(LogLevel display_level,
 }
 
 void log_native_poll(void) {
+  settings_poll_native();
+  if (settings_busy_native()) {
+    return;
+  }
   if (configured && service) {
     log_file_tick(file, ms(), false);
   }
@@ -314,7 +325,14 @@ static bool no_begin(
 void log_native_pause(void) {
   service = false;
   // Poll the outstanding owner only. Never submit another logger operation.
-  while (configured && file->pending) {
+  while (settings_busy_native() || (configured && file->pending)) {
+    settings_poll_native();
+    if (settings_busy_native()) {
+      if (pump_ui) {
+        (void)pump_ui();
+      }
+      continue;
+    }
     // tick normally may schedule a successor: suppress begin until drained.
     if (pump_ui) {
       (void)pump_ui();

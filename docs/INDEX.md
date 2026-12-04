@@ -8,6 +8,7 @@
 | [Configuration](CONFIGURATION.md) | INI settings and defaults |
 | [FTP and storage](FTP.md) | Commands, paths, uploads, locks and client behavior |
 | [Storage timeouts](STORAGE-TIMEOUTS.md) | Operation budgets and coordinated waits |
+| [Timezone data](TIMEZONES.md) | IANA build inputs, zone selection, clock and FAT conversion |
 | [Logging](LOGGING.md) | Severity, scrolling, rotation and failure behavior |
 | [Message audit](LOG-MESSAGE-AUDIT.md) | Log templates and their levels |
 | [Saved system networks](SYSTEM-NETWORKS.md) | Read-only NAND configuration and selection |

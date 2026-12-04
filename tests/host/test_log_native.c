@@ -106,7 +106,7 @@ void wifi_secret_clear(void *p, size_t n) {
 
 Result fStat(const char *p, FILINFO *out) {
   assert(!pending);
-  assert(!strcmp(p, "sdmc:/ftp"));
+  assert(!strcmp(p, "sdmc:/"));
   memset(out, 0, sizeof(*out));
   out->fattrib = AM_DIR;
   strcpy(out->fname, "ftp");
@@ -120,6 +120,11 @@ bool PXI_beginCmd(u32 cmd, const u32 *args, u32 words) {
   assert(words > 0);
   pending = true;
   command = cmd;
+  if (cmd == IPC_CMD9_SETTINGS_SAVE) {
+    assert(words == 4 && args[1] == sizeof(SettingsRequest) && args[3] == 32);
+    assert(!(args[0] & 31) && !(args[2] & 31));
+    return true;
+  }
   log_owner = cmd != IPC_CMD9_FSTAT;
   if (log_owner) {
     // Independent literal wire checks: do not decode with the production
@@ -181,6 +186,9 @@ bool PXI_pollCmd(u32 *result) {
                        ? RES_FR_NO_FILE
                        : 0)
                 : RES_FR_NO_FILE;
+  if (command == IPC_CMD9_SETTINGS_SAVE) {
+    *result = 0;
+  }
   if (command == failed_command) {
     *result = injected_error;
   }
@@ -493,6 +501,39 @@ int main(void) {
   memset(huge, 'q', sizeof(huge) - 1);
   event_log(&runtime_log, LOG_ERROR, "test", "%s", huge);
   assert(ftp->poll(ftp->fs_ctx, &out) && out.error == FTP_UPLOAD_MISSING);
+  log_native_pause();
+  SettingsValues settings_values = {.brightness = 0.4f,
+                                    .passive_first = 50010,
+                                    .passive_last = 50073,
+                                    .display_level = 2,
+                                    .file_level = 3,
+                                    .port = 2121,
+                                    .mdns_hostname = "firmftp",
+                                    .log_file_max_bytes = 1048576,
+                                    .log_keep_files = 8,
+                                    .write_protect = 1,
+                                    .max_sessions = 4,
+                                    .scrollback_bytes = 196608};
+  log_native_resume();
+  assert(settings_submit_native(&settings_values));
+  assert(settings_busy_native() && log_native_storage_busy());
+  assert(!settings_submit_native(&settings_values));
+  defer_completion = true;
+  log_native_poll();
+  assert(settings_busy_native());
+  log_native_pause();  // Shutdown/recovery must drain this owner as well.
+  assert(!settings_busy_native());
+  uint32_t saved_result = 99;
+  assert(settings_result_native(&saved_result) && !saved_result);
+  assert(!settings_result_native(&saved_result));
+  log_native_resume();
+  assert(settings_submit_native(&settings_values));
+  failed_command = IPC_CMD9_SETTINGS_SAVE;
+  injected_error = RES_FR_LOCKED;
+  log_native_poll();
+  assert(settings_result_native(&saved_result) &&
+         saved_result == RES_FR_LOCKED);
+  failed_command = 0;
   log_native_flush(true);
   assert(file->finished && !file->failed && !pending &&
          checks > LOG_FILE_MAX_COUNT);

@@ -12,3 +12,14 @@ uint32_t ftp_utc_fat(int64_t n, int offset);
 bool ftp_rtc_utc(const uint8_t r[7], int32_t correction, int64_t *n);
 
 bool ftp_time_parse(const char *p, int64_t *n);
+
+#include "timezone.h"
+bool ftp_zone_fat_utc(uint32_t fat,
+                      int fallback,
+                      const TimeZone *zone,
+                      int64_t *utc);
+uint32_t ftp_zone_utc_fat(int64_t utc, int fallback, const TimeZone *zone);
+bool ftp_zone_local(int64_t utc,
+                    int fallback,
+                    const TimeZone *zone,
+                    int64_t *local);

@@ -26,7 +26,7 @@ static u32 next_result;
 static u32 last_cmd, last_args[6], last_n;
 static unsigned dir_reads;
 static unsigned dir_closes;
-static Result root_close_error;
+static Result root_close_error, stat_error;
 static char stat_leaf[FTP_ROOT_MAX];
 void cleanDCacheRange(const void *p, size_t n) {
   if (p == test_work) {
@@ -38,6 +38,9 @@ void cleanDCacheRange(const void *p, size_t n) {
 Result fStat(const char *p, FILINFO *out) {
   assert(!strncmp(p, "sdmc:/", 6));
   ++root_stats;
+  if (stat_error) {
+    return stat_error;
+  }
   memset(out, 0, sizeof(*out));
   const char *leaf = strrchr(p, '/') + 1;
   if (!strcmp(leaf, "Missing")) {
@@ -118,6 +121,21 @@ int main(void) {
     assert(!test_work[i]);
   }
   assert(!ftp_native_config()->unlocked);
+  SettingsLogin login = {.fields = SETTINGS_PASSWORD,
+                         .password = "new-password"};
+  FtpConfig preserved = *ftp_native_config();
+  assert(ftp_native_set_login(&login));
+  strcpy(preserved.password, "new-password");
+  assert(!memcmp(&preserved, ftp_native_config(), sizeof(preserved)));
+  login.fields = SETTINGS_USERNAME;
+  settings_erase(login.password, sizeof(login.password));
+  strcpy(login.username, "new-user");
+  assert(ftp_native_set_login(&login));
+  strcpy(preserved.user, "new-user");
+  assert(!memcmp(&preserved, ftp_native_config(), sizeof(preserved)));
+  login.username[0] = ':';
+  assert(!ftp_native_set_login(&login));
+  assert(!memcmp(&preserved, ftp_native_config(), sizeof(preserved)));
   assert(ftp_upload_native_unlock());
   // A drained restart must not destroy another layer's initialized memory.
   memset(test_work, 0x5a, sizeof(test_work));
@@ -132,22 +150,22 @@ int main(void) {
   assert(!ftp_native_load(&c, canceled));
   assert(ftp_native_load(&c, NULL));
   assert(arena_cleans == 1);
-  // Every long-name component must resolve before configuration is installed.
+  // Native paths always start at SD, even with a stale caller configuration.
   strcpy(c.root, "sd:/Shared files/Nested/");
   root_stats = 0;
-  assert(ftp_native_load(&c, NULL) && root_stats == 2);
-  assert(!strcmp(ftp_native_config()->root, c.root));
+  assert(ftp_native_load(&c, NULL) && root_stats == 1);
+  assert(!strcmp(ftp_native_config()->root, "sd:/"));
   assert(ftp_upload_native_unlock());
   const FtpIo *io = ftp_native_storage(0);
   Storage *s = io->fs_ctx;
   FtpFsResult result;
   for (unsigned op = FTP_STAT; op <= FTP_DIRCLOSE; ++op) {
     assert(io->begin(s, (FtpOp)op, "/dir/file.bin"));
-    assert(!strcmp(s->path, "sdmc:/Shared files/Nested/dir/file.bin"));
+    assert(!strcmp(s->path, "sdmc:/dir/file.bin"));
     assert(io->poll(s, &result) && !result.error);
   }
   assert(io->begin(s, FTP_STAT, "/"));
-  assert(!strcmp(s->path, "sdmc:/Shared files/Nested"));
+  assert(!strcmp(s->path, "sdmc:/"));
   assert(io->poll(s, &result));
   assert(io->seek(s, 1025));
   assert(last_cmd == IPC_CMD9_FLSEEK && last_args[1] == 1025 && last_n == 2);
@@ -207,19 +225,19 @@ int main(void) {
                       "/dir/F0000001.TMP",
                       (const uint8_t *)"abc",
                       3));
-    assert(!strcmp(s->path, "sdmc:/Shared files/Nested/dir/file.bin"));
-    assert(!strcmp(s->temporary, "sdmc:/Shared files/Nested/dir/F0000001.TMP"));
+    assert(!strcmp(s->path, "sdmc:/dir/file.bin"));
+    assert(!strcmp(s->temporary, "sdmc:/dir/F0000001.TMP"));
     if (ops[i] == FTP_UPLOAD_PUBLISH) {
       assert(last_cmd == IPC_CMD9_FREPLACE && last_n == 6);
-      assert(!strcmp(s->backup, "sdmc:/Shared files/Nested/dir/B0000001.TMP"));
+      assert(!strcmp(s->backup, "sdmc:/dir/B0000001.TMP"));
     }
     assert(io->poll(s, &result) && !result.error);
   }
   const FtpOp mutations[] = {FTP_MKDIR, FTP_DELETE, FTP_RMDIR, FTP_RENAME};
   for (unsigned i = 0; i < 4; ++i) {
     assert(io->manage(s, mutations[i], "/from", "/to"));
-    assert(!strcmp(s->path, "sdmc:/Shared files/Nested/from"));
-    assert(!strcmp(s->temporary, "sdmc:/Shared files/Nested/to"));
+    assert(!strcmp(s->path, "sdmc:/from"));
+    assert(!strcmp(s->temporary, "sdmc:/to"));
     assert(last_cmd == (i == 0   ? IPC_CMD9_FMKDIR
                         : i == 3 ? IPC_CMD9_FRENAME
                                  : IPC_CMD9_FREMOVE));
@@ -227,28 +245,22 @@ int main(void) {
       assert(last_n == 3 && last_args[2] == (i == 2));
     }
     assert(!io->manage(s, mutations[i], "/other", "/next"));
-    assert(!strcmp(s->path, "sdmc:/Shared files/Nested/from"));
+    assert(!strcmp(s->path, "sdmc:/from"));
     assert(io->poll(s, &result) && !result.error);
   }
   io->write_authorization(s, false);
   assert(!s->write_authorized && !ftp_native_config()->unlocked);
   assert(ftp_upload_native_unlock());
-  const char *bad[] = {"sd:/Shared files/Missing/",
-                       "sd:/Shared files/File/",
-                       "sd:/SHARED~1/Nested/",
-                       "sd:/3ds/FIRMF~1/"};
-  for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); ++i) {
-    strcpy(c.root, bad[i]);
-    assert(!ftp_native_load(&c, NULL));
-    assert(!strcmp(ftp_native_config()->root, "sd:/Shared files/Nested/"));
-  }
-  unsigned closed = dir_closes;
-  strcpy(c.root, "sd:/~backup/");
-  assert(ftp_native_load(&c, NULL) && dir_closes == closed + 1);
-  strcpy(c.root, "sd:/FTP/");
-  assert(ftp_native_load(&c, NULL));
-  strcpy(c.root, "sd:/");
-  assert(ftp_native_load(&c, NULL));
+  stat_error = RES_FR_DISK_ERR;
+  assert(!ftp_native_load(&c, NULL));
+  stat_error = 0;
+  c.always_writable = true;
+  assert(ftp_native_load(&c, NULL) && ftp_native_config()->unlocked);
+  ftp_native_lock_writes();
+  assert(ftp_native_config()->unlocked);
+  assert(ftp_native_load(&c, NULL) && ftp_native_config()->unlocked);
+  c.always_writable = false;
+  assert(ftp_native_load(&c, NULL) && !ftp_native_config()->unlocked);
   assert(ftp_upload_native_unlock());
   assert(io->begin(s, FTP_STAT, "/"));
   assert(!strcmp(s->path, "sdmc:/"));
@@ -336,10 +348,6 @@ int main(void) {
     assert(!ftp_native_storage_safe());
   }
   close_failed = false;
-  root_close_error = RES_FR_DISK_ERR;
-  assert(!ftp_native_load(&c, NULL) && !ftp_native_storage_safe());
-  root_close_error = 0;
-  assert(!ftp_native_load(&c, NULL));
   puts(
       "native FTP reload: boot-only arena clear, persistent metadata, relock "
       "and in-flight ownership PASS");

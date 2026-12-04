@@ -256,7 +256,7 @@ def main():
     a=p.parse_args()
     try:
         if a.command=='prepare':
-            m=prepare(a.sd_root,a.host_dir,a.export_root);print('Prepared '+a.export_root+m['directory']+'/; set allow_writes=1 in sd:/3ds/firmftp/firmftp.ini. Credentials are preserved.');return
+            m=prepare(a.sd_root,a.host_dir,a.export_root);print('Prepared '+a.export_root+m['directory']+'/; enable local changes under the configured write-protection policy. Credentials are preserved.');return
         if a.readback_only and (a.recover or a.soak_seconds):raise ValueError('Incompatible readback options')
         if a.capture_interface and not a.capture:raise ValueError('Capture interface needs --capture')
         if not 1 <= a.port <= 65535:raise ValueError('Invalid port')

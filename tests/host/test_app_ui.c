@@ -64,6 +64,342 @@ static lv_obj_t *find_label(lv_obj_t *object, const char *text) {
   return NULL;
 }
 
+static void tap_button(const char *caption) {
+  lv_obj_t *text = find_label(lv_screen_active(), caption);
+  if (!text) {
+    fprintf(stderr, "Missing button: %s\n", caption);
+  }
+  assert(text);
+  lv_obj_t *button = lv_obj_get_parent(text);
+  assert(lv_obj_check_type(button, &lv_button_class));
+  lv_obj_update_layout(lv_screen_active());
+  lv_area_t bounds;
+  lv_obj_get_coords(button, &bounds);
+  tap((bounds.x1 + bounds.x2) / 2, (bounds.y1 + bounds.y2) / 2);
+}
+
+// Drive the real list with the D-pad, including entries outside its viewport.
+static lv_obj_t *focus_zone(const char *caption) {
+  lv_obj_t *text = find_label(lv_screen_active(), caption);
+  assert(text);
+  lv_obj_t *item = lv_obj_get_parent(text);
+  lv_obj_t *list = lv_obj_get_parent(item);
+  unsigned count = lv_obj_get_child_count(list);
+  for (unsigned i = 0; i <= count; ++i) {
+    tick(64);
+  }
+  for (unsigned i = 0; i < (unsigned)lv_obj_get_index(item); ++i) {
+    tick(128);
+  }
+  assert(lv_obj_has_state(item, LV_STATE_FOCUSED));
+  lv_area_t bounds, viewport;
+  lv_obj_get_coords(item, &bounds);
+  lv_obj_get_coords(list, &viewport);
+  assert(bounds.y1 >= viewport.y1 && bounds.y2 <= viewport.y2);
+  return list;
+}
+
+// Exercise the real LVGL buttons and private edit handoff, not a parallel
+// keyboard implementation. Password bytes must never appear in any label.
+static void keyboard_key(const char *caption) {
+  lv_obj_t *title = find_label(lv_screen_active(), "New FTP password");
+  if (!title) {
+    title = find_label(lv_screen_active(), "FTP username");
+  }
+  static const char *const other_titles[] = {"Discovery name",
+                                             "FTP port",
+                                             "Size per log file",
+                                             "Number of log files",
+                                             "Maximum sessions",
+                                             "Log history size",
+                                             "Timezone offset",
+                                             "First data port",
+                                             "Last data port"};
+  for (unsigned i = 0;
+       !title && i < sizeof(other_titles) / sizeof(*other_titles);
+       ++i) {
+    title = find_label(lv_screen_active(), other_titles[i]);
+  }
+  assert(title);
+  lv_obj_t *card = lv_obj_get_parent(title), *key = NULL;
+  for (unsigned i = 0; i < lv_obj_get_child_count(card); ++i) {
+    lv_obj_t *child = lv_obj_get_child(card, i);
+    if (lv_obj_check_type(child, &lv_button_class) &&
+        has_label(child, caption)) {
+      key = child;
+      break;
+    }
+  }
+  assert(key);
+  lv_obj_send_event(key, LV_EVENT_CLICKED, NULL);
+  tick(0);
+}
+static void keyboard_tests(void) {
+  tap_button("FTP");
+  SettingsLogin edit = {0};
+  tap_button("Login...");
+  tap_button("Password...");
+  assert(has_label(lv_screen_active(), "New FTP password"));
+  keyboard_key("Done");  // Empty password cannot replace the current one.
+  assert(app_ui_action() == APP_UI_NONE && !app_ui_take_login(&edit));
+  tap(25, 120);  // Touch q.
+  keyboard_key("Shift");
+  keyboard_key("W");
+  keyboard_key("Symbols");
+  keyboard_key("=");
+  keyboard_key("Space");
+  keyboard_key("Back");
+  assert(has_label(lv_screen_active(), "***"));
+  assert(!has_label(lv_screen_active(), "qW="));
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_LOGIN);
+  assert(app_ui_take_login(&edit) && settings_login_valid(&edit));
+  assert(edit.fields == SETTINGS_PASSWORD && !strcmp(edit.password, "qW="));
+  assert(!app_ui_take_login(&edit));
+  tap_button("Password...");
+  assert(!has_label(lv_screen_active(), "***"));  // Never prefill passwords.
+  keyboard_key("q");
+  tick(2);  // B cancels without staging an edit.
+  assert(app_ui_action() == APP_UI_NONE && !app_ui_take_login(&edit));
+  tap_button("Password...");
+  keyboard_key("q");
+  keyboard_key("Clear");
+  for (unsigned i = 0; i < 70; ++i) {
+    keyboard_key("a");
+  }
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_LOGIN);
+  assert(app_ui_take_login(&edit) && strlen(edit.password) == 64);
+  tap_button("Username...");
+  keyboard_key("Clear");
+  keyboard_key("Symbols");
+  keyboard_key(":");  // Usernames cannot contain colon.
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_NONE);
+  keyboard_key("ABC");
+  for (unsigned i = 0; i < 35; ++i) {
+    keyboard_key("b");
+  }
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_LOGIN);
+  assert(app_ui_take_login(&edit) && settings_login_valid(&edit));
+  assert(edit.fields == SETTINGS_USERNAME && strlen(edit.username) == 32);
+  tap_button("Password...");
+  tick(16);  // D-pad right then A enters the second key (2).
+  tick(1);
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_LOGIN);
+  assert(app_ui_take_login(&edit) && !strcmp(edit.password, "2"));
+  tap_button("Password...");
+  keyboard_key("q");
+  keyboard_key("Cancel");
+  assert(app_ui_action() == APP_UI_NONE && !app_ui_take_login(&edit));
+  tap_button("Password...");
+  keyboard_key("q");
+  tick(8);  // START also discards private input.
+  assert(!has_label(lv_screen_active(), "New FTP password"));
+  assert(!app_ui_take_login(&edit));
+  settings_erase(&edit, sizeof(edit));
+}
+
+static void enter_number(const char *text) {
+  keyboard_key("Clear");
+  for (const char *digit = text; *digit; ++digit) {
+    char key[2] = {*digit, 0};
+    keyboard_key(key);
+  }
+}
+static lv_obj_t *find_slider(lv_obj_t *object) {
+  if (lv_obj_check_type(object, &lv_slider_class)) {
+    return object;
+  }
+  for (unsigned i = 0; i < lv_obj_get_child_count(object); ++i) {
+    lv_obj_t *found = find_slider(lv_obj_get_child(object, i));
+    if (found) {
+      return found;
+    }
+  }
+  return NULL;
+}
+static void extra_settings_tests(void) {
+  SettingsValues edited;
+  tap_button("FTP");
+  tap_button("Name: firmftp");
+  keyboard_key("Clear");
+  keyboard_key("Symbols");
+  keyboard_key("-");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_NONE);  // A bare hyphen is not a DNS name.
+  keyboard_key("Clear");
+  keyboard_key("ABC");
+  keyboard_key("a");
+  keyboard_key("p");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && !strcmp(edited.mdns_hostname, "ap"));
+  assert(!app_ui_take_settings(&edited));
+  tap_button("Name: firmftp");
+  keyboard_key("Clear");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && !edited.mdns_hostname[0]);
+  tap_button("Port: 2121");
+  enter_number("50010");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);  // Conflicts wait for Save.
+  assert(app_ui_take_settings(&edited) && edited.port == 50010);
+  assert(!settings_ports_valid(&edited));
+  tap_button("Port: 2121");
+  enter_number("1023");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_NONE);
+  enter_number("65535");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && edited.port == 65535);
+  tap_button("Port: 2121");
+  enter_number("2222");
+  tick(2);
+  assert(app_ui_action() == APP_UI_NONE && !app_ui_take_settings(&edited));
+  tap_button("Data ports...");
+  assert(!has_label(lv_screen_active(), "Port: 2121"));
+  assert(!has_label(lv_screen_active(), "Sessions: 4"));
+  tick(2);
+  assert(has_label(lv_screen_active(), "Login..."));
+  tap_button("Data ports...");
+  tap_button("First: 50010");
+  enter_number("60000");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && edited.passive_first == 60000);
+  assert(
+      !settings_ports_valid(&edited));  // Reversed draft accepted until Save.
+  tap_button("Last: 50073");
+  enter_number("65536");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_NONE);
+  enter_number("60031");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && edited.passive_last == 60031);
+  tap_button("Screen");
+  lv_obj_t *slider = find_slider(lv_screen_active());
+  assert(slider);
+  lv_obj_update_layout(lv_screen_active());
+  lv_area_t bounds;
+  lv_obj_get_coords(slider, &bounds);
+  tap(bounds.x2 + 4, (bounds.y1 + bounds.y2) / 2);
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && edited.brightness == 1.0f);
+  // Drag the thumb across the track without releasing touch.
+  unsigned slider_y = (bounds.y1 + bounds.y2) / 2;
+  app_ui_touch(true, bounds.x2, slider_y);
+  tick(0);
+  tick(0);
+  app_ui_touch(true, bounds.x1, slider_y);
+  tick(0);
+  tick(0);
+  app_ui_touch(false, bounds.x1, slider_y);
+  tick(0);
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && edited.brightness == 0.0f);
+  tap_button("Logs");
+  tap_button("Size: 1.0 MiB");
+  keyboard_key("Bytes");
+  enter_number("4095");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_NONE);
+  enter_number("16777216");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) &&
+         edited.log_file_max_bytes == 16777216);
+  tap_button("Keep: 8 files");
+  for (unsigned i = 0; i < 10; ++i) {
+    tap_button("-");
+  }
+  assert(has_label(lv_screen_active(), "1 files"));
+  tap_button("Done");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && edited.log_keep_files == 1);
+  tap_button("History: 192 KiB");
+  keyboard_key("Bytes");
+  enter_number("1649");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_NONE);
+  enter_number("8388608");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && edited.scrollback_bytes == 8388608);
+  tap_button("FTP");
+  tap_button("Sessions: 4");
+  enter_number("33");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_NONE);
+  enter_number("32");
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && edited.max_sessions == 32);
+  tap_button("Screen");
+  tap_button("Timezone...");
+  tap_button("America/");
+  focus_zone("Argentina/");
+  tap_button("Argentina/");
+  assert(has_label(lv_screen_active(), "America/Argentina/"));
+  tick(2);
+  assert(has_label(lv_screen_active(), "America/"));
+  tick(2);
+  assert(has_label(lv_screen_active(), "Choose timezone"));
+  assert(!has_label(lv_screen_active(), "Next"));
+  assert(!has_label(lv_screen_active(), "Previous"));
+  lv_obj_t *list = focus_zone("Etc/");
+  assert(lv_obj_get_scroll_y(list) > 0);
+  tick(1);
+  list = focus_zone("UTC");
+  assert(lv_obj_get_scroll_y(list) > 0);
+  // Every row remains reachable. At the end, Down reaches fixed Back and
+  // clamps there; Up returns to the last row without overscrolling.
+  unsigned count = lv_obj_get_child_count(list);
+  for (unsigned i = 0; i <= count; ++i) {
+    tick(128);
+  }
+  lv_obj_t *back = lv_obj_get_parent(find_label(lv_screen_active(), "Back"));
+  assert(lv_obj_has_state(back, LV_STATE_FOCUSED));
+  assert(lv_obj_get_scroll_bottom(list) >= 0);
+  tick(64);
+  assert(lv_obj_has_state(lv_obj_get_child(list, count - 1), LV_STATE_FOCUSED));
+  focus_zone("UTC");
+  tick(2);
+  lv_obj_t *etc = lv_obj_get_parent(find_label(lv_screen_active(), "Etc/"));
+  assert(lv_obj_has_state(etc, LV_STATE_FOCUSED));
+  assert(lv_obj_get_scroll_y(lv_obj_get_parent(etc)) > 0);
+  tick(1);
+  // Dragging scrolls without selecting a row or snapping to keyboard focus.
+  list = focus_zone("GMT");
+  int32_t before_drag = lv_obj_get_scroll_y(list);
+  app_ui_touch(true, 140, 178);
+  tick(0);
+  for (unsigned y = 170; y >= 80; y -= 10) {
+    app_ui_touch(true, 140, y);
+    tick(0);
+  }
+  app_ui_touch(false, 140, 80);
+  for (unsigned i = 0; i < 25; ++i) {
+    tick(0);
+  }
+  assert(lv_obj_get_scroll_y(list) > before_drag);
+  assert(app_ui_action() == APP_UI_NONE);
+  focus_zone("UTC");
+  tap_button("UTC");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && !strcmp(edited.timezone, "Etc/UTC"));
+  tap_button("Files");
+  tap_button("Protection: On");
+  assert(app_ui_action() == APP_UI_WRITE_PROTECT);
+  tap_button("Upload: Staged");
+  assert(app_ui_action() == APP_UI_UPLOAD_MODE);
+}
+
 static void offline_guidance_fits(const AppUiSnapshot *snapshot) {
   lv_obj_t *screen = lv_screen_active();
   lv_obj_t *heading = find_label(screen, snapshot->status);
@@ -260,7 +596,7 @@ static void scroll_boundaries(AppUiSnapshot *snapshot) {
   }
   memcpy(snapshot->username, saved_username, sizeof(saved_username));
   app_ui_present(snapshot);
-  tap(160, 218);  // Empty transfer list fits its viewport.
+  tap(120, 218);  // Empty transfer list fits its viewport.
   check_scroll_ends(false);
   strcpy(snapshot->activity,
          "Client 1\nFile 1\nSending\n\nClient 2\nFile 2\nReceiving\n\n"
@@ -589,10 +925,16 @@ int main(int argc, char **argv) {
   assert(has_label(lv_screen_active(), "Protect files"));
   tap(240, 181);
   assert(app_ui_action() == APP_UI_LOCK);
+  status.always_writable = true;
+  app_ui_present(&status);
+  assert(has_label(lv_screen_active(), "Writes allowed"));
+  tap_button("Writes allowed");
+  assert(app_ui_action() == APP_UI_NONE);
+  status.always_writable = false;
   status.writes_allowed = false;
   app_ui_present(&status);
   /* Tab activation is immediate and each page remembers its action focus. */
-  tap(265, 218);
+  tap(195, 218);
   tap(240, 118);
   assert(app_ui_action() == APP_UI_DIAGNOSTICS);
   // D-pad follows control positions; edges do not wrap. Both shoulders are
@@ -701,7 +1043,156 @@ int main(int argc, char **argv) {
   app_ui_log_present(&log_status, log_rows, APP_UI_LOG_ROWS, true);
   tick(0);
   assert(!memcmp(before, frame, sizeof(frame)));
+  AppUiSettings settings = {
+      .values = {.brightness = 0.4f,
+                 .passive_first = 50010,
+                 .passive_last = 50073,
+                 .display_level = 2,
+                 .file_level = 3,
+                 .port = 2121,
+                 .mdns_hostname = "firmftp",
+                 .log_file_max_bytes = 1048576,
+                 .log_keep_files = 8,
+                 .write_protect = 1,
+                 .max_sessions = 4,
+                 .scrollback_bytes = 196608},
+      .brightness = {16, 142, true},
+      .available = true,
+  };
+  strcpy(settings.status, "Changes preview immediately.");
+  app_ui_settings_present(&settings);
+  tap(270, 218);
+  assert(has_label(lv_screen_active(), "Brightness 40%"));
+  assert(has_label(lv_screen_active(), "Display: Info"));
+  tap_button("Save settings");
+  assert(app_ui_action() == APP_UI_NONE);
+  tap_button("Display: Info");
+  assert(app_ui_action() == APP_UI_DISPLAY_LEVEL);
+  tap_button("Logs");
+  assert(has_label(lv_screen_active(), "Level: Debug"));
+  tap_button("Level: Debug");
+  assert(app_ui_action() == APP_UI_FILE_LEVEL);
+  tap_button("File log: Off");
+  assert(app_ui_action() == APP_UI_FILE_TOGGLE);
+  settings.dirty = true;
+  strcpy(settings.status, "Preview only. Save to keep.");
+  app_ui_settings_present(&settings);
+  tap_button("Save settings");
+  assert(app_ui_action() == APP_UI_SAVE_SETTINGS);
+  settings.saving = true;
+  app_ui_settings_present(&settings);
+  tap_button("File log: Off");
+  tap_button("Saving...");
+  assert(app_ui_action() == APP_UI_NONE);
+  settings.saving = false;
+  settings.values.brightness = 0.0f;
+  app_ui_settings_present(&settings);
+  tap_button("Screen");
+  lv_obj_t *slider = find_slider(lv_screen_active());
+  assert(slider);
+  lv_area_t slider_bounds;
+  lv_obj_get_coords(slider, &slider_bounds);
+  tap(slider_bounds.x1, (slider_bounds.y1 + slider_bounds.y2) / 2);
+  app_ui_action();
+  SettingsValues slider_edit;
+  app_ui_take_settings(&slider_edit);
+  assert(lv_obj_has_state(slider, LV_STATE_FOCUSED));
+  tick(32);  // Left clamps at zero without staging a redundant edit.
+  assert(app_ui_action() == APP_UI_NONE);
+  tick(16);  // Right adjusts by one percentage point.
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&slider_edit) && slider_edit.brightness == 0.01f);
+  clock_ms += 399;
+  app_ui_poll(16, 0, clock_ms);
+  assert(app_ui_action() == APP_UI_NONE);
+  clock_ms += 1;
+  app_ui_poll(16, 0, clock_ms);
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&slider_edit) && slider_edit.brightness == 0.02f);
+  clock_ms += 90;
+  app_ui_poll(16, 0, clock_ms);
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&slider_edit) && slider_edit.brightness == 0.03f);
+  settings.values.brightness = 1.0f;
+  app_ui_settings_present(&settings);
+  tick(16);
+  assert(app_ui_action() == APP_UI_NONE);
+  tick(32);
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&slider_edit) && slider_edit.brightness == 0.99f);
+  tick(64);  // Up leaves the slider; Down returns to it.
+  assert(!lv_obj_has_state(slider, LV_STATE_FOCUSED));
+  tick(128);
+  assert(lv_obj_has_state(slider, LV_STATE_FOCUSED));
+  tick(128);  // Down reaches Display level.
+  tick(1);
+  assert(app_ui_action() == APP_UI_DISPLAY_LEVEL);
+  settings.values.brightness = 0.4f;
+  settings.saving = true;
+  app_ui_settings_present(&settings);
+  tap(slider_bounds.x2, (slider_bounds.y1 + slider_bounds.y2) / 2);
+  tick(16);
+  assert(app_ui_action() == APP_UI_NONE);
+  assert(lv_slider_get_value(slider) == 40);
+  settings.saving = false;
+  app_ui_settings_present(&settings);
+  keyboard_tests();
+  extra_settings_tests();
+  tap(50, 218);
   if (argc > 3) {
+    if (!strcmp(argv[3], "keyboard")) {
+      tap(270, 218);
+      tap_button("FTP");
+      tap_button("Login...");
+      tap_button("Password...");
+    }
+    if (!strcmp(argv[3], "settings-size")) {
+      tap(270, 218);
+      tap_button("Logs");
+      tap_button("Size: 1.0 MiB");
+    }
+    if (!strcmp(argv[3], "settings-count")) {
+      tap(270, 218);
+      tap_button("Logs");
+      tap_button("Keep: 8 files");
+    }
+    if (!strcmp(argv[3], "settings-zone")) {
+      tap(270, 218);
+      tap_button("Screen");
+      tap_button("Timezone...");
+      tap_button("America/");
+    }
+    if (!strcmp(argv[3], "settings-login")) {
+      tap(270, 218);
+      tap_button("FTP");
+      tap_button("Login...");
+    }
+    if (!strcmp(argv[3], "settings")) {
+      tap(270, 218);
+      tap_button("Screen");
+    }
+    if (!strcmp(argv[3], "settings-ftp")) {
+      tap(270, 218);
+      tap_button("FTP");
+    }
+    if (!strcmp(argv[3], "settings-ports")) {
+      tap(270, 218);
+      tap_button("FTP");
+      tap_button("Data ports...");
+    }
+    if (!strcmp(argv[3], "settings-files")) {
+      tap(270, 218);
+      tap_button("Files");
+    }
+    if (!strcmp(argv[3], "settings-log")) {
+      tap(270, 218);
+      tap_button("Logs");
+    }
+    if (!strcmp(argv[3], "settings-port")) {
+      tap(270, 218);
+      tap_button("FTP");
+      tap_button("Port: 2121");
+    }
     if (!strcmp(argv[3], "charging")) {
       system_status.battery_valid = true;
       system_status.battery_percent = 75;
@@ -709,14 +1200,14 @@ int main(int argc, char **argv) {
       app_ui_system_present(&system_status);
     }
     if (!strcmp(argv[3], "server")) {
-      tap(265, 218);
+      tap(195, 218);
     }
     if (!strcmp(argv[3], "transfers")) {
       strcpy(status.activity,
              "Sending to 192.0.2.20\nexample-backup.zip\n24.0 MiB "
              "transferred\n\n192.0.2.21\nConnected");
       app_ui_present(&status);
-      tap(160, 218);
+      tap(120, 218);
     }
     if (!strcmp(argv[3], "login") || !strcmp(argv[3], "password")) {
       tap(80, 181);

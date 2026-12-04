@@ -202,6 +202,22 @@ static void test_clock_registration(void) {
   int64_t seconds;
   assert(clock_native_utc(&seconds));
   assert(fat_clock[0] == ftp_utc_fat(seconds, -480));
+  static uint8_t zone_bytes[TIMEZONE_FILE_MAX];
+  TimeZone zone;
+  char zone_path[128];
+  snprintf(zone_path,
+           sizeof(zone_path),
+           "build/tzdb/%s/zoneinfo/America/Los_Angeles",
+           timezone_version());
+  FILE *file = fopen(zone_path, "rb");
+  assert(file);
+  size_t length = fread(zone_bytes, 1, sizeof(zone_bytes), file);
+  fclose(file);
+  assert(timezone_parse(&zone, zone_bytes, length));
+  clock_native_timezone(&zone);
+  clock_native_configure(0);
+  assert(fat_clock[0] == ftp_zone_utc_fat(seconds, 0, &zone));
+  clock_native_timezone(NULL);
   unsigned before = rtc_reads;
   clock_native_poll(999);
   assert(rtc_reads == before);

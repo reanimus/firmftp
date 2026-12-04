@@ -138,7 +138,8 @@ and authentication cleanup. No PSA handle or context crosses IPC.
 | ARM11 code / writable state | AXI load 0x1FF89000; entry 0x1FF89034; code/data/BSS end <=0x1FFFF000; last 4 KiB reserved for donor vectors/stacks |
 | ARM11 stacks | Core 0 0x1FF80000–0x1FF82000; core 1 0x1FF82000–0x1FF84000 |
 | MMU tables | Donor tables from 0x1FF84000, below image |
-| ARM11 newlib heap | `.newlib_heap`, NOLOAD FCRAM 0x20200000–0x28000000; 126 MiB shared by ordinary/aligned allocations, initialized before constructors |
+| ARM11 newlib heap | `.newlib_heap`, NOLOAD FCRAM 0x20200000–0x27F00000; 125 MiB shared by ordinary/aligned allocations, initialized before constructors |
+| Embedded timezone data | `.timezone`, loaded at FCRAM 0x27F00000, limited to 0x27F80000; immutable TZif data/index outside heap and cleared workspace |
 | FTP/network workspace | `.ftp_work`, NOLOAD FCRAM 0x20000000–0x20200000 reserved; linker/ELF checked |
 | Screen history / NAND extraction buffers | Standard malloc/aligned_alloc/free from the same newlib heap; screen history 1650 bytes–8 MiB, NAND IPC buffers aligned to 32 bytes |
 | DSP RAM | UI code followed by page-aligned constants/unwind tables loaded at 0x1FF00000; 508 KiB usable plus final 4 KiB guard; UI code read-only/executable, constants read-only/non-executable |
@@ -169,7 +170,8 @@ it; full bootstrap resets it. Data submission ensures a stream exists and reserv
 setup plus payload credits without recursively polling RX. See
 [stream lifetime](RADIO.md#implicit-best-effort-stream-lifetime).
 
-The FIRM has three load sections: ARM9 AHB, ARM11 AXI, and ARM11 DSP UI code/constants.
+The FIRM has four load sections: ARM9 AHB, ARM11 AXI, ARM11 DSP UI code/constants,
+and embedded timezone data in reserved FCRAM.
 `arm11/arm11.ld` places page-aligned `.ui_text`, `.rodata` and optional ARM unwind tables in DSP, while
 `.text`, `.data`, constructors and `.bss` remain in AXI. The build extracts two
 separate ARM11 binaries and verifies each against its ELF load segments. DSP
@@ -192,15 +194,16 @@ already required by the fixed FTP workspace; this does not reset the DRAM
 controller. The NOLOAD heap need not be zeroed: malloc returns uninitialized
 memory, while calloc still clears its allocation.
 
-The first 2 MiB remain reserved for `.ftp_work`; newlib owns all remaining
-baseline FCRAM, from 0x20200000 to 0x28000000. Ordinary `malloc`/`calloc` and
+The first 2 MiB remain reserved for `.ftp_work`; newlib owns 125 MiB of baseline
+FCRAM, from 0x20200000 to 0x27F00000. The upper 1 MiB is excluded: embedded TZif
+data/index occupy at most the first 512 KiB; the rest stays unused. Ordinary `malloc`/`calloc` and
 32-byte `aligned_alloc` calls use this one heap, including screen history and
 NAND extraction/save buffers. IPC allocations are rounded to complete cache lines
 by their callers; configuration parsing retains existing per-allocation limits.
 Private NAND buffers use compiler-resistant clearing before standard free.
 The shared upper bound applies on both original and New models: the extra New
 3DS FCRAM remains unused so heap buffers always stay within ARM9's accepted IPC
-range. The allocator does not eagerly touch or clear all 126 MiB.
+range. The allocator does not eagerly touch or clear all 125 MiB.
 
 The donor FCRAM allocator is excluded from the ARM11 source list, removing its
 separate pool and bookkeeping. The graphics-specific VRAM allocator remains,
@@ -456,7 +459,8 @@ obtains fresh on-device entropy and relocks writes. Recent diagnostics use a
 FTP service/transfers have no total time cap; idle/progress deadlines still apply.
 START drains FTP and log work, unmounts and powers off. The Server-tab Diagnostics
 action appends best-effort diagnostics; there is no separate Stop action.
-Logging settings/allocation are fixed for the boot.
+File-log enablement/rotation and scrollback allocation are fixed for the boot;
+Settings can preview display/file thresholds immediately.
 
 ## Detailed rationale
 
@@ -523,7 +527,9 @@ implementation-layer names. Download fixture manifests use
 
 ## Local write protection
 
-The Connect action toggles local write permission. X has no unlock action.
+With write protection enabled, Connect toggles local write permission. When
+disabled, native configuration initializes and restores `unlocked` on every
+load/recovery; the local toggle is disabled. X has no unlock action.
 Relocking clears the shared configuration's `unlocked` flag immediately, so all
 sessions reject new STOR, MFMT and management commands. Each accepted mutating
 command snapshots authorization through the optional `FtpIo.write_authorization`
@@ -606,3 +612,70 @@ bounded oldest-first retry tier; reaching service restores normal priority. The
 cache and retry order survive clean radio restarts. An INI SSID bypasses the reader and clears the saved
 profile cache. See [saved system networks](SYSTEM-NETWORKS.md) for supported save
 layouts, validation/trust limits and evidence.
+
+## Local settings and LCD calibration
+
+`settings.c` is the bounded INI patcher; `brightness.c` validates the pinned
+HWCAL backlight record and numeric ranges. Main owns the live preview and saved
+preference values plus a private, bounded pending-login edit. LVGL receives
+only non-secret snapshots. Its keyboard owns a separate bounded input buffer;
+password labels contain masks only. Done transfers a validated optional edit
+once, erasing the UI copy. Cancel/close erases the draft. Main erases pending
+credentials on successful publication or shutdown. Neither settings snapshots
+nor diagnostics carry passwords.
+The display driver retains its existing separate top/bottom PWM conversion.
+`brightness_native.c` reads the two fixed calibration paths through the private
+NAND reader while logging is paused, closes each read, and applies only a
+validated record. Calibration is loaded once per boot, independently of whether
+Wi-Fi and firmware are explicit SD overrides.
+
+`settings_native.c` owns a cache-line-aligned 320-byte request (192-byte
+preferences plus 128-byte optional login edit) and a separate 32-byte reply.
+Unused credential fields and trailing bytes must be zero. The request is private
+and erased after completion or failed submission, never while ARM9 still owns it.
+Submission requires the logger's asynchronous service phase, no pending log job,
+and a latched prior FTP completion. `log_native_poll` collects a settings reply
+before starting another log job; the error-flush path and pause/shutdown drain
+also respect that owner. PXI applies the existing long filesystem response
+budget. No accepted buffer is reused before completion, and no save starts
+inside paused NAND/configuration work. This phase can be active during scans as
+well as FTP service.
+
+The fixed `IPC_CMD9_SETTINGS_SAVE` command is outside donor sequential IDs.
+ARM9 validates descriptor shapes, preference values and credential bounds. It
+checks the proposed control port, passive range and session count together, and canonicalizes the legacy file-enable alias without duplicates. It owns the entire
+read/edit/stage/sync/close/publication transaction without dispatching another
+filesystem command midway. Its INI buffers are explicitly erased afterward.
+The SD file/ancestor locks and replacement failure semantics are shared with
+FTP; no general file path or NAND write is added to the UI IPC contract.
+
+After successful publication, ARM11 replaces only selected fields of the native
+FTP configuration in application context. Sessions borrow that configuration.
+`ftp_server_credentials_changed` clears partial USER/PASS authorization while
+retaining authenticated sessions, in-flight transfers and local write state.
+Recovery reloads the saved INI through the existing serialized configuration path.
+
+Settings stages endpoint and file-enable/rotation changes without restarting
+network or storage owners. mDNS/port use the existing INI reload at the next
+service start; logger enablement/rotation remain fixed until a new boot. Main
+compares pending values with the current native endpoint and boot logger values
+for restart guidance. Numeric/name edits carry bounded non-secret value copies;
+shared hostname validation keeps the INI and editor character rules identical.
+
+The native storage adapter fixes its path prefix to `sdmc:/`; configurable export
+roots survive only in legacy parser/tool compatibility. GUI saves remove the old
+root key and migrate `allow_writes` to `write_protect`. The sixteen preference fields occupy a 192-byte SettingsValues cache-line
+envelope, including a 64-byte IANA name; the full request is 320 bytes with
+credentials. ARM9 validates the proposed passive range, session limit and control port
+together before accessing SD. ARM11 permits intermediate inconsistent port
+drafts and refuses Save until the relationship is valid. The normalized
+brightness float is finite/range checked, serialized as a decimal without
+float printf, and mapped on ARM11 through the validated model limits. No settings
+editor reads or changes the NAND Wi-Fi/IP profiles.
+
+
+Timezone browsing and selection are memory-only. The native loader selects and
+validates one TZif view from the embedded data during startup/drained reload.
+Bytes live for the whole boot; FtpConfig and the clock borrow the current view
+until the next reload. No SD configuration can replace the embedded database. No filesystem I/O or timezone ownership
+change occurs in an LVGL callback. Saved timezone changes require restart/recovery.

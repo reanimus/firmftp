@@ -7,8 +7,8 @@ TP-Link Omada EAP660 and controlled Raspberry Pi access points. Coverage differs
 by model, security mode and build; see [support and limits](docs/RELEASE.md).
 
 - IPv4 DHCP or manual address settings and passive FTP, with 1–32 configurable sessions (default four).
-- Browse/download, upload/replace, rename/move, delete and create/remove directories; writes require a local UI unlock.
-- Configurable SD export directory, including `sd:/` for the whole card.
+- Browse/download, upload/replace, rename/move, delete and create/remove directories; write protection requires a local UI unlock by default.
+- Whole-SD file management; FTP `/` is always `sd:/`.
 - Persistent scanning/reconnection and responsive local shutdown.
 - Matching LVGL screens: connection dashboard below, chronological logs above.
 - Touch/button navigation, connection details and local server controls.
@@ -19,6 +19,14 @@ installs firmware, writes NAND, replaces `boot.firm`, or changes the bootloader.
 Uploads stage new contents before publication by default; optional direct mode
 writes the destination in place and retains interrupted data for resume. Open objects are locked;
 removing a directory requires it to be empty. The focused file-management check passed on the documented console.
+
+The **Settings** tab groups Screen, FTP, Files and Logs controls: brightness, log
+levels, login details, discovery name, FTP control/passive ports, file logging on/off, size per log
+file and retained-file count, write protection, upload mode, session limit, IANA timezone and log history size. Brightness/log levels preview immediately; keyboard
+edits are staged until **Save settings**. Saved credentials apply to new logins.
+Restart after saving name/port or file logging/rotation changes to apply them.
+Brightness is saved as a 0.0–1.0 fraction and uses read-only console calibration from NAND, with a limited fallback
+when calibration is unavailable. See [settings and brightness](docs/CONFIGURATION.md#settings-menu-and-brightness).
 
 ## Setup and use
 
@@ -47,7 +55,10 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
    WPA/WPA2 and WEP settings; saved profiles also support Open networks.
    Existing legacy settings can be migrated with
    `python3 tools/firmftp_config.py --sd-root /Volumes/Depth`.
-3. Build/package, then deploy the resulting bundle:
+3. Build/package, then deploy the resulting bundle. The first build fetches
+   checksum-pinned IANA timezone data/code; later builds use the verified cache.
+   The FIRM embeds the database used by the timezone picker; no separate SD
+   timezone files are required:
 
    ```sh
    make package
@@ -61,17 +72,17 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
    See [discovery coverage](docs/NETWORK.md#local-network-discovery).
 5. Select **Allow changes** on the Connect tab to unlock writes when enabled in the INI. Choose **Protect files** to re-lock new changes. Press START for safe shutdown.
 
-The template defaults to the entire SD (`sd:/`) when `export_root` is omitted.
-Set `export_root` to an existing directory to restrict the export.
-Known sensitive roots produce a warning and remain allowed. Missing or ambiguous
-roots fail closed. [FTP behavior and limitations](docs/FTP.md) explains supported
-commands, path rules, upload completion and cancellation.
+FTP always exposes the whole SD card. Old `export_root` entries are ignored.
+Write protection is on by default; disabling it in Settings allows authenticated
+clients to change files without a local unlock after saving and restarting.
+[FTP behavior and limitations](docs/FTP.md) explains path rules, upload
+completion and cancellation.
 
 | Control | Action |
 | --- | --- |
 | START | Drain storage, close logs, unmount and power off |
-| B | Close a dialog; does not stop the server |
-| Allow changes / Protect files (Connect tab) | Unlock or re-lock configured writes; accepted operations finish safely; reconnect relocks writes |
+| B | Cancel an editor or go back one submenu; does not stop the server |
+| Allow changes / Protect files (Connect tab) | Unlock or re-lock configured writes; accepted operations finish safely; reconnect relocks writes when protection is on |
 | L / R | Previous / next tab; simultaneous L+R does nothing |
 | SELECT | Switch D-pad focus between the dashboard and top-screen logs |
 | D-pad, with dashboard focus | Move between controls in the indicated direction; up/down scrolls text |

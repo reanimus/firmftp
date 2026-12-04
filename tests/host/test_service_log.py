@@ -26,7 +26,7 @@ class ServiceLog(unittest.TestCase):
 #include "net_ip.h"
 static const NetIpResult ip={.lease={192,0,2,1}};
 const NetIpResult *net_ip_result(void) {return &ip;}
-static FtpConfig config={.port=2121,.root="sd:/Shared files/"};
+static FtpConfig config={.port=2121,.root="sd:/"};
 const FtpConfig *ftp_native_config(void) {return &config;}
 static EventLog runtime_log;
 static char history[32768],view[22][513];
@@ -54,10 +54,10 @@ int main(void) {
  network_stage(RADIO_SCAN);assert(contains("[I] network: Scanning"));
  preflight_stage(WIFI_CONFIGURE);assert(contains("[I] network: Connecting"));
  preflight_stage(FTP_SERVING);assert(contains("[I] network: Connected; FTP service ready at 192.0.2.1:2121"));
- log_export_root(config.root);assert(contains("[I] FTP: Export directory: sd:/Shared files/"));
+ log_export_root(config.root);assert(contains("[I] FTP: Export directory: sd:/"));
  uint64_t count=runtime_log.next;preflight_stage(WIFI_GROUP_UPDATE);preflight_stage(FTP_SERVING);assert(runtime_log.next==count);
  reset(LOG_INFO);lifecycle.current.served=false;strcpy(config.root,"sd:/");log_export_root(config.root);
- assert(contains("[W] FTP: Export root may expose configuration, logs or boot files"));
+ assert(contains("[I] FTP: Export directory: sd:/") && !contains("[W]"));
  reset(LOG_ERROR);lifecycle.current.served=false;log_export_root(config.root);preflight_stage(FTP_SERVING);assert(!runtime_log.next);
  reset(LOG_DEBUG);preflight_stage(WIFI_EAPOL_WAIT);assert(contains("[D] state: EAPOL WAIT"));
  reset(LOG_INFO);stage("FAIL merely a label",1);assert(!runtime_log.next);

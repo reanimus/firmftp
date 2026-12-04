@@ -117,4 +117,4 @@ specific cause.
 IPv6, WPA3/PMF, active FTP, FTPS/SFTP, enterprise Wi-Fi, AP mode, NTP and general
 ordered command pipelining are optional feature work, not unfinished promises of
 the current native FTP implementation. Current time handling assumes an RTC
-already synchronized to UTC and a configured fixed FAT timezone offset.
+already synchronized to UTC and an IANA timezone or legacy fixed FAT offset.

@@ -251,6 +251,25 @@ def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False
     config="sd/3ds/firmftp/"+config_name+".ini"
     copies={config:"3ds/firmftp/"+config_name+".ini",
             ("firmftp.firm" if stable else "firmftp-"+legacy_milestone+".firm"):"luma/payloads/"+payload}
+    timezone = manifest.get('timezone_database')
+    if timezone is not None and (not isinstance(timezone, dict) or
+            timezone.get('storage', 'sd') not in ('sd', 'embedded')):
+        raise ValueError('Invalid timezone storage declaration')
+    # Older verified bundles still deploy their external database. Embedded
+    # builds need no SD timezone files and leave existing rollback data alone.
+    if timezone is not None and timezone.get('storage', 'sd') == 'sd':
+        version = manifest['timezone_database']['version']
+        if not re.fullmatch(r'[0-9]{4}[a-z]', version):
+            raise ValueError('Invalid timezone version')
+        prefix_path = 'sd/3ds/firmftp/zoneinfo/' + version + '/'
+        zones = [name for name in manifest['bundle_files'] if name.startswith(prefix_path)]
+        if not zones or len(zones) > 1024:
+            raise ValueError('Invalid timezone file inventory')
+        for name in zones:
+            parts = name[len(prefix_path):].split('/')
+            if any(not re.fullmatch(r'[A-Za-z0-9_+-]+', part) for part in parts):
+                raise ValueError('Invalid zoneinfo path')
+            copies[name] = name[3:]
     # Archived payloads still require their original startup fixture. Current
     # payloads explicitly declare that dependency removed in the manifest.
     needs_fixture=manifest.get("startup_fixture",True)
@@ -286,14 +305,16 @@ def prepare(bundle, sd_root, enable_logs=False, ssid=None, *, reuse_config=False
             from export_root import relative
             roots=[line.split(b'=',1)[1].rstrip(b'\r') for line in data.split(b'\n') if line.startswith(b'export_root=')]
             if len(roots)>1: raise ValueError('Duplicate export root')
-            if roots:
+            if manifest.get('fixed_sd_root') is True:
+                export_value='sd:/'
+            elif roots:
                 export_value=roots[0].decode('ascii')
             elif manifest.get('default_export_root')=='sd:/':
                 export_value='sd:/'
             else:
                 raise ValueError('This older payload requires an explicit export root')
             relative(export_value)
-            if export_value!='sd:/ftp/' and manifest.get('configurable_export_root') is not True:
+            if export_value!='sd:/ftp/' and manifest.get('configurable_export_root') is not True and manifest.get('fixed_sd_root') is not True:
                 raise ValueError('This older payload only supports sd:/ftp/')
         if target.exists() and not same_file(target,data):
             raise ValueError("Existing file differs; nothing copied: "+str(target))

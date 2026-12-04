@@ -4,12 +4,14 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "event_log.h"
+#include "settings.h"
+#include "brightness.h"
 #include "log_display.h"
 
 /* Application-owned values only. No configuration, credential or socket owner
  * may be retained by the renderer. Strings are copied during presentation. */
 typedef struct {
-  bool ready, writes_allowed, writes_configured;
+  bool ready, writes_allowed, writes_configured, always_writable;
   char network[129], address[16], hostname[70], username[33], root[112];
   // Short state heading plus two lines of user guidance; no secrets.
   char status[80], guidance[160], details[256], activity[4096];
@@ -39,7 +41,15 @@ typedef enum {
   APP_UI_LOCK,
   APP_UI_DIAGNOSTICS,
   APP_UI_SHUTDOWN,
-  APP_UI_REVEAL
+  APP_UI_REVEAL,
+  APP_UI_DISPLAY_LEVEL,
+  APP_UI_FILE_LEVEL,
+  APP_UI_SAVE_SETTINGS,
+  APP_UI_EDIT_LOGIN,
+  APP_UI_EDIT_SETTINGS,
+  APP_UI_FILE_TOGGLE,
+  APP_UI_WRITE_PROTECT,
+  APP_UI_UPLOAD_MODE
 } AppUiAction;
 /* Flush is synchronous and must not reenter LVGL or poll application owners. */
 typedef void (*AppUiFlush)(
@@ -64,3 +74,21 @@ void app_ui_log_present(const LogDisplayStatus *status,
                         size_t row_count,
                         bool history);
 void app_ui_log_focus(bool focused);
+
+// Non-secret preferences, owned by main. Editing previews immediately; saving
+// is an explicit asynchronous operation and never unlocks FTP mutations.
+typedef struct {
+  SettingsValues values;
+  BrightnessLimits brightness;
+  bool available, saving, dirty, restart_required;
+  char status[80];
+  char username[33];  // Current/pending public username; never the password.
+} AppUiSettings;
+void app_ui_settings_present(const AppUiSettings *settings);
+
+// Consume a completed keyboard edit exactly once; caller owns/erases the
+// result. No copy of the current password is supplied to the keyboard.
+bool app_ui_take_login(SettingsLogin *login);
+
+// Consume a non-secret numeric/name edit once. Main validates before staging.
+bool app_ui_take_settings(SettingsValues *values);

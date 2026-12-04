@@ -96,7 +96,7 @@ calibration. [Firmware preparation](FIRMWARE.md) records local extraction proven
   libn3ds `source/arm11/start.s` (`mapDspRam`),
   `source/arm11/drivers/mmu.c` and `include/mem_map.h` supply the DSP bank mapping,
   page protections, 508 KiB usable range and guard/vector reservations. The pinned
-  `ctr_firm_builder` accepts up to four sections; this build uses three. The pinned
+  `ctr_firm_builder` accepts up to four sections; this build uses all four. The pinned
   devkitARM newlib `_sbrk_r` honors explicit `fake_heap_start`/`fake_heap_end` bounds;
   startup supplies the reserved FCRAM heap before constructors.
 - The actual pinned FatFs host RAM-disk test proves stat-origin behavior and the
@@ -110,7 +110,10 @@ Protocol behavior follows [RFC 3659](https://www.rfc-editor.org/rfc/rfc3659.html
 (REST STREAM, MLST/MLSD/OPTS and UTC MDTM/Modify) and
 [RFC 2640](https://www.rfc-editor.org/rfc/rfc2640.html) (UTF-8 path encoding).
 Native FatFs already has FF_LFN_UNICODE=2; the existing byte limits remain bounded.
-Calendar arithmetic is local code; no additional dependency or license is added.
+Calendar arithmetic and the bounded TZif reader are project code. IANA tzdb
+code/data are fetched using `config/tzdb.json`; upstream zic runs on the build
+host and zoneinfo files ship on SD. Their LICENSE is included in bundles; see
+[timezone data](TIMEZONES.md).
 
 Pinned libn3ds `MCU_getRtcTimeDate` supplies seven raw RTC bytes;
 [open_agb_firm's RTC filename formatting](https://github.com/profi200/open_agb_firm/blob/401c3dff900f658d3edf77ababcfaf5dca54a0a8/source/arm11/oaf_video.c#L327)
@@ -157,3 +160,25 @@ GM9 `disadiff.c`, `saveexsv.c` and `ifat_common.h` at
 blocks using 3dbrew Config Savegame revision 23867 and the documented AC security
 enum. No OS services, new dependency, write API or private input was imported.
 Detailed pinned links and uncertainties are in [SYSTEM-NETWORKS](SYSTEM-NETWORKS.md).
+
+### LCD brightness calibration
+
+- Pinned libn3ds `ccbb6a94d60bea2e6a1901263251636b192bad3f`,
+  `include/arm11/drivers/hw_cal.h` and `source/arm11/drivers/hw_cal.c`:
+  HWCAL/BacklightPwmCal layout, aging flag and reverse CRC16 (seed 0x55AA).
+  `source/arm11/drivers/lcd.c` provides the reused luminance-to-PWM conversion.
+- [3dbrew Flash Filesystem](https://www.3dbrew.org/wiki/Flash_Filesystem):
+  fixed CTRNAND `ro/sys/HWCAL0.dat` and `HWCAL1.dat` locations.
+- [open_agb_firm configuration reference](https://github.com/profi200/open_agb_firm/blob/401c3dff900f658d3edf77ababcfaf5dca54a0a8/README.md):
+  luminance units, default 64, Old/New model bounds and recommendation of ≤64.
+- [GBATEK CCAL format](https://problemkaputt.de/gbatek-3ds-files-ccal-format-hardware-calibration-hwcal.htm):
+  factory revision ordering, fixed file size, data bounds and PWM record layout.
+
+- Embedded timezone loading uses Luma3DS 13.4 at
+  [`b3282131c4c0`](https://github.com/LumaTeam/Luma3DS/tree/b3282131c4c091cfa9a57d59c1b6fc67f08a3a3f):
+  [`checkFirm`](https://github.com/LumaTeam/Luma3DS/blob/b3282131c4c091cfa9a57d59c1b6fc67f08a3a3f/arm9/source/firm.c#L60)
+  accepts baseline FCRAM destinations and rejects overlap with its image staged
+  at 0x20001000;
+  [`doLaunchFirm`](https://github.com/LumaTeam/Luma3DS/blob/b3282131c4c091cfa9a57d59c1b6fc67f08a3a3f/arm9/source/chainloader.c#L56)
+  copies all four sections before handing off. The database region ends below
+  Luma's upper-FCRAM chainloader area. No Luma code is incorporated.

@@ -147,3 +147,36 @@ bool ftp_time_parse(const char *p, int64_t *n) {
   return ftp_calendar(
       fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], n);
 }
+
+bool ftp_zone_local(int64_t utc,
+                    int fallback,
+                    const TimeZone *zone,
+                    int64_t *local) {
+  char valid[15];
+  int32_t offset = 0;
+  if (!local || fallback < -840 || fallback > 840 ||
+      !ftp_time_text(utc, valid) ||
+      (zone && !timezone_offset(zone, utc, &offset))) {
+    return false;
+  }
+  if (!zone) {
+    offset = fallback * 60;
+  }
+  *local = utc + offset;
+  return true;
+}
+bool ftp_zone_fat_utc(uint32_t fat,
+                      int fallback,
+                      const TimeZone *zone,
+                      int64_t *utc) {
+  if (!zone) {
+    return ftp_fat_utc(fat, fallback, utc);
+  }
+  int64_t local;
+  return ftp_fat_utc(fat, 0, &local) && timezone_local_utc(zone, local, utc);
+}
+uint32_t ftp_zone_utc_fat(int64_t utc, int fallback, const TimeZone *zone) {
+  int64_t local;
+  return ftp_zone_local(utc, fallback, zone, &local) ? ftp_utc_fat(local, 0)
+                                                     : 0;
+}

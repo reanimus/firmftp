@@ -1,0 +1,9 @@
+{
+  "version": "2026f",
+  "coverage_end": 4354819200,
+  "archives": {
+    "tzdata2026f.tar.gz": "01b4a91cec5167ed48c11e8ab78f2048cead78ce94b0cafcad0ae8c5a3044d3d",
+    "tzcode2026f.tar.gz": "5a18da01393679ef2559214dc687563f7f3d05691f6f58b7fbc0166f3e796cd6"
+  },
+  "output_sha256": "89f6c47baf72bebbb6de3ae074aa1f944b7347a120a75d664f0e25079ab14d44"
+}

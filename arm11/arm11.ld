@@ -7,6 +7,7 @@ PHDRS
 	ui     PT_LOAD FLAGS(5) /* DSP UI code: Read | Execute */;
 	code   PT_LOAD FLAGS(5) /* Read | Execute */;
 	rodata PT_LOAD FLAGS(4) /* Read */;
+	timezone PT_LOAD FLAGS(4) /* Embedded TZif data in reserved FCRAM */;
 	data   PT_LOAD FLAGS(6) /* Read | Write */;
 }
 
@@ -179,17 +180,30 @@ SECTIONS
     } :NONE
     ASSERT(__ftp_work_end <= 0x20200000, "FTP FCRAM arena overflow")
 
-    /* Newlib owns all remaining baseline FCRAM (126 MiB). Keep every allocation
+    /* Newlib owns 125 MiB below the timezone reservation. Keep every allocation
        within ARM9 IPC's shared range on both console families. No bytes are
        loaded from FIRM or cleared during startup. Set both fake_heap bounds
        after MMU setup and before constructors or any other malloc user. */
     .newlib_heap 0x20200000 (NOLOAD) : ALIGN(32) {
         __newlib_heap_start = .;
-        . += 0x7E00000;
+        . += 0x7D00000;
         __newlib_heap_end = .;
     } :NONE
     ASSERT(__newlib_heap_start >= __ftp_work_end, "FCRAM arenas overlap")
-    ASSERT(__newlib_heap_end == 0x28000000, "Unexpected newlib heap bounds")
+    ASSERT(__newlib_heap_end == 0x27F00000, "Unexpected newlib heap bounds")
+
+    /* Fourth FIRM section: deduplicated timezone bytes and index. Keep clear
+       of Luma's low-FCRAM staging image and its upper-FCRAM chainloader/args.
+       Neither startup BSS clearing nor the allocator owns this reservation. */
+    .timezone 0x27F00000 : ALIGN(4096) {
+        __timezone_start__ = .;
+        KEEP(*(.timezone))
+        . = ALIGN(512);
+        __timezone_end__ = .;
+    } :timezone
+    ASSERT(SIZEOF(.timezone) > 0, "Missing embedded timezone database")
+    ASSERT(__timezone_start__ >= __newlib_heap_end, "Timezone overlaps heap")
+    ASSERT(__timezone_end__ <= 0x27F80000, "Timezone exceeds 512 KiB reservation")
 
 	/* ==================
 	   ==== Metadata ====

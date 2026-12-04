@@ -10,6 +10,8 @@ static unsigned seeks, reads, closes, unmounts, opens, device_calls;
 static FRESULT seek_failure, read_failure, close_failure, unmount_failure;
 static FRESULT open_failure = FR_NO_FILE;
 static bool short_read;
+static bool calibration_open;
+static unsigned calibration_slot;
 static NwmError injected_disk_error;
 static uint32_t clock_ticks;
 uint32_t platform_ticks(void) {
@@ -50,7 +52,14 @@ u32 SDMMC_readSectors(u8 device, u32 sector, void *out, u16 count) {
 FRESULT f_open(FIL *file, const TCHAR *path, BYTE mode) {
   (void)file;
   assert(mode == FA_READ);
-  assert(!strncmp(path, "0:", 2));
+  if (calibration_open) {
+    assert(!strcmp(
+        path,
+        calibration_slot ? "1:/ro/sys/HWCAL1.dat" : "1:/ro/sys/HWCAL0.dat"));
+    file->obj.objsize = 0x9d0;
+  } else {
+    assert(!strncmp(path, "0:", 2));
+  }
   ++opens;
   return open_failure;
 }
@@ -105,7 +114,7 @@ static bool zero(const void *p, size_t n) {
   return true;
 }
 static void owned_file(void) {
-  ready = mounted = file_open = config_open = true;
+  ready = mounted = file_open = plain_file_open = true;
   content.size = NWM_IO_MAX + 32;
   memset(nand_counter, 0xa5, sizeof(nand_counter));
   memset(tmd_buffer, 0xa5, sizeof(tmd_buffer));
@@ -208,6 +217,18 @@ static void rejected_dispatch(void) {
          NWM_ARGUMENT);
 }
 int main(void) {
+  calibration_open = true;
+  for (calibration_slot = 0; calibration_slot < 2; ++calibration_slot) {
+    open_failure = FR_OK;
+    assert(!open_calibration(calibration_slot));
+    assert(file_open && plain_file_open && content.size == 0x9d0);
+    assert(!close_nwm());
+    open_failure = FR_NO_FILE;
+    assert(open_calibration(calibration_slot) == NWM_NOT_FOUND);
+    assert(!file_open);
+  }
+  calibration_open = false;
+
   read_faults();
   rejected_dispatch();
   puts(

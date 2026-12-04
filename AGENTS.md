@@ -79,11 +79,12 @@ These describe the current product, not a prohibition on requested extensions.
   metadata/listings and file management. Each session has one outstanding
   operation; general ordered command pipelining is not promised. Preserve the
   documented ABOR/QUIT behavior and advertise only implemented features.
-- Any valid existing SD directory, including `sd:/`, may be exported. Sensitive
-  locations warn; they are not prohibited. Missing or ambiguous roots fail
-  closed, with no fallback. Every operation stays within the selected root and
-  uses the shared path validation and native FAT alias checks.
-- Writes require configuration plus local per-boot unlock; recovery relocks them.
+- FTP always shares `sd:/`. Obsolete `export_root` entries are ignored and GUI
+  saving removes them. Every operation uses shared path validation and native
+  FAT alias checks; no other volume is exposed.
+- `write_protect=1` requires local per-boot unlock; recovery relocks writes.
+  With protection off, authenticated writes are always allowed. Legacy
+  `allow_writes` is a fallback only when the new policy is absent.
   Protect files blocks new mutations; accepted operations retain authorization
   through completion/cleanup. X has no unlock action.
   Replacement is supported. Staged uploads remain the default; direct uploads
@@ -95,7 +96,7 @@ These describe the current product, not a prohibition on requested extensions.
   action; there is no separate Stop action or L+R shortcut. Top-screen logs remain usable
   with file logging disabled. Display/file thresholds are independent, with
   `log_level` as their fallback. Exit diagnostics respect filters.
-- Treat raw RTC time as UTC and use the configured offset for local FAT timestamps.
+- Treat raw RTC time as UTC and use the selected IANA timezone (or legacy fixed offset) for local FAT timestamps.
   Wall-clock adjustments must not affect monotonic network/hardware deadlines.
 
 ## Ownership and correctness rules
@@ -173,6 +174,8 @@ The build wrapper uses devkitARM or the existing, identity-checked
 `3dsfirmdev:latest` container. It does not implicitly pull an image. Native builds
 must run sequentially because debug and release share intermediates. The direct
 container invocation is `container run --rm -v "$(pwd):/app" -w /app 3dsfirmdev:latest make`.
+IANA timezone inputs are fetched on first build/test use with pinned checksums
+(`config/tzdb.json`); verified generated files stay under ignored `build/`.
 Host integration tests open local loopback sockets. See
 [docs/TESTING.md](docs/TESTING.md) for tools and platform details.
 

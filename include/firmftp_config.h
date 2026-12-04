@@ -5,7 +5,8 @@
 #include "event_log.h"
 #include "nwm.h"
 #include "net_config.h"
-#define FF_CONFIG_MAX 1536u
+#include "settings.h"
+#define FF_CONFIG_MAX SETTINGS_CONFIG_MAX
 // One private SD file; no secrets belong in the public blank template.
 typedef struct {
   char nand_keys_path[NWM_KEYS_PATH_MAX];
@@ -20,6 +21,9 @@ typedef struct {
   LogLevel log_level;
   LogLevel log_display_level;
   LogLevel log_file_level;
+  float brightness;  // Normalized 0..1 across the calibrated model range.
+  uint8_t legacy_backlight;  // Nonzero only for an old nits setting without
+                             // brightness.
   bool log_file;
   size_t log_scrollback_bytes;
   size_t log_file_max_bytes;
@@ -28,8 +32,7 @@ typedef struct {
 
 /**
  * Parse a bounded INI buffer without retaining it; return true only if valid.
- * Omitted export_root selects sd:/; explicit roots are never replaced by a
- * fallback. The caller must validate that the selected directory exists.
+ * FTP always shares SD; the obsolete export_root setting is ignored.
  * Unknown or duplicate settings fail closed. On failure `out` remains zeroed;
  * Empty/omitted SSID selects system networks and discards all INI key/IP
  * values. An explicit SSID requires a valid key and valid paired IP settings;

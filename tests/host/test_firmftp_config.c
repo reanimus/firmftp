@@ -26,6 +26,7 @@ int main(int argc, char **argv) {
       "writes=1\n";
   FirmftpConfig c;
   assert(firmftp_config((void *)base, strlen(base), &c));
+  assert(c.brightness == 0.4f);
   assert(!strcmp(c.nand_keys_path, NWM_KEYS_DEFAULT));
   assert(!strcmp(c.ftp.mdns_hostname, "firmftp"));
   assert(!c.ip.manual && net_ip_config_valid(&c.ip));
@@ -42,6 +43,67 @@ int main(int argc, char **argv) {
          c.log_scrollback_bytes == LOG_SCROLLBACK_DEFAULT);
   assert(c.log_file_max_bytes == LOG_FILE_DEFAULT_BYTES &&
          c.log_keep_files == LOG_FILE_DEFAULT_COUNT);
+  char brightness_config[1024];
+  snprintf(
+      brightness_config, sizeof(brightness_config), "%sbacklight=64\n", base);
+  assert(firmftp_config(
+             (void *)brightness_config, strlen(brightness_config), &c) &&
+         c.legacy_backlight == 64);
+  snprintf(brightness_config,
+           sizeof(brightness_config),
+           "%sbacklight=64\nbrightness=0.25\n",
+           base);
+  assert(firmftp_config(
+             (void *)brightness_config, strlen(brightness_config), &c) &&
+         c.brightness == 0.25f && !c.legacy_backlight);
+  snprintf(brightness_config,
+           sizeof(brightness_config),
+           "%sbrightness=0.25\nbacklight=64\n",
+           base);
+  assert(firmftp_config(
+             (void *)brightness_config, strlen(brightness_config), &c) &&
+         c.brightness == 0.25f && !c.legacy_backlight);
+  SettingsValues preferences = {.brightness = 0.4f,
+                                .passive_first = 50010,
+                                .passive_last = 50073,
+                                .display_level = 1,
+                                .file_level = 3,
+                                .port = 2222,
+                                .mdns_hostname = "bedroom-3ds",
+                                .log_file = 0,
+                                .log_file_max_bytes = 4096,
+                                .log_keep_files = 1,
+                                .write_protect = 1,
+                                .max_sessions = 4,
+                                .scrollback_bytes = 196608};
+  uint8_t rewritten[FF_CONFIG_MAX];
+  size_t rewritten_size;
+  assert(settings_rewrite((const uint8_t *)base,
+                          strlen(base),
+                          &preferences,
+                          rewritten,
+                          sizeof(rewritten),
+                          &rewritten_size));
+  assert(firmftp_config(rewritten, rewritten_size, &c));
+  assert(c.ftp.port == 2222 && !strcmp(c.ftp.mdns_hostname, "bedroom-3ds"));
+  assert(!c.log_file && c.log_file_max_bytes == 4096 && c.log_keep_files == 1);
+  assert(!strcmp(c.ftp.root, "sd:/") && c.ftp.writes && !c.ftp.unlocked);
+  assert(!strcmp(c.ftp.password, "private-password") &&
+         c.passphrase_size == 16);
+  preferences.mdns_hostname[0] = 0;
+  preferences.log_file = 1;
+  preferences.log_file_max_bytes = LOG_FILE_MAX_BYTES;
+  preferences.log_keep_files = LOG_FILE_MAX_COUNT;
+  assert(settings_rewrite((const uint8_t *)base,
+                          strlen(base),
+                          &preferences,
+                          rewritten,
+                          sizeof(rewritten),
+                          &rewritten_size));
+  assert(firmftp_config(rewritten, rewritten_size, &c) &&
+         !c.ftp.mdns_hostname[0]);
+  assert(c.log_file && c.log_file_max_bytes == LOG_FILE_MAX_BYTES &&
+         c.log_keep_files == 32);
   char opts[1024];
   char without_root[1024];
   snprintf(without_root,
@@ -60,18 +122,9 @@ int main(int argc, char **argv) {
   for (unsigned index = 0; index < sizeof(roots) / sizeof(roots[0]); ++index) {
     snprintf(
         opts, sizeof(opts), "%sexport_root=%s\n", without_root, roots[index]);
-    bool valid = index >= 1 && index <= 3;
-    assert(firmftp_config((void *)opts, strlen(opts), &c) == valid);
-    if (valid) {
-      // Parsing preserves even a syntactically valid missing path. The storage
-      // owner must reject it rather than inheriting this parser's SD default.
-      assert(!strcmp(c.ftp.root, roots[index]));
-      assert(c.ftp.writes && !c.ftp.unlocked);
-    } else {
-      for (size_t byte = 0; byte < sizeof(c); ++byte) {
-        assert(!((uint8_t *)&c)[byte]);
-      }
-    }
+    assert(firmftp_config((void *)opts, strlen(opts), &c));
+    assert(!strcmp(c.ftp.root, "sd:/"));
+    assert(c.ftp.writes && !c.ftp.unlocked);
   }
   snprintf(opts,
            sizeof(opts),
@@ -79,6 +132,32 @@ int main(int argc, char **argv) {
            without_root);
   assert(!firmftp_config((void *)opts, strlen(opts), &c));
 
+  snprintf(opts, sizeof(opts), "%swrite_protect=0\n", base);
+  assert(firmftp_config((void *)opts, strlen(opts), &c));
+  assert(c.ftp.writes && c.ftp.unlocked && c.ftp.always_writable);
+  snprintf(opts, sizeof(opts), "%swrite_protect=1\n", base);
+  assert(firmftp_config((void *)opts, strlen(opts), &c));
+  assert(c.ftp.writes && !c.ftp.unlocked && !c.ftp.always_writable);
+  preferences.passive_first = 51000;
+  preferences.passive_last = 51031;
+  preferences.brightness = 0.123456f;
+  preferences.write_protect = 0;
+  preferences.direct_uploads = 1;
+  preferences.max_sessions = 8;
+  preferences.scrollback_bytes = 8388608;
+  preferences.timezone_offset_minutes = -480;
+  assert(settings_rewrite((void *)base,
+                          strlen(base),
+                          &preferences,
+                          rewritten,
+                          sizeof(rewritten),
+                          &rewritten_size));
+  assert(firmftp_config(rewritten, rewritten_size, &c));
+  assert(c.brightness == preferences.brightness && c.ftp.first == 51000 &&
+         c.ftp.last == 51031);
+  assert(c.ftp.always_writable && c.ftp.direct_uploads && c.ftp.sessions == 8 &&
+         c.ftp.timezone_offset_minutes == -480 &&
+         c.log_scrollback_bytes == 8388608);
   snprintf(opts, sizeof(opts), "%smdns_hostname=my-3DS\n", base);
   assert(firmftp_config((void *)opts, strlen(opts), &c));
   assert(!strcmp(c.ftp.mdns_hostname, "my-3DS"));
