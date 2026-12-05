@@ -1,7 +1,8 @@
 # Support and release guidance
 
 firmftp is a working standalone FTP server with Original 3DS XL and New 3DS XL
-hardware coverage. No public release has been published. Coverage below is scoped
+hardware coverage. Published builds are available from
+[GitHub Releases](https://github.com/reanimus/firmftp/releases). Coverage below is scoped
 to observed builds and configurations; it does not imply that every combination
 has been tested on every build.
 
@@ -174,4 +175,5 @@ for that check). Its HTTP scratch is heap-owned and both modes enforce a small
 adapter stack frame. Exact loader-path confirmation and replacement/relaunch on
 SD remain HARDWARE_PENDING; cold-launch and shutdown scope were not separately
 confirmed for this retry.
-Current v1.0.0 has no updater manifest; publication is a separate release action.
+The v1.0.0 release has no updater manifest. Stable releases starting with v1.1.0
+publish one through the tagged-release workflow.
