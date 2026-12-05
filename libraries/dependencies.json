@@ -12,7 +12,8 @@
         "patches/fatfs-cluster-validation.patch": "be644186d040a61c9fea6cd1fc90ba2b6a72354cf634790bc10847ec45d3ab59",
         "patches/libn3ds-lvgl.patch": "c5200bd4e8b801d7b0a6d1981da630ca8f79f33ae390a75c5972ec022a3b9a5a",
         "patches/libn3ds-touch.patch": "41a126e6f849c839d0573602b55f380e7ff8c4a3040f39da29352fb746f98beb",
-        "patches/fatfs-incremental-space.patch": "8b5b8200acaaa5befc27fb3f57a7b4faecaa4ee63275e7155b3a8f3279df3782"
+        "patches/fatfs-incremental-space.patch": "8b5b8200acaaa5befc27fb3f57a7b4faecaa4ee63275e7155b3a8f3279df3782",
+        "patches/libn3ds-boot-path.patch": "ac0c638827fd94e298c66f34c663a3e297008ea17f0b34aab45b2134a3c6e006"
       },
       "patched_files": {
         "include/drivers/pxi.h": "dd254abac91ecc71c07817428a5459dce9e347cc4943748b5728e5d7817ae224",
@@ -43,7 +44,8 @@
         "libraries/fatfs/source/ff.c": "0ad900c5823a6dcaa04904ff991f6349beb0c6cda6fb0568690e7504f3691111",
         "source/arm11/fs.c": "b33ade33cc6a78b390005d9ee352a5827ba60ebeaff065d144186d0c04982dd9",
         "source/arm11/drivers/spi.c": "90870cdefe6db89baede204f1e1689400485a0fda84f4966c59ffb8e3f5c2d4b",
-        "libraries/fatfs/source/ff.h": "7d1a645ad88bd6cc2361937e0744acaded8fee5f757a69343899e6a6b4a6c02e"
+        "libraries/fatfs/source/ff.h": "7d1a645ad88bd6cc2361937e0744acaded8fee5f757a69343899e6a6b4a6c02e",
+        "source/arm9/start.s": "c98b623e2b2de5ed16f80ffb77c4382db9fea1af97d03c88ac0d31eff59cef29"
       }
     },
     {
@@ -87,6 +89,14 @@
       "upstream": "upstream/lvgl",
       "dependency": "lvgl",
       "inventory": "libraries/lvgl.upstream.json",
+      "patches": {},
+      "patched_files": {}
+    },
+    {
+      "name": "mbedtls",
+      "upstream": "upstream/mbedtls",
+      "dependency": "mbedtls",
+      "inventory": "libraries/mbedtls.upstream.json",
       "patches": {},
       "patched_files": {}
     }

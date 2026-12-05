@@ -32,7 +32,11 @@ or MiB; idle clients do not show a meaningless zero-byte count. Download amounts
 are TCP-acknowledged bytes and upload amounts are received bytes, not a durability
 claim. Long transfer paths are abbreviated; full paths remain in configured logs.
 Server contains state, permissions, a details dialog for root/build/technical
-information, diagnostics, Sync time and safe power-off controls.
+information, diagnostics, Sync time, Check for updates and safe power-off controls.
+The running semantic version appears above the tab bar. The manual update dialog
+shows the result and loader-provided destination; a newer stable version requires
+pressing Install update. B/Close cancels network work, but an accepted SD install
+finishes before shutdown. See [software updates](UPDATES.md).
 Sync time uses NIST and shows progress/result below the buttons. It is
 disabled offline, while pending and during the retry cooldown. The RTC is set
 to UTC; the selected timezone still controls local display and file timestamps.

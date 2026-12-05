@@ -1,0 +1,8 @@
+{
+  "upstream_commit": "eafb4a72592addfd5ba1326caad2f3e9adef49ad",
+  "files": {
+    "mbedtls_config_check_before.h": "c18eabbd03332b93755203b31590ea6259bccf705f467f4154d18eed628356de",
+    "mbedtls_config_check_final.h": "865f9a832a42ab549e5b78eb7fd61159cc0562883f0f9033ec89b6cee6cd33ab",
+    "mbedtls_config_check_user.h": "b2db1d4631b8cdafef387c5d7abf7f68816f0be930e3229d5fe9ca44097fd321"
+  }
+}

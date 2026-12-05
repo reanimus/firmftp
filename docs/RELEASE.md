@@ -133,11 +133,13 @@ It sets raw RTC UTC and preserves Nintendo's separate OS offset.
 
 ## Tagged GitHub releases
 
-Push an annotated `vMAJOR.MINOR.PATCH` tag on the commit to release, for example:
+Set `include/release_version.h` to the intended stable version before building,
+then push an annotated matching `vMAJOR.MINOR.PATCH` tag on the commit to release,
+for example (only if that tag is unused):
 
 ```sh
-git tag -a v1.0.0 -m "firmftp 1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.0 -m "firmftp 1.1.0"
+git push origin v1.1.0
 ```
 
 Use an unused version; do not move published tags. Tags such as `v1.0.0-rc.1`
@@ -147,7 +149,10 @@ publish job use its scoped `contents: write` token to create a GitHub Release.
 No personal access token is required. Ordinary branch/PR runs cannot publish.
 
 Assets include `firmftp-vVERSION.firm` (the release variant), both immutable
-bundle ZIPs with symbols/source/license information, and `SHA256SUMS`. The FIRM
+bundle ZIPs with symbols/source/license information, and `SHA256SUMS`. Stable
+releases also include `update.json`, generated from the verified release build;
+its semantic version must match the tag and compiled version header. See
+[the manifest and updater contract](UPDATES.md). The FIRM
 is copied from the verified release build; its embedded build ID still identifies
 its content rather than being rewritten to the tag. Download the FIRM to
 `sd:/luma/payloads/`; existing private settings remain on SD. This publishes a
@@ -160,3 +165,13 @@ Never delete a published release to retry it; use a new version. CI artifact
 retention is seven days; published release assets are separate.
 
 No tag/release is created merely by editing this workflow or pushing a branch.
+
+## Manual updater coverage
+
+The manual HTTPS updater is HOST_TESTED and BUILD_VERIFIED in both variants.
+The operator reports the corrected release update check working (HARDWARE_PASS
+for that check). Its HTTP scratch is heap-owned and both modes enforce a small
+adapter stack frame. Exact loader-path confirmation and replacement/relaunch on
+SD remain HARDWARE_PENDING; cold-launch and shutdown scope were not separately
+confirmed for this retry.
+Current v1.0.0 has no updater manifest; publication is a separate release action.

@@ -221,9 +221,11 @@ Reuse known environment details instead of repeatedly asking for them.
   `tools/prepare_sd.py`. Preserve private configuration with `--reuse-config`;
   use `--keep-old` when retaining a rollback payload. Pruning is limited to the
   helper's verified project-payload history, not filename guesses or broad globs.
-- Never replace `boot.firm`, change bootloader settings, write NAND/FIRM partitions,
+- Never replace another payload or change bootloader settings, write NAND/FIRM partitions,
   OTP/fuses or radio EEPROM/calibration, or format/repartition media as part of
-  development/deployment. Do not expose other volumes or a remote execution path.
+  development/deployment. The manual updater may replace its verified loader-provided
+  SD path only after local confirmation; see [updates](docs/UPDATES.md).
+  Do not expose other volumes or a remote execution path.
 - Use disposable, bounded test files in a unique test directory on backed-up/spare
   media. Cleanup removes only owned test files and empty owned directories. No
   recursive/card-wide deletion, fill tests or deliberate power loss during writes.

@@ -2,7 +2,8 @@
 
 firmftp uses TF-PSA-Crypto 1.3.0 at
 `1161f3fc92b07e4d9f88a80ea735891de20308a7`, through the public PSA Crypto API.
-There is no TLS, certificate, persistent-key or operating-system runtime.
+Mbed TLS 4.3.0 adds a verified HTTPS client for manual software updates. There is
+no persistent-key or operating-system runtime; FTP remains plaintext.
 The upstream supplicant still owns WPA constructions and negotiation; this port
 replaces its primitive adapters, not its handshake logic.
 
@@ -17,13 +18,15 @@ cross IPC, enter a file or move between CPUs.
 - ARM9 uses SHA-256 for NAND/save/firmware validation. PSA initialization also
   seeds its internal HMAC_DRBG with SHA-256; no AES cipher is selected there.
 - ARM11 additionally exposes SHA-1 and AES-128 ECB for the supplicant, with the
-  internal AES-128 CTR_DRBG supplying cryptographic random bytes.
-- Both builds have four fixed volatile key slots with 16-byte static key buffers.
+  internal CTR_DRBG supplying cryptographic random bytes. TLS additionally uses
+  ECDH/ECDSA P-256/P-384, RSA signature verification, SHA-384/512, HMAC/PRF and GCM.
+- ARM9 retains four fixed volatile key slots with 16-byte static buffers. ARM11
+  has sixteen fixed slots with 1024-byte buffers for bounded TLS/PSA key imports.
   ARM9 does not import keys. ARM11 adapters own each imported AES handle until
   deinitialization, including error paths. Exhaustion fails the operation;
   storage never grows dynamically or spills onto SD/NAND.
-- Persistent storage, its file backend, OS entropy, threads and asymmetric
-  algorithms are disabled. Hash state is inline. The supplicant's tiny handle
+- Persistent storage, its file backend, OS entropy and threads are disabled.
+  Asymmetric primitives are enabled only on ARM11 for the HTTPS client. Hash state is inline. The supplicant's tiny handle
   wrappers use its existing bounded arena; PSA key material uses static slots.
 
 `source/digest.c` preserves the existing SHA-256 wrapper and wire/file digests.
@@ -105,3 +108,11 @@ reconnection and a release-specific hardware smoke were not run for this migrati
 they are coverage limits, not outstanding acceptance gates. Final log-close/poweroff
 success and normal boot were not separately operator-confirmed. Earlier Mbed TLS
 hardware results do not establish additional coverage for this provider.
+
+## Manual updater TLS
+
+[Updates](UPDATES.md) defines trust roots, host/date verification, deadlines,
+resource limits and failure behavior. TLS shares the application-owned PSA
+instance with Wi-Fi; its ephemeral keys are released on completion/cancellation.
+The expanded configuration and DSP code placement require a hardware smoke;
+prior Wi-Fi results do not establish updater hardware coverage.

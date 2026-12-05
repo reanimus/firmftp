@@ -1,6 +1,7 @@
 # Hardware test requests
 
-No active operator handoff. Missing-INI startup, first-save creation and reboot
-persistence passed at the scope confirmed by the operator. Completed requests
-and private records remain under ignored `local/`; see
-[release coverage](docs/RELEASE.md) and [testing](docs/TESTING.md).
+No active operator handoff. The corrected release manual update check passed at
+the scope reported by the operator. Installation/relaunch and exact loader-path
+confirmation remain unverified. Completed requests and private evidence are under
+ignored `local/updater/`; see [updates](docs/UPDATES.md) and
+[release coverage](docs/RELEASE.md#manual-updater-coverage).

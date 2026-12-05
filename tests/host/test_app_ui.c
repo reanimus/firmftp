@@ -935,7 +935,7 @@ int main(int argc, char **argv) {
   app_ui_present(&status);
   /* Tab activation is immediate and each page remembers its action focus. */
   tap(195, 218);
-  tap(240, 118);
+  tap_button("Diagnostics");
   assert(app_ui_action() == APP_UI_DIAGNOSTICS);
   // D-pad follows control positions; edges do not wrap. Both shoulders are
   // inert, and do not emit a diagnostic action.
@@ -978,7 +978,28 @@ int main(int argc, char **argv) {
   app_ui_present(&status);
   tap_button("Sync time");
   assert(app_ui_action() == APP_UI_NONE);
-  tap(240, 170);
+  tap_button("Power off");
+  assert(app_ui_action() == APP_UI_SHUTDOWN);
+  status.update_check_available = true;
+  app_ui_present(&status);
+  tap_button("Check for updates");
+  assert(app_ui_action() == APP_UI_CHECK_UPDATE);
+  assert(has_label(lv_screen_active(), "Software update"));
+  status.update_check_available = false;
+  strcpy(status.update_status, "Checking for updates...");
+  app_ui_present(&status);
+  tap_button("Check again");
+  assert(app_ui_action() == APP_UI_NONE);
+  status.update_install_available = true;
+  strcpy(status.update_status,
+         "Version 2.0.0 is available. Install this update?");
+  strcpy(status.update_path, "sdmc:/luma/payloads/firmftp.firm");
+  app_ui_present(&status);
+  tap_button("Install update");
+  assert(app_ui_action() == APP_UI_INSTALL_UPDATE);
+  tick(2);
+  assert(app_ui_action() == APP_UI_CANCEL_UPDATE);
+  tap_button("Power off");
   assert(app_ui_action() == APP_UI_SHUTDOWN);
   /* Tab updates must not reset keyboard focus every 250 ms. */
   app_ui_present(&status);
@@ -1210,10 +1231,19 @@ int main(int argc, char **argv) {
       system_status.charging = true;
       app_ui_system_present(&system_status);
     }
-    if (!strcmp(argv[3], "server")) {
+    if (!strcmp(argv[3], "server") || !strcmp(argv[3], "update")) {
+      status.update_check_available = true;
       status.time_sync_available = true;
       app_ui_present(&status);
       tap(195, 218);
+    }
+    if (!strcmp(argv[3], "update")) {
+      status.update_install_available = true;
+      strcpy(status.update_status,
+             "Version 1.2.0 is available. Install this update?");
+      strcpy(status.update_path, "sdmc:/luma/payloads/firmftp.firm");
+      app_ui_present(&status);
+      tap_button("Check for updates");
     }
     if (!strcmp(argv[3], "transfers")) {
       strcpy(status.activity,

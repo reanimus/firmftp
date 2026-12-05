@@ -13,6 +13,8 @@
 typedef struct {
   bool ready, writes_allowed, writes_configured, always_writable;
   bool time_sync_available;
+  bool update_check_available, update_install_available;
+  char update_status[160], update_version[32], update_path[256];
   char time_sync_status[80];
   char network[129], address[16], hostname[70], username[33], root[112];
   // Short state heading plus two lines of user guidance; no secrets.
@@ -52,7 +54,10 @@ typedef enum {
   APP_UI_FILE_TOGGLE,
   APP_UI_WRITE_PROTECT,
   APP_UI_UPLOAD_MODE,
-  APP_UI_SYNC_TIME
+  APP_UI_SYNC_TIME,
+  APP_UI_CHECK_UPDATE,
+  APP_UI_INSTALL_UPDATE,
+  APP_UI_CANCEL_UPDATE
 } AppUiAction;
 /* Flush is synchronous and must not reenter LVGL or poll application owners. */
 typedef void (*AppUiFlush)(

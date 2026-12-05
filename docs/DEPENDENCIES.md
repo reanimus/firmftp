@@ -18,6 +18,7 @@ recursively and builds the two pinned host tools from their checkouts.
 | `upstream/libn3ds/libraries/fatfs` | `1cb54bc00235c93b33c76b0de4267bc10015562d` | Donor's existing nested submodule |
 | `upstream/lwip` | `a33328d0ee94ad4d4656dcf80cc60b83cba941e2` | TCP/IP stack |
 | `upstream/tf-psa-crypto` | `1161f3fc92b07e4d9f88a80ea735891de20308a7` | TF-PSA-Crypto 1.3.0, selected PSA crypto and platform sources |
+| `upstream/mbedtls` | `eafb4a72592addfd5ba1326caad2f3e9adef49ad` | Mbed TLS 4.3.0 client/X.509; its crypto submodule matches our existing pin |
 | `upstream/wpa_supplicant` | `4c3c58ba96d2f7984e236d0bb25a08d3464e4243` | Hostap security state machine and helpers |
 | `upstream/ctr_firm_builder` | `3dd773dfe331962d073876b26ddcd38b3e79294e` | CI FIRM packaging tool |
 | `upstream/dma330as` | `61a8748b67eabc74b76af93af9bb3fcf83d5667e` | CI DMA microcode assembler |
@@ -133,3 +134,16 @@ per-volume cursor/count fields. It counts one sector per call, tracks mutations
 to the scanned prefix through `put_fat`, resets on remount and disables on I/O
 failure. Existing blocking `f_getfree` behavior remains available. The ARM9
 application loop is its sole caller; cached UI IPC never performs the scan.
+
+## Updater dependency inputs
+
+The Mbed TLS selection is hash-verified through `libraries/mbedtls.upstream.json`.
+Its three generated configuration-check headers are checked in under
+`libraries/mbedtls-generated` and verified against the pin/hash inventory. To
+regenerate after a reviewed upgrade, initialize that submodule's pinned framework
+and crypto dependencies, run `python3 scripts/generate_config_checks.py` inside
+`upstream/mbedtls`, then copy `library/mbedtls_config_check_*.h` and update the
+inventory. No generators or network fetches run implicitly in normal preparation.
+The eight public CA roots, source pin and license are recorded in
+`config/update-ca.*` and `licenses/update-ca.txt`; `tools/update_ca.py` verifies
+and embeds them offline. Do not replace these with a host's private trust store.

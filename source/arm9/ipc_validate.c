@@ -2,6 +2,7 @@
 #include "ipc_validate.h"
 #include "ipc_arguments.h"
 #include "settings.h"
+#include "update_native.h"
 #include "fs.h"
 #include "nwm.h"
 #include "storage_space.h"
@@ -58,6 +59,8 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
     case IPC_CMD9_FUNMOUNT:
     case IPC_CMD9_FGETFREE:
     case IPC_CMD9_SETTINGS_SAVE:
+    case IPC_CMD9_UPDATE_PATH:
+    case IPC_CMD9_UPDATE_INSTALL:
     case IPC_CMD9_FSPACE:
     case IPC_CMD9_FOPEN:
     case IPC_CMD9_FREAD:
@@ -109,6 +112,18 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
     }
   }
   switch (command) {
+    case IPC_CMD9_UPDATE_PATH:
+      return ipc_buffer_size(arguments, 0) == UPDATE_PATH_MAX &&
+             output_fits(arguments, 0, UPDATE_PATH_MAX, 32);
+    case IPC_CMD9_UPDATE_INSTALL:
+      return ipc_buffer_size(arguments, 0) == sizeof(UpdateManifest) &&
+             !(ipc_buffer_address(arguments, 0) & 31) &&
+             ipc_buffer_size(arguments, 1) >= 512 &&
+             ipc_buffer_size(arguments, 1) <= UPDATE_IMAGE_MAX &&
+             !(ipc_buffer_address(arguments, 1) & 31) &&
+             !(ipc_buffer_size(arguments, 1) & 511) &&
+             ipc_buffer_size(arguments, 2) == 32 &&
+             output_fits(arguments, 2, 32, 32);
     case IPC_CMD9_SETTINGS_SAVE:
       return ipc_buffer_size(arguments, 0) == sizeof(SettingsRequest) &&
              !(ipc_buffer_address(arguments, 0) & 31) &&

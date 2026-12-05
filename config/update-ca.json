@@ -1,0 +1,16 @@
+{
+  "source": "https://github.com/certifi/python-certifi",
+  "commit": "bf6a4859116b0cba96673893e394298bbe529b1f",
+  "sha256": "bb92c6ac31c92f4f553bffd6bf093db02c858c23e111b0b4df9bafa3fdbe00d1",
+  "roots": [
+    "# Subject: CN=DigiCert Global Root G2 O=DigiCert Inc OU=www.digicert.com",
+    "# Subject: CN=DigiCert Global Root G3 O=DigiCert Inc OU=www.digicert.com",
+    "# Subject: CN=USERTrust RSA Certification Authority O=The USERTRUST Network",
+    "# Subject: CN=USERTrust ECC Certification Authority O=The USERTRUST Network",
+    "# Subject: CN=ISRG Root X1 O=Internet Security Research Group",
+    "# Subject: CN=ISRG Root X2 O=Internet Security Research Group",
+    "# Subject: CN=Sectigo Public Server Authentication Root E46 O=Sectigo Limited",
+    "# Subject: CN=Sectigo Public Server Authentication Root R46 O=Sectigo Limited"
+  ],
+  "selected_sha256": "9c414c588901f8e1e3af129c05179eab3da8cf6178b23b143f4277042b8955ca"
+}

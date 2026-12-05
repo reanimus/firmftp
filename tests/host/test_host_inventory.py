@@ -40,7 +40,7 @@ class HostInventoryTests(unittest.TestCase):
                        'test-log-native-short-enums', 'test-log-native-debug'):
             self.assertEqual(targets[target]['runs'], [[]])
         helpers = {entry['target'] for entry in entries if entry['python_driven']}
-        self.assertEqual(helpers, {'ftp-posix', 'stream-adapter'})
+        self.assertEqual(helpers, {'ftp-posix', 'stream-adapter', 'https-transport'})
 
     def test_new_and_unclassified_sources_fail(self):
         for name, message in (('nested/test_forgotten.c', 'Unbuilt C tests'),
@@ -103,6 +103,7 @@ class HostInventoryTests(unittest.TestCase):
                  patch.dict(os.environ, {'HOST_CC': 'cc'}), \
                  patch('dependencies.prepare') as prepare, \
                  patch('profile_header.generate') as generate, \
+                 patch('update_ca.generate'), \
                  patch.object(runner.subprocess, 'run', side_effect=subprocess_effect) as run, \
                  patch.object(runner, 'source_identity', return_value=('test-digest', [])), \
                  contextlib.redirect_stdout(io.StringIO()) as output:

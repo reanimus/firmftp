@@ -65,8 +65,13 @@ jobs:
           mkdir -p build/release-assets
           cp build/release/firmftp.firm "build/release-assets/firmftp-${RELEASE_TAG}.firm"
           cp dist/firmftp-debug-*.zip dist/firmftp-release-*.zip build/release-assets/
+          # Prereleases remain manual downloads; latest/download resolves stable releases.
+          if [[ "$RELEASE_TAG" != *-* ]]; then
+            python3 tools/update_manifest.py --tag "$RELEASE_TAG" --output build/release-assets/update.json
+          fi
           cd build/release-assets
-          sha256sum -- *.firm *.zip > SHA256SUMS
+          shopt -s nullglob
+          sha256sum -- *.firm *.zip *.json > SHA256SUMS
       - name: Retain verified release assets
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -103,6 +108,7 @@ jobs:
           if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
           # Upload everything while still a draft. Do not replace an existing
           # release or clobber assets when rerunning an already published tag.
+          shopt -s nullglob
           gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes \
-            --title "firmftp $RELEASE_TAG" "${flags[@]}" -- *.firm *.zip SHA256SUMS
+            --title "firmftp $RELEASE_TAG" "${flags[@]}" -- *.firm *.zip *.json SHA256SUMS
           gh release edit "$RELEASE_TAG" --draft=false

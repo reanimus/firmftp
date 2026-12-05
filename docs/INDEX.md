@@ -14,6 +14,7 @@
 | [Saved system networks](SYSTEM-NETWORKS.md) | Read-only NAND configuration and selection |
 | [Firmware loading](FIRMWARE.md) | NAND loading and optional SD overrides |
 | [Build and testing](TESTING.md) | Reproducible builds, deployment and test procedures |
+| [Software updates](UPDATES.md) | Manual release checks, HTTPS trust, loader path and checked replacement |
 | [Cryptography](CRYPTO.md) | PSA provider, entropy, CPU/key ownership and reproducible glue |
 | [Dependencies](DEPENDENCIES.md) | Pinned sources, local patches and offline preparation |
 | [Dependency assessment](DEPENDENCY-ASSESSMENT.md) | Enabled-code advisory assessment and upgrade priorities |

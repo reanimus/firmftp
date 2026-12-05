@@ -8,6 +8,7 @@ static void *test_history_malloc(size_t size);
 #include "../../source/arm11/log_native.c"
 #undef malloc
 #include "ftp.h"
+#include "update_native.h"
 
 static uint32_t clock_ms;
 static bool pending;
@@ -125,6 +126,16 @@ bool PXI_beginCmd(u32 cmd, const u32 *args, u32 words) {
     assert(!(args[0] & 31) && !(args[2] & 31));
     return true;
   }
+  if (cmd == IPC_CMD9_UPDATE_PATH) {
+    assert(words == 2 && args[1] == UPDATE_PATH_MAX && !(args[0] & 31));
+    return true;
+  }
+  if (cmd == IPC_CMD9_UPDATE_INSTALL) {
+    assert(words == 6 && args[1] == sizeof(UpdateManifest) && args[3] == 512 &&
+           args[5] == 32);
+    assert(!(args[0] & 31) && !(args[2] & 31) && !(args[4] & 31));
+    return true;
+  }
   log_owner = cmd != IPC_CMD9_FSTAT;
   if (log_owner) {
     // Independent literal wire checks: do not decode with the production
@@ -186,7 +197,8 @@ bool PXI_pollCmd(u32 *result) {
                        ? RES_FR_NO_FILE
                        : 0)
                 : RES_FR_NO_FILE;
-  if (command == IPC_CMD9_SETTINGS_SAVE) {
+  if (command == IPC_CMD9_SETTINGS_SAVE || command == IPC_CMD9_UPDATE_PATH ||
+      command == IPC_CMD9_UPDATE_INSTALL) {
     *result = 0;
   }
   if (command == failed_command) {
@@ -534,6 +546,34 @@ int main(void) {
   assert(settings_result_native(&saved_result) &&
          saved_result == RES_FR_LOCKED);
   failed_command = 0;
+  // The updater borrows the existing settings owner. Completions must reach
+  // the correct caller, and shutdown drains accepted install buffers.
+  log_native_pause();
+  log_native_resume();
+  assert(update_path_submit_native());
+  assert(update_busy_native() && log_native_storage_busy());
+  assert(!settings_submit_native(&settings_values));
+  assert(!update_path_submit_native());
+  log_native_poll();
+  assert(!settings_result_native(&saved_result));
+  assert(!settings_submit_native(&settings_values));
+  assert(update_result_native(&saved_result) && !saved_result);
+  assert(!update_result_native(&saved_result));
+  log_native_pause();
+  log_native_resume();
+  alignas(32) uint8_t update_image[512] = {0};
+  UpdateManifest update_manifest = {.size = sizeof(update_image)};
+  assert(update_submit_native(
+      update_image, sizeof(update_image), &update_manifest));
+  assert(!update_path_submit_native());
+  defer_completion = true;
+  log_native_poll();
+  assert(update_busy_native());
+  log_native_pause();
+  assert(!update_busy_native());
+  assert(!settings_result_native(&saved_result));
+  assert(update_result_native(&saved_result) && !saved_result);
+  log_native_resume();
   log_native_flush(true);
   assert(file->finished && !file->failed && !pending &&
          checks > LOG_FILE_MAX_COUNT);

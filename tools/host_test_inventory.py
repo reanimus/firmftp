@@ -7,6 +7,7 @@ from pathlib import Path
 
 # These executables are driven by Python protocol tests, not invoked bare.
 PYTHON_HELPERS = {
+    'tests/host/https_transport.c': 'https-transport',
     'tests/host/ftp_posix.c': 'ftp-posix',
     'tests/host/stream_adapter.c': 'stream-adapter',
 }

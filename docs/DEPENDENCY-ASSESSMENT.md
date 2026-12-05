@@ -71,7 +71,7 @@ isolated upstream graph; see the comparison below.
 ### Crypto feature selection and timing
 
 [TF-PSA-Crypto configuration](CRYPTO.md) enables PSA hashing/AES and the required
-RNG infrastructure, with no TLS, X.509, persistent keys, PKCS private-key parsing,
+RNG infrastructure. That original migration had no TLS, X.509, persistent keys, PKCS private-key parsing,
 elliptic curves or post-quantum algorithms. Both CPUs now initialize a generator;
 ARM9 uses HMAC_DRBG with SHA-256. PSA advisory applicability must be reviewed
 against this new configuration, not inferred from the old direct-primitive build.
@@ -311,3 +311,10 @@ suite. Build both native variants and inspect map/layout changes. Request only
 the hardware smoke relevant to changed behavior after packaging; this assessment
 does not authorize relabeling existing bundles or infer a hardware pass for new
 dependencies.
+
+## Manual updater extension
+
+Mbed TLS 4.3.0 and expanded ARM11 PSA primitives now support verified HTTPS;
+the earlier primitive-only advisory scope does not cover this added surface.
+See [updates](UPDATES.md) and [cryptography](CRYPTO.md) for enabled features,
+resource bounds and current validation. ARM9 retains its hash-only configuration.

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app_ui_internal.h"
 #include "ftp_memory.h"
+#include "release_version.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -18,6 +19,9 @@ static void erase_secret(void) {
   }
 }
 void ui_close_dialog(void) {
+  if (ui.dialog == DIALOG_UPDATE) {
+    ui.action = APP_UI_CANCEL_UPDATE;
+  }
   if (ui.overlay) {
     lv_obj_delete(ui.overlay);
   }
@@ -91,8 +95,9 @@ static void open_dialog(UiDialog dialog) {
   lv_obj_set_style_bg_color(ui.overlay, lv_color_hex(0x254457), 0);
   lv_obj_set_style_bg_opa(ui.overlay, LV_OPA_40, 0);
   lv_obj_t *card = ui_area(ui.overlay, 8, 8, 304, 224, true);
-  const char *title =
-      dialog == DIALOG_SERVER ? "Server details" : "Login details";
+  const char *title = dialog == DIALOG_UPDATE   ? "Software update"
+                      : dialog == DIALOG_SERVER ? "Server details"
+                                                : "Login details";
   ui_label(card, 12, 10, 280, &lv_font_montserrat_20, title, false);
   ui.dialog_viewport = ui_area(card, 12, 44, 280, 116, false);
   lv_obj_set_scrollable(ui.dialog_viewport, true);
@@ -115,17 +120,23 @@ static void open_dialog(UiDialog dialog) {
   ui.dialog_body =
       ui_label(ui.dialog_viewport, 0, 0, 268, &lv_font_montserrat_14, "", true);
   lv_obj_set_style_text_line_space(ui.dialog_body, 4, 0);
-  ui.dialog_buttons[0] = ui_button(card,
-                                   "Close",
-                                   8,
-                                   184,
-                                   dialog == DIALOG_LOGIN ? 134 : 288,
-                                   32,
-                                   CLOSE_DIALOG);
+  ui.dialog_buttons[0] =
+      ui_button(card,
+                "Close",
+                8,
+                184,
+                (dialog == DIALOG_LOGIN || dialog == DIALOG_UPDATE) ? 134 : 288,
+                32,
+                CLOSE_DIALOG);
   ui.dialog_count = 1;
   if (dialog == DIALOG_LOGIN) {
     ui.dialog_buttons[1] =
         ui_button(card, "Show password", 150, 184, 146, 32, APP_UI_REVEAL);
+    ui.dialog_count = 2;
+  }
+  if (dialog == DIALOG_UPDATE) {
+    ui.dialog_buttons[1] =
+        ui_button(card, "Check again", 150, 184, 146, 32, UPDATE_ACTION);
     ui.dialog_count = 2;
   }
   present_dialog();
@@ -138,7 +149,21 @@ static void present_dialog(void) {
     return;
   }
   static FTP_WORK char details[1200];
-  if (ui.dialog == DIALOG_LOGIN) {
+  if (ui.dialog == DIALOG_UPDATE) {
+    snprintf(details,
+             sizeof(details),
+             "Running %s\n\n%s\n\n%s%s",
+             FIRMFTP_VERSION,
+             ui.snapshot.update_status,
+             ui.snapshot.update_path[0] ? "Replace: " : "",
+             ui.snapshot.update_path);
+    ui_button_text(ui.dialog_buttons[1],
+                   ui.snapshot.update_install_available ? "Install update"
+                                                        : "Check again");
+    ui_enabled(ui.dialog_buttons[1],
+               ui.snapshot.update_install_available ||
+                   ui.snapshot.update_check_available);
+  } else if (ui.dialog == DIALOG_LOGIN) {
     snprintf(details,
              sizeof(details),
              "Username: %s",
@@ -206,16 +231,24 @@ static void build_page(void) {
   } else if (ui.page == PAGE_SETTINGS) {
     ui_settings_build();
   } else {
-    lv_obj_t *card = ui_area(ui.content, 8, 4, 304, 56, true);
-    ui.status = ui_label(card, 12, 8, 280, &lv_font_montserrat_16, "", false);
+    lv_obj_t *card = ui_area(ui.content, 8, 4, 304, 40, true);
+    ui.status = ui_label(card, 12, 4, 280, &lv_font_montserrat_14, "", false);
     ui.permissions =
-        ui_label(card, 12, 30, 280, &lv_font_montserrat_14, "", false);
-    ui_page_button("Server details", 8, 70, OPEN_SERVER);
-    ui_page_button("Diagnostics", 164, 70, APP_UI_DIAGNOSTICS);
-    ui_page_button("Power off", 164, 114, APP_UI_SHUTDOWN);
-    ui_page_button("Sync time", 8, 114, APP_UI_SYNC_TIME);
+        ui_label(card, 12, 22, 280, &lv_font_montserrat_10, "", false);
+    ui_page_button("Server details", 8, 48, OPEN_SERVER);
+    ui_page_button("Diagnostics", 164, 48, APP_UI_DIAGNOSTICS);
+    ui_page_button("Power off", 164, 126, APP_UI_SHUTDOWN);
+    ui_page_button("Sync time", 8, 87, APP_UI_SYNC_TIME);
+    ui_page_button("Check for updates", 164, 87, OPEN_UPDATE);
+    ui_label(ui.content,
+             12,
+             134,
+             144,
+             &lv_font_montserrat_14,
+             "Version " FIRMFTP_VERSION,
+             false);
     ui.time_sync_status =
-        ui_label(ui.content, 12, 158, 296, &lv_font_montserrat_10, "", false);
+        ui_label(ui.content, 12, 160, 296, &lv_font_montserrat_10, "", false);
     lv_obj_set_style_text_color(ui.buttons[2], lv_color_hex(0x9c4545), 0);
   }
   present_page();
@@ -292,6 +325,12 @@ void ui_clicked(lv_event_t *event) {
     ui_close_dialog();
   } else if (action >= EDIT_USERNAME && action <= EDIT_PASSIVE_LAST) {
     ui_keyboard_open(action);
+  } else if (action == OPEN_UPDATE) {
+    open_dialog(DIALOG_UPDATE);
+    ui.action = APP_UI_CHECK_UPDATE;
+  } else if (action == UPDATE_ACTION) {
+    ui.action = ui.snapshot.update_install_available ? APP_UI_INSTALL_UPDATE
+                                                     : APP_UI_CHECK_UPDATE;
   } else if (action == OPEN_LOGIN) {
     open_dialog(DIALOG_LOGIN);
   } else if (action == OPEN_SERVER) {
@@ -365,6 +404,9 @@ static void present_page(void) {
     ui_settings_refresh();
   } else {
     ui_enabled(ui.buttons[3], ui.snapshot.time_sync_available);
+    ui_enabled(ui.buttons[4],
+               ui.snapshot.update_check_available ||
+                   ui.snapshot.update_install_available);
     ui_set_text(ui.time_sync_status,
                 ui.snapshot.time_sync_status[0] ? ui.snapshot.time_sync_status
                                                 : "Sync UTC clock using NIST");

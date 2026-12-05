@@ -32,6 +32,7 @@
 #include "saved_networks.h"
 #include "clock_native.h"
 #include "net_time.h"
+#include "app_update.h"
 #include "recovery.h"
 #include "service_log.h"
 #include "build_id.h"
@@ -270,6 +271,22 @@ static void ui_update(void) {
   ui_snapshot.ready = ftp->running && !exit_requested && !failed;
   ui_snapshot.time_sync_available =
       ui_snapshot.ready && net_time_available(ui_milliseconds());
+  const AppUpdateResult *update = app_update_result();
+  ui_snapshot.update_check_available = ui_snapshot.ready && update->can_check;
+  ui_snapshot.update_install_available =
+      ui_snapshot.ready && update->can_install;
+  snprintf(ui_snapshot.update_status,
+           sizeof(ui_snapshot.update_status),
+           "%s",
+           update->message);
+  snprintf(ui_snapshot.update_version,
+           sizeof(ui_snapshot.update_version),
+           "%s",
+           update->version);
+  snprintf(ui_snapshot.update_path,
+           sizeof(ui_snapshot.update_path),
+           "%s",
+           update->path);
   const NetTimeResult *time_result = net_time_result();
   snprintf(ui_snapshot.time_sync_status,
            sizeof(ui_snapshot.time_sync_status),
@@ -647,6 +664,36 @@ static void time_controls(AppUiAction action) {
   }
 }
 
+static void update_controls(AppUiAction action) {
+  static AppUpdateState reported;
+  if (action == APP_UI_CHECK_UPDATE) {
+    app_update_check();
+  }
+  if (action == APP_UI_INSTALL_UPDATE) {
+    app_update_install();
+  }
+  if (action == APP_UI_CANCEL_UPDATE) {
+    app_update_cancel();
+  }
+  int64_t utc = 0;
+  (void)clock_native_utc(&utc);
+  app_update_poll(ui_milliseconds(),
+                  ftp_server_result()->running && net_ip_result()->ready,
+                  exit_requested,
+                  utc);
+  const AppUpdateResult *update = app_update_result();
+  if (update->state != reported) {
+    if (update->state != UPDATE_IDLE && update->state != UPDATE_WAIT_STORAGE) {
+      event_log(&runtime_log,
+                update->state == UPDATE_FAILED ? LOG_WARN : LOG_INFO,
+                "update",
+                "%s",
+                update->message);
+    }
+    reported = update->state;
+  }
+}
+
 static bool pump(void) {
   uint32_t now = platform_ticks();
   elapsed_ticks += (uint32_t)(now - last_ticks);
@@ -679,6 +726,7 @@ static bool pump(void) {
   log_native_poll();
   settings_controls(ui_action);
   time_controls(ui_action);
+  update_controls(ui_action);
   log_discovery();
   poll_log_controls(keys,
                     ui_action == APP_UI_DIAGNOSTICS,

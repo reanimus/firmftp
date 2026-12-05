@@ -1170,3 +1170,24 @@ bool app_ui_take_settings(SettingsValues *values) {
   edited_settings_ready = false;
   return true;
 }
+
+// Updater storage is a separate explicit local action; this lifecycle harness
+// never authorizes an installation. Its transaction tests exercise the owner.
+bool update_submit_native(const void *image,
+                          size_t size,
+                          const UpdateManifest *manifest) {
+  (void)image;
+  (void)size;
+  (void)manifest;
+  return false;
+}
+bool update_path_submit_native(void) {
+  return false;
+}
+const char *update_path_native(void) {
+  return "";
+}
+bool update_result_native(uint32_t *result) {
+  (void)result;
+  return false;
+}

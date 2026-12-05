@@ -19,3 +19,6 @@
 [submodule "upstream/lvgl"]
 	path = upstream/lvgl
 	url = https://github.com/lvgl/lvgl.git
+[submodule "upstream/mbedtls"]
+	path = upstream/mbedtls
+	url = https://github.com/Mbed-TLS/mbedtls.git

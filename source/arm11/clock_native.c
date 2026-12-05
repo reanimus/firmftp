@@ -13,9 +13,9 @@
 // after invalidating. Never share the line with ARM9-owned data.
 static FTP_WORK alignas(32) uint32_t fat_clock[8];
 static int offset;
-static const TimeZone *timezone;
+static const TimeZone *selected_timezone;
 void clock_native_timezone(const TimeZone *zone) {
-  timezone = zone;
+  selected_timezone = zone;
 }
 static int64_t cached_utc;
 static bool valid_utc;
@@ -39,7 +39,8 @@ void clock_native_poll(uint32_t now) {
   RtcTimeDate rtc;
   valid_utc = MCU_getRtcTimeDate(&rtc) &&
               ftp_rtc_utc((const uint8_t *)&rtc, 0, &cached_utc);
-  fat_clock[0] = valid_utc ? ftp_zone_utc_fat(cached_utc, offset, timezone) : 0;
+  fat_clock[0] =
+      valid_utc ? ftp_zone_utc_fat(cached_utc, offset, selected_timezone) : 0;
   cleanDCacheRange(fat_clock, sizeof(fat_clock));
 }
 

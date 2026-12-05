@@ -1,0 +1,10 @@
+--- a/source/arm9/start.s
++++ b/source/arm9/start.s
+@@ -30,6 +30,7 @@
+ 
+ BEGIN_ASM_FUNC _start no_section
+ 	msr cpsr_cxsf, #PSR_INT_OFF | PSR_SVC_MODE
++	bl firmftp_capture_boot_path  @ Copy loader argv before TCM/runtime reuse.
+ 
+ 	@ Control register:
+ 	@ [19] ITCM load mode         : disabled

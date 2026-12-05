@@ -92,6 +92,7 @@ void ui_page_button(const char *text, int x, int y, unsigned action) {
                                             148,
                                             ui.page == PAGE_CONNECT    ? 34
                                             : ui.page == PAGE_SETTINGS ? 30
+                                            : ui.page == PAGE_SERVER   ? 32
                                                                        : 40,
                                             action);
 }

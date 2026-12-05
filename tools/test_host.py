@@ -24,13 +24,13 @@ def host_commands(cc, out):
     c11_flags = [*shared_flags, '-std=c11']
     c2x_flags = [*shared_flags, '-std=c2x']
     crypto_root = Path('libraries/tf-psa-crypto')
-    crypto_flags = ['-Ilibraries/tf-psa-generated',
+    crypto_flags = ['-Ilibraries/tf-psa-generated', '-Ilibraries/mbedtls-generated', '-Ilibraries/mbedtls/include', '-Ilibraries/mbedtls/library', '-DMBEDTLS_CONFIG_FILE="update_tls_config.h"',
                     *['-I' + str(crypto_root / folder) for folder in
                       ('include', 'core', 'dispatch', 'extras', 'platform',
                        'utilities', 'drivers/builtin/src', 'drivers/builtin/include',
                        'drivers/pqcp/include')],
                     '-DTF_PSA_CRYPTO_CONFIG_FILE="wifi_crypto_config.h"']
-    digest_sources = ['source/digest.c', 'source/crypto_entropy.c',
+    digest_sources = ['source/digest.c', 'source/update_clock.c', 'source/crypto_entropy.c',
                       'tests/host/crypto_platform.c',
                       *[str(p) for p in sorted(crypto_root.rglob('*.c'))],
                       'libraries/tf-psa-generated/psa_crypto_driver_wrappers_no_static.c']
@@ -81,6 +81,8 @@ def host_commands(cc, out):
     commands.append([*native_flags,'-D__ARM9__','tests/host/test_settings_store.c',
                     'source/settings.c','source/arm9/settings_store.c','-o',str(out/'test-settings-store')])
     commands.append([str(out/'test-settings-store')])
+    commands.append([*native_flags,'-Itests/host','-D__ARM9__',*digest_sources,'source/update.c','source/arm9/update_store.c','tests/host/test_update_store.c','-o',str(out/'test-update-store')])
+    commands.append([str(out/'test-update-store')])
     commands.append([*native_flags, '-D__ARM9__', '-Wno-int-to-pointer-cast',
                     'tests/host/test_nwm_dispatch.c', 'source/nwm.c', 'source/nwm_keys.c',
                     *digest_sources,
@@ -124,13 +126,22 @@ def host_commands(cc, out):
     security += [str(p) for folder in ("source/wpa_upstream","source/wpa_port") for p in sorted((ROOT/folder).glob("*.c"))]
     security += digest_sources
     ftp=[str(p) for p in sorted((ROOT/"source/ftp").glob("*.c"))]
-    network=[*ftp,*[str(p) for p in sorted((ROOT/'source/network').glob('*.c'))],
+    network=[*ftp, "source/update_http.c", "source/update_ca.c",
+             *[str(p) for p in sorted((ROOT/"libraries/mbedtls/library").glob("*.c"))],*[str(p) for p in sorted((ROOT/'source/network').glob('*.c'))],
              *[str(p) for p in sorted((ROOT/'libraries/lwip/src/core').glob('*.c'))],
              *[str(p) for p in sorted((ROOT/'libraries/lwip/src/core/ipv4').glob('*.c'))],
              *[str(p) for p in sorted((ROOT/'libraries/lwip/src/apps/mdns').glob('*.c'))],
              'libraries/lwip/src/apps/sntp/sntp.c', 'libraries/lwip/src/netif/ethernet.c','tests/host/lwip_platform.c']
     common=[*c11_flags,"-Iinclude","-Itests/host","-Ibuild/generated",
             *crypto_flags,"-Ilibraries/lwip/src/include","-Ilibraries/wpa_supplicant/src","-Ilibraries/wpa_supplicant/src/utils", "-Wno-unused-parameter"]
+    commands.append([*common,*digest_sources,'source/update.c','source/update_http.c','tests/host/test_update.c','-o',str(out/'test-update')])
+    commands.append([str(out/'test-update')])
+    commands.append([*common,*digest_sources,'source/update.c','source/arm11/app_update.c','tests/host/test_app_update.c','-o',str(out/'test-app-update')])
+    commands.append([str(out/'test-app-update')])
+    commands.append([*common,'-D_POSIX_C_SOURCE=200809L',*digest_sources,
+                     *[str(p) for p in sorted((ROOT/'libraries/mbedtls/library').glob('*.c'))],
+                     'source/network/net_https.c','source/update_http.c','tests/host/https_transport.c',
+                     '-o',str(out/'https-transport')])
     for layer, sources in (
         ('ftp_time',['source/ftp/ftp_time.c']),
         ('timezone',['source/ftp/ftp_time.c']),
@@ -177,7 +188,7 @@ def host_commands(cc, out):
         *security, *network, "source/firmftp_config.c", "source/nwm_keys.c",
         "source/event_log.c", "source/service_log.c", "source/sdio/sdio.c", "source/brightness.c", "source/settings.c",
         "source/arm11/app_diagnostics.c", "source/arm11/app_lifecycle.c",
-        "source/arm11/app_network.c", "source/arm11/app_radio.c",
+        "source/arm11/app_network.c", "source/arm11/app_radio.c", "source/arm11/app_update.c", "source/update.c",
         *[str(p) for p in sorted(Path("source/radio").glob("*.c"))],
         *[str(p) for p in sorted(Path("source/security").glob("*.c"))],
     ]))
@@ -282,6 +293,8 @@ def main(argv=None):
     prepare_timezone(fetch=True)
     from dependencies import prepare
     prepare(ROOT)
+    from update_ca import generate as generate_update_ca
+    generate_update_ca(ROOT)
     from profile_header import generate
     generate(ROOT / 'config/firmware-profiles.json',
              ROOT / 'build/generated/firmware_profile.h')

@@ -21,6 +21,12 @@ behavior are not separately hardware-confirmed.
 Missing-INI startup with public defaults, first-save creation and reboot
 persistence are HARDWARE_PASS based on operator confirmation. Version-tag
 releases publish only after formatting, host tests and both native builds pass.
+Manual update checking and confirmed replacement of the loader-provided SD payload
+are implemented. The operator reports the release update-check retry working
+correctly after moving HTTPS scratch into its heap owner (HARDWARE_PASS for that
+manual check). Loader-path confirmation and actual installation/relaunch remain
+HARDWARE_PENDING; cold-launch and shutdown details were not separately reported.
+See [updates](UPDATES.md) for the validation and publication boundary.
 Published assets are available from [GitHub Releases](https://github.com/reanimus/firmftp/releases).
 
 - [Support and limitations](RELEASE.md): tested configurations and coverage gaps.

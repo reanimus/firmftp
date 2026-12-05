@@ -65,7 +65,8 @@ sections. `arm11.bin`, `arm11.dsp.bin` and `arm11.fcram.bin` are separate load i
 not a flattened binary across the address gaps. Verification checks read-only
 DSP UI code, non-executable constants, the final DSP/AXI reserved pages, and both
 disjoint FCRAM NOLOAD arenas. Current builds require the 125 MiB unified heap;
-the fourth section contains embedded timezone and font data. Older two/three-section
+the fourth section contains embedded timezone/font data, protocol strings and
+public TLS constants. Older two/three-section
 bundles and earlier heap layouts remain valid for rollback.
 
 After both builds, `python3 tools/memory_report.py` prints regional used/free
@@ -294,3 +295,18 @@ SHA-256 hashes, and compiles the host `zic` tool with `make` and a C compiler.
 builds verify and reuse it offline. The source database is not checked into Git.
 The FIRM embeds deduplicated zoneinfo; deployment needs no separate timezone
 files. Native layout checks cover the fourth load section and reduced heap. See [timezone data](TIMEZONES.md).
+
+## Manual updater checks
+
+Host tests cover version/manifest/FIRM validation, fragmented HTTP, verified TLS
+and certificate failures, explicit consent, cancellation, IPC bounds and
+per-step native storage failures. The TLS test helper uses loopback sockets and
+OpenSSL-generated test certificates; it does not contact release servers.
+
+For hardware, use the exact active `TEST_REQUEST.md`. First check cold startup,
+normal FTP service and the update dialog/loader path without installing. A real
+replacement test requires a published newer stable release with a matching
+manifest and a separately retained known-good payload for rollback. Do not
+modify published manifests or version labels to simulate success. Verify the
+updated file over FTP and cold-launch it, then confirm its displayed version.
+The original filename intentionally remains unchanged. See [updates](UPDATES.md).

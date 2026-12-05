@@ -103,6 +103,8 @@ def build(mode):
     generated = ROOT/"build/generated"
     generated.mkdir(parents=True, exist_ok=True)
     (generated/"build_id.h").write_text('#define FIRMFTP_BUILD_ID "'+build_id+'"\n#define FIRMFTP_SOURCE_SHORT "'+digest[:12]+'"\n')
+    from update_ca import generate as generate_update_ca
+    generate_update_ca(ROOT)
     from profile_header import generate
     generate(ROOT/'config/firmware-profiles.json',generated/'firmware_profile.h')
     for cpu in ("arm9", "arm11"):

@@ -15,7 +15,8 @@ by model, security mode and build; see [support and limits](docs/RELEASE.md).
 - Independently filtered display and optional bounded rotating SD logs.
 
 This is a trusted-LAN tool: FTP passwords and data travel unencrypted. It never
-installs firmware, writes NAND, replaces `boot.firm`, or changes the bootloader.
+writes NAND or changes the bootloader. Manual software updates replace only the
+verified SD payload from which firmftp was launched.
 Uploads stage new contents before publication by default; optional direct mode
 writes the destination in place and retains interrupted data for resume. Open objects are locked;
 removing a directory requires it to be empty. The focused file-management check passed on the documented console.
@@ -98,6 +99,9 @@ completion and cancellation.
 | Left / Right, with log focus | Page backward / return to live log |
 
 Diagnostics is available on the Server tab, with a five-second cooldown.
+**Check for updates** checks stable GitHub releases on request and asks before
+installing into the loader-provided SD path. Nothing checks or updates
+automatically. See [software updates](docs/UPDATES.md) for requirements and recovery.
 Power off (or START) safely closes the service and shuts down; there is no
 separate Stop action.
 

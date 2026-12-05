@@ -566,3 +566,17 @@ are logged. NTP never changes monotonic log timestamps.
 | Level | Component | Message / trigger |
 | --- | --- | --- |
 | INFO | `config` | `No settings file; using defaults` after startup uses the absent-file defaults. No credentials are logged. |
+
+## Manual software updates
+
+Source `update`; only state changes are emitted, with existing sink filters.
+
+| Level | Messages |
+| --- | --- |
+| INFO | `Checking for updates...`; `You have the latest version.`; `Version %s is available. Install this update?`; `Version %s is available. Loader SD path unavailable; install manually.`; `Downloading %s...`; `Installing update. Keep power connected.`; `Update installed. Power off, then launch firmftp again.`; `Update check cancelled`; `Update cancelled` |
+| WARN | `Could not install (storage %lu). Keep any .update-tmp/.update-bak files for recovery.`; `Could not start HTTPS; sync the clock and retry`; `Storage is busy; try again when transfers finish`; `Could not start update download`; `Storage is busy; finish transfers and retry`; `Invalid update manifest`; `Downloaded FIRM failed verification` |
+| WARN | HTTPS failures: `Update connection failed`; `Update request timed out`; `HTTPS verification failed; check clock`; `Update request failed`; `Update download was interrupted`; `No update manifest published yet`; `Invalid update server response`; `Too many update redirects`; `Update redirect refused` |
+
+`Verified update; waiting for storage...` is UI-only. HTTPS startup/allocation
+failures are summarized by the controller's start-failure messages. No redirect
+query tokens, certificates, payload bytes or credentials enter these logs.

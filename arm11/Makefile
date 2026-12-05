@@ -19,10 +19,10 @@ include $(TOPDIR)/../libraries/libn3ds/libn3ds11.mk
 #---------------------------------------------------------------------------------
 #TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
-SOURCES		+=	../source ../source/arm11 ../source/ui ../source/sdio ../source/radio ../source/security ../source/network ../source/ftp ../source/wpa_upstream ../source/wpa_port ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-generated ../libraries/lwip/src/core ../libraries/lwip/src/core/ipv4 ../libraries/lwip/src/netif ../libraries/lwip/src/apps/mdns ../libraries/lwip/src/apps/sntp
+SOURCES		+=	../source ../source/arm11 ../source/ui ../source/sdio ../source/radio ../source/security ../source/network ../libraries/mbedtls/library ../source/ftp ../source/wpa_upstream ../source/wpa_port ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-generated ../libraries/lwip/src/core ../libraries/lwip/src/core/ipv4 ../libraries/lwip/src/netif ../libraries/lwip/src/apps/mdns ../libraries/lwip/src/apps/sntp
 DATA		:=
-INCLUDES	+=	../libraries/lvgl ../libraries/lvgl/include 	../include ../libraries ../build/generated ../libraries/tf-psa-generated ../libraries/tf-psa-crypto/include ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/dispatch ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/drivers/builtin/include ../libraries/tf-psa-crypto/drivers/pqcp/include ../libraries/lwip/src/include ../libraries/wpa_supplicant/src ../libraries/wpa_supplicant/src/utils
-DEFINES		:=	-D__ARM11__ -D__3DS__ -DLV_CONF_INCLUDE_SIMPLE -DTF_PSA_CRYPTO_CONFIG_FILE=\"wifi_crypto_config.h\"
+INCLUDES	+=	../libraries/mbedtls-generated ../libraries/mbedtls/include ../libraries/mbedtls/library 	../libraries/lvgl ../libraries/lvgl/include 	../include ../libraries ../build/generated ../libraries/tf-psa-generated ../libraries/tf-psa-crypto/include ../libraries/tf-psa-crypto/core ../libraries/tf-psa-crypto/dispatch ../libraries/tf-psa-crypto/extras ../libraries/tf-psa-crypto/platform ../libraries/tf-psa-crypto/utilities ../libraries/tf-psa-crypto/drivers/builtin/src ../libraries/tf-psa-crypto/drivers/builtin/include ../libraries/tf-psa-crypto/drivers/pqcp/include ../libraries/lwip/src/include ../libraries/wpa_supplicant/src ../libraries/wpa_supplicant/src/utils
+DEFINES		:=	-DMBEDTLS_CONFIG_FILE=\"update_tls_config.h\" -D__ARM11__ -D__3DS__ -DLV_CONF_INCLUDE_SIMPLE -DTF_PSA_CRYPTO_CONFIG_FILE=\"wifi_crypto_config.h\"
 ASSETS		:=
 
 ifneq ($(strip $(NO_DEBUG)),)
@@ -161,6 +161,15 @@ $(OUTPUT)11.fcram.bin : $(OUTPUT)11.elf
 $(OFILES_SOURCES) : $(HFILES)
 
 include ../lvgl.mk
+
+# Retain section-selection identity under release LTO. These objects share the
+# existing executable DSP / non-executable FCRAM mappings; do not inline them
+# back into AXI or collect their constant tables into a different load section.
+$(filter ssl_%.o x509%.o pk%.o bignum%.o ecp%.o rsa%.o psa_crypto.o net_https.o update.o update_http.o app_update.o update_ca.o aes.o,$(OFILES_SOURCES)): CFLAGS += -fno-lto
+
+# TLS calls are nested under the network/application poll chain. Keep the
+# adapter's own frames small in both modes; large scratch belongs to its heap.
+net_https.o: CFLAGS += -Wframe-larger-than=512 -Werror -fstack-usage
 
 $(OUTPUT)11.elf	:	$(OFILES) libfirmftp_lvgl.a
 

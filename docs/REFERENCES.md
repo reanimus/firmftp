@@ -23,6 +23,8 @@ platform patch leaves a forwarding entry point in that donor file.
 | android3ds_reference | [3227b806deb5](https://github.com/Octoblimp/Android-Eclair-3DS/tree/3227b806deb5bd1a3ba1a03fb4fc94a5bab23162) | Repository Apache-2.0; referenced Linux portions GPL-2.0; no Linux source imported |
 | linux_cis_reference | [7071ec29fd3e](https://github.com/torvalds/linux/tree/7071ec29fd3ebd55d00a70cb6482e98d4702c5f2) | GPL-2.0-or-later; no code copied or linked |
 | tf_psa_crypto | [1161f3fc92b0](https://github.com/Mbed-TLS/TF-PSA-Crypto/tree/1161f3fc92b07e4d9f88a80ea735891de20308a7) (1.3.0) | Apache-2.0 choice; licenses/tf-psa-crypto.txt; original notices retained |
+| Mbed TLS | [eafb4a72592a](https://github.com/Mbed-TLS/mbedtls/tree/eafb4a72592addfd5ba1326caad2f3e9adef49ad) (4.3.0) | Apache-2.0 choice; upstream LICENSE and notices retained |
+| Updater public roots | [Certifi bf6a4859116b](https://github.com/certifi/python-certifi/tree/bf6a4859116b0cba96673893e394298bbe529b1f) | Mozilla CA data, MPL-2.0; licenses/update-ca.txt |
 | hostap_reference | [d945ddd36808](https://git.w1.fi/cgit/hostap) | BSD-3-Clause reference; no source copied or linked |
 | godmode9_reference | [f3b9ec7a50b8](https://github.com/d0k3/GodMode9/tree/f3b9ec7a50b8c8459f62b87bfd7b7214b6f6bda2) | GPL-3.0; adapted AES register sequence, licenses/godmode9.txt |
 | lwip | [a33328d0ee94](https://github.com/lwip-tcpip/lwip/tree/a33328d0ee94ad4d4656dcf80cc60b83cba941e2) | BSD-3-Clause; licenses/lwip.txt |
@@ -182,3 +184,14 @@ Detailed pinned links and uncertainties are in [SYSTEM-NETWORKS](SYSTEM-NETWORKS
   [`doLaunchFirm`](https://github.com/LumaTeam/Luma3DS/blob/b3282131c4c091cfa9a57d59c1b6fc67f08a3a3f/arm9/source/chainloader.c#L56)
   copies all four sections before handing off. The database region ends below
   Luma's upper-FCRAM chainloader area. No Luma code is incorporated.
+
+## Updater boot and transport references
+
+The bounded ARM9 argument capture follows Luma3DS 13.4
+[`chainloader.c`](https://github.com/LumaTeam/Luma3DS/blob/b3282131c4c091cfa9a57d59c1b6fc67f08a3a3f/arm9/source/chainloader.c)
+and the boot9strap-style `argc`, `argv`, `0xBEEF` handoff. It copies argv[0]
+before donor TCM/runtime setup; a missing SD path disables installation.
+The selected Mbed TLS client and X.509 parser provide TLS/certificate processing;
+project code supplies bounded raw-lwIP I/O and the HTTP/manifest parsers.
+CA input hashes, selected subjects and generation provenance are recorded in
+`config/update-ca.json`. See [updates](UPDATES.md) for trust and validation limits.

@@ -106,12 +106,19 @@
     "version": "1.3.0",
     "tag": "tf-psa-crypto-1.3.0",
     "license": "Apache-2.0 choice; upstream notices retained",
-    "use": "PSA SHA-256 on both CPUs, SHA-1/AES on ARM11; per-CPU device-entropy-backed RNG (HMAC_DRBG on ARM9, CTR_DRBG on ARM11), fixed volatile key slots, no persistent storage or TLS."
+    "use": "PSA SHA-256 on both CPUs; ARM11 SHA-1/AES for WPA and asymmetric/HMAC/PRF/GCM primitives for the manual HTTPS updater. Per-CPU device-entropy RNG, bounded volatile key slots, no persistent storage."
   },
   "lvgl": {
     "url": "https://github.com/lvgl/lvgl",
     "commit": "80ca777e37a2b176770726a02e07a6fb79ef0b39",
     "license": "MIT; bundled Montserrat/FontAwesome fonts retain their OFL notices",
     "use": "Dual-screen software-rendered dashboard and log viewer; selected sources, no OS or GPU backend."
+  },
+  "mbedtls": {
+    "url": "https://github.com/Mbed-TLS/mbedtls",
+    "commit": "eafb4a72592addfd5ba1326caad2f3e9adef49ad",
+    "version": "4.3.0",
+    "license": "Apache-2.0 choice; licenses/mbedtls.txt",
+    "use": "Manual updater HTTPS client, TLS 1.2 with hostname and certificate verification; shares pinned TF-PSA-Crypto 1.3.0."
   }
 }

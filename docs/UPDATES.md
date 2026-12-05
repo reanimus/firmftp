@@ -1,0 +1,120 @@
+# Manual software updates
+
+Choose **Server → Check for updates** while connected. There is no startup,
+periodic or reconnect check. The dialog shows the running version and result.
+When a newer stable release is available, **Install update** is an explicit
+confirmation to replace this application's SD payload. Closing the dialog/B
+cancels a check or download. Once the SD installation has been submitted it must
+finish; START still drains it before shutdown. Successful installation requires
+powering off and launching again; it does not execute the downloaded image.
+
+This uses the existing Internet route and DNS resolver, not a LAN update server.
+The RTC must have a plausible, correct UTC date for certificate verification.
+Use **Sync time** if the clock is wrong. A network/verification failure leaves the
+running service usable and does not silently disable certificate checks.
+
+## Destination and storage transaction
+
+The ARM9 entry stub copies the bounded boot argument before runtime/TCM reuse.
+The supported handoff is `r0=argc`, `r1=argv`, low 16 bits of `r2=0xBEEF`;
+`argv[0]` is a NUL-terminated SD path. The [pinned source reference](REFERENCES.md#updater-boot-and-transport-references)
+is Luma3DS v13.4's `arm9/source/chainloader.c` and its boot9strap-compatible
+entry convention. fastboot3DS uses the same argc/argv/magic convention. ARM11 does not receive or
+retain a loader-owned pointer. `sdmc:/` and `sd:/` normalize to the native SD
+volume. Other volumes, missing/truncated arguments and ambiguous path components
+cannot be installed to. No default filename is guessed. Update checking remains
+available without an installable path.
+
+ARM9 owns the destination; installation IPC carries no caller-selected path.
+Before writing, it reads the existing file and requires a FIRM containing this
+running build's NUL-terminated build identity. This prevents replacing a different
+payload moved into that path, including an ordinary Luma `boot.firm`. It is a
+local identity guard, not a signature or proof against an authenticated user who
+can already replace arbitrary SD files. The filename stays unchanged, even if it
+contains an older build ID; use the displayed version to identify the software.
+
+The updater uses a separate local authorization, like Settings Save; it neither
+requires nor changes FTP's write-unlock state. Existing file/ancestor locks still
+apply. The settings IPC owner arbitrates the transaction with FTP and logging:
+
+1. Download the complete, bounded image into ARM11-owned aligned heap memory.
+2. Verify its manifest hash, size, FIRM layout, entrypoints and section hashes.
+3. ARM9 revalidates the image, current destination identity and backup absence.
+4. Exclusively create `<launch-path>.update-tmp`, write, sync and close it.
+5. Reopen/read it and verify the full hash again.
+6. Use the shared replacement routine with `<launch-path>.update-bak`, checking
+   rename, rollback and backup cleanup results before reporting success.
+
+Buffers stay owned until the accepted ARM9 operation completes, including after
+network loss or START. The filesystem request has the existing ten-minute chain
+operation budget. Unknown temporary/backup files are never adopted or deleted.
+An ambiguous failure keeps recovery names; inspect them from another payload or
+on the computer. The previous file is preserved until publication, but FAT
+renames are **not power-loss atomic**. Keep power connected during installation.
+No NAND/FIRM partitions, bootloader configuration or other payload is modified.
+
+## Transport and trust
+
+`source/network/net_https.c` runs one nonblocking raw-lwIP request in application
+context. Mbed TLS 4.3.0 (`eafb4a72592addfd5ba1326caad2f3e9adef49ad`) uses the existing
+TF-PSA-Crypto 1.3.0 pin. TLS 1.2 enables ECDHE-RSA/ECDHE-ECDSA with AES-128-GCM;
+certificate chain, DNS hostname and validity dates are required. Public roots
+are selected from the pinned Mozilla/Certifi input in `config/update-ca.json`;
+`config/update-ca.pem` and its MPL-2.0 notice are shipped as source. Normal builds
+verify the selected hash and generate the embedded header offline. SD settings
+cannot override roots, URLs or verification. Update the trust bundle through a
+reviewed release when required by CA rotation.
+
+Only `github.com`, `release-assets.githubusercontent.com` and
+`objects.githubusercontent.com` HTTPS URLs are accepted. There are at most four
+redirects; HTTP downgrades, userinfo and alternate ports are refused. HTTP parsing
+bounds headers to 8 KiB, URLs to 2048 bytes, the manifest to 1024 bytes and the
+FIRM to 4 MiB. Duplicate length/encoding fields, conflicting framing, compressed
+responses, unexpected trailers and truncation fail. Receive buffering is 32 KiB; the 2 KiB plaintext and 2 KiB redirect scratch
+buffers also belong to the heap transaction, not the 8 KiB application stack.
+Both native modes enforce a 512-byte adapter frame limit.
+TLS consumes before TCP acknowledges those bytes. Thirty seconds without progress
+or five minutes per GET ends that manual attempt. Redirect URLs/tokens, TLS
+records and credentials are never logged. All deadlines use monotonic time;
+certificate checks alone use UTC.
+
+The CA-authenticated manifest authenticates the expected digest. A digest from an
+unauthenticated source would not be sufficient. There is no independent release
+signing key or automatic downgrade/replay installation: semantic stable versions
+must be strictly newer than `include/release_version.h`.
+
+## Release publication
+
+Stable tags must match the compiled `FIRMFTP_VERSION`, currently `1.1.0`.
+The existing release workflow builds/tests both variants before publishing. Its
+`tools/update_manifest.py` verifies the release FIRM/ELFs and recorded artifact
+hash, then creates `update.json` alongside the standalone FIRM and bundles:
+
+```json
+{"schema":1,"version":"1.1.0","size":1391616,"sha256":"<64 lowercase hex digits>"}
+```
+
+The size/hash above are illustrative, never copied into a real manifest. The
+updater checks `https://github.com/reanimus/firmftp/releases/latest/download/update.json`
+and derives the asset URL from the validated version:
+`releases/download/vX.Y.Z/firmftp-vX.Y.Z.firm`. There is no manifest-supplied
+arbitrary executable URL. Prereleases publish ordinary downloadable assets but
+no stable updater manifest. SHA256SUMS includes the manifest. Upload remains a
+draft until all assets have been uploaded, and published assets are not clobbered.
+
+The pre-updater v1.0.0 release has no manifest. Until a release containing this
+workflow is published, a manual check can report **No update manifest published
+yet**. Adding this code does not publish a release or rewrite v1.0.0.
+
+## Validation boundary
+
+Host regressions exercise the production manifest/HTTP/FIRM validators, the
+controller's consent/cancellation/buffer lifetime, native store failures and
+readback, and real Mbed TLS over a loopback TCP/DNS shim. TLS cases include
+verified redirects and fragmented/chunked data, wrong hostname, untrusted,
+expired/future certificates, HTTP downgrade and truncated downloads. Existing
+raw-lwIP tests retain their actual TCP/IP coverage; the TLS transport shim is not
+radio hardware. The operator reports the release manual-check retry working
+correctly after the stack-buffer correction (HARDWARE_PASS for that check).
+Exact loader-path confirmation and SD replacement/relaunch remain HARDWARE_PENDING.
+This does not establish cold-launch/shutdown scope or a successful installation.

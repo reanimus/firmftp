@@ -248,6 +248,35 @@ static void argument_layout(void) {
 
 int main(void) {
   argument_layout();
+  uint32_t path_words[] = {0x20000100, UPDATE_PATH_MAX};
+  assert(FIRMFTP_IPC_WORDS(IPC_CMD9_UPDATE_PATH) == 2);
+  assert(firmftp_ipc_valid(IPC_CMD9_UPDATE_PATH, path_words));
+  path_words[1]--;
+  rejected(IPC_CMD9_UPDATE_PATH, path_words);
+  path_words[1]++;
+  path_words[0]++;
+  rejected(IPC_CMD9_UPDATE_PATH, path_words);
+  uint32_t update_words[] = {
+      0x20000100, sizeof(UpdateManifest), 0x20200000, 512, 0x20000200, 32};
+  assert(FIRMFTP_IPC_WORDS(IPC_CMD9_UPDATE_INSTALL) == 6);
+  assert(firmftp_ipc_valid(IPC_CMD9_UPDATE_INSTALL, update_words));
+  for (unsigned descriptor = 0; descriptor < 3; ++descriptor) {
+    update_words[2 * descriptor]++;
+    rejected(IPC_CMD9_UPDATE_INSTALL, update_words);
+    update_words[2 * descriptor]--;
+    update_words[2 * descriptor + 1]++;
+    rejected(IPC_CMD9_UPDATE_INSTALL, update_words);
+    update_words[2 * descriptor + 1]--;
+  }
+  update_words[3] = UPDATE_IMAGE_MAX;
+  assert(firmftp_ipc_valid(IPC_CMD9_UPDATE_INSTALL, update_words));
+  update_words[3] += 512;
+  rejected(IPC_CMD9_UPDATE_INSTALL, update_words);
+  update_words[3] = 0;
+  rejected(IPC_CMD9_UPDATE_INSTALL, update_words);
+  update_words[2] = 0x27ffffe0;
+  update_words[3] = 512;
+  rejected(IPC_CMD9_UPDATE_INSTALL, update_words);
   uint32_t settings_words[] = {
       0x20000100, sizeof(SettingsRequest), 0x20000200, 32};
   assert(FIRMFTP_IPC_WORDS(IPC_CMD9_SETTINGS_SAVE) == 4);
@@ -273,7 +302,8 @@ int main(void) {
   rejected(IPC_CMD9_FSPACE, space_words);
   space_words[1] = 32;
   rejected(IPC_CMD9_FSPACE | IPC_CMD_RESP_FLAG, space_words);
-  const uint32_t long_commands[] = {IPC_CMD9_SETTINGS_SAVE,
+  const uint32_t long_commands[] = {IPC_CMD9_UPDATE_INSTALL,
+                                    IPC_CMD9_SETTINGS_SAVE,
                                     IPC_CMD9_FGETFREE,
                                     IPC_CMD9_FOPEN,
                                     IPC_CMD9_FLSEEK,
@@ -288,7 +318,8 @@ int main(void) {
     assert(firmftp_ipc_timeout_ms(long_commands[i] | IPC_CMD_RESP_FLAG) ==
            5000);
   }
-  const uint32_t short_commands[] = {IPC_CMD9_FREAD,
+  const uint32_t short_commands[] = {IPC_CMD9_UPDATE_PATH,
+                                     IPC_CMD9_FREAD,
                                      IPC_CMD9_FWRITE,
                                      IPC_CMD9_FSTAT,
                                      IPC_CMD9_FSYNC,
@@ -413,4 +444,22 @@ int main(void) {
   puts(
       "ARM9 IPC: command shapes, ranges, sizes, directory counts, paths and "
       "rejection before side effects passed");
+}
+
+char firmftp_loader_path[UPDATE_PATH_MAX];
+bool update_launch_path(const char *input,
+                        size_t size,
+                        char output[UPDATE_PATH_MAX]) {
+  (void)input;
+  (void)size;
+  output[0] = 0;
+  return false;
+}
+uint32_t update_install_native(const void *image,
+                               size_t size,
+                               const UpdateManifest *manifest) {
+  (void)image;
+  (void)size;
+  (void)manifest;
+  return RES_INVALID_ARG;
 }

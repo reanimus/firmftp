@@ -139,10 +139,10 @@ and authentication cleanup. No PSA handle or context crosses IPC.
 | ARM11 stacks | Core 0 0x1FF80000–0x1FF82000; core 1 0x1FF82000–0x1FF84000 |
 | MMU tables | Donor tables from 0x1FF84000, below image |
 | ARM11 newlib heap | `.newlib_heap`, NOLOAD FCRAM 0x20200000–0x27F00000; 125 MiB shared by ordinary/aligned allocations, initialized before constructors |
-| FCRAM constants | `.fcram_rodata`, loaded at 0x27F00000, limited to 0x27F80000; immutable TZif data/index and Montserrat font tables outside heap and cleared workspace |
+| FCRAM constants | `.fcram_rodata`, loaded at 0x27F00000, limited to 0x27F80000; immutable TZif data/index, Montserrat fonts, strings and crypto/CA tables outside heap and cleared workspace |
 | FTP/network workspace | `.ftp_work`, NOLOAD FCRAM 0x20000000–0x20200000 reserved; linker/ELF checked |
 | Screen history / NAND extraction buffers | Standard malloc/aligned_alloc/free from the same newlib heap; screen history 1650 bytes–8 MiB, NAND IPC buffers aligned to 32 bytes |
-| DSP RAM | UI code followed by page-aligned constants/unwind tables loaded at 0x1FF00000; 508 KiB usable plus final 4 KiB guard; UI code read-only/executable, constants read-only/non-executable |
+| DSP RAM | UI/TLS/selected crypto code followed by page-aligned constants/unwind tables loaded at 0x1FF00000; 508 KiB usable plus final 4 KiB guard; UI code read-only/executable, constants read-only/non-executable |
 | Exception output | ARM11 exception stack 0x18400000–0x18500000 in VRAM; donor fallback vectors |
 | Display | GFX interrupts and VRAM framebuffers; LVGL dashboard and log viewer; top text uses the donor Linux 6x10 glyphs; see [interface ownership](INTERFACE.md) |
 | ARM11 time | Independent private timer, /256 downcounter, accumulated monotonic uptime |
@@ -170,7 +170,7 @@ it; full bootstrap resets it. Data submission ensures a stream exists and reserv
 setup plus payload credits without recursively polling RX. See
 [stream lifetime](RADIO.md#implicit-best-effort-stream-lifetime).
 
-The FIRM has four load sections: ARM9 AHB, ARM11 AXI, ARM11 DSP UI code/constants,
+The FIRM has four load sections: ARM9 AHB, ARM11 AXI, ARM11 DSP UI/TLS code/constants,
 and embedded timezone data in reserved FCRAM.
 `arm11/arm11.ld` places page-aligned `.ui_text`, `.rodata` and optional ARM unwind tables in DSP, while
 `.text`, `.data`, constructors and `.bss` remain in AXI. The build extracts two
@@ -679,3 +679,26 @@ validates one TZif view from the embedded data during startup/drained reload.
 Bytes live for the whole boot; FtpConfig and the clock borrow the current view
 until the next reload. No SD configuration can replace the embedded database. No filesystem I/O or timezone ownership
 change occurs in an LVGL callback. Saved timezone changes require restart/recovery.
+
+## Manual software update ownership
+
+[Updates](UPDATES.md) describes the cross-layer transaction and limits. ARM9's
+entry stub captures boot arguments before TCM/runtime initialization into its own
+loaded data buffer. The IPC path query returns a bounded copy; install requests
+never accept a destination from ARM11. Networking/HTTPS and the complete aligned
+download buffer belong to ARM11. TLS runs in application context with finite
+buffer/time budgets, and no file I/O occurs in raw TCP callbacks.
+
+The settings adapter serializes both kinds of local mutation and path queries.
+Its existing busy/poll contract gates logger and FTP work; result consumption
+routes to the correct owner. Once installation is submitted, shutdown/link loss
+cannot free the image until ARM9 completes. The cache-aligned manifest envelope
+owns complete lines, as do the reply and image. ARM9 revalidates, exclusively
+stages, synchronizes, rereads and publishes through the shared filesystem locks.
+The buffer is then released and the running program continues until safe shutdown.
+
+TLS/X.509, selected PSA/math and updater text use the existing executable DSP
+mapping. Constant strings, CA roots, AES and curve tables share the existing
+512 KiB FCRAM constants reservation; heap, workspace, entries and four FIRM
+load addresses are unchanged. Release disables LTO for those explicitly placed
+objects so they cannot move back into AXI. Both variants retain map/FIRM guards.

@@ -50,6 +50,16 @@ def prepare(root=ROOT, verify_source=False):
     root = Path(root)
     recipe = json.loads((root / 'libraries/dependencies.json').read_text())
     pins = json.loads((root / 'dependencies.json').read_text())
+    if 'mbedtls' in pins:
+        generated = json.loads((root / 'libraries/mbedtls-generated.json').read_text())
+        if generated['upstream_commit'] != pins['mbedtls']['commit']:
+            raise ValueError('Mbed TLS generated headers belong to another pin')
+        folder = root / 'libraries/mbedtls-generated'
+        if {p.name for p in folder.iterdir()} != set(generated['files']):
+            raise ValueError('Unexpected Mbed TLS generated headers')
+        for name, expected in generated['files'].items():
+            if digest(safe(folder, name)) != expected:
+                raise ValueError('Modified Mbed TLS generated header')
     generated_manifest = root / 'libraries/tf-psa-generated.json'
     if 'tf_psa_crypto' in pins:
         generated = json.loads(generated_manifest.read_text())
