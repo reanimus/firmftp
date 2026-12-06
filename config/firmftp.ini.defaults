@@ -144,16 +144,16 @@
 # Spaces, #, = and colon are literal. Ordinary FTP sends credentials in plaintext.
 # password=alpine
 
-# Required. Possible values: integer 1024-65535. Template: 2121.
+# Required. Possible values: integer 1-65535. Template: 21.
 # The control port must not fall within passive_first through passive_last.
-# port=2121
+# port=21
 
-# Required. Possible values: integer 1024-65535. Template: 50010.
+# Required. Possible values: integer 1-65535. Template: 50010.
 # First port of the inclusive passive data-port range.
 # GUI: Settings -> FTP -> Data ports. Save validates both endpoints together.
 # passive_first=50010
 
-# Required. Possible values: integer 1024-65535. Template: 50073.
+# Required. Possible values: integer 1-65535. Template: 50073.
 # Must be >= passive_first. The range must contain at least max_sessions ports
 # and at most 256 ports, and must exclude the control port.
 # passive_last=50073
@@ -165,7 +165,7 @@
 # Template: 1. Possible values: 0, 1.
 # 1 enables local Allow changes / Protect files; startup/recovery lock writes.
 # 0 allows authenticated writes immediately, including after reconnection.
-# GUI: Settings -> Files. Save and restart to apply.
+# GUI: Settings -> Files. Save applies immediately; active uploads keep their mode.
 # write_protect=1
 # Legacy fallback when write_protect is absent: allow_writes=0 disables writes;
 # allow_writes=1 permits local unlock. Omitted legacy gate also means read only.
@@ -186,7 +186,7 @@
 # Resolves as <hostname>.local and advertises _ftp._tcp on the configured port
 # while FTP is listening. Applies to saved-system and explicit Wi-Fi profiles.
 # A name conflict disables discovery for that attempt; FTP by IP still works.
-# GUI: Settings -> FTP. Save and restart to apply name/port changes.
+# GUI: Settings -> FTP. Save restarts FTP after confirmation; clients disconnect.
 # mdns_hostname=firmftp
 
 # --- Logging ---

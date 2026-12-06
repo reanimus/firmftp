@@ -8,17 +8,32 @@
 #include "brightness.h"
 #include "log_display.h"
 
+#define APP_UI_MAX_CLIENTS 32u
+// Copied public metadata; counts are acknowledged downloads or received
+// uploads, never a promise of durable storage. No total is available for every
+// transfer.
+typedef struct {
+  bool authenticated, transferring, uploading;
+  uint8_t slot;
+  uint64_t bytes;
+  char peer[16], filename[96];
+} AppUiTransfer;
+
 /* Application-owned values only. No configuration, credential or socket owner
  * may be retained by the renderer. Strings are copied during presentation. */
 typedef struct {
   bool ready, writes_allowed, writes_configured, always_writable;
-  bool time_sync_available;
+  bool time_sync_available, time_sync_busy;
+  bool update_busy;
+  uint32_t update_received_bytes, update_total_bytes;
   bool update_check_available, update_install_available;
   char update_status[160], update_version[32], update_path[256];
   char time_sync_status[80];
   char network[129], address[16], hostname[70], username[33], root[112];
   // Short state heading plus two lines of user guidance; no secrets.
-  char status[80], guidance[160], details[256], activity[4096];
+  char status[80], guidance[160], details[256];
+  unsigned client_count;
+  AppUiTransfer clients[APP_UI_MAX_CLIENTS];
   uint16_t port;
 } AppUiSnapshot;
 typedef enum {
@@ -49,6 +64,8 @@ typedef enum {
   APP_UI_DISPLAY_LEVEL,
   APP_UI_FILE_LEVEL,
   APP_UI_SAVE_SETTINGS,
+  APP_UI_CONFIRM_FTP_SAVE,
+  APP_UI_CANCEL_FTP_SAVE,
   APP_UI_EDIT_LOGIN,
   APP_UI_EDIT_SETTINGS,
   APP_UI_FILE_TOGGLE,
@@ -57,7 +74,9 @@ typedef enum {
   APP_UI_SYNC_TIME,
   APP_UI_CHECK_UPDATE,
   APP_UI_INSTALL_UPDATE,
-  APP_UI_CANCEL_UPDATE
+  APP_UI_CANCEL_UPDATE,
+  APP_UI_SAVE_AND_SHUTDOWN,
+  APP_UI_CANCEL_SHUTDOWN
 } AppUiAction;
 /* Flush is synchronous and must not reenter LVGL or poll application owners. */
 typedef void (*AppUiFlush)(
@@ -69,13 +88,14 @@ bool app_ui_logs_focused(void);
 AppUiAction app_ui_action(void);
 /* Only call in response to REVEAL; copied into a private, erased buffer. */
 void app_ui_password(const char *password);
+// Release coordinates are ignored; LVGL retains the last pressed position.
 void app_ui_touch(bool pressed, unsigned x, unsigned y);
 
 /* Top-screen log presentation uses the existing 66-column ring layout. The
  * native logger owns scrolling and passes only the current visible rows. */
 #define APP_UI_LOG_ROWS 19u
 /* Call after app_ui_init. The donor 256-glyph, 6x10 bitmap stays borrowed for
- * the process lifetime; failure leaves the native text console available. */
+ * the process lifetime; failure requires stopping before service startup. */
 bool app_ui_log_init(AppUiFlush flush, const uint8_t *font_bitmap);
 void app_ui_log_present(const LogDisplayStatus *status,
                         const char rows[][LOG_COLUMNS + 1],
@@ -83,12 +103,15 @@ void app_ui_log_present(const LogDisplayStatus *status,
                         bool history);
 void app_ui_log_focus(bool focused);
 
-// Non-secret preferences, owned by main. Editing previews immediately; saving
-// is an explicit asynchronous operation and never unlocks FTP mutations.
+// Non-secret preferences, owned by main. Brightness/log thresholds preview
+// immediately; other edits wait for saving or restart. Saving is asynchronous
+// and only disabling write protection explicitly allows new FTP mutations.
 typedef struct {
   SettingsValues values;
   BrightnessLimits brightness;
   bool available, saving, dirty, restart_required;
+  bool confirm_ftp_restart;
+  unsigned restart_clients;
   char status[80];
   char username[33];  // Current/pending public username; never the password.
 } AppUiSettings;

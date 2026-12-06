@@ -88,7 +88,8 @@ const char *update_path_native(void) {
 }
 bool update_submit_native(const void *image,
                           size_t size,
-                          const UpdateManifest *manifest) {
+                          const UpdateManifest *manifest,
+                          bool fallback) {
   if (pending || completed || !image || !manifest || size != manifest->size ||
       size < 512 || size > UPDATE_IMAGE_MAX || ((uintptr_t)image & 31) ||
       (size & 511) || !log_native_storage_available() ||
@@ -102,9 +103,10 @@ bool update_submit_native(const void *image,
   ipc_set_buffer(arguments, 1, image, size);
   ipc_set_buffer(arguments, 2, reply, sizeof(reply));
   update_operation = true;
-  pending = PXI_beginCmd(IPC_CMD9_UPDATE_INSTALL,
-                         arguments,
-                         FIRMFTP_IPC_WORDS(IPC_CMD9_UPDATE_INSTALL));
+  pending = PXI_beginCmd(
+      fallback ? IPC_CMD9_UPDATE_FALLBACK : IPC_CMD9_UPDATE_INSTALL,
+      arguments,
+      FIRMFTP_IPC_WORDS(IPC_CMD9_UPDATE_INSTALL));
   return pending;
 }
 void update_poll_native(void) {

@@ -101,3 +101,139 @@ void ui_button_text(lv_obj_t *object, const char *text) {
   ui_set_text(caption, text);
   lv_obj_center(caption);
 }
+
+void ui_setting_text(lv_obj_t *object, const char *text) {
+  lv_obj_t *caption = lv_obj_get_child(object, 0);
+  lv_point_t extent;
+  lv_text_get_size(&extent,
+                   text,
+                   &lv_font_montserrat_12,
+                   0,
+                   0,
+                   LV_COORD_MAX,
+                   LV_TEXT_FLAG_NONE);
+  bool toggle =
+      lv_obj_get_child_count(object) > 1 &&
+      lv_obj_check_type(lv_obj_get_child(object, 1), &lv_switch_class);
+  int width = toggle ? 108 : 120;
+  lv_obj_set_style_text_font(
+      caption,
+      extent.x <= width ? &lv_font_montserrat_12 : &lv_font_montserrat_10,
+      0);
+  lv_obj_set_width(caption, width);
+  lv_label_set_long_mode(caption, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_LEFT, 0);
+  ui_set_text(caption, text);
+  lv_obj_align(caption, LV_ALIGN_LEFT_MID, 7, 0);
+}
+
+void ui_setting_checked(lv_obj_t *object, bool checked) {
+  lv_obj_t *track = lv_obj_get_child(object, 1);
+  if (checked) {
+    lv_obj_add_state(track, LV_STATE_CHECKED);
+  } else {
+    lv_obj_remove_state(track, LV_STATE_CHECKED);
+  }
+}
+
+void ui_setting_button(const char *text, int x, int y, unsigned action) {
+  ui_page_button(text, x, y, action);
+  lv_obj_t *button = ui.buttons[ui.button_count - 1];
+  lv_obj_set_style_text_font(button, &lv_font_montserrat_12, 0);
+  if (action == APP_UI_FILE_TOGGLE || action == APP_UI_WRITE_PROTECT) {
+    lv_obj_t *track = lv_switch_create(button);
+    // The entire row is the touch target and owns the application action.
+    lv_obj_set_clickable(track, false);
+    lv_obj_set_size(track, 22, 12);
+    lv_obj_align(track, LV_ALIGN_RIGHT_MID, -5, 0);
+    lv_obj_set_style_bg_opa(track, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(track, lv_color_hex(0x8599a6), LV_PART_MAIN);
+    lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(track, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(track, lv_color_hex(0x8599a6), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(
+        track, lv_color_hex(0x159bd1), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(track, LV_OPA_COVER, LV_PART_KNOB);
+    lv_obj_set_style_bg_color(track, lv_color_hex(0xffffff), LV_PART_KNOB);
+    lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(track, -2, LV_PART_KNOB);
+    lv_obj_set_style_anim_duration(track, 0, LV_PART_MAIN);
+    ui_setting_checked(button, false);
+  } else {
+    bool cycle = action == APP_UI_DISPLAY_LEVEL ||
+                 action == APP_UI_FILE_LEVEL || action == APP_UI_UPLOAD_MODE;
+    lv_obj_t *indicator = ui_label(button,
+                                   0,
+                                   0,
+                                   12,
+                                   &lv_font_montserrat_12,
+                                   cycle ? LV_SYMBOL_REFRESH : LV_SYMBOL_RIGHT,
+                                   false);
+    lv_obj_set_style_text_color(indicator, lv_color_hex(0x597383), 0);
+    lv_obj_align(indicator, LV_ALIGN_RIGHT_MID, -4, 0);
+  }
+  ui_setting_text(button, text);
+}
+
+// LVGL owns the pages and checked tab state. Absolute placement preserves the
+// compact dashboard geometry; the content container retains its page flex row.
+lv_obj_t *ui_tabview_create(lv_obj_t *parent, bool main_tabs) {
+  lv_obj_t *view = lv_tabview_create(parent);
+  lv_tabview_set_tab_bar_position(view, main_tabs ? LV_DIR_BOTTOM : LV_DIR_TOP);
+  lv_obj_set_layout(view, LV_LAYOUT_NONE);
+  lv_obj_set_pos(view, 0, main_tabs ? 28 : 0);
+  lv_obj_set_size(view, 320, main_tabs ? 208 : 174);
+  lv_obj_set_style_pad_all(view, 0, 0);
+  lv_obj_set_scrollable(view, false);
+  lv_obj_t *bar = lv_tabview_get_tab_bar(view);
+  lv_obj_set_layout(bar, LV_LAYOUT_NONE);
+  lv_obj_set_pos(bar, 8, main_tabs ? 174 : 2);
+  lv_obj_set_size(bar, 304, main_tabs ? 34 : 26);
+  lv_obj_set_style_pad_all(bar, 0, 0);
+  lv_obj_set_style_radius(bar, main_tabs ? 17 : 13, 0);
+  lv_obj_set_style_bg_color(bar, lv_color_hex(0xdce7ee), 0);
+  lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(bar, 1, 0);
+  lv_obj_set_style_border_color(bar, lv_color_hex(0xc4d5e0), 0);
+  lv_obj_set_scrollable(bar, false);
+  lv_obj_t *content = lv_tabview_get_content(view);
+  lv_obj_set_flex_grow(content, 0);
+  lv_obj_set_pos(content, 0, main_tabs ? 0 : 28);
+  lv_obj_set_size(content, 320, main_tabs ? 174 : 146);
+  lv_obj_set_style_pad_all(content, 0, 0);
+  lv_obj_set_style_pad_column(content, 0, 0);
+  // Programmatic tab changes still scroll the container. Touch drags belong to
+  // sliders and nested lists, never to the enclosing tabview.
+  lv_obj_set_scrollable(content, false);
+  lv_obj_set_scroll_chain(content, false);
+  return view;
+}
+
+lv_obj_t *ui_tabview_add(lv_obj_t *view,
+                         const char *name,
+                         unsigned index,
+                         bool main_tabs) {
+  lv_obj_t *page = lv_tabview_add_tab(view, name);
+  lv_obj_set_style_pad_all(page, 0, 0);
+  lv_obj_set_scrollable(page, false);
+  lv_obj_set_scroll_chain(page, false);
+  lv_obj_t *button = lv_tabview_get_tab_button(view, index);
+  lv_obj_set_flex_grow(button, 0);
+  lv_obj_set_pos(button, 2 + index * 75, main_tabs ? 2 : 1);
+  lv_obj_set_size(button, 74, main_tabs ? 28 : 22);
+  lv_obj_set_click_focusable(button, false);
+  lv_obj_set_style_text_font(button, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_radius(button, main_tabs ? 14 : 11, 0);
+  lv_obj_set_style_border_width(button, 0, 0);
+  lv_obj_set_style_shadow_width(button, 0, 0);
+  lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_text_color(button, lv_color_hex(0x405b6c), 0);
+  lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(button, lv_color_hex(0x178fc5), LV_STATE_CHECKED);
+  lv_obj_set_style_text_color(button, lv_color_hex(0xffffff), LV_STATE_CHECKED);
+  lv_obj_set_style_outline_width(button, 1, LV_STATE_FOCUSED);
+  lv_obj_set_style_outline_color(
+      button, lv_color_hex(0x08638f), LV_STATE_FOCUSED);
+  return page;
+}

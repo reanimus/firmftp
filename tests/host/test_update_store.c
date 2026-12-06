@@ -12,13 +12,24 @@ static uint8_t original[4096], staged[4096], incoming[2560];
 static size_t original_size, staged_size, offset;
 static bool temp_exists, backup_exists, reader, published;
 static unsigned calls, fail_at, short_at, publications;
+static Result stat_error;
+static bool directory;
 static Result operation(void) {
   return ++calls == fail_at ? RES_FR_DISK_ERR : 0;
 }
 Result fStat(const char *path, FILINFO *info) {
-  (void)info;
-  assert(strstr(path, ".update-bak"));
-  return backup_exists ? RES_OK : RES_FR_NO_FILE;
+  memset(info, 0, sizeof(*info));
+  info->fattrib = directory ? AM_DIR : 0;
+  if (stat_error) {
+    return stat_error;
+  }
+  if (strstr(path, ".update-bak")) {
+    return backup_exists ? RES_OK : RES_FR_NO_FILE;
+  }
+  if (!strcmp(path, UPDATE_FALLBACK_PATH)) {
+    return published ? RES_OK : RES_FR_NO_FILE;
+  }
+  return original_size ? RES_OK : RES_FR_NO_FILE;
 }
 Result fOpen(FHandle *handle, const char *path, u8 mode) {
   Result code = operation();
@@ -87,7 +98,8 @@ Result fReplace(const char *temporary,
                 const char *destination,
                 const char *backup) {
   assert(strstr(temporary, ".update-tmp") &&
-         !strcmp(destination, firmftp_loader_path) &&
+         (!strcmp(destination, firmftp_loader_path) ||
+          !strcmp(destination, UPDATE_FALLBACK_PATH)) &&
          strstr(backup, ".update-bak"));
   ++publications;
   Result code = operation();
@@ -108,6 +120,8 @@ static void word(uint8_t *p, uint32_t v) {
 static UpdateManifest manifest;
 static void reset(void) {
   calls = publications = 0;
+  stat_error = 0;
+  directory = false;
   temp_exists = backup_exists = published = false;
   original_size = 512;
   memset(original, 0, sizeof(original));
@@ -130,13 +144,13 @@ int main(void) {
   manifest.size = sizeof(incoming);
   assert(sha256_hash(incoming, sizeof(incoming), manifest.sha256));
   reset();
-  assert(!update_install_native(incoming, sizeof(incoming), &manifest));
+  assert(!update_install_native(incoming, sizeof(incoming), &manifest, false));
   assert(published && !memcmp(original, incoming, sizeof(incoming)));
   unsigned steps = calls;
   for (unsigned i = 1; i <= steps; ++i) {
     reset();
     fail_at = i;
-    assert(update_install_native(incoming, sizeof(incoming), &manifest));
+    assert(update_install_native(incoming, sizeof(incoming), &manifest, false));
     assert(!published &&
            !memcmp(original + 128, FIRMFTP_BUILD_ID, sizeof(FIRMFTP_BUILD_ID)));
   }
@@ -145,7 +159,7 @@ int main(void) {
     reset();
     short_at = i;
     uint32_t code =
-        update_install_native(incoming, sizeof(incoming), &manifest);
+        update_install_native(incoming, sizeof(incoming), &manifest, false);
     if (code) {
       assert(!published);
     }
@@ -153,21 +167,41 @@ int main(void) {
   short_at = 0;
   reset();
   temp_exists = true;
-  assert(update_install_native(incoming, sizeof(incoming), &manifest) ==
+  assert(update_install_native(incoming, sizeof(incoming), &manifest, false) ==
              RES_FR_EXIST &&
          !published && temp_exists);
   reset();
   backup_exists = true;
-  assert(update_install_native(incoming, sizeof(incoming), &manifest) ==
+  assert(update_install_native(incoming, sizeof(incoming), &manifest, false) ==
              RES_FR_EXIST &&
          !calls);
   reset();
   memset(original + 128, 0, sizeof(FIRMFTP_BUILD_ID));
-  assert(update_install_native(incoming, sizeof(incoming), &manifest) &&
+  assert(update_install_native(incoming, sizeof(incoming), &manifest, false) &&
          !temp_exists && !publications);
   reset();
+  char target[UPDATE_PATH_MAX];
+  assert(!update_target_native(target));
+  stat_error = RES_FR_DISK_ERR;
+  assert(update_target_native(target) == RES_FR_DISK_ERR);
+  stat_error = 0;
+  directory = true;
+  assert(update_target_native(target) == UPDATE_PATH_FALLBACK);
+  directory = false;
+  original_size = 0;
+  assert(update_target_native(target) == UPDATE_PATH_FALLBACK);
+  strcpy(firmftp_loader_path, "nand:/invalid.firm");
+  assert(update_target_native(target) == UPDATE_PATH_FALLBACK);
+  assert(!update_install_native(incoming, sizeof(incoming), &manifest, true));
+  assert(published);
+  directory = true;
+  assert(update_install_native(incoming, sizeof(incoming), &manifest, true) ==
+         RES_FR_DENIED);
+  directory = false;
+  assert(!update_install_native(incoming, sizeof(incoming), &manifest, true));
+  reset();
   incoming[1500] ^= 1;
-  assert(update_install_native(incoming, sizeof(incoming), &manifest) &&
+  assert(update_install_native(incoming, sizeof(incoming), &manifest, false) &&
          !calls);
   puts(
       "Update storage: short I/O, per-step failures, identity, leftovers, "

@@ -30,6 +30,7 @@ typedef struct {
   FtpOp op;
   bool completed;
   bool write_authorized;
+  bool direct_upload;  // Accepted operation policy, independent of later saves.
   u32 completion;
 } Storage;
 
@@ -63,6 +64,7 @@ static void write_authorization(void *ctx, bool authorized) {
   // Private ARM11 state, retained through write/sync/publication/cleanup.
   // The core clears this only after draining the accepted operation.
   storage_slot->write_authorized = authorized;
+  storage_slot->direct_upload = authorized && config.direct_uploads;
 }
 
 static bool begin(void *ctx, FtpOp op, const char *path) {
@@ -183,7 +185,9 @@ static bool upload(void *ctx,
   if (!config.writes || (!config.unlocked && !storage_slot->write_authorized) ||
       !ftp_path("/", path, canonical) || strcmp(path, canonical) ||
       bytes > FTP_CHUNK ||
-      (!(config.direct_uploads && op == FTP_UPLOAD_WRITE) &&
+      (!((storage_slot->write_authorized ? storage_slot->direct_upload
+                                         : config.direct_uploads) &&
+         op == FTP_UPLOAD_WRITE) &&
        (!leaf || !final_leaf || leaf - temp != final_leaf - path ||
         memcmp(temp, path, (size_t)(leaf - temp) + 1) ||
         !ftp_upload_temp_name(leaf + 1) || strlen(temp) >= FTP_PATH))) {
@@ -283,8 +287,10 @@ static bool open_upload(void *ctx, const char *path, uint32_t offset) {
     return false;
   }
   if (!config.writes || (!config.unlocked && !storage_slot->write_authorized) ||
-      !config.direct_uploads || !ftp_path("/", path, canonical) ||
-      strcmp(path, canonical) || !strcmp(path, "/")) {
+      !(storage_slot->write_authorized ? storage_slot->direct_upload
+                                       : config.direct_uploads) ||
+      !ftp_path("/", path, canonical) || strcmp(path, canonical) ||
+      !strcmp(path, "/")) {
     platform_fault("FTP_DIRECT_INVARIANT");
   }
   snprintf(storage_slot->path, sizeof(storage_slot->path), "sdmc:%s", path);
@@ -534,4 +540,27 @@ bool ftp_native_set_login(const SettingsLogin *login) {
     memcpy(config.password, login->password, sizeof(config.password));
   }
   return true;
+}
+
+void ftp_native_set_policy(bool write_protect, bool direct_uploads) {
+  bool always_writable = !write_protect;
+  if (!config.writes || config.always_writable != always_writable) {
+    // GUI policy supersedes legacy read-only configurations. Turning protection
+    // on always requires a fresh local unlock; unrelated saves do not relock.
+    config.writes = true;
+    config.always_writable = always_writable;
+    config.unlocked = always_writable;
+  }
+  config.direct_uploads = direct_uploads;
+}
+
+void ftp_native_set_server_settings(const SettingsValues *values) {
+  config.port = values->port;
+  config.first = values->passive_first;
+  config.last = values->passive_last;
+  config.sessions = values->max_sessions;
+  snprintf(config.mdns_hostname,
+           sizeof(config.mdns_hostname),
+           "%s",
+           values->mdns_hostname);
 }

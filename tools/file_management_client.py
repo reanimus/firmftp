@@ -104,7 +104,7 @@ def check(host,port,user,password,unlock=None,native_locks=True):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--port',type=int,default=2121)
+    p.add_argument('--port',type=int,default=21)
     p.add_argument('--report',type=Path,required=True)
     args=p.parse_args()
     if not 1 <= args.port <= 65535:
@@ -115,6 +115,6 @@ def main():
             input('Locked checks passed. Select Allow changes on the Connect tab, then Return: ')
         report = check(host, args.port, user, password, unlock)
         save_report(output, report)
-    print(report['result']+'; result saved. Use START for safe shutdown.')
+    print(report['result']+'; result saved. Choose Server > Power off for safe shutdown.')
     return 0 if report['result']=='PASS' else 1
 if __name__=='__main__':raise SystemExit(run_cli(main))

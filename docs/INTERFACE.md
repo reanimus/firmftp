@@ -7,6 +7,15 @@ the INI override or saved system profiles.
 
 Connect gives the IPv4 address visual priority, with port, discoverable hostname,
 Wi-Fi network in a separate connection card. The username is not shown there.
+Main navigation and Settings sections use LVGL tabviews with pill-shaped tab
+bars. Only the selected page is populated; page controls are rebuilt when switching,
+while staged settings and controller focus remain in application state. Input
+callbacks defer page construction and deletion until LVGL dispatch has unwound,
+keeping nested layout work off the input callback stack. The Settings tabview
+is a screen-level sibling of the main tabview, with its controls directly in
+the section page. This avoids four redundant container levels in LVGL's recursive
+renderer; the host UI tests bound widget-tree depth across the exercised screens. Touch
+swiping between tabs is disabled so drags belong to sliders and scrollable lists.
 The bottom tab bar stays in one place: Connect, Transfers, Server and Settings. Long values are abbreviated
 on the card. Login details initially shows only the FTP username. Show password
 reveals the password alongside the username in the same titled dialog; the password
@@ -27,54 +36,113 @@ stage and numeric result alongside this guidance. These dashboard messages do
 not add entries to the activity log or change retry/storage behavior.
 
 Allow changes is directly accessible on Connect and shows Read only or Changes
-allowed when appropriate. Transfers lists clients and transfer amounts in B, KiB
-or MiB; idle clients do not show a meaningless zero-byte count. Download amounts
+allowed when appropriate. Transfers shows a summary of active transfers and connections above a scrollable
+card list. Active cards come first, with the filename, Sending/Receiving state,
+transferred amount (B, KiB, MiB or GiB), client address and connection number.
+Idle connections use compact Ready/Signing in rows without zero-byte counts.
+Touch scrolling and held Up/Down work through all 32 supported connections.
+Byte updates reuse widgets and preserve scroll position; the list clamps when
+connections disappear. No percentage or ETA is shown without a known total. Download amounts
 are TCP-acknowledged bytes and upload amounts are received bytes, not a durability
-claim. Long transfer paths are abbreviated; full paths remain in configured logs.
+claim. Long filenames are abbreviated; full paths remain in configured logs.
 Server contains state, permissions, a details dialog for root/build/technical
 information, diagnostics, Sync time, Check for updates and safe power-off controls.
 The running semantic version appears above the tab bar. The manual update dialog
 shows the result and loader-provided destination; a newer stable version requires
 pressing Install update. B/Close cancels network work, but an accepted SD install
 finishes before shutdown. See [software updates](UPDATES.md).
-Sync time uses NIST and shows progress/result below the buttons. It is
+Sync time uses NIST and shows progress/result below the buttons, with a spinner
+only while resolving, waiting for a reply, or applying the clock. The update
+dialog spins while checking, downloading, waiting for storage or installing.
+During download it also shows a bar based on received body bytes versus the
+verified manifest size. This bar does not represent SD write/sync completion;
+installation retains its separate status. Failure, cancellation and completion
+stop the busy indicator. It is
 disabled offline, while pending and during the retry cooldown. The RTC is set
 to UTC; the selected timezone still controls local display and file timestamps.
 See [manual NTP](NETWORK.md#manual-ntp-clock-sync).
 
-Settings has four sections selected by touch or D-pad/A: **Screen**, **FTP**,
-**Files** and **Logs**. Screen previews brightness and the display log threshold
-and selects an IANA timezone from a continuous scrollable region/city list.
+Settings has four sections selected by touch or D-pad/A: **General**, **FTP**,
+**Files** and **Logs**. General previews brightness and selects an IANA timezone from a continuous scrollable region/city list.
+The staged timezone name (or legacy fixed UTC offset) is visible below the
+Timezone button without opening the picker.
 Touch drags scroll; Up/Down follows entries beyond the screen edge automatically.
 B returns to the parent region with the previous row focused.
 Brightness uses a touch slider showing percentage. When focused, Left/Right
 adjust by one percentage point (hold to repeat); Up/Down move to other controls.
 There are no separate minus/plus buttons. 0% is the minimum
 backlight, not screen-off. The calibrated model range bounds both LCDs. FTP edits username, password, discovery name and
-listening port and maximum sessions. **Login...** groups username/password edits,
-showing only the username. **Data ports...** contains only the passive endpoints.
+listening port and maximum sessions. **Login** groups username/password edits,
+showing only the username. **Data ports** contains only the passive endpoints.
 B returns from either submenu to FTP settings. Files selects write protection and upload
-mode; the whole SD is always shared. Logs selects on/off, threshold, size per
-file, retained file count and scrollback size. Save settings is available in every section and saves all staged
-changes. Controls are disabled during an accepted save. Local saving never
-unlocks FTP writes. See [configuration](CONFIGURATION.md#settings-menu-and-brightness).
+mode; the whole SD is always shared. Logs groups the display threshold and
+screen history under **On screen**, followed by **On SD card** controls for
+file logging on/off, threshold, size per file and retained file count. **File size** limits each SD log
+file before rotation; **Screen log** sets the in-memory scrollback capacity
+and remains useful with file logging off. Both editors explain their destination. Save settings is available in every section and saves all staged
+changes. Status distinguishes unsaved live previews (brightness/log thresholds),
+login edits that apply on Save, edits requiring Save then restart, and saved
+settings awaiting restart. Controls are disabled during an accepted save. Only saving
+an explicit change to protection off allows writes. See [configuration](CONFIGURATION.md#settings-menu-and-brightness).
+
+Settings controls share left-aligned label/value text. A chevron opens an editor
+or submenu; a circular arrow cycles upload mode. File logging and write protection
+use LVGL switches with the entire row as the touch target. Log-level dropdowns
+show Error, Warning, Info and Debug together. A opens the focused list, directions
+select an option, A accepts, and B cancels. Touch selects an option directly.
+Leaving the page or selecting another action dismisses an uncommitted choice.
+Snapshots preserve the highlight while a dropdown is open. All settings controls,
+including inline count buttons, are disabled during a save.
+Actions such as **Save settings** remain ordinary buttons.
+
+**Power off** prompts when settings are unsaved or a save is in flight.
+**Save and power off** starts safe shutdown only after a successful save;
+validation errors, busy storage and save failures keep the console running.
+**Discard and power off** drops unsaved drafts and uses the usual safe drain.
+It is disabled during an accepted save, which cannot be rolled back. **Cancel**
+(or B) leaves the console running; it cancels only the requested poweroff, not
+an accepted SD write. Cancel is selected initially. With no pending edits, shutdown stays direct.
+START has no action during normal operation. If either LVGL screen cannot
+initialize, startup stops before mounting the SD or starting Wi-Fi. A minimal
+text error screen shows the build ID and accepts a fresh START press to power
+off; it does not provide a second service interface. Exception diagnostics
+remain independent.
 
 The name editor accepts one DNS label, without `.local`; clearing it disables
 discovery. Numeric editors show a keypad and valid range. Save checks that the control port excludes the passive range, that the range
 is ordered and contains 1–256 ports and enough ports for all sessions; size editors have Bytes/KiB/MiB selectors and a decimal numpad, with an exact byte
 summary. Unit changes preserve the byte count; sub-byte fractions round down.
-Retained-file count uses a bounded +/- editor (1–32, including the current file). Invalid individual values leave Done disabled. Conflicting port drafts may be
+Session and retained-file counts use inline spinboxes (1–32); the retained
+count includes the current log. Touch −/+ or focus the row and use Left/Right
+(hold to repeat); Up/Down leaves the row. Edits are staged immediately and Save
+persists them. Invalid individual values leave Done disabled. Conflicting port drafts may be
 staged in any order, but Save refuses them with guidance.
-Restart after saving endpoint, file storage, write policy, upload mode,
-session limit, timezone or scrollback changes. A restart notice distinguishes them from immediate brightness/log-level
-previews and saved credentials. Changing sections or tabs preserves staged edits.
+Protection and upload mode apply on successful Save. Protection on locks new
+writes; protection off allows them. Accepted uploads keep their starting mode.
+Port, passive range, session limit and discovery-name changes require only an
+FTP-service restart. Save asks for confirmation while serving, displays the client
+count, and warns that connected clients and transfers will be interrupted.
+Cancel keeps the draft and existing service. Saving failures leave clients alone;
+successful saves drain storage before reopening FTP, without restarting Wi-Fi.
+File storage, timezone and scrollback changes still need a console restart.
+The status distinguishes those from live previews and FTP-only restarts. Changing sections or tabs preserves staged edits.
 
-Username and Password open a full-screen keyboard: touch a key or navigate with
+Username and Password open a full-screen LVGL keyboard: touch a key or navigate with
 D-pad and press A. Shift changes case; Symbols exposes punctuation; Space,
 Back and Clear edit the text. Input is printable ASCII, up to 32 characters for
 the username (no colon) and 64 for the password. Password entry always starts
 blank and masked; it does not reveal the old password. Neither field may be
 empty. The character count and trailing text remain visible for long entries.
+The `lv_keyboard` widget handles key layout, hit testing and directional
+navigation with custom text/numeric maps. The adapter keeps field limits,
+validation and a bounded validation copy. An attached one-line `lv_textarea`
+handles cursor positioning and horizontal scrolling. Tap the field to position
+the cursor, or use the keyboard's left/right arrow keys; Back deletes before
+that cursor. Password mode masks every character with no temporary reveal.
+The current password draft and validation copy are erased on close. LVGL owns
+its editing allocations; earlier reallocated storage is not guaranteed erased.
+D-pad Left/Right follow LVGL's wrapping key order;
+Up/Down move between rows. Size units are keyboard keys alongside the numpad.
 Done stages the edit and returns to Settings; **Save settings** publishes it.
 Cancel/B discards the current keyboard draft; switching tabs or powering off
 also closes it. Unsaved staged edits are lost on shutdown. Successful saving
@@ -104,16 +172,15 @@ without rebuilding the page or resetting focus.
 
 SELECT switches D-pad focus between the dashboard and top-screen log. A touch
 returns focus to the dashboard. Use Allow changes on the Connect tab to unlock
-writes; X has no unlock action. START remains the shutdown shortcut.
+writes; X has no unlock action. START has no shutdown shortcut.
 Diagnostics is a Server-tab action with a five-second cooldown; L+R no longer
 triggers it. B never stops service, and there is no separate Stop server action.
-Power off/START drains work, closes files and shuts down safely. Shutdown
+Power off drains work, closes files and shuts down safely. Shutdown
 suppresses unlock and diagnostic actions, including competing inputs in one poll.
 The Connect action toggles between Allow changes and Protect files. Protect files
 immediately blocks new mutations across all sessions; accepted uploads and
 metadata operations finish or clean up normally. It does not abort transfers.
-Recovery relocks writes when protection is on. The current policy remains in
-force until the saved configuration is loaded on restart or recovery.
+Recovery relocks writes when protection is on. Saved policy changes apply immediately; unsaved drafts do not alter service.
 
 ## Ownership and port
 
@@ -125,9 +192,14 @@ ordinary status is sampled every 250 milliseconds. No UI work runs in IRQ contex
 
 Each display uses its own RGB565 partial draw buffer (24 rows) and a synchronous
 CPU copy into its libn3ds column-oriented framebuffer, followed by explicit cache
-flushing. Touch stays bound to the bottom display. No GPU or graphics DMA is
-introduced. If graphical log initialization fails, the existing top text console
-remains available; exception output continues to use the donor console.
+flushing. Touch stays bound to the bottom display. Release samples retain the last valid
+contact position because the native adapter has no coordinates after lift-off. No GPU or graphics DMA is
+introduced. Software rendering enables RGB565, ARGB8888, premultiplied ARGB8888
+and A8 only. Alpha formats remain available for glyph masks and intermediate
+layers, including rounded child clipping; swapped RGB565, RGB565A8, RGB888,
+XRGB8888 and grayscale/indexed destinations are disabled. New image assets or
+rendering features must be checked against this format selection. Both screens are required for startup; exception output continues
+to use the donor console.
 
 The top viewer names the display threshold in its header, for example
 `Activity Log (Info)`. A separate line shows `Log File Enabled (Debug)`,
@@ -203,7 +275,9 @@ capacity or private-volume data is returned.
 
 LVGL and project UI text live in a separately mapped read-only/executable DSP
 section. Constants follow on a page boundary and remain non-executable; the final
-DSP guard page is preserved. ARM11 startup, stacks and network code remain in AXI.
+DSP guard page is preserved. ARM11 startup and network code remain in AXI. Core 0 switches from its AXI
+bootstrap stack to a guarded 64 KiB FCRAM application stack after MMU setup;
+other-core stacks remain in AXI. See [memory ownership](ARCHITECTURE.md#memory-and-platform-ownership).
 Newlib/FCRAM supplies allocations; bounded UI snapshots use the existing FCRAM
 workspace. Immutable Montserrat font descriptors/glyph tables share the fourth
 FCRAM load section with timezone data; mutable font caches stay in AXI. Font
@@ -212,6 +286,7 @@ rollback images. See [memory ownership](ARCHITECTURE.md#memory-and-platform-owne
 
 `app_ui.c` owns the single private context, screen/dialog lifetime, action routing
 and application-facing API. `app_ui_settings.c` builds and refreshes settings;
+`app_ui_settings_controls.c` owns dropdowns and inline count adapters;
 `app_ui_keyboard.c` owns text/numeric/size editor presentation;
 `app_ui_timezone.c` owns the scrollable zone picker; `app_ui_widgets.c` provides
 shared styles. Their private declarations are in `app_ui_internal.h`.

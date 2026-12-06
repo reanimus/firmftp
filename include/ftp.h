@@ -298,6 +298,8 @@ typedef struct {
   uint32_t sync_at;
   unsigned temp_attempts;
   bool uploading;
+  bool
+      direct_upload;  // Captured at STOR acceptance through completion/cleanup.
   bool temp_owned;
   bool upload_eof;
   bool ascii_cr;
@@ -408,6 +410,11 @@ const FtpIo *ftp_native_storage(unsigned i);
 bool ftp_server_start(uint32_t now,
                       const FtpConfig *session_config,
                       const FtpIo *storage);
+// Start after a drained local reconfiguration, retaining this network attempt's
+// counters. Ordinary network reconnects still use ftp_server_start.
+bool ftp_server_restart(uint32_t now,
+                        const FtpConfig *config,
+                        const FtpIo *storage);
 void ftp_server_tick(uint32_t now);
 void ftp_server_stop(void);
 bool ftp_server_drained(void);
@@ -437,6 +444,13 @@ bool ftp_server_client_view(unsigned slot, FtpClientView *view);
 // only the selected credential fields; never grants/revokes write
 // authorization.
 bool ftp_native_set_login(const SettingsLogin *login);
+// Apply saved local policy in application context. Enabling protection relocks
+// new operations; unchanged protection preserves a per-boot unlock. Accepted
+// jobs retain authorization and upload mode until their owners drain.
+void ftp_native_set_policy(bool write_protect, bool direct_uploads);
 // Invalidate partial USER/PASS exchanges after updating the shared credentials.
 // Already authenticated sessions and accepted transfers remain authorized.
 void ftp_server_credentials_changed(void);
+
+// Caller must drain the server before changing these shared fields.
+void ftp_native_set_server_settings(const SettingsValues *values);

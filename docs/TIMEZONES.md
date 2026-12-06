@@ -1,6 +1,6 @@
 # Timezone selection and data
 
-Settings → Screen → Timezone browses the IANA region/subregion/city hierarchy.
+Settings → General → Timezone browses the IANA region/subregion/city hierarchy.
 Each level is a continuous touch-scrollable list. Up/Down moves through entries
 and automatically brings the focused row into view; Back stays at the bottom.
 B goes up one level and restores the parent row; at the root it cancels.

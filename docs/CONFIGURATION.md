@@ -3,7 +3,7 @@
 The optional runtime INI is `sd:/3ds/firmftp/firmftp.ini`. If the file or its
 parent directory is absent, startup and reconnect use built-in defaults:
 NAND firmware and saved networks (including their paired IP settings), FTP at
-`firmftp.local:2121`, username `root`, password `alpine`, passive ports
+`firmftp.local:21`, username `root`, password `alpine`, passive ports
 50010–50073, four sessions, protected writes and staged uploads. Brightness is
 0.4, display/file thresholds are INFO, file logging is off, history is 192 KiB,
 and local time defaults to UTC. Other optional values match the public
@@ -47,8 +47,8 @@ adapters are not used when decoding the saved NAND profiles.
 | `mdns_hostname` | `firmftp`; empty disables mDNS/DNS-SD; otherwise 1–63 ASCII letters/digits/hyphens, no leading/trailing hyphen or `.local` suffix |
 | `mode` | Required; `ftp` for normal use, `memory` for the finite diagnostic |
 | `username` / `password` | Required nonempty FTP credentials, up to 32 / 64 characters |
-| `port` | Template 2121; 1024–65535 |
-| `passive_first` / `passive_last` | Template 50010 / 50073; 1024–65535, ordered, at most 256 ports and enough for max_sessions |
+| `port` | Template 21; 1–65535 |
+| `passive_first` / `passive_last` | Template 50010 / 50073; 1–65535, ordered, at most 256 ports and enough for max_sessions |
 | `max_sessions` | Template 4; 1–32 |
 | `upload_mode` | `staged` when omitted; `direct` retains partial files for resume but overwrites in place; see [FTP](FTP.md) |
 | `write_protect` | 1: local unlock/re-lock; 0: authenticated writes always allowed |
@@ -211,7 +211,10 @@ The template uses protection on. Without the new key, legacy `allow_writes`
 retains its old semantics (omitted/0: read only; 1: local unlock). An explicit
 `write_protect` overrides that legacy gate regardless of INI ordering. GUI Save
 replaces `allow_writes` with the selected protection policy; a legacy read-only
-configuration initially selects protection on. No save immediately unlocks writes.
+configuration initially selects protection on. Saving protection off immediately
+allows new writes; saving a change to protection on locks them. Saving unrelated
+settings preserves the current local unlock. Accepted operations retain their
+authorization through completion or cleanup.
 
 ## Reload and compatibility
 
@@ -230,7 +233,7 @@ retention and the distinction between screen history and file output.
 
 ## Clock and FAT timestamps
 
-Choose **Settings → Screen → Timezone** and browse regions/subregions to a city,
+Choose **Settings → General → Timezone** and browse regions/subregions to a city,
 then Save and restart. `timezone=America/Los_Angeles`, for example, uses the
 selected location's rules for the header clock and FAT/FTP conversions, including
 automatic daylight-saving changes. The matching database is embedded in the FIRM; no SD zoneinfo files are needed.
@@ -288,14 +291,19 @@ fallback in place, warns, and restricts nominal brightness to 20–64. No NAND
 calibration or system settings are changed.
 
 The FTP section also edits `mdns_hostname` and `port`. Enter a single name without
-`.local`, or clear it to disable discovery. Port accepts 1024–65535 and must stay
-outside `passive_first`–`passive_last`. **Data ports...** edits both endpoints.
-Individual editors enforce 1024–65535; drafts may temporarily conflict so either
+`.local`, or clear it to disable discovery. Port accepts 1–65535 and must stay
+outside `passive_first`–`passive_last`. There is no privileged-port restriction
+in the standalone runtime. Port 0 is rejected because it requests automatic
+assignment. Existing INIs retain their configured port; the default of 21 applies
+to fresh templates and startup without an INI. **Data ports** edits both endpoints.
+Individual editors enforce 1–65535; drafts may temporarily conflict so either
 endpoint can be changed first. Save validates the complete set: ordered range,
 at most 256 ports, at least `max_sessions` ports, and no control-port overlap.
 Invalid drafts stay editable, show an error, and never reach SD. ARM9 independently
 repeats this validation before reading/writing the INI.
-The Logs section edits `log_file`, `log_file_max_bytes` (4096–16777216 bytes)
+The Logs section groups the display threshold and screen history alongside
+file logging controls. It edits `log_display_level`, `log_scrollback_bytes`,
+`log_file_level`, `log_file`, `log_file_max_bytes` (4096–16777216 bytes)
 and `log_keep_files` (1–32 including the current file), plus the file threshold.
 Numeric fields use a keypad and reject out-of-range values before Done.
 
@@ -318,7 +326,8 @@ Existing authenticated sessions/transfers continue; a pending USER/PASS exchange
 must restart with USER. Save failure does not change the runtime credentials;
 the staged edit remains available to retry. Credentials are stored in plaintext
 in the INI, just as when edited on a computer.
-It works independently of FTP's local write unlock and never unlocks FTP.
+Credential saving works independently of FTP's local write unlock; only an explicit
+change to protection off allows writes as part of Save.
 Unsaved previews last until shutdown and survive network recovery. Save may
 report busy during another storage operation or private NAND access; retry it.
 A normal AP scan does not prevent saving.
@@ -341,10 +350,21 @@ saving a nearly full configuration fails. Do not edit the INI concurrently with
 saving settings.
 
 The Files section selects write protection and staged/direct uploads. FTP also
-sets maximum sessions (1–32, bounded by the INI passive range). Screen sets the
-UTC offset in minutes (-840 to 840); Logs sets scrollback bytes (1650–8388608).
-These changes require Save and restart; changes to FTP policy/session limits and
-timezone may also take effect during the next network recovery. Scrollback is
+sets maximum sessions (1–32, bounded by the INI passive range). General selects the
+IANA timezone; Logs sets screen history bytes (1650–8388608).
+Protection and upload mode apply on successful Save without restarting. Each
+accepted upload retains its starting mode, including resume, cancellation and
+cleanup; later uploads use the saved mode, even on an existing connection.
+Failed saves do not change either runtime policy. Port, passive range, session
+limit and discovery-name changes restart only FTP after saving. While FTP is
+running, Save asks for confirmation and warns that connected clients and active
+transfers will be interrupted, including clients arriving during the save.
+Cancel leaves the running service and draft settings intact. Accepted storage
+operations drain before the shared configuration changes; Wi-Fi and the IP lease
+remain active. If the new listener cannot open, the previous runtime endpoint is
+restored when possible and Save remains available to retry; the INI retains the
+new settings. Timezone and scrollback still require a console restart; timezone
+may also take effect during the next network recovery. Scrollback is
 allocated once per boot. Wi-Fi and IP settings remain NAND/INI-only.
 
 Saving a named timezone writes its IANA identifier and removes

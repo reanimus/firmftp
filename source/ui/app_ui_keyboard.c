@@ -50,7 +50,7 @@ static bool editor_values(SettingsValues *values) {
     memset(values->mdns_hostname, 0, sizeof(values->mdns_hostname));
     strcpy(values->mdns_hostname, ui.keyboard_text);
   } else if (ui.editor == EDIT_PORT) {
-    if (!settings_number(ui.keyboard_text, 1024, 65535, &values->port)) {
+    if (!settings_number(ui.keyboard_text, 1, 65535, &values->port)) {
       return false;
     }
   } else if (size_editor()) {
@@ -80,7 +80,7 @@ static bool editor_values(SettingsValues *values) {
   if (ui.editor == EDIT_PASSIVE_FIRST || ui.editor == EDIT_PASSIVE_LAST) {
     uint32_t *port = ui.editor == EDIT_PASSIVE_FIRST ? &values->passive_first
                                                      : &values->passive_last;
-    if (!settings_number(ui.keyboard_text, 1024, 65535, port)) {
+    if (!settings_number(ui.keyboard_text, 1, 65535, port)) {
       return false;
     }
   }
@@ -103,34 +103,92 @@ static const char *keyboard_map(void) {
                              "asdfghjkl;"
                              "zxcvbnm,./";
 }
+// Maps contain key legends only, never edited text. They outlive the widget.
+static char key_letters[40][2];
+static const char *key_map[64];
+static lv_buttonmatrix_ctrl_t key_controls[52];
+static unsigned key_actions[52], key_count, map_count;
+static void add_key(const char *caption, unsigned action, bool enabled) {
+  key_map[map_count++] = caption;
+  key_actions[key_count] = action;
+  key_controls[key_count++] = 1 | LV_BUTTONMATRIX_CTRL_NO_REPEAT |
+                              (enabled ? 0 : LV_BUTTONMATRIX_CTRL_DISABLED);
+}
+static void keyboard_layout(void) {
+  unsigned selected = lv_keyboard_get_selected_button(ui.keyboard);
+  key_count = map_count = 0;
+  const char *letters = keyboard_map();
+  unsigned count = numeric_editor() ? 10 : 40;
+  for (unsigned i = 0; i < count; ++i) {
+    if (i && i % (numeric_editor() ? 3 : 10) == 0) {
+      key_map[map_count++] = "\n";
+    }
+    key_letters[i][0] = letters[i];
+    add_key(key_letters[i], i, editor_character(letters[i]));
+  }
+  if (numeric_editor()) {
+    if (size_editor()) {
+      add_key(".", 40, true);
+    }
+    if (ui.editor == EDIT_TIMEZONE) {
+      add_key("+/-", 40, true);
+    }
+  } else {
+    key_map[map_count++] = "\n";
+    add_key(ui.keyboard_upper ? "Lower" : "Shift", 40, !ui.keyboard_symbols);
+    add_key(ui.keyboard_symbols ? "ABC" : "Symbols", 41, true);
+    add_key("Space", 42, ui.editor != EDIT_HOSTNAME);
+  }
+  key_map[map_count++] = "\n";
+  add_key(LV_SYMBOL_LEFT, 50, true);
+  add_key(LV_SYMBOL_RIGHT, 51, true);
+  add_key("Back", 43, true);
+  add_key("Clear", 45, true);
+  add_key("Cancel", 46, true);
+  SettingsValues candidate;
+  add_key("Done",
+          44,
+          ui.editor >= EDIT_HOSTNAME ? editor_values(&candidate)
+                                     : ui.keyboard_text[0] != 0);
+  if (size_editor()) {
+    key_map[map_count++] = "\n";
+    static const char *const units[] = {"Bytes", "KiB", "MiB"};
+    for (unsigned i = 0; i < 3; ++i) {
+      add_key(units[i], 47 + i, true);
+      if (ui.size_unit == i) {
+        key_controls[key_count - 1] |= LV_BUTTONMATRIX_CTRL_CHECKED;
+      }
+    }
+  }
+  key_map[map_count] = "";
+  lv_keyboard_set_map(
+      ui.keyboard, LV_KEYBOARD_MODE_USER_1, key_map, key_controls);
+  lv_keyboard_set_mode(ui.keyboard, LV_KEYBOARD_MODE_USER_1);
+  lv_buttonmatrix_set_selected_button(ui.keyboard,
+                                      selected < key_count ? selected : 0);
+}
+static void keyboard_event(lv_event_t *event) {
+  (void)event;
+  unsigned selected = lv_keyboard_get_selected_button(ui.keyboard);
+  if (selected < key_count &&
+      !(key_controls[selected] & LV_BUTTONMATRIX_CTRL_DISABLED)) {
+    ui_keyboard_input(key_actions[selected]);
+  }
+}
+void ui_keyboard_poll(uint32_t down, uint32_t direction) {
+  if (down & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT)) {
+    uint32_t key = direction == KEY_UP     ? LV_KEY_UP
+                   : direction == KEY_DOWN ? LV_KEY_DOWN
+                   : direction == KEY_LEFT ? LV_KEY_LEFT
+                                           : LV_KEY_RIGHT;
+    lv_obj_send_event(ui.keyboard, LV_EVENT_KEY, &key);
+  }
+  if (down & KEY_CONFIRM) {
+    lv_obj_send_event(ui.keyboard, LV_EVENT_VALUE_CHANGED, NULL);
+  }
+}
 static void ui_keyboard_refresh(void) {
   size_t length = strlen(ui.keyboard_text);
-  size_t visible = length > 25 ? 25 : length;
-  settings_erase(ui.keyboard_display, sizeof(ui.keyboard_display));
-  if (ui.keyboard_password) {
-    memset(ui.keyboard_display, '*', visible);
-  } else {
-    memcpy(ui.keyboard_display, ui.keyboard_text + length - visible, visible);
-  }
-  // Keep the most recently entered characters visible with proportional
-  // fonts too. This buffer holds only the username or password mask.
-  while (visible) {
-    lv_point_t extent;
-    lv_text_get_size(&extent,
-                     ui.keyboard_display,
-                     &lv_font_montserrat_14,
-                     0,
-                     0,
-                     LV_COORD_MAX,
-                     LV_TEXT_FLAG_NONE);
-    if (extent.x <= 232) {
-      break;
-    }
-    memmove(ui.keyboard_display, ui.keyboard_display + 1, visible);
-    --visible;
-  }
-  // Password bytes never enter LVGL ui_label storage or its layout caches.
-  lv_label_set_text_static(ui.keyboard_field, ui.keyboard_display);
   char hint[80];
   snprintf(hint,
            sizeof(hint),
@@ -141,7 +199,7 @@ static void ui_keyboard_refresh(void) {
   if (ui.editor == EDIT_HOSTNAME) {
     guidance = "Name only (no .local). Blank disables discovery.";
   } else if (ui.editor == EDIT_PORT) {
-    guidance = "1024-65535. Port conflicts are checked when saving.";
+    guidance = "1-65535. Port conflicts are checked when saving.";
   } else if (ui.editor == EDIT_LOG_SIZE) {
     guidance = "4096-16777216 bytes per file (4 KiB-16 MiB).";
   } else if (ui.editor == EDIT_LOG_COUNT) {
@@ -155,7 +213,7 @@ static void ui_keyboard_refresh(void) {
     guidance = "UTC offset in minutes: -840 to 840. +/- changes sign.";
   }
   if (ui.editor == EDIT_PASSIVE_FIRST || ui.editor == EDIT_PASSIVE_LAST) {
-    guidance = "1024-65535. Edit both endpoints; Save checks the range.";
+    guidance = "1-65535. Edit both endpoints; Save checks the range.";
   }
   ui_set_text(ui.keyboard_hint, guidance);
   if (size_editor()) {
@@ -171,34 +229,10 @@ static void ui_keyboard_refresh(void) {
           hint, sizeof(hint), "Enter a size. KiB = 1024 B; MiB = 1048576 B.");
     }
     ui_set_text(ui.keyboard_hint, hint);
-    for (unsigned i = 0; i < 3; ++i) {
-      lv_obj_set_style_bg_color(
-          ui.keyboard_buttons[47 + i],
-          lv_color_hex(i == ui.size_unit ? 0xc8eafa : 0xffffff),
-          0);
-    }
   }
-  const char *map = keyboard_map();
-  for (unsigned i = 0; i < 40; ++i) {
-    char caption[2] = {map[i], 0};
-    ui_button_text(ui.keyboard_buttons[i], caption);
-    ui_enabled(ui.keyboard_buttons[i], editor_character(map[i]));
-  }
-  ui_button_text(ui.keyboard_buttons[40],
-                 size_editor()                ? "."
-                 : ui.editor == EDIT_TIMEZONE ? "+/-"
-                 : ui.keyboard_upper          ? "Lower"
-                                              : "Shift");
-  ui_button_text(ui.keyboard_buttons[41],
-                 ui.keyboard_symbols ? "ABC" : "Symbols");
-  ui_enabled(ui.keyboard_buttons[40], !ui.keyboard_symbols);
-  ui_enabled(ui.keyboard_buttons[42], ui.editor != EDIT_HOSTNAME);
-  SettingsValues candidate;
-  ui_enabled(
-      ui.keyboard_buttons[44],
-      ui.editor >= EDIT_HOSTNAME ? editor_values(&candidate) : length != 0);
-  ui_refresh_focus();
+  keyboard_layout();
 }
+
 void ui_keyboard_open(unsigned editor) {
   ui_close_dialog();
   settings_erase(&ui.keyboard_result, sizeof(ui.keyboard_result));
@@ -206,8 +240,6 @@ void ui_keyboard_open(unsigned editor) {
   ui.editor = editor;
   ui.keyboard_password = editor == EDIT_PASSWORD;
   ui.keyboard_upper = ui.keyboard_symbols = false;
-  ui.keyboard_focus = 0;
-  ui.keyboard_count = size_editor() ? 50 : 47;
   ui.size_unit = 0;
   if (editor == EDIT_USERNAME) {
     memcpy(
@@ -259,96 +291,106 @@ void ui_keyboard_open(unsigned editor) {
            : editor == EDIT_PORT          ? "FTP port"
            : editor == EDIT_LOG_SIZE      ? "Size per log file"
            : editor == EDIT_SESSIONS      ? "Maximum sessions"
-           : editor == EDIT_SCROLLBACK    ? "Log history size"
+           : editor == EDIT_SCROLLBACK    ? "Screen log history"
            : editor == EDIT_TIMEZONE      ? "Timezone offset"
            : editor == EDIT_PASSIVE_FIRST ? "First data port"
            : editor == EDIT_PASSIVE_LAST  ? "Last data port"
                                           : "Number of log files",
            false);
-  ui.keyboard_field =
-      ui_label(card, 8, 32, 242, &lv_font_montserrat_14, "", false);
+  ui.keyboard_field = lv_textarea_create(card);
+  lv_obj_set_pos(ui.keyboard_field, 8, 30);
+  lv_obj_set_size(ui.keyboard_field, 296, 26);
+  lv_textarea_set_one_line(ui.keyboard_field, true);
+  lv_textarea_set_max_length(ui.keyboard_field, editor_limit());
+  lv_textarea_set_password_show_time(ui.keyboard_field, 0);
+  lv_textarea_set_password_bullet(ui.keyboard_field, "*");
+  lv_textarea_set_password_mode(ui.keyboard_field, ui.keyboard_password);
+  lv_textarea_set_text(ui.keyboard_field, ui.keyboard_text);
+  lv_obj_set_style_text_font(ui.keyboard_field, &lv_font_montserrat_14, 0);
+  lv_obj_set_style_pad_all(ui.keyboard_field, 3, 0);
+  lv_obj_set_style_border_width(ui.keyboard_field, 1, 0);
+  lv_obj_set_style_border_color(ui.keyboard_field, lv_color_hex(0x159bd1), 0);
+  lv_obj_set_style_border_width(ui.keyboard_field, 1, LV_PART_CURSOR);
+  lv_obj_set_style_border_side(
+      ui.keyboard_field, LV_BORDER_SIDE_LEFT, LV_PART_CURSOR);
+  lv_obj_set_style_border_color(
+      ui.keyboard_field, lv_color_hex(0x159bd1), LV_PART_CURSOR);
+  lv_textarea_set_cursor_pos(ui.keyboard_field, LV_TEXTAREA_CURSOR_LAST);
   ui.keyboard_hint =
       ui_label(card, 8, 58, 296, &lv_font_montserrat_10, "", false);
-  for (unsigned i = 0; i < 40; ++i) {
-    ui.keyboard_buttons[i] = ui_button(card,
-                                       "",
-                                       6 + (i % 10) * 30,
-                                       76 + (i / 10) * 27,
-                                       28,
-                                       25,
-                                       KEYBOARD_ACTION + i);
-  }
-  static const char *const captions[] = {
-      "Shift", "Symbols", "Space", "Back", "Done"};
-  for (unsigned i = 0; i < 5; ++i) {
-    ui.keyboard_buttons[40 + i] = ui_button(
-        card, captions[i], 6 + i * 60, 188, 58, 34, KEYBOARD_ACTION + 40 + i);
-    lv_obj_set_style_text_font(
-        ui.keyboard_buttons[40 + i], &lv_font_montserrat_12, 0);
-  }
-  ui.keyboard_buttons[45] =
-      ui_button(card, "Clear", 254, 30, 50, 26, KEYBOARD_ACTION + 45);
-  ui.keyboard_buttons[46] =
-      ui_button(card, "Cancel", 248, 3, 56, 24, KEYBOARD_ACTION + 46);
-  lv_obj_set_style_text_font(
-      ui.keyboard_buttons[45], &lv_font_montserrat_12, 0);
-  lv_obj_set_style_text_font(
-      ui.keyboard_buttons[46], &lv_font_montserrat_12, 0);
-  if (numeric_editor()) {
-    for (unsigned i = 0; i < 43; ++i) {
-      if (i < 10) {
-        unsigned column = i == 9 ? 1 : i % 3;
-        lv_obj_set_pos(
-            ui.keyboard_buttons[i], 54 + column * 68, 76 + (i / 3) * 27);
-        lv_obj_set_size(ui.keyboard_buttons[i], 64, 25);
-      } else {
-        lv_obj_set_hidden(ui.keyboard_buttons[i], true);
-      }
-    }
-    if (editor == EDIT_TIMEZONE) {
-      lv_obj_set_hidden(ui.keyboard_buttons[40], false);
-      lv_obj_set_pos(ui.keyboard_buttons[40], 190, 157);
-      lv_obj_set_size(ui.keyboard_buttons[40], 64, 25);
-    }
-    lv_obj_set_pos(ui.keyboard_buttons[43], 40, 188);
-    lv_obj_set_size(ui.keyboard_buttons[43], 110, 34);
-    lv_obj_set_pos(ui.keyboard_buttons[44], 160, 188);
-    lv_obj_set_size(ui.keyboard_buttons[44], 110, 34);
-  }
   if (size_editor()) {
-    static const char *const units[] = {"Bytes", "KiB", "MiB"};
-    for (unsigned i = 0; i < 3; ++i) {
-      ui.keyboard_buttons[47 + i] = ui_button(
-          card, units[i], 8 + i * 100, 56, 96, 24, KEYBOARD_ACTION + 47 + i);
-    }
-    lv_obj_set_pos(ui.keyboard_hint, 8, 82);
-    for (unsigned i = 0; i < 10; ++i) {
-      unsigned column = i == 9 ? 1 : i % 3;
-      lv_obj_set_pos(
-          ui.keyboard_buttons[i], 54 + column * 68, 100 + (i / 3) * 23);
-      lv_obj_set_height(ui.keyboard_buttons[i], 21);
-    }
-    lv_obj_set_hidden(ui.keyboard_buttons[40], false);
-    lv_obj_set_pos(ui.keyboard_buttons[40], 190, 169);
-    lv_obj_set_size(ui.keyboard_buttons[40], 64, 21);
-    lv_obj_set_pos(ui.keyboard_buttons[43], 40, 196);
-    lv_obj_set_pos(ui.keyboard_buttons[44], 160, 196);
-    lv_obj_set_height(ui.keyboard_buttons[43], 28);
-    lv_obj_set_height(ui.keyboard_buttons[44], 28);
+    ui_label(card,
+             8,
+             24,
+             296,
+             &lv_font_montserrat_10,
+             editor == EDIT_LOG_SIZE
+                 ? "Per SD file; rotates when full."
+                 : "In memory; works with file logging off.",
+             false);
+    lv_obj_set_y(ui.keyboard_field, 37);
+    lv_obj_set_height(ui.keyboard_field, 21);
+    lv_obj_set_y(ui.keyboard_hint, 58);
   }
+  ui.keyboard = lv_keyboard_create(card);
+  // Custom keys retain field validation; the textarea owns cursor/scrolling.
+  lv_keyboard_set_textarea(ui.keyboard, ui.keyboard_field);
+  lv_obj_remove_event_cb(ui.keyboard, lv_keyboard_def_event_cb);
+  lv_obj_add_event_cb(
+      ui.keyboard, keyboard_event, LV_EVENT_VALUE_CHANGED, NULL);
+  lv_obj_set_align(ui.keyboard, LV_ALIGN_TOP_LEFT);
+  lv_obj_set_pos(ui.keyboard, 4, 76);
+  lv_obj_set_size(ui.keyboard, 304, 152);
+  lv_obj_set_style_bg_opa(ui.keyboard, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(ui.keyboard, 0, 0);
+  lv_obj_set_style_pad_all(ui.keyboard, 0, 0);
+  lv_obj_set_style_pad_row(ui.keyboard, 3, 0);
+  lv_obj_set_style_pad_column(ui.keyboard, 2, 0);
+  lv_obj_set_style_text_font(
+      ui.keyboard, &lv_font_montserrat_12, LV_PART_ITEMS);
+  lv_obj_set_style_bg_opa(ui.keyboard, LV_OPA_COVER, LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(ui.keyboard, lv_color_hex(0xf8fbfd), LV_PART_ITEMS);
+  lv_obj_set_style_border_width(ui.keyboard, 1, LV_PART_ITEMS);
+  lv_obj_set_style_border_color(
+      ui.keyboard, lv_color_hex(0xc4d5e0), LV_PART_ITEMS);
+  lv_obj_set_style_radius(ui.keyboard, 5, LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(
+      ui.keyboard, lv_color_hex(0xc8eafa), LV_PART_ITEMS | LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(
+      ui.keyboard, lv_color_hex(0xc8eafa), LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_add_state(ui.keyboard, LV_STATE_FOCUSED | LV_STATE_FOCUS_KEY);
+  lv_obj_set_style_border_color(
+      ui.keyboard, lv_color_hex(0x159bd1), LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
+  lv_obj_set_style_border_width(
+      ui.keyboard, 2, LV_PART_ITEMS | LV_STATE_FOCUS_KEY);
+  lv_obj_set_style_text_color(
+      ui.keyboard, lv_color_hex(0x8599a6), LV_PART_ITEMS | LV_STATE_DISABLED);
+  settings_erase(ui.keyboard_text, sizeof(ui.keyboard_text));
+  snprintf(ui.keyboard_text,
+           sizeof(ui.keyboard_text),
+           "%s",
+           lv_textarea_get_text(ui.keyboard_field));
   ui_keyboard_refresh();
 }
 void ui_keyboard_input(unsigned key) {
-  if (ui.dialog != DIALOG_KEYBOARD || key >= ui.keyboard_count) {
+  if (ui.dialog != DIALOG_KEYBOARD || key >= 52) {
     return;
   }
-  ui.keyboard_focus = key;
+  if (key == 50 || key == 51) {
+    if (key == 50) {
+      lv_textarea_cursor_left(ui.keyboard_field);
+    } else {
+      lv_textarea_cursor_right(ui.keyboard_field);
+    }
+    return;
+  }
   size_t length = strlen(ui.keyboard_text);
   if (key >= 47 && size_editor()) {
     uint32_t bytes;
     if (settings_size_parse(ui.keyboard_text, ui.size_unit, &bytes)) {
       ui.size_unit = key - 47;
       settings_size_text(bytes, ui.size_unit, ui.keyboard_text);
+      lv_textarea_set_text(ui.keyboard_field, ui.keyboard_text);
     }
     ui_keyboard_refresh();
     return;
@@ -388,8 +430,7 @@ void ui_keyboard_input(unsigned key) {
   }
   if (key == 40 && size_editor()) {
     if (length && length < editor_limit() && !strchr(ui.keyboard_text, '.')) {
-      ui.keyboard_text[length] = '.';
-      ui.keyboard_text[length + 1] = 0;
+      lv_textarea_add_text(ui.keyboard_field, ".");
     }
   } else if (key == 40 && ui.editor == EDIT_TIMEZONE) {
     if (ui.keyboard_text[0] == '-') {
@@ -398,20 +439,27 @@ void ui_keyboard_input(unsigned key) {
       memmove(ui.keyboard_text + 1, ui.keyboard_text, length + 1);
       ui.keyboard_text[0] = '-';
     }
+    lv_textarea_set_text(ui.keyboard_field, ui.keyboard_text);
   } else if (key == 40) {
     ui.keyboard_upper = !ui.keyboard_upper;
   } else if (key == 41) {
     ui.keyboard_symbols = !ui.keyboard_symbols;
   } else if (key == 43 && length) {
-    ui.keyboard_text[length - 1] = 0;
+    lv_textarea_delete_char(ui.keyboard_field);
   } else if (key == 45) {
     settings_erase(ui.keyboard_text, sizeof(ui.keyboard_text));
+    lv_textarea_set_text(ui.keyboard_field, "");
   } else if ((key < 40 || key == 42) && length < editor_limit()) {
     char character = key == 42 ? ' ' : keyboard_map()[key];
     if (editor_character(character)) {
-      ui.keyboard_text[length] = character;
-      ui.keyboard_text[length + 1] = 0;
+      char input[2] = {character, 0};
+      lv_textarea_add_text(ui.keyboard_field, input);
     }
   }
+  settings_erase(ui.keyboard_text, sizeof(ui.keyboard_text));
+  snprintf(ui.keyboard_text,
+           sizeof(ui.keyboard_text),
+           "%s",
+           lv_textarea_get_text(ui.keyboard_field));
   ui_keyboard_refresh();
 }

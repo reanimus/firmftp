@@ -192,14 +192,41 @@ int main(void) {
   assert(!settings_restart_required(&values, &defaults));
   values.file_level = 2;
   assert(!settings_restart_required(&values, &defaults));
+  values.write_protect = !defaults.write_protect;
+  values.direct_uploads = !defaults.direct_uploads;
+  assert(!settings_restart_required(&values, &defaults));
   values.port = 2222;
-  assert(settings_restart_required(&values, &defaults));
-  const uint32_t bad_ports[] = {0, 1023, 65536, UINT32_MAX};
-  for (unsigned i = 0; i < 4; ++i) {
+  assert(!settings_restart_required(&values, &defaults));
+  assert(settings_ftp_restart_required(&values, &defaults));
+  const uint32_t bad_ports[] = {0, 65536, UINT32_MAX};
+  for (unsigned i = 0; i < 3; ++i) {
     values = defaults;
     values.port = bad_ports[i];
     assert(!settings_values_valid(&values));
   }
+  // Low ports work without an OS privilege boundary. Zero still requests
+  // automatic assignment in lwIP and is not a valid configured endpoint.
+  const uint32_t valid_ports[] = {1, 21, 1023, 1024, 2121, 65535};
+  for (unsigned i = 0; i < sizeof(valid_ports) / sizeof(*valid_ports); ++i) {
+    values = defaults;
+    values.port = valid_ports[i];
+    assert(settings_values_valid(&values) && settings_ports_valid(&values));
+  }
+  values = defaults;
+  values.port = 21;
+  values.passive_first = 1;
+  values.passive_last = 4;
+  assert(settings_values_valid(&values) && settings_ports_valid(&values));
+  values.passive_last = 3;
+  assert(
+      !settings_ports_valid(&values));  // Not enough ports for four sessions.
+  values.passive_last = 21;
+  assert(!settings_ports_valid(&values));  // Control/data overlap.
+  values.passive_first = 0;
+  assert(!settings_values_valid(&values) && !settings_ports_valid(&values));
+  values.passive_first = 1;
+  values.passive_last = 0;
+  assert(!settings_values_valid(&values) && !settings_ports_valid(&values));
   const char *const bad_names[] = {
       "-start", "end-", "a.local", "two words", "a_b"};
   for (unsigned i = 0; i < 5; ++i) {
@@ -282,11 +309,11 @@ int main(void) {
                           sizeof(output),
                           &size));
   uint32_t number = 0;
-  assert(settings_number("65535", 1024, 65535, &number) && number == 65535);
+  assert(settings_number("65535", 1, 65535, &number) && number == 65535);
   const char *const bad_numbers[] = {
       "", "-1", " 1024", "1x", "65536", "999999999999999999999"};
   for (unsigned i = 0; i < 6; ++i) {
-    assert(!settings_number(bad_numbers[i], 1024, 65535, &number));
+    assert(!settings_number(bad_numbers[i], 1, 65535, &number));
   }
   values.brightness = -0.1f;
   assert(!settings_values_valid(&values));

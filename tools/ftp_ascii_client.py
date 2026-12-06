@@ -145,7 +145,7 @@ def check(host, port, user, password, *, parent=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--port', type=int, default=2121)
+    parser.add_argument('--port', type=int, default=21)
     parser.add_argument('--report', type=Path, required=True)
     args = parser.parse_args()
     if not 1 <= args.port <= 65535 or args.report.exists() or args.report.is_symlink():
@@ -155,7 +155,7 @@ def main():
         input('Select Allow changes on the Connect tab, then Return: ')
         result = check(host, args.port, user, password)
         save_report(output, result)
-    print(result['result'] + '; report saved. Use START for safe shutdown.')
+    print(result['result'] + '; report saved. Choose Server > Power off for safe shutdown.')
     return 0 if result['result'] == 'PASS' else 1
 
 

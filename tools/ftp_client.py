@@ -247,7 +247,7 @@ def check(host,port,user,password,m,unlock=None,require_locked=True,*,soak_secon
 def main():
     p=argparse.ArgumentParser(description=__doc__);subs=p.add_subparsers(dest='command',required=True)
     prep=subs.add_parser('prepare');prep.add_argument('--sd-root',type=Path,required=True);prep.add_argument('--host-dir',type=Path,required=True);prep.add_argument('--export-root',default='sd:/ftp/',help='Configured SD export directory; must already exist')
-    run=subs.add_parser('run');run.add_argument('--manifest',type=Path,required=True);run.add_argument('--report',type=Path,required=True);run.add_argument('--port',type=int,default=2121)
+    run=subs.add_parser('run');run.add_argument('--manifest',type=Path,required=True);run.add_argument('--report',type=Path,required=True);run.add_argument('--port',type=int,default=21)
     run.add_argument('--soak-seconds',type=int,choices=range(0,1801),metavar='0..1800',default=0)
     run.add_argument('--recover',action='store_true',help='Include operator-controlled AP-loss/recovery and another local unlock')
     run.add_argument('--readback-only',action='store_true',help='Only download and hash existing fixtures; no uploads or local unlock')
@@ -278,7 +278,7 @@ def main():
             with capture:
                 report=check(host,a.port,user,password,m,unlock,soak_seconds=a.soak_seconds,recover=recover if a.recover else None,readback_only=a.readback_only)
                 save_report(output, report)
-        print(report['result']+'. Logging is automatic when enabled. Press START for safe shutdown.')
+        print(report['result']+'. Logging is automatic when enabled. Choose Server > Power off for safe shutdown.')
         if report['result']!='PASS':raise SystemExit(1)
     except (OSError,ValueError,getpass.GetPassWarning):p.exit(1,'Setup failed; check explicit destinations, manifest and private input. No secrets printed.\n')
 if __name__=='__main__':raise SystemExit(run_cli(main))

@@ -1,0 +1,64 @@
+diff --git a/source/arm11/start.s b/source/arm11/start.s
+--- a/source/arm11/start.s
++++ b/source/arm11/start.s
+@@ -117,6 +117,9 @@
+ 	mcr p15, 0, r2, c15, c12, 0 @ Write Performance Monitor Control Register
+ 	blx platform_clock_init           @ Per-core clock before MMU-table synchronization
+ 	blx setupMmu
++	@ FCRAM is mapped. No live C frames remain; only core 0 changes stacks.
++	cmp r4, #0
++	ldreq sp, =__app_stack_end
+ 	@ Heap and constructors require mapped FCRAM; synchronize all cores here.
+ 	blx platform_runtime_init
+ 	cpsie a
+diff --git a/source/arm11/drivers/mmu.c b/source/arm11/drivers/mmu.c
+--- a/source/arm11/drivers/mmu.c
++++ b/source/arm11/drivers/mmu.c
+@@ -65,6 +65,11 @@
+ 	u32 l2DspAxi[256];  // L2 table for DSP and AXI RAM.
+ 	u32 l2Boot11[256];  // L2 table for boot11 (high vectors).
+ } MmuTables;
++// Separate coarse table for the guarded application stack reservation. BSS is
++// cleared by core 0 before setupMmu; its publication follows the donor tables.
++static u32 appStackTable[256] __attribute__((aligned(1024)));
++extern const u32 __app_stack_start[], __app_stack_end[];
++
+ static MmuTables *const g_mmuTables = (MmuTables*)A11_MMU_TABLES_BASE;
+ 
+ 
+@@ -222,6 +227,19 @@
+ 		mmuMapSupersections(FCRAM_BASE, FCRAM_BASE, 16, PERM_PRIV_RW_USR_NA, true,
+ 		                    ATTR_NORM_WRITE_BACK_ALLOC);
+ 
++        // Replace every entry of the enclosing 16 MiB supersection before
++        // installing a 1 MiB coarse mapping. Mixing supersection descriptors
++        // with a page table inside that supersection is not valid.
++        mmuMapSections(0x27000000, 0x27000000, 16, true,
++                       PERM_PRIV_RW_USR_NA, 0, true, ATTR_NORM_WRITE_BACK_ALLOC);
++        // Heap ends at 0x27E00000. Only the 64 KiB stack is mapped within this
++        // reserved MiB; the first 4 KiB and the entire tail remain fault entries.
++        // Match the shareability of the surrounding FCRAM section mappings.
++        mmuMapPages((u32)__app_stack_start, (u32)__app_stack_start,
++                    ((u32)__app_stack_end - (u32)__app_stack_start) / 4096,
++                    appStackTable, true, PERM_PRIV_RW_USR_NA, 0, true,
++                    L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
++
+ 		// Map libn3ds executable start to boot11 mirror (exception vectors).
+ 		mmuMapPages(BOOT11_HI_MIRROR, (u32)__start__, 1, g_mmuTables->l2Boot11, true,
+ 		            PERM_PRIV_RO_USR_NA, 0, false, L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
+diff --git a/source/arm11/debug.c b/source/arm11/debug.c
+--- a/source/arm11/debug.c
++++ b/source/arm11/debug.c
+@@ -230,6 +230,12 @@
+                 if (!words) {
+                   words = platform_panic_stack_words(
+                       sp, A11_C1_STACK_START, A11_C1_STACK_END, 72);
++                }
++                if (!words) {
++                  extern const u32 __app_stack_start[], __app_stack_end[];
++                  words = platform_panic_stack_words(
++                      sp, (uintptr_t)__app_stack_start,
++                      (uintptr_t)__app_stack_end, 72);
+                 }
+                 for (u32 i = 0; i < words; i++) {
+                   ee_printf("\x1b[%lu;%luH%08" PRIX32,

@@ -175,7 +175,7 @@ hardware, and Windows publication has not been exercised here.
 
 Eject normally before moving the SD card. A cold launch means full power-off,
 then direct launch through Luma without HOME Menu; no battery removal is needed.
-Check the displayed build ID. START drains/syncs/unmounts and powers off. Never
+Check the displayed build ID. Server-tab Power off drains/syncs/unmounts and powers off. Never
 remove mounted media or deliberately cut power during writes.
 
 ## Focused mixed-transfer regression
@@ -195,7 +195,7 @@ round; `60` runs complete rounds for at least a minute; `1800` requests a 30-min
 soak. Active fixtures stay below 16 MiB. Successful children remove only their
 exact fixtures/empty directories; failures retain evidence. The parent/sentinel
 remain for SD readback. Interrupted checks, unexpected replies and hash failures
-return nonzero. Afterward use START, confirm normal boot, then remount for log
+return nonzero. Afterward choose Server > Power off, confirm normal boot, then remount for log
 collection and deterministic retained-file verification.
 
 Add `--recover` only when recovery is the question being tested. The runner waits

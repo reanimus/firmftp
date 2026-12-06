@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
   assert(default_size && firmftp_config(defaults, default_size, &c));
   assert(!strcmp(c.ftp.user, "root") && !strcmp(c.ftp.password, "alpine"));
   assert(c.ftp.writes && !c.ftp.unlocked && !c.ftp.always_writable);
-  assert(c.ftp.port == 2121 && c.ftp.first == 50010 && c.ftp.last == 50073 &&
+  assert(c.ftp.port == 21 && c.ftp.first == 50010 && c.ftp.last == 50073 &&
          c.ftp.sessions == 4 && !c.ftp.direct_uploads && !c.ftp.memory);
   assert(!c.wifi.ssid_length && !c.ip.manual && !c.log_file);
   assert(!strcmp(c.ftp.root, "sd:/") &&

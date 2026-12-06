@@ -136,9 +136,9 @@ and authentication cleanup. No PSA handle or context crosses IPC.
 | ARM9 image | AHB load/entry 0x08000040; end <=0x080F0000 |
 | ARM9 stacks | System DTCM 0xFFF00000–0xFFF03C00; IRQ to 0xFFF04000; exception in ITCM mirror |
 | ARM11 code / writable state | AXI load 0x1FF89000; entry 0x1FF89034; code/data/BSS end <=0x1FFFF000; last 4 KiB reserved for donor vectors/stacks |
-| ARM11 stacks | Core 0 0x1FF80000–0x1FF82000; core 1 0x1FF82000–0x1FF84000 |
+| ARM11 stacks | Core 0 bootstrap 0x1FF80000–0x1FF82000; application 64 KiB at 0x27E01000–0x27E11000; core 1 remains 0x1FF82000–0x1FF84000 |
 | MMU tables | Donor tables from 0x1FF84000, below image |
-| ARM11 newlib heap | `.newlib_heap`, NOLOAD FCRAM 0x20200000–0x27F00000; 125 MiB shared by ordinary/aligned allocations, initialized before constructors |
+| ARM11 newlib heap | `.newlib_heap`, NOLOAD FCRAM 0x20200000–0x27E00000; 124 MiB shared by ordinary/aligned allocations, initialized before constructors |
 | FCRAM constants | `.fcram_rodata`, loaded at 0x27F00000, limited to 0x27F80000; immutable TZif data/index, Montserrat fonts, strings and crypto/CA tables outside heap and cleared workspace |
 | FTP/network workspace | `.ftp_work`, NOLOAD FCRAM 0x20000000–0x20200000 reserved; linker/ELF checked |
 | Screen history / NAND extraction buffers | Standard malloc/aligned_alloc/free from the same newlib heap; screen history 1650 bytes–8 MiB, NAND IPC buffers aligned to 32 bytes |
@@ -194,8 +194,15 @@ already required by the fixed FTP workspace; this does not reset the DRAM
 controller. The NOLOAD heap need not be zeroed: malloc returns uninitialized
 memory, while calloc still clears its allocation.
 
-The first 2 MiB remain reserved for `.ftp_work`; newlib owns 125 MiB of baseline
-FCRAM, from 0x20200000 to 0x27F00000. The upper 1 MiB is excluded: embedded TZif
+The first 2 MiB remain reserved for `.ftp_work`; newlib owns 124 MiB of baseline
+FCRAM, from 0x20200000 to 0x27E00000. The next MiB is reserved for the application
+stack: only 0x27E01000–0x27E11000 is mapped, read/write and execute-never;
+the first page and the remainder are fault guards. MMU setup replaces all 16
+entries of the enclosing supersection with ordinary sections before installing
+the stack page table. Core 0 switches SP after MMU setup returns, before
+constructors, with no live C frames to migrate. Other cores retain their stacks.
+Panic output accepts both bootstrap and application stack bounds. The upper
+1 MiB is excluded: embedded TZif
 data/index and font constants occupy at most the first 512 KiB; the rest stays unused. Ordinary `malloc`/`calloc` and
 32-byte `aligned_alloc` calls use this one heap, including screen history and
 NAND extraction/save buffers. IPC allocations are rounded to complete cache lines
@@ -203,7 +210,7 @@ by their callers; configuration parsing retains existing per-allocation limits.
 Private NAND buffers use compiler-resistant clearing before standard free.
 The shared upper bound applies on both original and New models: the extra New
 3DS FCRAM remains unused so heap buffers always stay within ARM9's accepted IPC
-range. The allocator does not eagerly touch or clear all 125 MiB.
+range. The allocator does not eagerly touch or clear all 124 MiB.
 
 The donor FCRAM allocator is excluded from the ARM11 source list, removing its
 separate pool and bookkeeping. The graphics-specific VRAM allocator remains,
@@ -328,9 +335,9 @@ Stack dumps may contain sensitive material; normal logs exclude credentials.
 
 ## Application lifecycle checks
 
-The input pump latches B/START before considering X: stop or shutdown suppresses
-write unlocks in that poll and throughout draining. START also takes precedence
-over a simultaneous diagnostic chord. Reconnect refuses configuration reload
+The Power off UI action routes through the unsaved-settings confirmation.
+START has no service action. An accepted shutdown suppresses write unlocks
+and diagnostics throughout draining. L/R switch tabs and diagnostics is a UI action. Reconnect refuses configuration reload
 before opening the INI or mutating settings if FTP storage or the file logger
 still owns work; normal recovery drains both first. A latched cancellation skips
 the reload. Recent attempt records form a bounded history, while boot transfer
@@ -457,7 +464,7 @@ Recovery discards old sockets/listeners, IP state and keys, reloads credentials,
 obtains fresh on-device entropy and relocks writes. Recent diagnostics use a
 16-attempt ring; cumulative 64-bit transfer totals survive its eviction. Healthy
 FTP service/transfers have no total time cap; idle/progress deadlines still apply.
-START drains FTP and log work, unmounts and powers off. The Server-tab Diagnostics
+The Power off UI action drains FTP and log work, unmounts and powers off. The Server-tab Diagnostics
 action appends best-effort diagnostics; there is no separate Stop action.
 File-log enablement/rotation and scrollback allocation are fixed for the boot;
 Settings can preview display/file thresholds immediately.
@@ -613,16 +620,42 @@ cache and retry order survive clean radio restarts. An INI SSID bypasses the rea
 profile cache. See [saved system networks](SYSTEM-NETWORKS.md) for supported save
 layouts, validation/trust limits and evidence.
 
+## Applying live FTP settings
+
+After local INI publication, main applies protection and upload defaults in
+application context. STOR captures its mode in both FtpSession and native Storage;
+accepted authorization survives protection changes through completion/cleanup.
+Endpoint/session changes use an explicit confirmation while FTP is running,
+then stop listeners/clients and wait for `ftp_server_drained()` and the native
+storage-safe gate. Wi-Fi continues ticking the old FTP sessions to drain storage;
+the UI never recursively polls FTP or clears outstanding IPC buffers. Only then
+are port/range/session/name fields changed and FTP/mDNS reopened. A chain-operation
+deadline reports stalled cleanup without freeing its owners. Shutdown and lost IP
+suppress reopening. Listener failure attempts to restore the old runtime endpoint,
+while retaining the saved INI and a visible retry state. A local restart preserves
+FTP counters within the network attempt; ordinary network reconnects still start
+a fresh attempt. File logging, timezone and scrollback are outside this restart.
+
 ## Local settings and LCD calibration
 
 `settings.c` is the bounded INI patcher; `brightness.c` validates the pinned
 HWCAL backlight record and numeric ranges. Main owns the live preview and saved
 preference values plus a private, bounded pending-login edit. LVGL receives
-only non-secret snapshots. Its keyboard owns a separate bounded input buffer;
-password labels contain masks only. Done transfers a validated optional edit
+only non-secret snapshots. Its keyboard uses an LVGL textarea and a bounded
+validation copy; password mode hides characters immediately. The current
+textarea password allocation and validation copy are erased on close, but
+LVGL's intermediate reallocations do not guarantee erasure of retired buffers. Done transfers a validated optional edit
 once, erasing the UI copy. Cancel/close erases the draft. Main erases pending
 credentials on successful publication or shutdown. Neither settings snapshots
 nor diagnostics carry passwords.
+Save and power off sets a main-owned follow-up
+intent; only successful save completion requests the existing safe drain.
+Cancel clears that intent without cancelling an accepted filesystem operation;
+a save failure leaves the console running.
+Both LVGL screens must initialize before mounting SD or starting the service.
+Initialization failure uses a minimal text screen and fresh START press for
+poweroff; it never enters the application pump. The legacy status dashboard
+and text log renderer are removed; exception diagnostics still use the console.
 The display driver retains its existing separate top/bottom PWM conversion.
 `brightness_native.c` reads the two fixed calibration paths through the private
 NAND reader while logging is paused, closes each read, and applies only a
@@ -698,7 +731,8 @@ stages, synchronizes, rereads and publishes through the shared filesystem locks.
 The buffer is then released and the running program continues until safe shutdown.
 
 TLS/X.509, selected PSA/math and updater text use the existing executable DSP
-mapping. Constant strings, CA roots, AES and curve tables share the existing
+mapping. Constant strings, widget descriptors, UI/timezone tables, TLS/X.509
+metadata, CA roots, AES and curve tables share the existing
 512 KiB FCRAM constants reservation; heap, workspace, entries and four FIRM
 load addresses are unchanged. Release disables LTO for those explicitly placed
 objects so they cannot move back into AXI. Both variants retain map/FIRM guards.

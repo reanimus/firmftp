@@ -151,9 +151,18 @@ LVGL_FILES := themes/lv_theme.c draw/convert/lv_draw_buf_convert.c  core/lv_grou
   stdlib/clib/lv_string_clib.c \
   stdlib/lv_mem.c \
   tick/lv_tick.c \
+  widgets/spinner/lv_spinner.c \
+  widgets/arc/lv_arc.c \
   widgets/slider/lv_slider.c \
   widgets/bar/lv_bar.c \
   widgets/button/lv_button.c \
+  widgets/dropdown/lv_dropdown.c \
+  widgets/switch/lv_switch.c \
+  widgets/spinbox/lv_spinbox.c \
+  widgets/keyboard/lv_keyboard.c \
+  widgets/buttonmatrix/lv_buttonmatrix.c \
+  widgets/textarea/lv_textarea.c \
+  widgets/tabview/lv_tabview.c \
   widgets/label/lv_label.c
 LVGL_OBJECTS := $(addprefix lvgl/,$(LVGL_FILES:.c=.o))
 
@@ -165,4 +174,4 @@ lvgl/%.o: ../../libraries/lvgl/src/%.c
 	$(CC) $(CFLAGS) -fno-lto -D_POSIX_C_SOURCE=200809L -DLV_CONF_INCLUDE_SIMPLE -I../../libraries/lvgl -I../../libraries/lvgl/include -I../../libraries/lvgl/src -c $< -o $@
 
 # Preserve object identity for the DSP section selectors under release LTO.
-app_ui.o app_ui_log.o app_ui_widgets.o app_ui_keyboard.o app_ui_timezone.o app_ui_settings.o: CFLAGS += -fno-lto
+$(filter app_ui%.o,$(OFILES_SOURCES)): CFLAGS += -fno-lto

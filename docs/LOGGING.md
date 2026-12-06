@@ -2,7 +2,7 @@
 
 The top screen always shows filtered chronological history. SELECT switches D-pad
 focus between log scrolling and the bottom-screen dashboard. Optional SD logging is
-independent of FTP write authorization. START drains storage and shuts down. The Server tab
+independent of FTP write authorization. Server-tab Power off drains storage and shuts down. The Server tab
 provides a Diagnostics action. See the [message audit](LOG-MESSAGE-AUDIT.md) for
 individual templates and [configuration](CONFIGURATION.md) for validation rules.
 
@@ -73,7 +73,7 @@ operator; exception handling does not recursively write through a failing SD pat
 `log_scrollback_bytes` allocates a byte ring once from FCRAM, including 8-byte
 metadata per newline-delimited entry. Range: 1650–8388608 bytes. The minimum holds
 22 full-width rows of 66 characters plus newline and metadata, exceeding the
-LVGL viewer's 19-row page (the fallback text console uses 22 rows). Whole oldest entries
+LVGL viewer's 19-row page; the existing minimum is retained for compatibility. Whole oldest entries
 are evicted until a new entry fits. An entry larger than the ring occupies it alone
 and ends with `[display truncated]`; the next entry evicts it. File output remains
 independent and receives the full formatted text, subject to file errors/retention.
@@ -88,8 +88,9 @@ Up/Down move one rendered row, including inside wrapped entries. Holding repeats
 after 400 ms, then every 75 ms. Left pages backward; Right returns live. New records
 preserve the scrolled view until its contents are evicted. Normal refresh is at
 most 4 Hz. LVGL receives separately positioned, clipped 66-column rows, so a full
-row never introduces another wrap. The fallback console patch handles LF/CR at
-an exact-width boundary. Scrollback keeps newline delimiters in either case.
+row never introduces another wrap. Scrollback retains newline delimiters.
+The donor console patch still handles LF/CR at an exact-width boundary for
+exception output.
 The matching header shows display/file thresholds, file status and Live/History;
 its control hint follows SELECT focus. File status can refresh without a new log
 entry. The log renderer neither polls storage nor owns another scrollback ring.
@@ -162,7 +163,7 @@ budget; other logger operations retain five seconds. See
 [storage timeouts](STORAGE-TIMEOUTS.md). An ownership/timeout failure is terminal
 because reusing buffers
 would be unsafe. Ordinary file errors disable the sink while screen/network service
-continues. Short writes, sync and close results are checked. START permits up to
+continues. Short writes, sync and close results are checked. Safe poweroff permits up to
 30 seconds to drain, excluding the separately bounded rotation-deletion wait,
 then bounded cleanup before unmount. A full FIFO that cannot drain within five
 seconds disables file logging visibly while retaining any in-flight owner; it

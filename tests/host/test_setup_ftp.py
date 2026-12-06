@@ -33,8 +33,8 @@ class FtpSetupTests(unittest.TestCase):
             cases.append(base.replace(b'allow_writes=0',b'allow_writes='+setting))
         cases += [base.replace(b'allow_writes=0\n',b''),base+b'allow_writes=1\n']
         for n in (0,1,4,32,33,65535,65536):cases.append(base.replace(b'max_sessions=4',b'max_sessions='+str(n).encode()))
-        for port in (b'0',b'1023',b'1024',b'65535',b'65536',b'00002121',b'00000',b'-1'):
-            cases.append(base.replace(b'port=2121',b'port='+port))
+        for port in (b'0',b'1',b'21',b'2121',b'1023',b'1024',b'65535',b'65536',b'00002121',b'00000',b'-1'):
+            cases.append(base.replace(b'port=21',b'port='+port))
         for raw in cases:
             try:setup_ftp.parse(raw,configurable_root=True);valid=True
             except ValueError as e:valid=False;self.assertNotIn('test-password',str(e))

@@ -69,7 +69,7 @@ def run(host,port,user,password,previous=None):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--resume-from',type=Path,help='Successful prepare report; omit for phase one')
-    p.add_argument('--port',type=int,default=2121);p.add_argument('--report',type=Path,required=True)
+    p.add_argument('--port',type=int,default=21);p.add_argument('--report',type=Path,required=True)
     a=p.parse_args()
     if not 1 <= a.port <= 65535:
         p.error('Port must be 1..65535')
@@ -80,7 +80,7 @@ def main():
         input('With upload_mode=direct, select Allow changes on the Connect tab, then Return: ')
         result = run(host, a.port, user, password, previous)
         save_report(output, result)
-    print(result['result']+'; report saved. Use START for safe shutdown.')
+    print(result['result']+'; report saved. Choose Server > Power off for safe shutdown.')
     if result['result']=='PASS' and not previous:print('Cold-launch the same payload, then run --resume-from with this prepare report.')
     return 0 if result['result']=='PASS' else 1
 

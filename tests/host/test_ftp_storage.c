@@ -213,7 +213,9 @@ int main(void) {
   // A command accepted before relock keeps native write/publication/cleanup
   // authority. Neither another slot nor later commands inherit that grant.
   io->write_authorization(s, true);
-  ftp_native_lock_writes();
+  ftp_native_set_policy(false, true);
+  assert(ftp_native_config()->unlocked && !s->direct_upload);
+  ftp_native_set_policy(true, true);
   assert(!ftp_native_config()->unlocked && s->write_authorized);
   assert(!storage[1].write_authorized);
   const FtpOp ops[] = {
@@ -288,6 +290,10 @@ int main(void) {
   c.direct_uploads = true;
   assert(ftp_native_load(&c, NULL) && !ftp_native_config()->unlocked);
   assert(ftp_upload_native_unlock());
+  io->write_authorization(s, true);
+  ftp_native_set_policy(false, false);
+  ftp_native_set_policy(true, false);
+  assert(!ftp_native_config()->unlocked && s->direct_upload);
   assert(io->open_upload(s, "/file.bin", 1025));
   assert(last_cmd == IPC_CMD9_FUPLOAD_OPEN && last_n == 5 &&
          last_args[4] == 1025);
@@ -306,6 +312,17 @@ int main(void) {
   assert(io->open_upload(s, "/file.bin", 4096));
   next_result = RES_FR_INVALID_PARAMETER;
   assert(io->poll(s, &result) && result.error == FTP_UPLOAD_RANGE);
+  io->write_authorization(s, false);
+  assert(ftp_upload_native_unlock());
+  ftp_native_set_policy(true, false);
+  assert(
+      ftp_native_config()->unlocked);  // Unchanged protection preserves unlock.
+  ftp_native_set_policy(false, true);
+  ftp_native_lock_writes();
+  assert(ftp_native_config()
+             ->unlocked);  // Recovery policy when protection is off.
+  ftp_native_set_policy(true, true);
+  assert(!ftp_native_config()->unlocked);
   strcpy(c.root, "sd:/3ds/firmftp/");
   assert(ftp_native_load(&c, NULL));
   // A pending ARM9 request must be refused before any buffer is altered.

@@ -89,12 +89,16 @@ These describe the current product, not a prohibition on requested extensions.
   With protection off, authenticated writes are always allowed. Legacy
   `allow_writes` is a fallback only when the new policy is absent.
   Protect files blocks new mutations; accepted operations retain authorization
-  through completion/cleanup. X has no unlock action.
+  through completion/cleanup. Saving protection/upload mode applies immediately;
+  accepted uploads retain their starting mode. Changing protection on relocks;
+  unrelated saves preserve local unlock. Endpoint/session/name changes restart
+  only FTP after local confirmation while serving, draining accepted storage first.
+  X has no unlock action.
   Replacement is supported. Staged uploads remain the default; direct uploads
   deliberately retain partial destination files for resume across reconnect or
   reboot. Respect the selected mode rather than enforcing the old no-overwrite
   or temporary-only policy. Keep file/ancestor locking and failure semantics.
-- START drains work and powers off; “Allow changes” unlocks configured writes; L/R switch tabs,
+- Server-tab Power off confirms unsaved settings (Save and power off / Discard / Cancel), then drains work and powers off; START has no normal UI action; “Allow changes” unlocks configured writes; L/R switch tabs,
   D-pad navigates controls and B closes dialogs. Diagnostics is a debounced UI
   action; there is no separate Stop action or L+R shortcut. Top-screen logs remain usable
   with file logging disabled. Display/file thresholds are independent, with
@@ -224,7 +228,8 @@ Reuse known environment details instead of repeatedly asking for them.
 - Never replace another payload or change bootloader settings, write NAND/FIRM partitions,
   OTP/fuses or radio EEPROM/calibration, or format/repartition media as part of
   development/deployment. The manual updater may replace its verified loader-provided
-  SD path only after local confirmation; see [updates](docs/UPDATES.md).
+  SD path only after local confirmation, or explicitly offer the fixed Luma
+  fallback when that path is invalid or missing; see [updates](docs/UPDATES.md).
   Do not expose other volumes or a remote execution path.
 - Use disposable, bounded test files in a unique test directory on backed-up/spare
   media. Cleanup removes only owned test files and empty owned directories. No

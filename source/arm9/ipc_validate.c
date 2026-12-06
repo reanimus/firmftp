@@ -60,6 +60,7 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
     case IPC_CMD9_FGETFREE:
     case IPC_CMD9_SETTINGS_SAVE:
     case IPC_CMD9_UPDATE_PATH:
+    case IPC_CMD9_UPDATE_FALLBACK:
     case IPC_CMD9_UPDATE_INSTALL:
     case IPC_CMD9_FSPACE:
     case IPC_CMD9_FOPEN:
@@ -115,6 +116,7 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
     case IPC_CMD9_UPDATE_PATH:
       return ipc_buffer_size(arguments, 0) == UPDATE_PATH_MAX &&
              output_fits(arguments, 0, UPDATE_PATH_MAX, 32);
+    case IPC_CMD9_UPDATE_FALLBACK:
     case IPC_CMD9_UPDATE_INSTALL:
       return ipc_buffer_size(arguments, 0) == sizeof(UpdateManifest) &&
              !(ipc_buffer_address(arguments, 0) & 31) &&

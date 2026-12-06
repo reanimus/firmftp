@@ -19,6 +19,8 @@ void net_https_poll(uint32_t now, int64_t utc);
 void net_https_cancel(void);
 HttpsState net_https_state(void);
 size_t net_https_size(void);
+// Body bytes received so far; excludes headers and redirect responses.
+size_t net_https_received(void);
 const char *net_https_error(void);
 // X.509 time hook: transaction-owned UTC, never a hardware operation.
 #include <time.h>

@@ -1,7 +1,5 @@
-# Hardware test requests
+# Hardware handoff
 
-No active operator handoff. The corrected release manual update check passed at
-the scope reported by the operator. Installation/relaunch and exact loader-path
-confirmation remain unverified. Completed requests and private evidence are under
-ignored `local/updater/`; see [updates](docs/UPDATES.md) and
-[release coverage](docs/RELEASE.md#manual-updater-coverage).
+No active hardware request. Completed requests and scoped observations are kept
+under ignored `local/`; current support and limits are summarized in
+[docs/STATUS.md](docs/STATUS.md) and [docs/RELEASE.md](docs/RELEASE.md).

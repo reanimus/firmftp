@@ -21,11 +21,13 @@ Uploads stage new contents before publication by default; optional direct mode
 writes the destination in place and retains interrupted data for resume. Open objects are locked;
 removing a directory requires it to be empty. The focused file-management check passed on the documented console.
 
-The **Settings** tab groups Screen, FTP, Files and Logs controls: brightness, log
+The **Settings** tab groups General, FTP, Files and Logs controls: brightness, log
 levels, login details, discovery name, FTP control/passive ports, file logging on/off, size per log
 file and retained-file count, write protection, upload mode, session limit, IANA timezone and log history size. Brightness/log levels preview immediately; keyboard
 edits are staged until **Save settings**. Saved credentials apply to new logins.
-Restart after saving name/port or file logging/rotation changes to apply them.
+Saving FTP endpoint/session changes restarts only FTP after confirmation; connected
+clients are disconnected. Protection and upload mode apply live. File logging/rotation
+changes still require a console restart.
 Brightness is saved as a 0.0–1.0 fraction and uses read-only console calibration from NAND, with a limited fallback
 when calibration is unavailable. See [settings and brightness](docs/CONFIGURATION.md#settings-menu-and-brightness).
 
@@ -46,7 +48,7 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
    [firmware loading and overrides](docs/FIRMWARE.md). Firmware and keys are not
    included in builds.
 2. The settings file is optional. With only the FIRM on SD, saved NAND networks
-   are used and FTP starts at `firmftp.local:2121` with login `root` / `alpine`,
+   are used and FTP starts at `firmftp.local:21` with login `root` / `alpine`,
    writes protected, staged uploads and UTC display. **Save settings** creates
    `sd:/3ds/firmftp/firmftp.ini`; credentials can be changed in Settings.
    Alternatively, copy/edit [config/firmftp.ini](config/firmftp.ini). Existing
@@ -75,10 +77,10 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
 4. Eject normally, launch the payload through Luma, and wait for the displayed
    FTP address. Connect using passive FTP and your configured credentials
    (or `root` / `alpine` with the defaults).
-   With mDNS-capable clients, use `firmftp.local` (default port 2121), or set
+   With mDNS-capable clients, use `firmftp.local` (default port 21), or set
    `mdns_hostname` in the INI to choose another name. Empty disables discovery.
    See [discovery coverage](docs/NETWORK.md#local-network-discovery).
-5. Select **Allow changes** on the Connect tab to unlock writes when enabled in the INI. Choose **Protect files** to re-lock new changes. Press START for safe shutdown.
+5. Select **Allow changes** on the Connect tab to unlock writes when enabled in the INI. Choose **Protect files** to re-lock new changes. Choose **Power off** on the Server tab for safe shutdown; unsaved settings prompt to save or discard.
 
 FTP always exposes the whole SD card. Old `export_root` entries are ignored.
 Write protection is on by default; disabling it in Settings allows authenticated
@@ -88,7 +90,7 @@ completion and cancellation.
 
 | Control | Action |
 | --- | --- |
-| START | Drain storage, close logs, unmount and power off |
+| Power off (Server tab) | Drain storage, close logs, unmount and power off |
 | B | Cancel an editor or go back one submenu; does not stop the server |
 | Allow changes / Protect files (Connect tab) | Unlock or re-lock configured writes; accepted operations finish safely; reconnect relocks writes when protection is on |
 | L / R | Previous / next tab; simultaneous L+R does nothing |
@@ -102,7 +104,8 @@ Diagnostics is available on the Server tab, with a five-second cooldown.
 **Check for updates** checks stable GitHub releases on request and asks before
 installing into the loader-provided SD path. Nothing checks or updates
 automatically. See [software updates](docs/UPDATES.md) for requirements and recovery.
-Power off (or START) safely closes the service and shuts down; there is no
+START has no action during normal operation.
+Power off safely closes the service and shuts down; there is no
 separate Stop action.
 
 ## Build and validation

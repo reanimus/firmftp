@@ -68,7 +68,7 @@ check needs no write unlock, FTP uploads, NAND writes or bootloader changes.
    ordinary FTP client and the existing private port/credentials. Browse the
    {"SD card root" if m.get("fixed_sd_root") else "configured export root"} and download a non-secret file. Compare its SHA-256
    with a known local copy using `shasum -a 256 <file>` when available.
-3. Press START to drain work and shut down. Confirm normal boot still works,
+3. Choose Server > Power off to drain work and shut down. Confirm normal boot still works,
    then shut down normally and remount the SD if logs need collecting.
 
 **Pass / failure checkpoints:** Successful login/listing/download plus clean

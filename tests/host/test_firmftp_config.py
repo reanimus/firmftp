@@ -19,6 +19,29 @@ class UnifiedConfig(unittest.TestCase):
         (self.private/'m3.ini').write_bytes(self.wifi);(self.private/'m4.ini').write_bytes(self.ftp);(self.private/'m3-psk.txt').write_bytes(b' passphrase #= \r\n')
     def target(self,data):
         return subprocess.check_output([str(ROOT/'build/host/test-firmftp-config'),'--parse'],input=data)==b'\0'
+    def test_port_bounds_and_default(self):
+        base = cfg.DEFAULTS.encode()
+        self.assertEqual(cfg.parse(base)[b'port'], b'21')
+        # Compare host validation with the actual native parser at each bound.
+        for port, first, last, valid in (
+                (1, 2, 5, True), (21, 1, 4, True), (1023, 50010, 50073, True),
+                (1024, 50010, 50073, True), (2121, 50010, 50073, True),
+                (65535, 65531, 65534, True), (21, 65532, 65535, True),
+                (0, 50010, 50073, False), (65536, 50010, 50073, False),
+                (21, 0, 4, False), (21, 1, 0, False), (21, 65532, 65536, False),
+                (21, 1, 3, False), (21, 1, 21, False), (21, 8, 4, False),
+                (21, 22, 278, False)):
+            data = base.replace(b'port=21\n', ('port=%d\n' % port).encode())
+            data = data.replace(b'passive_first=50010', ('passive_first=%d' % first).encode())
+            data = data.replace(b'passive_last=50073', ('passive_last=%d' % last).encode())
+            with self.subTest(port=port, first=first, last=last):
+                self.assertEqual(self.target(data), valid)
+                if valid:
+                    self.assertEqual(int(cfg.parse(data)[b'port']), port)
+                else:
+                    with self.assertRaises(ValueError):
+                        cfg.parse(data)
+
     def test_backlight(self):
         base=cfg.DEFAULTS.encode().replace(b'username=\n',b'username=user\n').replace(b'password=\n',b'password=test\n').replace(b'backlight=64\n',b'')
         self.assertTrue(self.target(base))

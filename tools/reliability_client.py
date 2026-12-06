@@ -231,7 +231,7 @@ def check(host, port, user, password, *, seconds=1800, workers=3,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--port', type=int, default=2121)
+    parser.add_argument('--port', type=int, default=21)
     parser.add_argument('--seconds', type=int, default=1800, help='0..1800; default 30 minutes')
     parser.add_argument('--workers', type=int, default=3, help='2..4; server must allow this many sessions')
     parser.add_argument('--upload-mode', choices=('direct', 'staged'), default='direct')
@@ -264,7 +264,7 @@ def main():
         result = check(host, args.port, user, password, seconds=args.seconds, workers=args.workers,
                        upload_mode=args.upload_mode, recover=recover if args.recover else None,
                        unlock=unlock, checkpoint=checkpoint, before_recovery=before_recovery)
-    print(result['result'] + '; report saved. Use START for safe shutdown; retain the test directory.')
+    print(result['result'] + '; report saved. Choose Server > Power off for safe shutdown; retain the test directory.')
     return 0 if result['result'] == 'PASS' else 1
 
 

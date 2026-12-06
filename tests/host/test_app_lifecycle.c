@@ -3,6 +3,8 @@
 // storage and the live FTP result boundary are replaced; no parallel lifecycle.
 #include <assert.h>
 #include <stdlib.h>
+#include <setjmp.h>
+#include <stdarg.h>
 #include "arm11/drivers/hid.h"
 #undef REG_HID_PAD
 static unsigned test_keys;
@@ -12,12 +14,22 @@ static unsigned test_keys;
 #define ftp_server_result test_ftp_server_result
 #define ftp_server_client_view test_ftp_server_client_view
 #define ftp_server_credentials_changed test_ftp_server_credentials_changed
+#define ftp_server_stop test_server_stop
+#define ftp_server_drained test_server_drained
+#define ftp_server_restart test_server_restart
+#define net_ip_result test_app_net_ip_result
 #define main firmftp_native_main
 #include "../../source/arm11/main.c"
 #undef main
 #undef ftp_server_result
 #undef ftp_server_client_view
 #undef ftp_server_credentials_changed
+
+#undef ftp_server_stop
+#undef ftp_server_drained
+#undef ftp_server_restart
+#undef net_ip_result
+const NetIpResult *net_ip_result(void);
 
 static bool initialize_network_authentication(void) {
   const AppRadio app = radio_context();
@@ -36,7 +48,7 @@ const char *platform_stage;
 static FtpResult test_ftp;
 static bool settings_accept, settings_completion;
 static SettingsLogin keyboard_edit, submitted_login;
-static unsigned credential_updates;
+static unsigned credential_updates, settings_submissions;
 static uint32_t settings_error;
 static unsigned brightness_applied;
 static SettingsValues submitted_settings, edited_settings;
@@ -59,6 +71,41 @@ static const char *configuration =
     "writes=1\n";
 static SavedNetworks system_profiles;
 
+static bool server_drained = true, override_network;
+static unsigned server_stops, server_starts, restart_failures;
+static NetIpResult settings_network;
+const NetIpResult *test_app_net_ip_result(void) {
+  return override_network ? &settings_network : net_ip_result();
+}
+void test_server_stop(void) {
+  ++server_stops;
+  test_ftp.running = false;
+}
+bool test_server_drained(void) {
+  return server_drained;
+}
+bool test_server_restart(uint32_t now,
+                         const FtpConfig *config,
+                         const FtpIo *storage) {
+  (void)now;
+  (void)config;
+  (void)storage;
+  ++server_starts;
+  if (restart_failures) {
+    --restart_failures;
+    return false;
+  }
+  test_ftp.running = true;
+  return true;
+}
+void ftp_native_set_server_settings(const SettingsValues *values) {
+  native_config.port = values->port;
+  native_config.first = values->passive_first;
+  native_config.last = values->passive_last;
+  native_config.sessions = values->max_sessions;
+  strcpy(native_config.mdns_hostname, values->mdns_hostname);
+}
+
 const FtpResult *test_ftp_server_result(void) {
   return &test_ftp;
 }
@@ -71,9 +118,64 @@ uint32_t platform_ticks_per_ms(void) {
 McuSysModel MCU_getSystemModel(void) {
   return 0;
 }
+static jmp_buf startup_poweroff;
+static bool testing_startup_failure, cache_cleaned;
+static unsigned startup_waits;
+static char startup_message[512];
 u32 ee_printf(const char *fmt, ...) {
-  (void)fmt;
-  return 0;
+  assert(testing_startup_failure);
+  va_list arguments;
+  va_start(arguments, fmt);
+  int written =
+      vsnprintf(startup_message, sizeof(startup_message), fmt, arguments);
+  va_end(arguments);
+  return written > 0 ? (u32)written : 0;
+}
+PrintConsole *consoleInit(GfxLcd lcd, PrintConsole *console) {
+  assert(testing_startup_failure && lcd == GFX_LCD_BOT && !console);
+  return NULL;
+}
+void GFX_flushBuffers(void) {
+  assert(testing_startup_failure);
+}
+void cleanDCache(void) {
+  assert(testing_startup_failure);
+  cache_cleaned = true;
+}
+void platform_delay_ms(uint32_t ms) {
+  assert(testing_startup_failure && ms == 5);
+  ++startup_waits;
+  // Initial held START must first be released, then pressed again.
+  test_keys = startup_waits == 1   ? KEY_START
+              : startup_waits == 2 ? 0
+                                   : KEY_START;
+}
+bool I2C_writeRegIntSafe(I2cDevice device, u8 address, u8 value) {
+  assert(testing_startup_failure && cache_cleaned && startup_waits == 3);
+  assert(device == I2C_DEV_CTR_MCU && address == MCU_REG_SYS_PWR &&
+         value == BIT(0));
+  longjmp(startup_poweroff, 1);
+}
+void platform_fault(const char *reason) {
+  fprintf(stderr, "Unexpected platform fault: %s\n", reason);
+  abort();
+}
+static void startup_failure(void) {
+  testing_startup_failure = true;
+  cache_cleaned = false;
+  startup_waits = 0;
+  test_keys = KEY_START;
+  unsigned previous_opens = opens;
+  unsigned previous_inputs = input_count;
+  if (!setjmp(startup_poweroff)) {
+    display_startup_failed();
+  }
+  assert(strstr(startup_message, "UI initialization failed"));
+  assert(strstr(startup_message, "Service was not started"));
+  assert(strstr(startup_message, FIRMFTP_BUILD_ID));
+  assert(opens == previous_opens && input_count == previous_inputs);
+  testing_startup_failure = false;
+  test_keys = 0;
 }
 bool clock_native_set_utc(int64_t seconds, uint32_t now) {
   (void)seconds;
@@ -238,7 +340,7 @@ static void input_priority(void) {
     reset_input();
     test_ftp.running = true;
     test_keys = stopping[i] | KEY_X;
-    test_ui_action = APP_UI_UNLOCK;
+    test_ui_action = APP_UI_SHUTDOWN;
     assert(pump());
     assert(!unlocks);
     if (stopping[i] & KEY_START) {
@@ -441,7 +543,7 @@ static void saved_credential_handoff(void) {
     assert(!memcmp(
         network.saved.networks, cache.networks, sizeof(cache.networks)));
     // Cancellation during device entropy acquisition erases the copied key.
-    test_keys = KEY_START;
+    test_ui_action = APP_UI_SHUTDOWN;
     assert(!prepare_selected_credentials(&network.saved.networks[0]));
     assert(all_zero(&network.material, sizeof(network.material)));
     reset_input();
@@ -727,7 +829,6 @@ static void saved_scan_diagnostics(void) {
 }
 
 static void ui_telemetry_ownership(void) {
-  graphical_ui = true;
   exit_requested = false;
   test_ftp.running = true;
   storage_safe = true;
@@ -766,11 +867,9 @@ static void ui_telemetry_ownership(void) {
   platform_stage = "FAIL CONFIG READ";
   ui_update();
   assert(presented_system_status.wifi == APP_UI_WIFI_OFFLINE);
-  graphical_ui = false;
 }
 
 static void ui_failure_messages(void) {
-  graphical_ui = true;
   exit_requested = false;
   connection.result.error = WIFI_OK;
   struct {
@@ -786,7 +885,7 @@ static void ui_failure_messages(void) {
       {"FAIL SYSTEM NETWORKS", "Wi-Fi settings unavailable", "System Settings"},
       {"FAIL AUTH INPUT", "Wi-Fi setup failed", "Server details"},
       {"FAIL FW LOAD", "Wi-Fi firmware unavailable", "firmware setup guide"},
-      {"FAIL RECONNECT STORAGE", "Storage unavailable", "START"},
+      {"FAIL RECONNECT STORAGE", "Storage unavailable", "Power off"},
       {"RADIO SAFE STOP", "Wi-Fi stopped", "Server details"},
       {"NETWORK SAFE STOP", "Wi-Fi stopped", "Power off fully"},
   };
@@ -845,7 +944,6 @@ static void ui_failure_messages(void) {
   platform_stage = "FTP SERVING";
   ui_update();
   assert(ui_snapshot.ready && !strcmp(ui_snapshot.status, "Ready to connect"));
-  graphical_ui = false;
 }
 
 static void settings_preview_and_save(void) {
@@ -868,18 +966,26 @@ static void settings_preview_and_save(void) {
                                 .brightness = {20, 117, true},
                                 .available = true};
   saved_preferences = boot_preferences = ui_settings.values;
+  native_config = (FtpConfig){.port = 2121,
+                              .first = 50010,
+                              .last = 50073,
+                              .sessions = 4,
+                              .mdns_hostname = "firmftp"};
   edited_settings = ui_settings.values;
   edited_settings.brightness = 0.35f;
   edited_settings_ready = true;
   settings_controls(APP_UI_EDIT_SETTINGS);
   edited_settings_ready = false;
   assert(brightness_applied == 54 && ui_settings.dirty);
+  assert(!strcmp(ui_settings.status,
+                 "Unsaved changes.\nActive now; save to keep."));
   edited_settings = ui_settings.values;
   edited_settings.brightness = 0.4f;
   edited_settings_ready = true;
   settings_controls(APP_UI_EDIT_SETTINGS);
   edited_settings_ready = false;
   assert(brightness_applied == 59 && !ui_settings.dirty);
+  assert(!strcmp(ui_settings.status, "No unsaved changes."));
   settings_controls(APP_UI_FILE_LEVEL);
   assert(runtime_log.file_level == LOG_ERROR && runtime_log.level == LOG_INFO);
   settings_controls(APP_UI_DISPLAY_LEVEL);
@@ -906,6 +1012,7 @@ static void settings_preview_and_save(void) {
   settings_error = 0;
   settings_controls(APP_UI_NONE);
   assert(!ui_settings.saving && !ui_settings.dirty);
+  assert(!strcmp(ui_settings.status, "Saved. Settings active."));
   assert(!memcmp(
       &saved_preferences, &ui_settings.values, sizeof(saved_preferences)));
   strcpy(native_config.user, "old-user");
@@ -919,6 +1026,7 @@ static void settings_preview_and_save(void) {
       (SettingsLogin){.fields = SETTINGS_PASSWORD, .password = "new-password"};
   settings_controls(APP_UI_EDIT_LOGIN);
   assert(ui_settings.dirty && pending_login.fields == 3);
+  assert(!strcmp(ui_settings.status, "Unsaved login.\nSave to apply."));
   assert(!strcmp(native_config.user, "old-user") && !credential_updates);
   settings_controls(APP_UI_SAVE_SETTINGS);
   assert(!strcmp(submitted_login.password, "new-password"));
@@ -937,6 +1045,7 @@ static void settings_preview_and_save(void) {
   assert(!strcmp(native_config.user, "new-user"));
   assert(!strcmp(native_config.password, "new-password"));
   assert(!strcmp(ui_settings.username, "new-user"));
+  assert(!strcmp(ui_settings.status, "Saved.\nNew logins updated."));
   assert(native_config.writes && !native_config.unlocked);
   keyboard_edit =
       (SettingsLogin){.fields = SETTINGS_PASSWORD, .password = "unsaved"};
@@ -953,6 +1062,7 @@ static void settings_preview_and_save(void) {
 }
 
 static void service_settings_stay_staged(void) {
+  test_ftp.running = false;
   exit_requested = false;
   preferences_initialized = true;
   settings_accept = true;
@@ -992,6 +1102,7 @@ static void service_settings_stay_staged(void) {
   edited_settings_ready = true;
   settings_controls(APP_UI_EDIT_SETTINGS);
   assert(ui_settings.dirty && ui_settings.values.port == 50010);
+  assert(!strcmp(ui_settings.status, "Unsaved changes.\nSave to restart FTP."));
   settings_controls(APP_UI_SAVE_SETTINGS);
   assert(!ui_settings.saving && strstr(ui_settings.status, "Invalid ports"));
   edited_settings.passive_first = 51000;
@@ -1019,9 +1130,12 @@ static void service_settings_stay_staged(void) {
   settings_completion = true;
   settings_error = 0;
   settings_controls(APP_UI_NONE);
-  assert(!ui_settings.dirty && ui_settings.restart_required);
-  assert(native_config.port == 2121 &&
-         !strcmp(native_config.mdns_hostname, "firmftp"));
+  assert(ui_settings.saving && ftp_settings_applying);
+  settings_controls(APP_UI_NONE);
+  assert(!ui_settings.dirty && ui_settings.restart_required &&
+         !ui_settings.saving);
+  assert(native_config.port == 2222 &&
+         !strcmp(native_config.mdns_hostname, "other-console"));
   assert(!native_config.unlocked && runtime_log.file == file_owner);
   assert(saved_preferences.log_keep_files == 2);
   // A reconnect can apply endpoints; file rotation still waits for reboot.
@@ -1034,9 +1148,171 @@ static void service_settings_stay_staged(void) {
   assert(!settings_need_restart(&saved_preferences));
 }
 
+static void live_policy_save(void) {
+  exit_requested = false;
+  ui_settings.values = saved_preferences;
+  ui_settings.values.write_protect = 1;
+  ui_settings.values.direct_uploads = native_config.direct_uploads;
+  bool old_direct = native_config.direct_uploads;
+  settings_controls(APP_UI_WRITE_PROTECT);
+  settings_controls(APP_UI_UPLOAD_MODE);
+  assert(!strcmp(ui_settings.status, "Unsaved changes.\nSave to apply."));
+  assert(!native_config.always_writable &&
+         native_config.direct_uploads == old_direct);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  settings_error = RES_FR_DISK_ERR;
+  settings_completion = true;
+  settings_controls(APP_UI_NONE);
+  assert(!native_config.always_writable &&
+         native_config.direct_uploads == old_direct);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  settings_error = 0;
+  settings_completion = true;
+  settings_controls(APP_UI_NONE);
+  assert(native_config.always_writable && native_config.unlocked);
+  assert(native_config.direct_uploads != old_direct &&
+         !ui_settings.restart_required);
+  settings_controls(APP_UI_WRITE_PROTECT);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  settings_completion = true;
+  settings_controls(APP_UI_NONE);
+  assert(!native_config.always_writable && !native_config.unlocked);
+  assert(!ui_settings.restart_required);
+}
+
+static void service_restart_consent(void) {
+  exit_requested = false;
+  ui_settings.values = saved_preferences;
+  ui_settings.values.port = native_config.port + 1;
+  ui_settings.dirty = true;
+  test_ftp.running = true;
+  override_network = settings_network.ready = true;
+  unsigned saves = settings_submissions, starts = server_starts,
+           stops = server_stops;
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  assert(ui_settings.confirm_ftp_restart && settings_submissions == saves &&
+         server_stops == stops);
+  settings_controls(APP_UI_CANCEL_FTP_SAVE);
+  assert(!ui_settings.confirm_ftp_restart && ui_settings.dirty &&
+         test_ftp.running);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  settings_controls(APP_UI_CONFIRM_FTP_SAVE);
+  assert(ui_settings.saving && settings_submissions == saves + 1);
+  settings_error = RES_FR_DISK_ERR;
+  settings_completion = true;
+  settings_controls(APP_UI_NONE);
+  assert(test_ftp.running && server_stops == stops);
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  settings_controls(APP_UI_CONFIRM_FTP_SAVE);
+  settings_error = 0;
+  settings_completion = true;
+  server_drained = false;
+  uint16_t old_port = native_config.port;
+  settings_controls(APP_UI_NONE);
+  settings_controls(APP_UI_NONE);
+  assert(ftp_settings_applying && native_config.port == old_port &&
+         server_starts == starts);
+  server_drained = true;
+  storage_safe = false;
+  settings_controls(APP_UI_NONE);
+  assert(ftp_settings_applying && server_starts == starts);
+  storage_safe = true;
+  settings_controls(APP_UI_NONE);
+  assert(!ftp_settings_applying && test_ftp.running &&
+         server_starts == starts + 1);
+  assert(native_config.port == old_port + 1 && !ui_settings.restart_required);
+  // Failed new listener restores the old endpoint; saved settings remain
+  // retryable.
+  ui_settings.values.port++;
+  ui_settings.dirty = true;
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  settings_controls(APP_UI_CONFIRM_FTP_SAVE);
+  settings_completion = true;
+  settings_controls(APP_UI_NONE);
+  restart_failures = 1;
+  settings_controls(APP_UI_NONE);
+  assert(test_ftp.running && ui_settings.dirty &&
+         native_config.port == old_port + 1);
+  assert(strstr(ui_settings.status, "Old FTP settings active"));
+  override_network = false;
+}
+
+static void settings_poweroff(void) {
+  ftp_native_set_server_settings(&saved_preferences);
+  exit_requested = shutdown_after_save = false;
+  ui_settings.saving = false;
+  settings_completion = false;
+  settings_erase(&pending_login, sizeof(pending_login));
+  ui_settings.values = saved_preferences;
+  ui_settings.values.brightness = 0.25f;
+  ui_settings.dirty = true;
+  settings_accept = false;
+  settings_controls(APP_UI_SAVE_AND_SHUTDOWN);
+  assert(!exit_requested && !shutdown_after_save && !ui_settings.saving);
+  assert(strstr(ui_settings.status, "Storage busy"));
+
+  settings_accept = true;
+  uint32_t port = ui_settings.values.port;
+  ui_settings.values.port = ui_settings.values.passive_first;
+  settings_controls(APP_UI_SAVE_AND_SHUTDOWN);
+  assert(!exit_requested && !shutdown_after_save && !ui_settings.saving);
+  assert(strstr(ui_settings.status, "Invalid ports"));
+  ui_settings.values.port = port;
+
+  settings_controls(APP_UI_SAVE_AND_SHUTDOWN);
+  assert(shutdown_after_save && ui_settings.saving && !exit_requested);
+  unsigned submitted = settings_submissions;
+  settings_controls(APP_UI_NONE);
+  settings_controls(APP_UI_SAVE_AND_SHUTDOWN);
+  assert(settings_submissions == submitted && !exit_requested);
+  settings_completion = true;
+  settings_error = RES_FR_DISK_ERR;
+  settings_controls(APP_UI_NONE);
+  assert(!exit_requested && !shutdown_after_save && ui_settings.dirty);
+  assert(strstr(ui_settings.status, "Changes not saved"));
+
+  settings_controls(APP_UI_SAVE_AND_SHUTDOWN);
+  assert(shutdown_after_save && ui_settings.saving);
+  settings_controls(APP_UI_CANCEL_SHUTDOWN);
+  assert(!shutdown_after_save && ui_settings.saving && !exit_requested);
+  settings_completion = true;
+  settings_error = RES_OK;
+  settings_controls(APP_UI_NONE);
+  assert(!exit_requested && !ui_settings.dirty && !ui_settings.saving);
+
+  // Joining an already accepted ordinary Save must not submit a second write.
+  ui_settings.values.brightness = 0.4f;
+  ui_settings.dirty = true;
+  settings_controls(APP_UI_SAVE_SETTINGS);
+  submitted = settings_submissions;
+  settings_controls(APP_UI_SAVE_AND_SHUTDOWN);
+  assert(shutdown_after_save && ui_settings.saving && !exit_requested);
+  assert(settings_submissions == submitted);
+  settings_completion = true;
+  settings_controls(APP_UI_NONE);
+  assert(exit_requested && !ui_settings.dirty && !ui_settings.saving);
+  assert(!shutdown_after_save && !native_config.unlocked);
+
+  // A save completed while the dialog was waiting: power off without a write.
+  exit_requested = false;
+  submitted = settings_submissions;
+  settings_controls(APP_UI_SAVE_AND_SHUTDOWN);
+  assert(exit_requested && !shutdown_after_save);
+  assert(settings_submissions == submitted);
+
+  // START is inert; only the UI can request poweroff during service.
+  reset_input();
+  test_keys = KEY_START;
+  assert(!pump() && !exit_requested);
+  test_ui_action = APP_UI_SHUTDOWN;
+  assert(pump() && exit_requested);
+  reset_input();
+}
+
 int main(void) {
   static char scrollback[LOG_SCROLLBACK_MIN];
   event_log_init(&runtime_log, 0, scrollback, sizeof(scrollback));
+  startup_failure();
   configuration_fallback();
   reload_ownership();
   input_priority();
@@ -1048,7 +1324,10 @@ int main(void) {
   ui_telemetry_ownership();
   ui_failure_messages();
   settings_preview_and_save();
+  live_policy_save();
   service_settings_stay_staged();
+  service_restart_consent();
+  settings_poweroff();
   puts(
       "Native lifecycle: shutdown priority, reload ownership, evicted-history "
       "totals, saved credential handoff and diagnostic snapshots PASS");
@@ -1124,6 +1403,7 @@ bool settings_result_native(uint32_t *result) {
 }
 bool settings_submit_login_native(const SettingsValues *values,
                                   const SettingsLogin *login) {
+  ++settings_submissions;
   submitted_login = *login;
   submitted_settings = *values;
   return settings_accept;
@@ -1145,6 +1425,15 @@ bool app_ui_take_login(SettingsLogin *login) {
   *login = keyboard_edit;
   settings_erase(&keyboard_edit, sizeof(keyboard_edit));
   return true;
+}
+void ftp_native_set_policy(bool write_protect, bool direct_uploads) {
+  if (!native_config.writes ||
+      native_config.always_writable != !write_protect) {
+    native_config.writes = true;
+    native_config.always_writable = !write_protect;
+    native_config.unlocked = !write_protect;
+  }
+  native_config.direct_uploads = direct_uploads;
 }
 bool ftp_native_set_login(const SettingsLogin *login) {
   assert(settings_login_valid(login));
@@ -1175,10 +1464,12 @@ bool app_ui_take_settings(SettingsValues *values) {
 // never authorizes an installation. Its transaction tests exercise the owner.
 bool update_submit_native(const void *image,
                           size_t size,
-                          const UpdateManifest *manifest) {
+                          const UpdateManifest *manifest,
+                          bool fallback) {
   (void)image;
   (void)size;
   (void)manifest;
+  (void)fallback;
   return false;
 }
 bool update_path_submit_native(void) {

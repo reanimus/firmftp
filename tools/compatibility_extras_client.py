@@ -78,7 +78,7 @@ def check(host, port, user, password, *, full_fat_name=True):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--port',type=int,default=2121);p.add_argument('--report',type=Path,required=True)
+    p.add_argument('--port',type=int,default=21);p.add_argument('--report',type=Path,required=True)
     a=p.parse_args()
     if not 1 <= a.port <= 65535:
         p.error('Port must be 1..65535')
@@ -93,7 +93,7 @@ def main():
         detail=' at '+result['failed_stage']
         if 'ftp_reply_code' in result:detail+=' (FTP '+str(result['ftp_reply_code'])+')'
         if 'filesystem_result' in result:detail+='; filesystem result '+str(result['filesystem_result'])
-    print(result['result']+detail+'; report saved. Use START for safe shutdown.')
+    print(result['result']+detail+'; report saved. Choose Server > Power off for safe shutdown.')
     return 0 if result['result']=='PASS' else 1
 
 if __name__=='__main__':raise SystemExit(run_cli(main))

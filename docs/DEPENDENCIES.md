@@ -54,7 +54,8 @@ patch and final-file hashes are recorded in the preparation recipe.
 ## Clean upstream trees and local patches
 
 Submodules stay at upstream commits. Local platform/security changes remain in
-`patches/libn3ds-platform.patch`, `patches/fatfs-r016-patch2.patch`,
+`patches/libn3ds-platform.patch`, `patches/libn3ds-app-stack.patch`,
+`patches/fatfs-r016-patch2.patch`,
 `patches/fatfs-cluster-validation.patch`, `patches/fatfs-incremental-space.patch`, `patches/lwip-mdns.patch`,
 `patches/lwip-ip4-stats.patch`, `patches/lwip-sntp-validation.patch` and
 `patches/wpa_supplicant-native-includes.patch` in the

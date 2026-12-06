@@ -11,7 +11,7 @@ size_t settings_default_config(uint8_t *output, size_t capacity) {
   // saved NAND profiles own Wi-Fi credentials and paired IPv4 configuration.
   static const char defaults[] =
       "schema=firmftp-v1\nmode=ftp\nusername=root\npassword=alpine\n"
-      "port=2121\npassive_first=50010\npassive_last=50073\n"
+      "port=21\npassive_first=50010\npassive_last=50073\n"
       "max_sessions=4\nwrite_protect=1\nupload_mode=staged\n";
   size_t size = sizeof(defaults) - 1;
   if (!output || capacity < size) {
@@ -69,11 +69,11 @@ bool settings_login_valid(const SettingsLogin *login) {
 
 bool settings_values_valid(const SettingsValues *values) {
   if (!values || !(values->brightness >= 0.0f && values->brightness <= 1.0f) ||
-      values->display_level > 3 || values->file_level > 3 ||
-      values->port < 1024 || values->port > 65535 ||
-      values->passive_first < 1024 || values->passive_first > 65535 ||
-      values->passive_last < 1024 || values->passive_last > 65535 ||
-      values->log_file > 1 || values->log_file_max_bytes < LOG_FILE_MIN_BYTES ||
+      values->display_level > 3 || values->file_level > 3 || values->port < 1 ||
+      values->port > 65535 || values->passive_first < 1 ||
+      values->passive_first > 65535 || values->passive_last < 1 ||
+      values->passive_last > 65535 || values->log_file > 1 ||
+      values->log_file_max_bytes < LOG_FILE_MIN_BYTES ||
       values->log_file_max_bytes > LOG_FILE_MAX_BYTES ||
       !values->log_keep_files || values->log_keep_files > LOG_FILE_MAX_COUNT ||
       values->write_protect > 1 || values->direct_uploads > 1 ||
@@ -97,8 +97,8 @@ bool settings_values_valid(const SettingsValues *values) {
 }
 
 bool settings_ports_valid(const SettingsValues *values) {
-  return values && values->port >= 1024 && values->port <= 65535 &&
-         values->passive_first >= 1024 && values->passive_last <= 65535 &&
+  return values && values->port >= 1 && values->port <= 65535 &&
+         values->passive_first >= 1 && values->passive_last <= 65535 &&
          values->passive_last >= values->passive_first &&
          values->passive_last - values->passive_first < 256 &&
          values->max_sessions >= 1 && values->max_sessions <= 32 &&
@@ -153,19 +153,20 @@ bool settings_number(const char *text,
   *value = parsed;
   return true;
 }
+bool settings_ftp_restart_required(const SettingsValues *values,
+                                   const SettingsValues *active) {
+  return values->passive_first != active->passive_first ||
+         values->passive_last != active->passive_last ||
+         values->max_sessions != active->max_sessions ||
+         values->port != active->port ||
+         strcmp(values->mdns_hostname, active->mdns_hostname);
+}
 bool settings_restart_required(const SettingsValues *values,
                                const SettingsValues *boot) {
-  return values->passive_first != boot->passive_first ||
-         values->passive_last != boot->passive_last ||
-         values->write_protect != boot->write_protect ||
-         values->direct_uploads != boot->direct_uploads ||
-         values->max_sessions != boot->max_sessions ||
-         values->scrollback_bytes != boot->scrollback_bytes ||
+  return values->scrollback_bytes != boot->scrollback_bytes ||
          (!values->timezone[0] && !boot->timezone[0] &&
           values->timezone_offset_minutes != boot->timezone_offset_minutes) ||
          strcmp(values->timezone, boot->timezone) ||
-         values->port != boot->port ||
-         strcmp(values->mdns_hostname, boot->mdns_hostname) ||
          values->log_file != boot->log_file ||
          values->log_file_max_bytes != boot->log_file_max_bytes ||
          values->log_keep_files != boot->log_keep_files;

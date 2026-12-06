@@ -12,7 +12,7 @@ import sys
 import warnings
 from prepare_sd import safe_path
 
-DEFAULTS='schema=m4-v1\nmode=ftp\nexport_root=sd:/ftp/\nusername=\npassword=\nport=2121\npassive_first=50010\npassive_last=50073\nmax_sessions=4\nallow_writes=0\n'
+DEFAULTS='schema=m4-v1\nmode=ftp\nexport_root=sd:/ftp/\nusername=\npassword=\nport=21\npassive_first=50010\npassive_last=50073\nmax_sessions=4\nallow_writes=0\n'
 
 def parse(data, *, public=False, configurable_root=False):
     if not isinstance(data,bytes) or not 0<len(data)<=512: raise ValueError('Invalid FTP configuration size')
@@ -49,7 +49,7 @@ def parse(data, *, public=False, configurable_root=False):
         if not v or any(b<48 or b>57 for b in v) or len(v)>5: raise ValueError('Invalid FTP resource setting')
         nums[k]=int(v)
     port,first,last,limit=(nums[k] for k in (b'port',b'passive_first',b'passive_last',b'max_sessions'))
-    if not 1024<=port<=65535 or not 1024<=first<=last<=65535 or last-first>255 or not 1<=limit<=32 or last-first+1<limit or first<=port<=last:
+    if not 1<=port<=65535 or not 1<=first<=last<=65535 or last-first>255 or not 1<=limit<=32 or last-first+1<limit or first<=port<=last:
         raise ValueError('FTP ports/session limit exceed supported resources')
     return {k.decode():v.decode() for k,v in values.items()}
 

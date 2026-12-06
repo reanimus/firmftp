@@ -18,6 +18,7 @@ typedef enum {
 typedef struct {
   AppUpdateState state;
   bool can_check, can_install;
+  uint32_t received_bytes, total_bytes;  // Download only, not SD durability.
   char message[160], version[UPDATE_VERSION_MAX], path[UPDATE_PATH_MAX];
 } AppUpdateResult;
 // Application-context only. Explicit requests; nothing is scheduled at boot or

@@ -194,6 +194,7 @@ int main(int argc, char **argv) {
          (uint32_t)(milliseconds() - now) < 15000) {
     input();
     net_https_poll(milliseconds(), utc);
+    assert(net_https_received() <= sizeof(output));
     struct timespec wait = {0, 1000000};
     nanosleep(&wait, NULL);
   }
@@ -202,6 +203,7 @@ int main(int argc, char **argv) {
       fprintf(stderr, "TLS failure: %s\n", net_https_error());
     }
     assert(net_https_state() == HTTPS_DONE);
+    assert(net_https_received() == net_https_size());
     if (large) {
       assert(net_https_size() == sizeof(output));
       for (size_t i = 0; i < sizeof(output); ++i) {

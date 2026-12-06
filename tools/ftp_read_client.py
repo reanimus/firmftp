@@ -167,7 +167,7 @@ def check(host,port,user,password,m,timeout=1800,test_id="FTP-READ-001"):
     return report
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--manifest',type=Path,required=True);p.add_argument('--report',type=Path,required=True);p.add_argument('--port',type=int,default=2121);p.add_argument('--test-id',default='FTP-READ-001',choices=('FTP-READ-001','M4-001','M4-002','M4-003','M4-004','M4-005'));a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--manifest',type=Path,required=True);p.add_argument('--report',type=Path,required=True);p.add_argument('--port',type=int,default=21);p.add_argument('--test-id',default='FTP-READ-001',choices=('FTP-READ-001','M4-001','M4-002','M4-003','M4-004','M4-005'));a=p.parse_args()
     try:
         if not 1 <= a.port <= 65535:raise ValueError('Invalid port')
         m=read_manifest(a.manifest)
@@ -177,7 +177,7 @@ def main():
             print('Checking read-only FTP, concurrency and 32 MiB integrity; leave the console serving until completion.',flush=True)
             report=check(host,a.port,user,password,m,test_id=a.test_id)
             save_report(output, report)
-        print(report['result']+'. Report saved. Logging is automatic when enabled. Press START for safe shutdown.')
+        print(report['result']+'. Report saved. Logging is automatic when enabled. Choose Server > Power off for safe shutdown.')
         if report['result']!='PASS':raise SystemExit(1)
     except (OSError,ValueError,getpass.GetPassWarning):p.exit(1,'Client setup failed; check paths, manifest and private input. No secrets printed.\n')
 if __name__=='__main__':raise SystemExit(run_cli(main))

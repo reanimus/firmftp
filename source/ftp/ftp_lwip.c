@@ -24,7 +24,7 @@ typedef struct {
 static FTP_WORK Client clients[FTP_MAX_SESSIONS];
 static struct tcp_pcb *listener;
 static const FtpConfig *config;
-static FtpResult total;
+static FtpResult total, restart_totals;
 static unsigned turn;
 static bool active;
 static bool stopping;
@@ -366,6 +366,7 @@ bool ftp_server_start(uint32_t now,
   config = session_config;
   memset(clients, 0, sizeof(clients));
   memset(&total, 0, sizeof(total));
+  memset(&restart_totals, 0, sizeof(restart_totals));
   turn = 0;
   stopping = false;
   for (unsigned i = 0; i < session_config->sessions; ++i) {
@@ -383,6 +384,20 @@ bool ftp_server_start(uint32_t now,
   active = true;
   total.running = true;
   net_ip_mdns_start(session_config->mdns_hostname, session_config->port);
+  return true;
+}
+
+bool ftp_server_restart(uint32_t now,
+                        const FtpConfig *settings,
+                        const FtpIo *storage) {
+  FtpResult previous = total;
+  if (!ftp_server_start(now, settings, storage)) {
+    return false;
+  }
+  restart_totals = previous;
+  restart_totals.running = restart_totals.stopped = false;
+  restart_totals.session = restart_totals.authenticated =
+      restart_totals.transferring = false;
   return true;
 }
 
@@ -554,7 +569,7 @@ const FtpResult *ftp_server_result(void) {
   if (!active) {
     return &total;
   }
-  FtpResult r = {0};
+  FtpResult r = restart_totals;
   r.running = active && !stopping;
   r.stopped = total.stopped;
   if (config) {

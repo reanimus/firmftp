@@ -13,7 +13,8 @@
         "patches/libn3ds-lvgl.patch": "c5200bd4e8b801d7b0a6d1981da630ca8f79f33ae390a75c5972ec022a3b9a5a",
         "patches/libn3ds-touch.patch": "41a126e6f849c839d0573602b55f380e7ff8c4a3040f39da29352fb746f98beb",
         "patches/fatfs-incremental-space.patch": "8b5b8200acaaa5befc27fb3f57a7b4faecaa4ee63275e7155b3a8f3279df3782",
-        "patches/libn3ds-boot-path.patch": "ac0c638827fd94e298c66f34c663a3e297008ea17f0b34aab45b2134a3c6e006"
+        "patches/libn3ds-boot-path.patch": "ac0c638827fd94e298c66f34c663a3e297008ea17f0b34aab45b2134a3c6e006",
+        "patches/libn3ds-app-stack.patch": "43dc82187224559cea9a6932baec42fa93ff23624f53f051e2db8a736e0c1461"
       },
       "patched_files": {
         "include/drivers/pxi.h": "dd254abac91ecc71c07817428a5459dce9e347cc4943748b5728e5d7817ae224",
@@ -21,15 +22,15 @@
         "include/ipc_handler.h": "ed0841fc3472889250038d616e490883253655fe9b56874a329fd87aa58b0795",
         "kernel/source/kevent.c": "2443264b2df8c8704d1cc2ecaf6007b115693cbcafdc9caf7f449445d67715d0",
         "source/arm11/console.c": "20a4670a45258144b03573b112d0e02646dc3eb521e6b264fcec63a4fab251ce",
-        "source/arm11/debug.c": "6eaa7093210a2479b76e1e6bb79262fe134b3b34f65394eab9f74d6cbddfc91e",
+        "source/arm11/debug.c": "35c12f543d2c5cfe5bf939acc38a896f211e48dddef37b2c0dcf7a27a0f0868d",
         "source/arm11/drivers/gfx.c": "e443c639d659bc5b169b52f9cb6a9748527b936c508acfffb8c55c384a3420a8",
         "source/arm11/drivers/i2c.c": "dfdb553ee3fa6051d71329d36390a25b6d83b42886925002bf2679f417c22021",
         "source/arm11/drivers/mcu.c": "5766179008e1ff61bcb5c7c033d9d4adad2ab2c9595ec8a4ebfeb42bcd65c065",
-        "source/arm11/drivers/mmu.c": "841e0509e217d4c25f86d86a79af55356aa74df7cd997b9d5f78a4526b4defa4",
+        "source/arm11/drivers/mmu.c": "e09bdaf1b3a5128d125f3d2864bff56df10a43663efb88bf19a19d661cb97096",
         "source/arm11/drivers/pdn.c": "75b3430a4db6356870c4af6bff5bb913aa9455483626b8736f8ef859ed7650e5",
         "source/arm11/drivers/timer.c": "ddd0fd8e7cc6b6197455891430847b2d1bca1e58b18e1eb17a5fc911753a00e1",
         "source/arm11/ipc_handler.c": "3aaa3fde308a307d0b361f3f0b3b2baccf3f6da0c5528d9dafc3c62670912444",
-        "source/arm11/start.s": "c4b41915e8b6dedac82e1e5c1dbcf7b528e66d7c5a43d439ea2acab10abe389c",
+        "source/arm11/start.s": "7c431cada7bee3fb00191d986decebe4af2c784a3dbbfd7af92ad321ee07fc6c",
         "source/arm11/system.c": "2885d98443b7eb5df01e7580bd7bf3f712e471310945d767c7d6b3b5866bc4ca",
         "source/arm9/debug.c": "c2b2a88a8d988e09a2c3a05c11e468d26c3c80bf0ea444a5137daf2dc30467bf",
         "source/arm9/drivers/timer.c": "9afa1eb01fa1e95846c7d594379fce9823257c6425b082a1686f3578b0dc63ed",

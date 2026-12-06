@@ -8,6 +8,8 @@ DSP_BASE, DSP_LIMIT = 0x1ff00000, 0x1ff7f000
 AXI_BASE, AXI_LIMIT = 0x1ff89000, 0x1ffff000
 HEAP_BASE, HEAP_SIZE = 0x20200000, 0x7d00000
 FCRAM_DATA_BASE, FCRAM_DATA_LIMIT = 0x27f00000, 0x27f80000
+APP_STACK_HEAP_SIZE = 0x7c00000
+APP_STACK_BASE, APP_STACK_SIZE = 0x27e01000, 0x10000
 PRE_TIMEZONE_HEAP_SIZE = 0x7e00000
 LEGACY_HEAP_SIZE = 0x100000
 
@@ -23,7 +25,8 @@ def verify_work_arena(elf, require_heap=False, expected_heap_size=None, require_
     strings = elf[nh[4]:nh[4] + nh[5]]
     if nh[4] + nh[5] > len(elf):
         raise ValueError('Invalid ELF section names')
-    found = heap_found = timezone_found = False
+    found = heap_found = timezone_found = stack_found = False
+    heap_size = None
     for h in headers:
         name, typ, flags, address, offset, size, link, info, align, entry = h
         if name >= len(strings):
@@ -36,11 +39,17 @@ def verify_work_arena(elf, require_heap=False, expected_heap_size=None, require_
             found = True
         elif label == b'.newlib_heap':
             if (heap_found or not require_heap or typ != 8 or flags != 3 or
-                    address != HEAP_BASE or size not in (LEGACY_HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, HEAP_SIZE) or
+                    address != HEAP_BASE or size not in (LEGACY_HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, HEAP_SIZE, APP_STACK_HEAP_SIZE) or
                     (expected_heap_size is not None and size != expected_heap_size) or
-                    (require_timezone and size != HEAP_SIZE) or align < 32):
+                    (require_timezone and size not in (HEAP_SIZE, APP_STACK_HEAP_SIZE)) or align < 32):
                 raise ValueError('Invalid newlib NOLOAD heap')
             heap_found = True
+            heap_size = size
+        elif label == b'.app_stack':
+            if (stack_found or typ != 8 or flags != 3 or address != APP_STACK_BASE or
+                    size != APP_STACK_SIZE or align < 4096):
+                raise ValueError('Invalid application stack reservation')
+            stack_found = True
         elif label in (b'.timezone', b'.fcram_rodata'):
             if (timezone_found or not require_timezone or typ != 1 or flags != 2 or
                     address != FCRAM_DATA_BASE or not size or size % 512 or
@@ -53,6 +62,8 @@ def verify_work_arena(elf, require_heap=False, expected_heap_size=None, require_
         raise ValueError('Missing newlib heap')
     if require_timezone and not timezone_found:
         raise ValueError('Missing embedded timezone section')
+    if stack_found != (heap_size == APP_STACK_HEAP_SIZE):
+        raise ValueError('Application stack and heap reservation disagree')
     return found
 
 

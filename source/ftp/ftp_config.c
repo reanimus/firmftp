@@ -147,7 +147,7 @@ bool ftp_config(const uint8_t *p, size_t n, FtpConfig *out) {
     }
     seen |= bit;
   }
-  if ((seen & 511) != 511 || c.port < 1024 || c.first < 1024 || !c.sessions ||
+  if ((seen & 511) != 511 || !c.port || !c.first || !c.sessions ||
       c.sessions > FTP_MAX_SESSIONS || c.last < c.first ||
       c.last - c.first > 255 || c.last - c.first + 1 < c.sessions ||
       (c.port >= c.first && c.port <= c.last)) {

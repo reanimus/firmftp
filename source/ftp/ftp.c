@@ -621,6 +621,7 @@ static void dispatch_path_command(FtpSession *session,
                                         : FTP_TRANSFER_LIST;
     session->offset = (uint32_t)restart;
     session->machine_listing = !strcmp(command, "MLSD");
+    session->direct_upload = upload && session->config->direct_uploads;
     if (upload) {
       write_authorization(session, true);
     }
@@ -636,10 +637,9 @@ static void dispatch_path_command(FtpSession *session,
     session->temp_attempts = 0;
     session->temporary[0] = 0;
     session->listing_single = false;
-    session->state =
-        upload ? (session->config->direct_uploads ? FTP_DIRECT_CREATING
-                                                  : FTP_UPLOAD_CHECK)
-               : (download ? FTP_RETR_STAT : FTP_LIST_STAT);
+    session->state = upload ? (session->direct_upload ? FTP_DIRECT_CREATING
+                                                      : FTP_UPLOAD_CHECK)
+                            : (download ? FTP_RETR_STAT : FTP_LIST_STAT);
     session->listing_names = !strcmp(command, "NLST");
     session->result.transferring = true;
     session->transfer_queued = session->transfer_acked = 0;
@@ -1163,7 +1163,7 @@ static void account_storage_completion(FtpSession *session,
   }
   if ((operation == FTP_UPLOAD_SYNC ||
        (operation == FTP_CLOSE && session->uploading &&
-        session->config->direct_uploads)) &&
+        session->direct_upload)) &&
       !storage_result->error) {
     session->result.synced += session->upload_written - session->upload_synced;
     session->upload_synced = session->upload_written;
@@ -1294,7 +1294,7 @@ static bool complete_upload_job(FtpSession *session,
       session->state = FTP_UPLOAD_CLOSING;
       break;
     case FTP_UPLOAD_CLOSING:
-      if (session->config->direct_uploads) {
+      if (session->direct_upload) {
         ++session->result.uploads;
         session->state = FTP_UPLOAD_FINISHED;
       } else {
@@ -1645,7 +1645,7 @@ static bool advance_upload(FtpSession *session, uint32_t now) {
       start_storage_job(session, FTP_UPLOAD_CREATE);
       break;
     case FTP_UPLOAD_RECEIVING:
-      if (session->config->direct_uploads &&
+      if (session->direct_upload &&
           session->upload_written > session->upload_synced &&
           now - session->sync_at >= kDirectUploadSyncMs) {
         session->state = FTP_UPLOAD_CHECKPOINT;
@@ -1658,11 +1658,11 @@ static bool advance_upload(FtpSession *session, uint32_t now) {
         session->ascii_cr = false;
         start_storage_job(session, FTP_UPLOAD_WRITE);
       } else if (session->upload_eof) {
-        session->state = session->config->direct_uploads ? FTP_UPLOAD_TRUNCATING
-                                                         : FTP_UPLOAD_SYNCING;
-        start_storage_job(session,
-                          session->config->direct_uploads ? FTP_UPLOAD_TRUNCATE
-                                                          : FTP_UPLOAD_SYNC);
+        session->state =
+            session->direct_upload ? FTP_UPLOAD_TRUNCATING : FTP_UPLOAD_SYNCING;
+        start_storage_job(
+            session,
+            session->direct_upload ? FTP_UPLOAD_TRUNCATE : FTP_UPLOAD_SYNC);
       }
       break;
     case FTP_UPLOAD_SYNCING:

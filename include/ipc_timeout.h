@@ -16,6 +16,7 @@ static inline uint32_t firmftp_ipc_timeout_ms(uint32_t command) {
     case IPC_CMD9_FUNLINK:
     case IPC_CMD9_FREMOVE:
     case IPC_CMD9_SETTINGS_SAVE:
+    case IPC_CMD9_UPDATE_FALLBACK:
     case IPC_CMD9_UPDATE_INSTALL:
     case IPC_CMD9_FREPLACE:
     case IPC_CMD9_FUPLOAD_OPEN:

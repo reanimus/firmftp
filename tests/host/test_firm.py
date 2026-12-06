@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
-from verify_firm import HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, FCRAM_DATA_BASE, FCRAM_DATA_LIMIT, verify, verify_work_arena
+from verify_firm import APP_STACK_HEAP_SIZE, APP_STACK_BASE, APP_STACK_SIZE, HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, FCRAM_DATA_BASE, FCRAM_DATA_LIMIT, verify, verify_work_arena
 
 class FirmTests(unittest.TestCase):
     def image(self):
@@ -187,6 +187,33 @@ class EmbeddedTimezoneLayoutTests(unittest.TestCase):
         struct.pack_into('<10I', elf, 416, names.index(b'.timezone'), 1, 2,
                          FCRAM_DATA_BASE, 1536, 512, 0, 0, 4096, 0)
         return elf
+
+    def test_guarded_application_stack(self):
+        elf = self.embedded_elf()
+        names = b'\0.shstrtab\0.ftp_work\0.newlib_heap\0.timezone\0.app_stack\0'
+        elf[512:512 + len(names)] = names
+        struct.pack_into('<I', elf, 296 + 20, len(names))
+        struct.pack_into('<H', elf, 48, 6)
+        struct.pack_into('<I', elf, 396, APP_STACK_HEAP_SIZE)
+        struct.pack_into('<10I', elf, 456, names.index(b'.app_stack'), 8, 3,
+                         APP_STACK_BASE, 0, APP_STACK_SIZE, 0, 0, 4096, 0)
+        self.assertTrue(verify_work_arena(elf, require_heap=True,
+                         expected_heap_size=APP_STACK_HEAP_SIZE, require_timezone=True))
+        self.check(self.embedded_image(), elf)
+        # No loaded bytes, executable stack, wrong alignment or missing guards.
+        for field, value in ((4, 1), (8, 7), (12, APP_STACK_BASE - 4096),
+                             (20, APP_STACK_SIZE + 4096), (32, 32)):
+            bad = bytearray(elf)
+            struct.pack_into('<I', bad, 456 + field, value)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'stack'):
+                verify_work_arena(bad, require_heap=True, require_timezone=True)
+        for size in (HEAP_SIZE, APP_STACK_HEAP_SIZE):
+            bad = bytearray(elf)
+            struct.pack_into('<I', bad, 396, size)
+            if size == APP_STACK_HEAP_SIZE:
+                struct.pack_into('<H', bad, 48, 5)  # Missing stack reservation.
+            with self.assertRaisesRegex(ValueError, 'stack'):
+                verify_work_arena(bad, require_heap=True, require_timezone=True)
 
     def test_fcram_constants_section_and_budget_report(self):
         from memory_report import measure, render

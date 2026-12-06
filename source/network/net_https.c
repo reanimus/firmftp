@@ -364,6 +364,9 @@ void net_https_poll(uint32_t now, int64_t utc) {
 HttpsState net_https_state(void) {
   return state;
 }
+size_t net_https_received(void) {
+  return client ? client->response.size : completed_size;
+}
 size_t net_https_size(void) {
   return completed_size;
 }

@@ -5,7 +5,7 @@ periodic or reconnect check. The dialog shows the running version and result.
 When a newer stable release is available, **Install update** is an explicit
 confirmation to replace this application's SD payload. Closing the dialog/B
 cancels a check or download. Once the SD installation has been submitted it must
-finish; START still drains it before shutdown. Successful installation requires
+finish; Power off still drains it before shutdown. Successful installation requires
 powering off and launching again; it does not execute the downloaded image.
 
 This uses the existing Internet route and DNS resolver, not a LAN update server.
@@ -22,11 +22,19 @@ is Luma3DS v13.4's `arm9/source/chainloader.c` and its boot9strap-compatible
 entry convention. fastboot3DS uses the same argc/argv/magic convention. ARM11 does not receive or
 retain a loader-owned pointer. `sdmc:/` and `sd:/` normalize to the native SD
 volume. Other volumes, missing/truncated arguments and ambiguous path components
-cannot be installed to. No default filename is guessed. Update checking remains
-available without an installable path.
+cannot be installed to. ARM9 checks that the loader path exists and is a file.
+An invalid or missing launch path offers a warning and a separate **Download**
+confirmation for `sdmc:/luma/payloads/firmftp.firm`. The dialog omits paths and
+fits without scrolling. Other storage inspection errors fail the check.
+The fallback requires an existing `luma/payloads` directory. Its confirmation
+warns that any existing `firmftp.firm` will be replaced; directories are refused.
+Normal installation
+still replaces the verified loader file. No fallback happens silently if that
+file disappears or changes after confirmation.
 
 ARM9 owns the destination; installation IPC carries no caller-selected path.
-Before writing, it reads the existing file and requires a FIRM containing this
+A separate fixed command explicitly authorizes only the fallback destination.
+For the loader destination, it reads the existing file and requires a FIRM containing this
 running build's NUL-terminated build identity. This prevents replacing a different
 payload moved into that path, including an ordinary Luma `boot.firm`. It is a
 local identity guard, not a signature or proof against an authenticated user who
@@ -39,19 +47,22 @@ apply. The settings IPC owner arbitrates the transaction with FTP and logging:
 
 1. Download the complete, bounded image into ARM11-owned aligned heap memory.
 2. Verify its manifest hash, size, FIRM layout, entrypoints and section hashes.
-3. ARM9 revalidates the image, current destination identity and backup absence.
+3. ARM9 revalidates the image and backup absence, and checks the running identity
+   for normal replacement or file/directory status for the confirmed fallback.
 4. Exclusively create `<launch-path>.update-tmp`, write, sync and close it.
 5. Reopen/read it and verify the full hash again.
 6. Use the shared replacement routine with `<launch-path>.update-bak`, checking
    rename, rollback and backup cleanup results before reporting success.
 
 Buffers stay owned until the accepted ARM9 operation completes, including after
-network loss or START. The filesystem request has the existing ten-minute chain
+network loss or shutdown. The filesystem request has the existing ten-minute chain
 operation budget. Unknown temporary/backup files are never adopted or deleted.
 An ambiguous failure keeps recovery names; inspect them from another payload or
 on the computer. The previous file is preserved until publication, but FAT
 renames are **not power-loss atomic**. Keep power connected during installation.
-No NAND/FIRM partitions, bootloader configuration or other payload is modified.
+No NAND/FIRM partitions or bootloader configuration are modified. The explicit
+fallback confirmation authorizes replacing whichever file occupies that fixed
+filename; normal replacement retains the running-build identity guard.
 
 ## Transport and trust
 

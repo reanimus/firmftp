@@ -3,10 +3,7 @@
 #include "fs.h"
 #include "drivers/pxi.h"
 #include "ipc_arguments.h"
-#include "arm11/console.h"
-#include "arm11/fmt.h"
 #include "arm11/drivers/hid.h"
-#include "drivers/gfx.h"
 #include "platform.h"
 #include "legacy_config.h"
 #include "ftp_memory.h"
@@ -24,10 +21,9 @@ FTP_WORK EventLog runtime_log;
 // Never release this object while an asynchronous file operation owns it.
 static LogFile *file;
 static FTP_WORK char boot_history[LOG_SCROLLBACK_MIN];
-static PrintConsole top;
 static LogDisplay display_rows;
 static unsigned visible_rows = LOG_ROWS;
-static char last_status[96];
+static LogDisplayStatus last_status;
 static bool configured;
 static bool service;
 static bool (*pump_ui)(void);
@@ -216,9 +212,6 @@ void log_native_init(bool (*pump)(void)) {
   pump_ui = pump;
   previous = platform_ticks();
   event_log_init(&runtime_log, 0, boot_history, sizeof(boot_history));
-  PrintConsole *saved = consoleSelect(NULL);
-  consoleInit(GFX_LCD_TOP, &top);
-  consoleSelect(saved);
   last_sequence = UINT64_MAX;
 }
 
@@ -421,8 +414,7 @@ void log_native_tick(uint32_t keys) {
   if (!input && (uint32_t)(now - redraw) < 250) {
     return;
   }
-  // Supply values separately so graphical presentation need not parse the
-  // fallback console's text. Check configuration before touching the owner.
+  // Check configuration before touching the file owner.
   LogDisplayStatus display_status = {
       .display_level = runtime_log.level,
       .file_level = runtime_log.file_level,
@@ -431,18 +423,10 @@ void log_native_tick(uint32_t keys) {
                     : !file->enabled ? LOG_DISPLAY_FILE_DISABLED
                     : file->finished ? LOG_DISPLAY_FILE_CLOSED
                                      : LOG_DISPLAY_FILE_ENABLED};
-  char status[sizeof(last_status)];
-  snprintf(status,
-           sizeof(status),
-           "Display %s | File %s %s",
-           event_log_level_name(runtime_log.level),
-           event_log_level_name(runtime_log.file_level),
-           display_status.file_state == LOG_DISPLAY_FILE_ERROR     ? "FAILED"
-           : display_status.file_state == LOG_DISPLAY_FILE_CLOSED  ? "closed"
-           : display_status.file_state == LOG_DISPLAY_FILE_ENABLED ? "on"
-                                                                   : "off");
   if (!input && last_sequence == runtime_log.next &&
-      !strcmp(status, last_status)) {
+      display_status.display_level == last_status.display_level &&
+      display_status.file_level == last_status.file_level &&
+      display_status.file_state == last_status.file_state) {
     return;
   }
   size_t total = event_log_rows(&runtime_log, LOG_COLUMNS);
@@ -468,7 +452,7 @@ void log_native_tick(uint32_t keys) {
   }
   redraw = now;
   last_sequence = runtime_log.next;
-  memcpy(last_status, status, sizeof(last_status));
+  last_status = display_status;
   event_log_view(&runtime_log,
                  scroll,
                  visible_rows,
@@ -479,17 +463,4 @@ void log_native_tick(uint32_t keys) {
     display_rows(&display_status, view, visible_rows, scroll != 0);
     return;
   }
-  PrintConsole *saved = consoleSelect(&top);
-  ee_printf(
-      "\x1b[1;1H%-45s | %-7s          ", status, scroll ? "history" : "live");
-  ee_printf(
-      "\x1b[2;1HSELECT: log focus  Up/down: scroll  Left: page  Right: live    "
-      "    "
-      " ");
-  // Explicit positioning redraws all 66 columns without advancing the last row.
-  for (unsigned i = 0; i < visible_rows; ++i) {
-    ee_printf("\x1b[%u;1H%s", i + 3, view[i]);
-  }
-  consoleSelect(saved);
-  GFX_flushBuffers();
 }

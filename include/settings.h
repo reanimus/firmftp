@@ -90,3 +90,7 @@ bool settings_result_native(uint32_t *result);
 // preserves every byte when switching units (0=bytes, 1=KiB, 2=MiB).
 bool settings_size_parse(const char *text, unsigned unit, uint32_t *bytes);
 void settings_size_text(uint32_t bytes, unsigned unit, char output[32]);
+
+// Endpoint/session edits require an FTP-only restart, not a console reboot.
+bool settings_ftp_restart_required(const SettingsValues *values,
+                                   const SettingsValues *active);

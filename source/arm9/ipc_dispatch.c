@@ -65,17 +65,15 @@ uint32_t firmftp_ipc_dispatch(uint32_t command, const uint32_t *arguments) {
       break;
     case IPC_CMD9_UPDATE_PATH:
       memset(ipc_buffer_pointer(arguments, 0), 0, UPDATE_PATH_MAX);
-      result = update_launch_path(firmftp_loader_path,
-                                  UPDATE_PATH_MAX,
-                                  ipc_buffer_pointer(arguments, 0))
-                   ? RES_OK
-                   : RES_INVALID_ARG;
+      result = update_target_native(ipc_buffer_pointer(arguments, 0));
       break;
+    case IPC_CMD9_UPDATE_FALLBACK:
     case IPC_CMD9_UPDATE_INSTALL:
       memset(ipc_buffer_pointer(arguments, 2), 0, 32);
       result = update_install_native(ipc_buffer_pointer(arguments, 1),
                                      ipc_buffer_size(arguments, 1),
-                                     ipc_buffer_pointer(arguments, 0));
+                                     ipc_buffer_pointer(arguments, 0),
+                                     command == IPC_CMD9_UPDATE_FALLBACK);
       break;
     case IPC_CMD9_SETTINGS_SAVE:
       memset(ipc_buffer_pointer(arguments, 1), 0, 32);

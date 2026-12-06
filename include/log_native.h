@@ -6,7 +6,7 @@
 extern EventLog runtime_log;
 void log_native_init(bool (*pump)(void));
 /* Optional synchronous presentation hook. It must copy the borrowed text and
- * must not poll storage or reenter the logger. NULL restores the text console.
+ * must not poll storage or reenter the logger. NULL disables presentation.
  * Changing the viewport returns to the live tail; width stays LOG_COLUMNS. */
 typedef void (*LogDisplay)(const LogDisplayStatus *status,
                            const char rows[][LOG_COLUMNS + 1],

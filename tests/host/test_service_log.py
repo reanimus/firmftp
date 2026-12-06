@@ -35,7 +35,6 @@ static uint32_t ui_stage_result;
 static uint64_t elapsed_ticks;
 static AppLifecycle lifecycle;
 static unsigned platform_ticks_per_ms(void) {return 1;}
-static void status_printf(const char *format,...) {(void)format;}
 ''' + names + stages + callbacks + r'''
 static void reset(LogLevel level) {event_log_init(&runtime_log,0,history,sizeof(history));event_log_level(&runtime_log,level);}
 static bool contains(const char *s) {

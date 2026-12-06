@@ -300,7 +300,7 @@ static void handshake_sequence_validation(void) {
   unsigned baseline = connections;
   for (unsigned test = 0; test < 2; ++test) {
     Peer *peer = &peers[7];
-    *peer = (Peer){.local = 2121,
+    *peer = (Peer){.local = 21,
                    .remote = (uint16_t)(56000 + test),
                    .seq = test ? UINT32_MAX - 100 : 1000,
                    .hold = true};
@@ -345,7 +345,7 @@ static void retained_control_at_session_limit(bool reset_one) {
   assert(controls[0]->refused_data && controls[1]->refused_data);
   assert(lwip_stats.memp[MEMP_PBUF_POOL]->used >= pool_before + 4);
   unsigned rejected_peer = reset_one ? 6 : 7;
-  connect_peer(rejected_peer, 2121);
+  connect_peer(rejected_peer, 21);
   assert(
       strstr((char *)peers[rejected_peer].data, "421 Session limit reached"));
   if (reset_one) {
@@ -366,7 +366,7 @@ static void retained_control_at_session_limit(bool reset_one) {
   }
   assert(lwip_stats.memp[MEMP_PBUF_POOL]->used == pool_before);
   if (reset_one) {
-    connect_peer(0, 2121);
+    connect_peer(0, 21);
     assert(strstr((char *)peers[0].data, "220"));
   }
 }
@@ -453,9 +453,9 @@ int main(int argc, char **argv) {
   drain();
   FtpConfig cfg = {.user = "user",
                    .password = "password",
-                   .port = 2121,
-                   .first = 51000,
-                   .last = 51100,
+                   .port = 21,
+                   .first = 1,
+                   .last = 20,
                    .sessions = 2};
   FtpIo io[2] = {
       {.fs_ctx = &disks[0], .begin = begin, .poll = poll, .upload = upload},
@@ -463,10 +463,10 @@ int main(int argc, char **argv) {
   assert(ftp_server_start(now, &cfg, io));
   handshake_sequence_validation();
   unsigned handshake_connections = connections;
-  accept_allocation_failure(2121);
-  connect_peer(0, 2121);
-  connect_peer(1, 2121);
-  connect_peer(2, 2121);
+  accept_allocation_failure(21);
+  connect_peer(0, 21);
+  connect_peer(1, 21);
+  connect_peer(2, 21);
   assert(strstr((char *)peers[0].data, "220") &&
          strstr((char *)peers[1].data, "220") &&
          strstr((char *)peers[2].data, "421"));
@@ -747,6 +747,35 @@ int main(int argc, char **argv) {
   cfg.sessions = saved_sessions;
   assert(disks[0].opens == disks[0].closes &&
          disks[1].opens == disks[1].closes);
+  if (!manual) {
+    cfg.port = 2222;
+    cfg.first = 40000;
+    cfg.last = 40003;
+    cfg.sessions = 1;
+    strcpy(cfg.mdns_hostname, "changed-server");
+    assert(ftp_server_restart(now, &cfg, io));
+    assert(ftp_server_result()->transfers == completed.transfers);
+    assert(net_ip_result()->ready && net_ip_mdns_result()->port == 2222);
+    connect_peer(4, 21);
+    assert(peers[4].reset);
+    connect_peer(0, 2222);
+    command(0, "USER user\r\nPASS password\r\n");
+    assert(strstr((char *)peers[0].data, "230"));
+    unsigned port = epsv(0);
+    assert(port >= 40000 && port <= 40003);
+    connect_peer(1, 2222);
+    assert(strstr((char *)peers[1].data, "421 Session limit"));
+    ftp_server_stop();
+    for (unsigned i = 0; i < 40 && !ftp_server_drained(); ++i) {
+      tick(1);
+    }
+    assert(ftp_server_drained());
+    cfg.port = 21;
+    cfg.first = 1;
+    cfg.last = 20;
+    cfg.sessions = saved_sessions;
+    cfg.mdns_hostname[0] = 0;
+  }
   net_ip_stop();
   const NetIpResult *r = net_ip_result();
   assert(!r->mem_used && !r->pbuf_used && !r->tcp_used && !r->tcp_listen_used &&
@@ -775,7 +804,7 @@ int main(int argc, char **argv) {
   send_packet(&peers[3], TCP_ACK, payload, 17);
   drain();
   assert(peers[3].reset);
-  connect_peer(0, 2121);
+  connect_peer(0, 21);
   command(0,
           "USER user\r\nPASS password\r\nTYPE I\r\nEPSV\r\nSTOR /upload\r\n");
   assert(strstr((char *)peers[0].data, "550"));
@@ -784,7 +813,7 @@ int main(int argc, char **argv) {
   const unsigned closing_peers[] = {1, 2, 6, 7};
   for (unsigned test = 0; test < 4; ++test) {
     unsigned peer = closing_peers[test];
-    connect_peer(peer, 2121);
+    connect_peer(peer, 21);
     char commands[FTP_LINE + 100];
     if (test < 2) {
       strcpy(commands, "QUIT\r\nNOOP\r\n");

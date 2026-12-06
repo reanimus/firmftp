@@ -12,6 +12,14 @@ Timezone data is now embedded in a fourth FIRM section, removing the SD file
 dependency. The operator reported that the deployed debug build works well;
 explicit cold-launch scope and the full settings persistence checklist remain
 pending.
+Main navigation and Settings sections use LVGL tabviews with pill styling,
+controller navigation and touch swiping disabled. Settings uses a shallow sibling
+hierarchy, and core 0 has a guarded 64 KiB FCRAM application stack; bootstrap and
+other-core stacks are unchanged. UI sanitizer regressions and both native variants
+pass. The operator confirmed HARDWARE_PASS for leaving Settings > Files open
+through connection completion without crashing, covering the previous stack-guard
+failure. Broader settings navigation, cold-launch scope and shutdown/normal boot
+are not separately confirmed for this change.
 The follow-up UI module split and relocation of immutable font tables into the
 existing FCRAM data section are BUILD_VERIFIED for both variants; the
 release UI was reported to look good by the operator. No additional cold-launch

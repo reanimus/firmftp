@@ -24,54 +24,29 @@ static void brightness_changed(lv_event_t *event) {
   ui.settings_edit_ready = true;
   ui.action = APP_UI_EDIT_SETTINGS;
 }
-void ui_count_open(void) {
-  ui_close_dialog();
-  ui.dialog = DIALOG_COUNT;
-  ui.log_count = ui.settings.values.log_keep_files;
-  ui.overlay = ui_area(ui.screen, 0, 0, 320, 240, true);
-  ui_label(ui.overlay,
-           16,
-           16,
-           288,
-           &lv_font_montserrat_20,
-           "Retained log files",
-           false);
-  char text[32];
-  snprintf(text, sizeof(text), "%u files", ui.log_count);
-  ui.dialog_body =
-      ui_label(ui.overlay, 100, 78, 120, &lv_font_montserrat_20, text, false);
-  lv_obj_set_style_text_align(ui.dialog_body, LV_TEXT_ALIGN_CENTER, 0);
-  ui.dialog_buttons[0] = ui_button(ui.overlay, "-", 16, 68, 64, 44, COUNT_LESS);
-  ui.dialog_buttons[1] =
-      ui_button(ui.overlay, "+", 240, 68, 64, 44, COUNT_MORE);
-  ui_label(
-      ui.overlay,
-      16,
-      132,
-      288,
-      &lv_font_montserrat_12,
-      "1-32 files, including the current log.\nDone keeps the edit; B cancels.",
-      true);
-  ui.dialog_buttons[2] =
-      ui_button(ui.overlay, "Cancel", 16, 186, 136, 38, CLOSE_DIALOG);
-  ui.dialog_buttons[3] =
-      ui_button(ui.overlay, "Done", 168, 186, 136, 38, COUNT_DONE);
-  ui.dialog_count = 4;
-  ui.dialog_focus = 0;
-  ui_enabled(ui.dialog_buttons[0], ui.log_count > 1);
-  ui_enabled(ui.dialog_buttons[1], ui.log_count < LOG_FILE_MAX_COUNT);
-  ui_refresh_focus();
-}
 void ui_settings_build(void) {
-  static const char *const sections[] = {"Screen", "FTP", "Files", "Logs"};
+  static const char *const sections[] = {"General", "FTP", "Files", "Logs"};
+  // Keep the section tabview beside the main tabview, not nested inside its
+  // page. LVGL redraw recurses through every container; nesting both views
+  // consumes the native 8 KiB stack before drawing the deepest controls.
+  lv_obj_t *view = ui_tabview_create(ui.screen, false);
+  ui.settings_tabview = view;
+  lv_obj_set_y(view, 28);
+  lv_obj_t *selected_page = NULL;
   for (unsigned i = 0; i < 4; ++i) {
-    lv_obj_t *section = ui_button(
-        ui.content, sections[i], 8 + i * 77, 2, 73, 26, SETTINGS_SCREEN + i);
+    lv_obj_t *page = ui_tabview_add(view, sections[i], i, false);
+    if (i == ui.settings_page) {
+      selected_page = page;
+    }
+    lv_obj_t *section = lv_tabview_get_tab_button(view, i);
     ui.buttons[ui.button_count++] = section;
-    lv_obj_set_style_text_font(section, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_bg_color(
-        section, lv_color_hex(i == ui.settings_page ? 0xc8eafa : 0xf8fbfd), 0);
+    lv_obj_add_event_cb(section,
+                        ui_clicked,
+                        LV_EVENT_CLICKED,
+                        (void *)(uintptr_t)(SETTINGS_GENERAL + i));
   }
+  lv_tabview_set_active(view, ui.settings_page, LV_ANIM_OFF);
+  ui.content = selected_page;
   if (ui.settings_page == 0) {
     lv_obj_t *card = ui_area(ui.content, 8, 34, 304, 48, true);
     ui.caption = ui_label(card, 12, 8, 280, &lv_font_montserrat_12, "", false);
@@ -109,11 +84,13 @@ void ui_settings_build(void) {
                                    lv_color_hex(0x08638f),
                                    LV_PART_KNOB | LV_STATE_FOCUSED);
     ui.buttons[ui.button_count++] = ui.brightness_slider;
-    ui_page_button("", 8, 90, APP_UI_DISPLAY_LEVEL);
-    ui_page_button("Timezone...", 164, 90, EDIT_TIMEZONE);
+    ui_setting_button("Timezone", 8, 86, EDIT_TIMEZONE);
+    ui.body =
+        ui_label(ui.content, 12, 118, 296, &lv_font_montserrat_12, "", false);
+    lv_label_set_long_mode(ui.body, LV_LABEL_LONG_DOT);
   } else if (ui.settings_page == 1 && ui.ftp_subpage == 1) {
-    ui_page_button("", 8, 34, EDIT_PASSIVE_FIRST);
-    ui_page_button("", 164, 34, EDIT_PASSIVE_LAST);
+    ui_setting_button("", 8, 34, EDIT_PASSIVE_FIRST);
+    ui_setting_button("", 164, 34, EDIT_PASSIVE_LAST);
     ui_label(ui.content,
              12,
              103,
@@ -124,8 +101,8 @@ void ui_settings_build(void) {
   } else if (ui.settings_page == 1 && ui.ftp_subpage == 2) {
     ui.caption =
         ui_label(ui.content, 12, 36, 296, &lv_font_montserrat_14, "", false);
-    ui_page_button("Username...", 8, 66, EDIT_USERNAME);
-    ui_page_button("Password...", 164, 66, EDIT_PASSWORD);
+    ui_setting_button("Username", 8, 66, EDIT_USERNAME);
+    ui_setting_button("Password", 164, 66, EDIT_PASSWORD);
     ui_label(ui.content,
              12,
              103,
@@ -134,11 +111,11 @@ void ui_settings_build(void) {
              "Password is never displayed here.\nB: Back to FTP settings.",
              true);
   } else if (ui.settings_page == 1) {
-    ui_page_button("Login...", 8, 34, SETTINGS_LOGIN);
-    ui_page_button("", 164, 34, EDIT_HOSTNAME);
-    ui_page_button("", 8, 66, EDIT_PORT);
-    ui_page_button("", 164, 66, EDIT_SESSIONS);
-    ui_page_button("Data ports...", 8, 98, SETTINGS_PORTS);
+    ui_setting_button("Login", 8, 34, SETTINGS_LOGIN);
+    ui_setting_button("", 164, 34, EDIT_HOSTNAME);
+    ui_setting_button("", 8, 66, EDIT_PORT);
+    ui_count_create(164, 66, true);
+    ui_setting_button("Data ports", 8, 98, SETTINGS_PORTS);
   } else if (ui.settings_page == 2) {
     ui_label(ui.content,
              12,
@@ -147,39 +124,45 @@ void ui_settings_build(void) {
              &lv_font_montserrat_14,
              "The whole SD card is shared.",
              false);
-    ui_page_button("", 8, 66, APP_UI_WRITE_PROTECT);
-    ui_page_button("", 164, 66, APP_UI_UPLOAD_MODE);
-    ui_label(
-        ui.content,
-        12,
-        101,
-        296,
-        &lv_font_montserrat_10,
-        "Protection off: writes are always allowed.\nSave, then restart to "
-        "apply.",
-        true);
-  } else {
-    ui_page_button("", 8, 34, APP_UI_FILE_TOGGLE);
-    ui_page_button("", 164, 34, APP_UI_FILE_LEVEL);
-    ui_page_button("", 8, 66, EDIT_LOG_SIZE);
-    ui_page_button("", 164, 66, EDIT_LOG_COUNT);
-    ui_page_button("", 8, 98, EDIT_SCROLLBACK);
+    ui_setting_button("", 8, 66, APP_UI_WRITE_PROTECT);
+    ui_setting_button("", 164, 66, APP_UI_UPLOAD_MODE);
     ui_label(ui.content,
-             168,
-             103,
-             140,
+             12,
+             101,
+             296,
              &lv_font_montserrat_10,
-             "Storage changes:\nsave, then restart.",
+             "Protection off: writes are always allowed.\nSave to apply; "
+             "active uploads keep their mode.",
              true);
+  } else {
+    ui_label(
+        ui.content, 12, 28, 296, &lv_font_montserrat_10, "On screen", false);
+    ui_level_create(8, 41, false);
+    ui_setting_button("", 164, 41, EDIT_SCROLLBACK);
+    ui_label(
+        ui.content, 12, 70, 296, &lv_font_montserrat_10, "On SD card", false);
+    ui_setting_button("", 8, 83, APP_UI_FILE_TOGGLE);
+    ui_level_create(164, 83, true);
+    ui_setting_button("", 8, 113, EDIT_LOG_SIZE);
+    ui_count_create(164, 113, false);
+    for (unsigned i = 4; i < ui.button_count; ++i) {
+      lv_obj_set_height(ui.buttons[i], 28);
+    }
   }
   ui.status =
-      ui_label(ui.content, 12, 130, 146, &lv_font_montserrat_10, "", true);
-  ui_page_button("Save settings", 164, 134, APP_UI_SAVE_SETTINGS);
+      ui_label(ui.content, 12, 144, 146, &lv_font_montserrat_10, "", true);
+  ui_page_button("Save settings", 164, 144, APP_UI_SAVE_SETTINGS);
+  lv_obj_set_height(ui.buttons[ui.button_count - 1], 28);
+  // Section coordinates include the tab bar. Translate direct children once,
+  // rather than adding a clipping/offset container and another redraw frame.
+  for (uint32_t i = 0; i < lv_obj_get_child_count(ui.content); ++i) {
+    lv_obj_t *child = lv_obj_get_child(ui.content, i);
+    lv_obj_set_y(child, lv_obj_get_style_y(child, 0) - 28);
+  }
 }
 
 void ui_settings_refresh(void) {
   char text[192];
-  static const char *const names[] = {"Error", "Warn", "Info", "Debug"};
   if (ui.settings_page == 0) {
     unsigned percent =
         (unsigned)(ui.settings.values.brightness * 100.0f + 0.5f);
@@ -189,22 +172,34 @@ void ui_settings_refresh(void) {
     lv_slider_set_value(ui.brightness_slider, percent, LV_ANIM_OFF);
     ui_enabled(ui.brightness_slider,
                ui.settings.available && !ui.settings.saving);
-    snprintf(text,
-             sizeof(text),
-             "Display: %s",
-             names[ui.settings.values.display_level & 3]);
-    ui_button_text(ui.buttons[5], text);
+    // Show the staged choice. Until Save/restart, the active clock can still
+    // use its previous zone; the shared settings status explains that delay.
+    if (!ui.settings.available) {
+      ui_set_text(ui.body, "Timezone unavailable");
+    } else if (ui.settings.values.timezone[0]) {
+      ui_set_text(ui.body, ui.settings.values.timezone);
+    } else {
+      int32_t offset = ui.settings.values.timezone_offset_minutes;
+      unsigned minutes = (unsigned)(offset < 0 ? -(int64_t)offset : offset);
+      snprintf(text,
+               sizeof(text),
+               "UTC%c%02u:%02u (fixed offset)",
+               offset < 0 ? '-' : '+',
+               minutes / 60,
+               minutes % 60);
+      ui_set_text(ui.body, text);
+    }
   } else if (ui.settings_page == 1 && ui.ftp_subpage == 1) {
     snprintf(text,
              sizeof(text),
              "First: %lu",
              (unsigned long)ui.settings.values.passive_first);
-    ui_button_text(ui.buttons[4], text);
+    ui_setting_text(ui.buttons[4], text);
     snprintf(text,
              sizeof(text),
              "Last: %lu",
              (unsigned long)ui.settings.values.passive_last);
-    ui_button_text(ui.buttons[5], text);
+    ui_setting_text(ui.buttons[5], text);
   } else if (ui.settings_page == 1 && ui.ftp_subpage == 2) {
     snprintf(text,
              sizeof(text),
@@ -218,56 +213,39 @@ void ui_settings_refresh(void) {
              ui.settings.values.mdns_hostname[0]
                  ? ui.settings.values.mdns_hostname
                  : "Off");
-    ui_button_text(ui.buttons[5], text);
-    lv_obj_t *caption = lv_obj_get_child(ui.buttons[5], 0);
-    lv_obj_set_width(caption, 132);
-    lv_label_set_long_mode(caption, LV_LABEL_LONG_DOT);
-    lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
+    ui_setting_text(ui.buttons[5], text);
     snprintf(text,
              sizeof(text),
              "Port: %lu",
              (unsigned long)ui.settings.values.port);
-    ui_button_text(ui.buttons[6], text);
-    snprintf(text,
-             sizeof(text),
-             "Sessions: %lu",
-             (unsigned long)ui.settings.values.max_sessions);
-    ui_button_text(ui.buttons[7], text);
+    ui_setting_text(ui.buttons[6], text);
   } else if (ui.settings_page == 2) {
-    ui_button_text(ui.buttons[4],
-                   ui.settings.values.write_protect ? "Protection: On"
-                                                    : "Protection: Off");
-    ui_button_text(ui.buttons[5],
-                   ui.settings.values.direct_uploads ? "Upload: Direct"
-                                                     : "Upload: Staged");
+    ui_setting_checked(ui.buttons[4], ui.settings.values.write_protect);
+    ui_setting_text(ui.buttons[4],
+                    ui.settings.values.write_protect ? "Protection: On"
+                                                     : "Protection: Off");
+    ui_setting_text(ui.buttons[5],
+                    ui.settings.values.direct_uploads ? "Upload: Direct"
+                                                      : "Upload: Staged");
   } else {
-    ui_button_text(
-        ui.buttons[4],
+    ui_setting_checked(ui.buttons[6], ui.settings.values.log_file);
+    ui_setting_text(
+        ui.buttons[6],
         ui.settings.values.log_file ? "File log: On" : "File log: Off");
-    snprintf(text,
-             sizeof(text),
-             "Level: %s",
-             names[ui.settings.values.file_level & 3]);
-    ui_button_text(ui.buttons[5], text);
     uint32_t bytes = ui.settings.values.log_file_max_bytes;
     snprintf(text,
              sizeof(text),
-             "Size: %lu.%lu %s",
+             "File size: %lu.%lu %s",
              (unsigned long)(bytes >= 1048576 ? bytes / 1048576 : bytes / 1024),
              (unsigned long)(bytes >= 1048576 ? (bytes % 1048576) * 10 / 1048576
                                               : (bytes % 1024) * 10 / 1024),
              bytes >= 1048576 ? "MiB" : "KiB");
-    ui_button_text(ui.buttons[6], text);
+    ui_setting_text(ui.buttons[8], text);
     snprintf(text,
              sizeof(text),
-             "Keep: %lu files",
-             (unsigned long)ui.settings.values.log_keep_files);
-    ui_button_text(ui.buttons[7], text);
-    snprintf(text,
-             sizeof(text),
-             "History: %lu KiB",
+             "Screen log: %lu KiB",
              (unsigned long)(ui.settings.values.scrollback_bytes / 1024));
-    ui_button_text(ui.buttons[8], text);
+    ui_setting_text(ui.buttons[5], text);
   }
   ui_set_text(ui.status,
               ui.settings.available ? ui.settings.status
@@ -278,6 +256,7 @@ void ui_settings_refresh(void) {
   for (unsigned i = 0; i < ui.button_count; ++i) {
     ui_enabled(ui.buttons[i], ui.settings.available && !ui.settings.saving);
   }
+  ui_settings_controls_refresh();
   ui_enabled(ui.buttons[save],
              ui.settings.available && !ui.settings.saving && ui.settings.dirty);
 }

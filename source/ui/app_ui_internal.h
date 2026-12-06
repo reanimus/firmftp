@@ -12,7 +12,6 @@ enum {
   KEY_CONFIRM = 1,
   KEY_BACK = 2,
   KEY_FOCUS = 4,
-  KEY_SHUTDOWN = 8,
   KEY_RIGHT = 16,
   KEY_LEFT = 32,
   KEY_UP = 64,
@@ -33,9 +32,10 @@ typedef enum {
   DIALOG_SERVER,
   DIALOG_PASSWORD,
   DIALOG_KEYBOARD,
-  DIALOG_COUNT,
   DIALOG_ZONE,
-  DIALOG_UPDATE
+  DIALOG_UPDATE,
+  DIALOG_SHUTDOWN,
+  DIALOG_FTP_RESTART
 } UiDialog;
 enum {
   OPEN_LOGIN = 100,
@@ -43,6 +43,7 @@ enum {
   CLOSE_DIALOG,
   OPEN_UPDATE = 170,
   UPDATE_ACTION,
+  SHUTDOWN_DISCARD,
   EDIT_USERNAME = 103,
   EDIT_PASSWORD,
   EDIT_HOSTNAME,
@@ -54,38 +55,52 @@ enum {
   EDIT_TIMEZONE,
   EDIT_PASSIVE_FIRST,
   EDIT_PASSIVE_LAST,
-  SETTINGS_SCREEN = 120,
+  SETTINGS_GENERAL = 120,
   SETTINGS_FTP,
   SETTINGS_FILES,
   SETTINGS_LOG,
   SETTINGS_PORTS,
   SETTINGS_LOGIN,
-  COUNT_LESS,
-  COUNT_MORE,
-  COUNT_DONE,
   ZONE_BACK = 150,
-  KEYBOARD_ACTION = 200,
   ZONE_ENTRY = 1000
 };
 
+// Modal poweroff state; main owns the save and subsequent drain.
+typedef struct {
+  bool logs, attempted;
+} UiShutdownView;
+
+typedef struct {
+  lv_obj_t *card, *name, *direction, *amount, *peer;
+} UiTransferRow;
+
 typedef struct {
   lv_obj_t *screen, *content, *badge, *tabs[PAGE_COUNT];
+  lv_obj_t *tabview, *settings_tabview, *pages[PAGE_COUNT];
   lv_obj_t *caption, *address, *port, *hostname, *network, *status,
       *permissions;
   lv_obj_t *viewport, *body, *buttons[12];
+  lv_obj_t *transfer_summary;
+  UiTransferRow transfer_rows[APP_UI_MAX_CLIENTS];
+  unsigned transfer_row_count;
   lv_obj_t *overlay, *dialog_viewport, *dialog_body, *dialog_buttons[9];
   unsigned button_count, focus[PAGE_COUNT], dialog_count, dialog_focus;
   UiPage page;
-  lv_obj_t *brightness_slider, *time_sync_status;
+  lv_obj_t *brightness_slider, *time_sync_status, *time_spinner;
+  lv_obj_t *update_spinner, *update_bar;
+  lv_obj_t *level_dropdowns[2];
+  lv_obj_t *count_row, *count_spinbox, *count_less, *count_more;
+  bool count_sessions;
   unsigned ftp_subpage;    // 0=main, 1=data ports, 2=login.
-  unsigned settings_page;  // Screen, FTP, Files, Logs.
+  unsigned settings_page;  // General, FTP, Files, Logs.
   UiDialog dialog;
+  UiShutdownView shutdown;
   AppUiFlush flush;
   AppUiAction action;
   AppUiSnapshot snapshot;
   AppUiSettings settings;
-  lv_obj_t *keyboard_buttons[50], *keyboard_field, *keyboard_hint;
-  unsigned keyboard_focus, keyboard_count, size_unit, log_count;
+  lv_obj_t *keyboard, *keyboard_field, *keyboard_hint;
+  unsigned size_unit;
   unsigned editor;
   char zone_prefix[64];
   lv_obj_t *zone_list;
@@ -93,13 +108,14 @@ typedef struct {
   bool keyboard_password, keyboard_upper, keyboard_symbols;
   bool settings_edit_ready;
   SettingsValues settings_edit;
-  char keyboard_text[65], keyboard_display[65];
+  char keyboard_text[65];
   SettingsLogin keyboard_result;
   // Static label storage: both credential fields, labels and separators.
   // Password bytes never enter the general details buffer or LVGL-owned text.
   char secret[128];
   uint32_t now, rendered, revealed, repeat_at, repeat_key;
   bool initialized, logs, touching;
+  bool page_rebuild_pending;
   unsigned touch_x, touch_y;
 } UiContext;
 
@@ -130,15 +146,43 @@ lv_obj_t *ui_button(lv_obj_t *parent,
                     unsigned action);
 void ui_page_button(const char *text, int x, int y, unsigned action);
 void ui_button_text(lv_obj_t *object, const char *text);
+// Settings use aligned values, editor chevrons, cycle arrows and visual
+// switches. These retain the same application-owned actions as plain buttons.
+void ui_setting_button(const char *text, int x, int y, unsigned action);
+void ui_setting_text(lv_obj_t *object, const char *text);
+void ui_setting_checked(lv_obj_t *object, bool checked);
 // Editors borrow the staged settings and publish one result through ui.action.
 void ui_keyboard_open(unsigned editor);
 void ui_keyboard_input(unsigned key);
+void ui_keyboard_poll(uint32_t down, uint32_t direction);
 // Timezone navigation stays memory-only; close releases its widget tree.
 void ui_zone_open(const char *selected_entry);
 void ui_zone_back(void);
-void ui_count_open(void);
+// Settings widgets borrow the current snapshot and stage edits; no I/O.
+void ui_level_create(int x, int y, bool file);
+void ui_count_create(int x, int y, bool sessions);
+void ui_settings_controls_refresh(void);
+void ui_settings_close_choices(void);
+bool ui_settings_controls_poll(uint32_t down, uint32_t direction);
+void ui_shutdown_request(void);
+void ui_shutdown_present(void);
+void ui_shutdown_close(void);
+bool ui_shutdown_action(unsigned action);
 void ui_settings_build(void);
 void ui_settings_refresh(void);
 void ui_zone_refresh_focus(void);
 void ui_zone_poll(uint32_t down, uint32_t direction);
 bool ui_zone_activate(unsigned action);
+
+// Transfers owns widgets only; snapshots contain copied metadata.
+void ui_transfers_build(void);
+void ui_transfers_refresh(void);
+
+void ui_ftp_restart_present(void);
+
+// Fixed-size tabview with explicit styling and touch swiping disabled.
+lv_obj_t *ui_tabview_create(lv_obj_t *parent, bool main_tabs);
+lv_obj_t *ui_tabview_add(lv_obj_t *tabview,
+                         const char *name,
+                         unsigned index,
+                         bool main_tabs);

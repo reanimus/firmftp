@@ -195,6 +195,10 @@ sessions. Existing files may be replaced; directories may not.
 concurrent uploads publish serially: the last successful completion wins.
 `upload_mode=direct` enables conventional in-place uploads and reboot resume;
 see below. Both modes retain the same authentication and write-protection policy.
+Saving protection or upload mode in Settings applies to new operations immediately.
+Each accepted STOR captures its mode in both the protocol and storage adapter;
+subsequent saves cannot change its write, sync, truncate, publication or cleanup
+behavior. Existing connections use the new mode for their next upload.
 
 
 Each staged upload exclusively creates `Fxxxxxxx.TMP` in its destination directory,

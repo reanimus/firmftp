@@ -35,6 +35,7 @@
 #include "app_update.h"
 #include "recovery.h"
 #include "service_log.h"
+#include "storage_timeout.h"
 #include "build_id.h"
 #include "app_diagnostics.h"
 #include "app_network.h"
@@ -66,18 +67,15 @@ static FTP_WORK WifiAuth authentication;
 static uint32_t firmware_io;
 static uint8_t failed_blob;
 static bool mounted;
-static bool graphical_ui;
 static uint32_t ui_stage_result;
-#define status_printf(...)    \
-  do {                        \
-    if (!graphical_ui)        \
-      ee_printf(__VA_ARGS__); \
-  } while (0)
 static FTP_WORK AppUiSnapshot ui_snapshot;
 static AppUiSettings ui_settings;
 static SettingsValues saved_preferences, boot_preferences;
 static FTP_WORK SettingsLogin pending_login;
 static bool preferences_initialized;
+// Set only by the local save-and-poweroff confirmation. An accepted save keeps
+// its existing IPC lifetime; cancellation clears only this subsequent action.
+static bool shutdown_after_save;
 static AppUiSystemStatus ui_system_status;
 static uint32_t ui_milliseconds(void);
 static bool config_read_ok;
@@ -126,13 +124,13 @@ static void ui_log_flush(
 // neutral.
 static void ui_describe_status(bool failed) {
   const char *message = "Starting...";
-  const char *guidance = "Preparing Wi-Fi and the SD card.\nSTART: Shut down";
+  const char *guidance = "Preparing Wi-Fi and the SD card.";
   if (exit_requested) {
     message = "Shutting down...";
     guidance = "Saving and closing files.\nKeep the SD card inserted.";
   } else if (failed) {
     message = "Service stopped";
-    guidance = "Open Server details for the error.\nPress START to power off.";
+    guidance = "Open Server details for the error.\nUse Server > Power off.";
     if (strstr(platform_stage, "SD MOUNT")) {
       message = "SD card unavailable";
       guidance =
@@ -154,8 +152,7 @@ static void ui_describe_status(bool failed) {
           "Check networks in System Settings,\nor set Wi-Fi in firmftp.ini.";
     } else if (strstr(platform_stage, "AUTH INPUT")) {
       message = "Wi-Fi setup failed";
-      guidance =
-          "Open Server details for the error.\nPress START to power off.";
+      guidance = "Open Server details for the error.\nUse Server > Power off.";
       if (network.credentials.error == WIFI_CREDENTIAL_FORMAT ||
           network.credentials.error == WIFI_CREDENTIAL_PASSPHRASE) {
         guidance = network.settings.wifi.ssid_length
@@ -169,7 +166,7 @@ static void ui_describe_status(bool failed) {
     } else if (strstr(platform_stage, "STORAGE")) {
       message = "Storage unavailable";
       guidance =
-          "Press START to shut down safely.\nCheck the SD card before "
+          "Use Server > Power off.\nCheck the SD card before "
           "restarting.";
     } else if (strstr(platform_stage, "RADIO") ||
                strstr(platform_stage, "NETWORK")) {
@@ -218,16 +215,13 @@ static void ui_describe_status(bool failed) {
     guidance = "Checking the connection.\nRetries are automatic.";
   } else if (strstr(platform_stage, "SERVICE STOPPED")) {
     message = "Server stopped";
-    guidance = "Press START to power off.\nLaunch firmftp again to reconnect.";
+    guidance = "Use Server > Power off.\nLaunch firmftp again to reconnect.";
   }
   snprintf(ui_snapshot.status, sizeof(ui_snapshot.status), "%s", message);
   snprintf(ui_snapshot.guidance, sizeof(ui_snapshot.guidance), "%s", guidance);
 }
 
 static void ui_update(void) {
-  if (!graphical_ui) {
-    return;
-  }
   const FtpConfig *config = ftp_native_config();
   const FtpResult *ftp = ftp_server_result();
   const uint8_t *ip = net_ip_result()->lease;
@@ -275,6 +269,12 @@ static void ui_update(void) {
   ui_snapshot.update_check_available = ui_snapshot.ready && update->can_check;
   ui_snapshot.update_install_available =
       ui_snapshot.ready && update->can_install;
+  ui_snapshot.update_busy = update->state == UPDATE_CHECKING ||
+                            update->state == UPDATE_DOWNLOADING ||
+                            update->state == UPDATE_WAIT_STORAGE ||
+                            update->state == UPDATE_INSTALLING;
+  ui_snapshot.update_received_bytes = update->received_bytes;
+  ui_snapshot.update_total_bytes = update->total_bytes;
   snprintf(ui_snapshot.update_status,
            sizeof(ui_snapshot.update_status),
            "%s",
@@ -288,6 +288,9 @@ static void ui_update(void) {
            "%s",
            update->path);
   const NetTimeResult *time_result = net_time_result();
+  ui_snapshot.time_sync_busy = time_result->state == NET_TIME_RESOLVING ||
+                               time_result->state == NET_TIME_WAITING ||
+                               time_result->state == NET_TIME_RECEIVED;
   snprintf(ui_snapshot.time_sync_status,
            sizeof(ui_snapshot.time_sync_status),
            "%s",
@@ -341,55 +344,34 @@ static void ui_update(void) {
            sdio_error_name(sdio_result.error),
            wifi_stage_name(connection.result.stage));
   static FTP_WORK FtpClientView client_view;
-  unsigned connected = 0;
-  size_t used = 0;
+  static_assert(APP_UI_MAX_CLIENTS >= FTP_MAX_SESSIONS,
+                "UI must represent every configured connection");
+  ui_snapshot.client_count = 0;
   for (unsigned slot = 0; slot < FTP_MAX_SESSIONS; ++slot) {
     if (!ftp_server_client_view(slot, &client_view)) {
       continue;
     }
-    ++connected;
-    char transfer[128] = "";
-    if (client_view.transferring) {
-      uint64_t unit =
-          client_view.bytes >= 1024u * 1024u ? 1024u * 1024u : 1024u;
-      const char *suffix = unit == 1024u ? "KiB" : "MiB";
-      if (client_view.bytes < 1024u) {
-        snprintf(transfer,
-                 sizeof(transfer),
-                 "\n%.64s\n%llu B transferred",
-                 client_view.path,
-                 (unsigned long long)client_view.bytes);
-      } else {
-        snprintf(transfer,
-                 sizeof(transfer),
-                 "\n%.64s\n%llu.%llu %s transferred",
-                 client_view.path,
-                 (unsigned long long)(client_view.bytes / unit),
-                 (unsigned long long)((client_view.bytes % unit) * 10u / unit),
-                 suffix);
-      }
-    }
-    int added = snprintf(ui_snapshot.activity + used,
-                         sizeof(ui_snapshot.activity) - used,
-                         "%u.%u.%u.%u\n%s%s\n\n",
-                         client_view.peer[0],
-                         client_view.peer[1],
-                         client_view.peer[2],
-                         client_view.peer[3],
-                         !client_view.authenticated  ? "Logging in"
-                         : !client_view.transferring ? "Connected"
-                         : client_view.uploading     ? "Receiving"
-                                                     : "Sending",
-                         transfer);
-    if (added < 0 || (size_t)added >= sizeof(ui_snapshot.activity) - used) {
-      break;
-    }
-    used += (size_t)added;
-  }
-  if (!connected) {
-    snprintf(ui_snapshot.activity,
-             sizeof(ui_snapshot.activity),
-             "Waiting for a client");
+    AppUiTransfer *transfer = &ui_snapshot.clients[ui_snapshot.client_count++];
+    memset(transfer, 0, sizeof(*transfer));
+    transfer->slot = slot;
+    transfer->authenticated = client_view.authenticated;
+    transfer->transferring = client_view.transferring;
+    transfer->uploading = client_view.uploading;
+    transfer->bytes = client_view.bytes;
+    snprintf(transfer->peer,
+             sizeof(transfer->peer),
+             "%u.%u.%u.%u",
+             client_view.peer[0],
+             client_view.peer[1],
+             client_view.peer[2],
+             client_view.peer[3]);
+    const char *filename = strrchr(client_view.path, '/');
+    filename = filename ? filename + 1 : client_view.path;
+    snprintf(transfer->filename,
+             sizeof(transfer->filename),
+             "%.*s",
+             (int)sizeof(transfer->filename) - 1,
+             filename);
   }
   app_ui_present(&ui_snapshot);
 }
@@ -405,8 +387,6 @@ static void stage_level(const char *name, uint32_t code, LogLevel level) {
             "%s (result %lu)",
             name,
             (unsigned long)code);
-  status_printf(
-      "\x1b[7;1HStage: %-28s\nResult: %-10lu\n", name, (unsigned long)code);
 }
 
 static void stage(const char *name, uint32_t code) {
@@ -447,7 +427,105 @@ static bool settings_need_restart(const SettingsValues *values) {
   return settings_restart_required(values, &active);
 }
 
+// Settings publication and service restart are separate phases. Wi-Fi continues
+// ticking FTP while stopped sessions drain their accepted storage operations.
+static bool ftp_settings_applying, ftp_settings_was_running;
+static uint32_t ftp_settings_started;
+static FTP_WORK SettingsValues previous_server_settings;
+
+static void read_server_settings(SettingsValues *values) {
+  const FtpConfig *ftp = ftp_native_config();
+  values->port = ftp->port;
+  values->passive_first = ftp->first;
+  values->passive_last = ftp->last;
+  values->max_sessions = ftp->sessions;
+  snprintf(values->mdns_hostname,
+           sizeof(values->mdns_hostname),
+           "%s",
+           ftp->mdns_hostname);
+}
+static bool settings_need_ftp_restart(const SettingsValues *values) {
+  SettingsValues active = {0};
+  read_server_settings(&active);
+  return settings_ftp_restart_required(values, &active);
+}
+static void settings_ftp_poll(void) {
+  if (!ftp_settings_applying) {
+    return;
+  }
+  if (exit_requested) {
+    // The ordinary shutdown path retains/drains the same owners.
+    ftp_settings_applying = ui_settings.saving = false;
+    return;
+  }
+  if (!ftp_server_drained() || !ftp_native_storage_safe()) {
+    if ((uint32_t)(ui_milliseconds() - ftp_settings_started) >=
+        STORAGE_CHAIN_TIMEOUT_MS) {
+      ftp_settings_applying = ui_settings.saving = false;
+      ui_settings.dirty = true;
+      snprintf(ui_settings.status,
+               sizeof(ui_settings.status),
+               "Saved. FTP cleanup stalled.\nPower off safely.");
+    }
+    return;
+  }
+  ftp_native_set_server_settings(&saved_preferences);
+  bool restart = ftp_settings_was_running && net_ip_result()->ready;
+  bool success = !restart || ftp_server_restart(ui_milliseconds(),
+                                                ftp_native_config(),
+                                                ftp_native_storage(0));
+  if (!success) {
+    // Keep the saved INI, but restore the working endpoint when rebinding
+    // fails. No filesystem owner or radio state is reset to retry a listener.
+    ftp_native_set_server_settings(&previous_server_settings);
+    bool restored = ftp_server_restart(
+        ui_milliseconds(), ftp_native_config(), ftp_native_storage(0));
+    ui_settings.dirty = true;  // Save remains available for a deliberate retry.
+    snprintf(ui_settings.status,
+             sizeof(ui_settings.status),
+             restored ? "Saved. Old FTP settings active.\nTry Save again."
+                      : "Saved. FTP unavailable.\nTry Save again.");
+  } else {
+    snprintf(ui_settings.status,
+             sizeof(ui_settings.status),
+             ui_settings.restart_required
+                 ? "FTP settings active.\nOther changes need restart."
+                 : "Saved. FTP settings active.");
+  }
+  ftp_settings_applying = ui_settings.saving = false;
+}
+static void settings_ftp_apply(void) {
+  if (!settings_need_ftp_restart(&saved_preferences) || shutdown_after_save ||
+      exit_requested) {
+    return;
+  }
+  read_server_settings(&previous_server_settings);
+  ftp_settings_was_running = ftp_server_result()->running;
+  ftp_settings_started = ui_milliseconds();
+  ftp_settings_applying = ui_settings.saving = true;
+  ftp_server_stop();
+  snprintf(ui_settings.status,
+           sizeof(ui_settings.status),
+           "Applying FTP settings...");
+}
+
 static void settings_controls(AppUiAction action) {
+  bool confirmed =
+      action == APP_UI_CONFIRM_FTP_SAVE && ui_settings.confirm_ftp_restart;
+  if (action == APP_UI_CANCEL_FTP_SAVE || confirmed) {
+    ui_settings.confirm_ftp_restart = false;
+  }
+  if (confirmed) {
+    action = APP_UI_SAVE_SETTINGS;
+  }
+  settings_ftp_poll();
+  if (action == APP_UI_CANCEL_SHUTDOWN) {
+    shutdown_after_save = false;
+  } else if (action == APP_UI_SAVE_AND_SHUTDOWN && preferences_initialized &&
+             !exit_requested) {
+    shutdown_after_save = true;
+    action = APP_UI_SAVE_SETTINGS;
+  }
   uint32_t result;
   if (settings_result_native(&result)) {
     ui_settings.saving = false;
@@ -459,22 +537,29 @@ static void settings_controls(AppUiAction action) {
         ftp_server_credentials_changed();
       }
       settings_erase(&pending_login, sizeof(pending_login));
+      ftp_native_set_policy(ui_settings.values.write_protect != 0,
+                            ui_settings.values.direct_uploads != 0);
       saved_preferences = ui_settings.values;
       ui_settings.restart_required = settings_need_restart(&saved_preferences);
       ui_settings.dirty = false;
       snprintf(ui_settings.status,
                sizeof(ui_settings.status),
                "%s",
-               ui_settings.restart_required ? "Saved. Restart for server/log."
+               ui_settings.restart_required ? "Saved.\nRestart required."
                : login_changed
-                   ? (login_applied ? "Saved. New logins updated."
-                                    : "Saved. Restart to use login.")
-                   : "Saved for next boot.");
+                   ? (login_applied ? "Saved.\nNew logins updated."
+                                    : "Saved.\nRestart to use login.")
+                   : "Saved. Settings active.");
+      settings_ftp_apply();
       event_log(&runtime_log, LOG_INFO, "settings", "Settings saved");
+      if (shutdown_after_save) {
+        exit_requested = true;
+      }
     } else {
+      shutdown_after_save = false;
       snprintf(ui_settings.status,
                sizeof(ui_settings.status),
-               "Save failed (%lu). Changes not saved.",
+               "Save failed (%lu).\nChanges not saved.",
                (unsigned long)result);
       event_log(&runtime_log,
                 LOG_ERROR,
@@ -484,12 +569,20 @@ static void settings_controls(AppUiAction action) {
     }
   }
   if (exit_requested) {
+    shutdown_after_save = false;
     settings_erase(&pending_login, sizeof(pending_login));
     SettingsLogin discarded;
     (void)app_ui_take_login(&discarded);
     settings_erase(&discarded, sizeof(discarded));
   }
-  if (!preferences_initialized || exit_requested || ui_settings.saving) {
+  if (!preferences_initialized || exit_requested || ui_settings.saving ||
+      (ui_settings.confirm_ftp_restart && !confirmed)) {
+    app_ui_settings_present(&ui_settings);
+    return;
+  }
+  if (shutdown_after_save && !ui_settings.dirty) {
+    shutdown_after_save = false;
+    exit_requested = true;
     app_ui_settings_present(&ui_settings);
     return;
   }
@@ -548,30 +641,49 @@ static void settings_controls(AppUiAction action) {
     event_log_levels(&runtime_log,
                      ui_settings.values.display_level,
                      ui_settings.values.file_level);
-    ui_settings.dirty =
-        pending_login.fields || memcmp(&saved_preferences,
-                                       &ui_settings.values,
-                                       sizeof(saved_preferences)) != 0;
-    snprintf(ui_settings.status,
-             sizeof(ui_settings.status),
-             "%s",
-             settings_need_restart(&ui_settings.values) && ui_settings.dirty
-                 ? "Save, then restart to apply."
-             : pending_login.fields         ? "Login edited. Save to apply."
-             : ui_settings.dirty            ? "Preview only. Save to keep."
-             : ui_settings.restart_required ? "Saved. Restart for server/log."
-                                            : "No unsaved changes.");
+    ui_settings.dirty = pending_login.fields ||
+                        memcmp(&saved_preferences,
+                               &ui_settings.values,
+                               sizeof(saved_preferences)) != 0 ||
+                        settings_need_ftp_restart(&ui_settings.values);
+    snprintf(
+        ui_settings.status,
+        sizeof(ui_settings.status),
+        "%s",
+        settings_need_restart(&ui_settings.values) && ui_settings.dirty
+            ? "Unsaved changes.\nSave, then restart."
+        : settings_need_ftp_restart(&ui_settings.values) && ui_settings.dirty
+            ? "Unsaved changes.\nSave to restart FTP."
+        : pending_login.fields ? "Unsaved login.\nSave to apply."
+        : ui_settings.values.write_protect != saved_preferences.write_protect ||
+                ui_settings.values.direct_uploads !=
+                    saved_preferences.direct_uploads
+            ? "Unsaved changes.\nSave to apply."
+        : ui_settings.dirty ? "Unsaved changes.\nActive now; save to keep."
+        : ui_settings.restart_required ? "Saved.\nRestart required."
+                                       : "No unsaved changes.");
   }
   if (action == APP_UI_SAVE_SETTINGS && ui_settings.dirty) {
     // NAND/configuration access occurs outside normal service. Do not start a
     // local save while those synchronous owners or a shutdown are active.
     if (!settings_ports_valid(&ui_settings.values)) {
+      shutdown_after_save = false;
       snprintf(ui_settings.status,
                sizeof(ui_settings.status),
                "Invalid ports: ordered, 1-256; enough for sessions; exclude "
                "FTP port.");
+    } else if (!confirmed && !shutdown_after_save &&
+               ftp_server_result()->running &&
+               settings_need_ftp_restart(&ui_settings.values)) {
+      ui_settings.confirm_ftp_restart = true;
+      ui_settings.restart_clients = 0;
+      static FTP_WORK FtpClientView client;
+      for (unsigned slot = 0; slot < FTP_MAX_SESSIONS; ++slot) {
+        ui_settings.restart_clients += ftp_server_client_view(slot, &client);
+      }
     } else if (!settings_submit_login_native(&ui_settings.values,
                                              &pending_login)) {
+      shutdown_after_save = false;
       snprintf(ui_settings.status,
                sizeof(ui_settings.status),
                "Storage busy. Try Save again.");
@@ -593,10 +705,7 @@ static void settings_controls(AppUiAction action) {
 
 // Diagnostics is a UI action; physical shoulders belong exclusively to tabs.
 // Shutdown takes priority over a simultaneous snapshot.
-static void poll_log_controls(uint32_t keys, bool diagnostics, uint32_t ms) {
-  if (keys & KEY_START) {
-    exit_requested = true;
-  }
+static void poll_log_controls(bool diagnostics, uint32_t ms) {
   if (!exit_requested &&
       event_log_diagnostic_request(&diagnostic_trigger, diagnostics, ms)) {
     log_diagnostics("Local controls", true);
@@ -705,9 +814,6 @@ static bool pump(void) {
     ++input_count;
   }
   clock_native_poll((uint32_t)(elapsed_ticks / platform_ticks_per_ms()));
-  if (keys & KEY_START) {
-    exit_requested = true;
-  }
   touch_native_poll(ui_milliseconds());
   app_ui_poll(keys, last_down, ui_milliseconds());
   if (app_ui_logs_focused()) {
@@ -728,8 +834,7 @@ static bool pump(void) {
   time_controls(ui_action);
   update_controls(ui_action);
   log_discovery();
-  poll_log_controls(keys,
-                    ui_action == APP_UI_DIAGNOSTICS,
+  poll_log_controls(ui_action == APP_UI_DIAGNOSTICS,
                     (uint32_t)(elapsed_ticks / platform_ticks_per_ms()));
   if (exit_requested && !shutdown_notice) {
     shutdown_notice = true;
@@ -760,58 +865,6 @@ static bool pump(void) {
   if (platform_expired(now, refresh, 250u * platform_ticks_per_ms())) {
     refresh = now;
     ui_update();
-    uint32_t ms = (uint32_t)(elapsed_ticks / platform_ticks_per_ms());
-    status_printf(
-        "\x1b[19;1HUptime: %lu.%03lu s  Heartbeat: %c\nInput edges: %lu  Keys: "
-        "%03lX  \n",
-        (unsigned long)(ms / 1000),
-        (unsigned long)(ms % 1000),
-        "|/-\\"[(ms / 250) % 4],
-        (unsigned long)input_count,
-        (unsigned long)keys);
-    const TcpDiagResult *tcp = tcp_diag_result();
-    const NetIpResult *ip_result = net_ip_result();
-    const FtpResult *ftp = ftp_server_result();
-    if (ftp->running) {
-      const FtpConfig *session_config = ftp_native_config();
-      status_printf("\x1b[4;1HIP: %u.%u.%u.%u:%u          \n",
-                    ip_result->lease[0],
-                    ip_result->lease[1],
-                    ip_result->lease[2],
-                    ip_result->lease[3],
-                    session_config->port);
-      status_printf(
-          "\x1b[10;1HFTP / trusted LAN  Writes: %-12s\nRoot: "
-          "%-31.31s%s\nSessions: %u Logins: %lu Uploads: %lu\nTransfers: %lu "
-          "ACKed KiB: %lu\n",
-          session_config->unlocked
-              ? "ON"
-              : (session_config->writes ? "LOCKED" : "OFF"),
-          session_config->root,
-          strlen(session_config->root) > 31 ? "..." : "   ",
-          session_config->sessions,
-          (unsigned long)ftp->logins,
-          (unsigned long)ftp->uploads,
-          (unsigned long)ftp->transfers,
-          (unsigned long)(ftp->acked / 1024));
-    } else if (tcp->started && !tcp->stopped) {
-      status_printf("\x1b[4;1HIP: %u.%u.%u.%u:%u        \n",
-                    ip_result->lease[0],
-                    ip_result->lease[1],
-                    ip_result->lease[2],
-                    ip_result->lease[3],
-                    TCP_DIAG_PORT);
-      status_printf(
-          "\x1b[10;1HTCP: %-27s\nSeconds: %lu  Goal: >=600\nBlocks: %lu  "
-          "Bytes: %lu\nACKed: %lu / %lu bytes\nTrusted LAN / memory test "
-          "only\n",
-          tcp->accepted ? "STREAM RUN" : "RUN HOST CLIENT NOW",
-          (unsigned long)(tcp->elapsed_ms / 1000),
-          (unsigned long)tcp->stream.blocks,
-          (unsigned long)tcp->stream.bytes,
-          (unsigned long)tcp->acked,
-          (unsigned long)tcp->queued);
-    }
   }
   if (exit_requested) {
     return true;
@@ -936,10 +989,6 @@ static bool retry_wait(RecoveryStep next, uint32_t *wait_ms) {
   stage(
       next.action == RECOVERY_RESCAN ? "SEEKING NETWORK" : "RADIO RESTART WAIT",
       0);
-  status_printf("\x1b[4;1HIP: disconnected                          \n");
-  status_printf(
-      "\x1b[10;1HFTP offline / recovery pending\nWrites: LOCKED                "
-      "       \n");
   uint32_t start = platform_ticks();
   log_native_resume();
   while (!platform_expired(
@@ -1112,9 +1161,8 @@ static void initialize_preferences(void) {
   preferences_initialized = true;
   brightness_apply_native(brightness_luminance(ui_settings.values.brightness,
                                                ui_settings.brightness));
-  snprintf(ui_settings.status,
-           sizeof(ui_settings.status),
-           "Changes preview immediately.");
+  snprintf(
+      ui_settings.status, sizeof(ui_settings.status), "No unsaved changes.");
   if (!ui_settings.brightness.calibrated) {
     event_log(&runtime_log,
               LOG_WARN,
@@ -1136,12 +1184,10 @@ static bool storage_before(void) {
   }
   mounted = true;
   uint32_t mount_finished = platform_ticks();
-  if (graphical_ui) {
-    stage("SD SPACE", 0);
-    ui_status_native_prepare_space();
-    if (exit_requested) {
-      return false;
-    }
+  stage("SD SPACE", 0);
+  ui_status_native_prepare_space();
+  if (exit_requested) {
+    return false;
   }
   uint32_t space_finished = platform_ticks();
   stage("CONFIG READ", 0);
@@ -1200,74 +1246,7 @@ static bool storage_before(void) {
             (unsigned long)((config_finished - space_finished) / ticks_per_ms),
             (unsigned long)((root_finished - config_finished) / ticks_per_ms),
             (unsigned long)((logging_finished - root_finished) / ticks_per_ms));
-  status_printf("\x1b[6;1HSD config: PASS  Export root: PASS\n");
   return true;
-}
-
-static void show_radio(void) {
-  const RadioResult *radio_result = &transport.result;
-  const WifiSessionResult *connection_result = &connection.result;
-  status_printf("\x1b[9;1HSDIO: %-25s\n", sdio_error_name(sdio_result.error));
-  status_printf("ID: %04X:%04X Chip: %08lX\n",
-                sdio_result.vendor,
-                sdio_result.device,
-                (unsigned long)sdio_result.chip_id);
-  status_printf("Radio: %-27s\n",
-                radio_state.connection_attempted
-                    ? wifi_error_name(connection_result->error)
-                    : radio_error_name(radio_result->error));
-  status_printf("Last: %-25s\n",
-                radio_state.connection_attempted
-                    ? wifi_stage_name(connection_result->stage)
-                    : radio_stage_name(radio_result->stage));
-
-  status_printf("Selected MHz: %u  Compatible: %u\n",
-                connection_result->selected_frequency,
-                connection_result->security_compatible);
-
-  status_printf("HTC: %u WMI: %u  FW checked: %u/4\n",
-                radio_result->htc_ready,
-                radio_result->wmi_ready,
-                radio_result->verified_blobs);
-  status_printf("Assoc: %u  M4 TX: %lu  Keys: %lu\n",
-                connection_result->associated,
-                (unsigned long)authentication.result.m4_submitted,
-                (unsigned long)connection_result->keys_submitted);
-  status_printf("Reset held: %u  FW I/O: %lu / %u\n",
-                sdio_result.quiesced,
-                (unsigned long)firmware_io,
-                failed_blob);
-  if (radio_state.connection_attempted) {
-    if (connection_result->error == WIFI_DATA_FORMAT) {
-      status_printf("Frame check: %-23s\n",
-                    net_frame_check_name(connection_result->frame.check));
-    } else {
-      status_printf("Auth: %-18s IPv4: %u\n",
-                    wifi_auth_error_name(authentication.result.error),
-                    net_ip_result()->lease_obtained);
-    }
-  } else if (radio_result->error == RADIO_CHANNEL_LIST) {
-    status_printf("CH check: %-22s\n",
-                  radio_channel_check_name(radio_result->channel.check));
-  } else {
-    status_printf("HTC check: %-21s\n",
-                  radio_htc_check_name(radio_result->htc.check));
-  }
-
-  status_printf("\x1b[18;1HTCP: %-19s Check: %u\n",
-                tcp_diag_error_name(tcp_diag_result()->error),
-                tcp_diag_result()->stream.error);
-  const NetIpResult *ip_result = net_ip_result();
-  status_printf("GTK updates: %lu  Replies: %lu\n",
-                (unsigned long)authentication.result.group_keys_submitted,
-                (unsigned long)authentication.result.group2_submitted);
-  if (ip_result->lease_obtained) {
-    status_printf("\x1b[4;1HLease: %u.%u.%u.%u (closed)    \n",
-                  ip_result->lease[0],
-                  ip_result->lease[1],
-                  ip_result->lease[2],
-                  ip_result->lease[3]);
-  }
 }
 
 static void firmware_progress(const char *name) {
@@ -1371,13 +1350,10 @@ static void run_application(void) {
   wifi_secret_clear(&network.material, sizeof(network.material));
   app_network_forget_saved(&network);
   wifi_auth_clear(&authentication);
-  show_radio();
   // Probe always quiesces its own controller before ARM9 storage is touched.
   stage("SD ROOT STATUS", 0);
   Result res = 0;
   storage_ready = ftp_native_sd_check();
-  status_printf("\x1b[6;1HSD config: PASS  Export root: %-7s\n",
-                storage_ready ? "PASS" : "FAIL");
   if (!storage_ready) {
     stage_error("FAIL SD ROOT STATUS", res ? res : E_ROOT);
   } else if (radio_state.recovery_error) {
@@ -1385,8 +1361,6 @@ static void run_application(void) {
   } else if (network.saved_error) {
     stage_error("FAIL SYSTEM NETWORKS", network.saved_error);
   } else if (network.credentials.error) {
-    status_printf("\x1b[17;1HAuth input: %-23s\n",
-                  wifi_credential_error_name(network.credentials.error));
     stage_error("FAIL AUTH INPUT",
                 network.credentials.filesystem_error
                     ? network.credentials.filesystem_error
@@ -1493,9 +1467,43 @@ static void log_ftp_events(void) {
   dropped = lost;
 }
 
+// Terminal boundary: callers have either drained storage or never started it.
+static __attribute__((noreturn)) void power_off(void) {
+  cleanDCache();
+  if (!I2C_writeRegIntSafe(I2C_DEV_CTR_MCU, MCU_REG_SYS_PWR, BIT(0))) {
+    platform_fault("MCU_POWER_OFF");
+  }
+  platform_delay_ms(2000);
+  platform_fault("POWER_OFF_TIMEOUT");
+}
+
+static __attribute__((noreturn)) void display_startup_failed(void) {
+  // No SD mount, radio session or filesystem IPC has started. Avoid the normal
+  // pump: a partially constructed UI must not receive callbacks or touch input.
+  platform_stage = "UI INIT FAILED";
+  consoleInit(GFX_LCD_BOT, NULL);
+  ee_printf(
+      "firmftp\n\nUI initialization failed.\nService was not started.\n\n"
+      "Build: %s\n\nPress START to power off.\n",
+      FIRMFTP_BUILD_ID);
+  GFX_flushBuffers();
+  // Require a fresh press so a held launch button cannot dismiss the error.
+  while (REG_HID_PAD & KEY_START) {
+    platform_delay_ms(5);
+  }
+  while (!(REG_HID_PAD & KEY_START)) {
+    platform_delay_ms(5);
+  }
+  power_off();
+}
+
 int main(void) {
   platform_stage = "DISPLAY INIT";
   GFX_init(GFX_BGR565, GFX_BGR565, GFX_TOP_2D);
+  // LVGL flushes partial rectangles directly into the displayed framebuffer;
+  // there is no buffer-swap step. Do not rely on consoleInit's side effect.
+  GFX_setDoubleBuffering(GFX_LCD_TOP, false);
+  GFX_setDoubleBuffering(GFX_LCD_BOT, false);
   consoleInit(GFX_LCD_BOT, NULL);
   platform_console_ready = true;
   ftp_native_workspace_init();
@@ -1508,18 +1516,11 @@ int main(void) {
             model_name());
   boot_ticks = last_ticks = refresh = platform_ticks();
   previous_keys = REG_HID_PAD;
-  graphical_ui = app_ui_init(ui_flush, ui_milliseconds);
-  if (graphical_ui &&
-      app_ui_log_init(ui_log_flush, consoleGetDefault()->font.gfx)) {
-    log_native_display(app_ui_log_present, APP_UI_LOG_ROWS);
+  if (!app_ui_init(ui_flush, ui_milliseconds) ||
+      !app_ui_log_init(ui_log_flush, consoleGetDefault()->font.gfx)) {
+    display_startup_failed();
   }
-  status_printf(
-      "firmftp - FTP\n%s\nModel: %s (MCU %u)\n"
-      "Wi-Fi / IPv4 / TCP  IP: --\n",
-      FIRMFTP_BUILD_ID,
-      model_name(),
-      (unsigned)MCU_getSystemModel());
-  status_printf("\x1b[21;1HServer tab: diagnostics\nSTART: safe power off\n");
+  log_native_display(app_ui_log_present, APP_UI_LOG_ROWS);
   stage("DISPLAY OK", 0);
   run_application();
   wifi_secret_clear(io_buffer, sizeof(io_buffer));
@@ -1528,7 +1529,6 @@ int main(void) {
   ftp_native_clear_credentials();
   log_native_flush(false);
   log_native_resume();
-  status_printf("\x1b[23;1HLog on top; START: safe shutdown\n");
   while (!exit_requested) {
     (void)pump();
     platform_delay_ms(5);
@@ -1551,10 +1551,5 @@ int main(void) {
   // All sessions, hash operations and diagnostics have finished. Release the
   // CPU-owned generator and volatile key store only at this terminal boundary.
   mbedtls_psa_crypto_free();
-  cleanDCache();
-  if (!I2C_writeRegIntSafe(I2C_DEV_CTR_MCU, MCU_REG_SYS_PWR, BIT(0))) {
-    platform_fault("MCU_POWER_OFF");
-  }
-  platform_delay_ms(2000);
-  platform_fault("POWER_OFF_TIMEOUT");
+  power_off();
 }

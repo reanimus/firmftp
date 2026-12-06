@@ -25,6 +25,13 @@ SECTIONS
         __font_rodata_start__ = .;
         *libfirmftp_lvgl.a:lv_font_montserrat_*.o(.rodata .rodata.*)
         __font_rodata_end__ = .;
+        /* Widget descriptors, UI/zone tables and TLS metadata are read only
+           and first used after FCRAM setup. Leave scarce DSP pages for code. */
+        *libfirmftp_lvgl.a:*(.rodata .rodata.*)
+        *app_ui*.o(.rodata .rodata.*)
+        *timezone.o(.rodata .rodata.*)
+        *ssl_*.o(.rodata .rodata.*)
+        *x509*.o(.rodata .rodata.*)
         /* Read-only protocol strings, public roots and crypto lookup tables.
            These share the existing non-executable reservation with fonts. */
         *(.rodata.str1.*)
@@ -222,17 +229,30 @@ SECTIONS
     } :NONE
     ASSERT(__ftp_work_end <= 0x20200000, "FTP FCRAM arena overflow")
 
-    /* Newlib owns 125 MiB below the timezone reservation. Keep every allocation
+    /* Newlib owns 124 MiB below the timezone reservation. Keep every allocation
        within ARM9 IPC's shared range on both console families. No bytes are
        loaded from FIRM or cleared during startup. Set both fake_heap bounds
        after MMU setup and before constructors or any other malloc user. */
     .newlib_heap 0x20200000 (NOLOAD) : ALIGN(32) {
         __newlib_heap_start = .;
-        . += 0x7D00000;
+        . += 0x7C00000;
         __newlib_heap_end = .;
     } :NONE
     ASSERT(__newlib_heap_start >= __ftp_work_end, "FCRAM arenas overlap")
-    ASSERT(__newlib_heap_end == 0x27F00000, "Unexpected newlib heap bounds")
+    ASSERT(__newlib_heap_end == 0x27E00000, "Unexpected newlib heap bounds")
+
+    /* Guarded core-0 application stack. The enclosing MiB is excluded from
+       newlib; MMU setup maps only these 16 pages, read/write and execute-never.
+       Startup switches SP only after setupMmu returns, before constructors. */
+    .app_stack 0x27E01000 (NOLOAD) : ALIGN(4096) {
+        __app_stack_start = .;
+        . += 0x10000;
+        __app_stack_end = .;
+    } :NONE
+    ASSERT(__app_stack_start == __newlib_heap_end + 4096, "Missing stack guard")
+    ASSERT(__app_stack_end == 0x27E11000, "Unexpected application stack bounds")
+    ASSERT(__app_stack_end < __fcram_rodata_start__, "Stack overlaps constants")
+
 
 
 	/* ==================

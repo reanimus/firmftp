@@ -34,7 +34,6 @@ static unsigned slot_of(const char *p) {
 static size_t written;
 static unsigned log_writes;
 static unsigned ftp_jobs;
-static unsigned draws;
 static unsigned graphical_draws;
 static size_t graphical_rows;
 static bool graphical_history;
@@ -50,7 +49,6 @@ static void graphical_display(const LogDisplayStatus *status,
   graphical_history = history;
   graphical_status = *status;
 }
-static PrintConsole bottom, *selected = &bottom;
 static char allocated_history[LOG_SCROLLBACK_MIN];
 static LogFile allocated_file;
 static void *test_history_malloc(size_t n) {
@@ -72,28 +70,6 @@ uint32_t platform_ticks_per_ms(void) {
 void platform_fault(const char *s) {
   fprintf(stderr, "FAULT %s\n", s);
   abort();
-}
-
-PrintConsole *consoleSelect(PrintConsole *c) {
-  PrintConsole *old = selected;
-  selected = c;
-  return old;
-}
-
-PrintConsole *consoleInit(GfxLcd lcd, PrintConsole *c) {
-  assert(lcd == GFX_LCD_TOP);
-  selected = c;
-  return c;
-}
-
-u32 ee_printf(const char *fmt, ...) {
-  (void)fmt;
-  assert(selected == &top);
-  ++draws;
-  return 0;
-}
-
-void GFX_flushBuffers(void) {
 }
 
 void cleanDCacheRange(const void *p, size_t n) {
@@ -130,7 +106,7 @@ bool PXI_beginCmd(u32 cmd, const u32 *args, u32 words) {
     assert(words == 2 && args[1] == UPDATE_PATH_MAX && !(args[0] & 31));
     return true;
   }
-  if (cmd == IPC_CMD9_UPDATE_INSTALL) {
+  if (cmd == IPC_CMD9_UPDATE_INSTALL || cmd == IPC_CMD9_UPDATE_FALLBACK) {
     assert(words == 6 && args[1] == sizeof(UpdateManifest) && args[3] == 512 &&
            args[5] == 32);
     assert(!(args[0] & 31) && !(args[2] & 31) && !(args[4] & 31));
@@ -198,7 +174,8 @@ bool PXI_pollCmd(u32 *result) {
                        : 0)
                 : RES_FR_NO_FILE;
   if (command == IPC_CMD9_SETTINGS_SAVE || command == IPC_CMD9_UPDATE_PATH ||
-      command == IPC_CMD9_UPDATE_INSTALL) {
+      command == IPC_CMD9_UPDATE_INSTALL ||
+      command == IPC_CMD9_UPDATE_FALLBACK) {
     *result = 0;
   }
   if (command == failed_command) {
@@ -290,7 +267,7 @@ int main(void) {
                  .sessions = 32};
   assert(ftp_native_load(&c, NULL));
   log_native_init(ui);
-  assert(selected == &bottom);
+  log_native_display(graphical_display, LOG_ROWS);
   // Exercise tiny-file rotation with the release FIFO. For the multi-MiB
   // diagnostic FIFO use the normal 1 MiB files: hundreds of 4 KiB rotations
   // deliberately exceed the unchanged 30-second shutdown drain budget.
@@ -329,7 +306,7 @@ int main(void) {
   assert(runtime_log.next == before);
   clock_ms += 300;
   log_native_tick(KEY_DLEFT);
-  assert(selected == &bottom && draws && scroll);
+  assert(graphical_draws && scroll);
   log_native_tick(KEY_DRIGHT);
   assert(!scroll);
   // File-only DEBUG traffic must not redraw or evict the display, including
@@ -337,7 +314,7 @@ int main(void) {
   event_log_levels(&runtime_log, LOG_INFO, LOG_DEBUG);
   log_native_tick(KEY_DUP);
   uint64_t seq = runtime_log.next, rows = runtime_log.rows_added;
-  unsigned old_draws = draws;
+  unsigned old_draws = graphical_draws;
   size_t old_scroll = scroll, old_used = runtime_log.used;
   uint64_t queued = file->queued;
   for (unsigned i = 0; i < 200; ++i) {
@@ -347,7 +324,8 @@ int main(void) {
   log_native_tick(0);
   assert(runtime_log.next == seq && runtime_log.rows_added == rows &&
          runtime_log.used == old_used);
-  assert(draws == old_draws && scroll == old_scroll && file->queued > queued);
+  assert(graphical_draws == old_draws && scroll == old_scroll &&
+         file->queued > queued);
   log_native_tick(KEY_DRIGHT);
   // Single-row motion, including within wrapped entries and new-tail anchoring.
   event_log(&runtime_log, LOG_INFO, "test", "%0200u", 1u);
@@ -425,10 +403,10 @@ int main(void) {
   assert(!scroll);
   // The LVGL viewport changes only page height, not wrapping or ring ownership.
   log_native_display(graphical_display, 19);
-  old_draws = draws;
+  old_draws = graphical_draws;
   log_native_tick(0);
   assert(graphical_draws && graphical_rows == 19 && !graphical_history);
-  assert(draws == old_draws && selected == &bottom);
+  assert(graphical_draws > old_draws);
   memcpy(saved, view, sizeof(view));
   log_native_tick(KEY_DUP);
   assert(scroll == 1 && graphical_history);
@@ -486,9 +464,11 @@ int main(void) {
   file->failed = was_failed;
   file->finished = was_finished;
   event_log_levels(&runtime_log, old_display_level, old_file_level);
+  old_draws = graphical_draws;
   log_native_display(NULL, 0);
   log_native_tick(0);
-  assert(visible_rows == LOG_ROWS && draws > old_draws);
+  assert(visible_rows == LOG_ROWS && graphical_draws == old_draws);
+  log_native_display(graphical_display, LOG_ROWS);
   // Actual viewer must show manual DEBUG records after they replace every old
   // INFO line. With one-byte enums the old metadata flag silently disappeared.
   event_log_level(&runtime_log, LOG_INFO);
@@ -564,7 +544,7 @@ int main(void) {
   alignas(32) uint8_t update_image[512] = {0};
   UpdateManifest update_manifest = {.size = sizeof(update_image)};
   assert(update_submit_native(
-      update_image, sizeof(update_image), &update_manifest));
+      update_image, sizeof(update_image), &update_manifest, false));
   assert(!update_path_submit_native());
   defer_completion = true;
   log_native_poll();
@@ -572,6 +552,12 @@ int main(void) {
   log_native_pause();
   assert(!update_busy_native());
   assert(!settings_result_native(&saved_result));
+  assert(update_result_native(&saved_result) && !saved_result);
+  log_native_resume();
+  assert(update_submit_native(
+      update_image, sizeof(update_image), &update_manifest, true));
+  assert(command == IPC_CMD9_UPDATE_FALLBACK);
+  update_poll_native();
   assert(update_result_native(&saved_result) && !saved_result);
   log_native_resume();
   log_native_flush(true);

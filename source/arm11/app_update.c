@@ -77,6 +77,8 @@ void app_update_poll(uint32_t now, bool connected, bool stopping, int64_t utc) {
       if (cancel || cancel_waiting) {
         cancel_waiting = false;
         finish(UPDATE_CANCELLED, "Update check cancelled");
+      } else if (code && code != UPDATE_PATH_FALLBACK) {
+        finish(UPDATE_FAILED, "Could not inspect the update destination");
       } else if (!net_https_start(UPDATE_MANIFEST_URL,
                                   manifest_bytes,
                                   sizeof(manifest_bytes),
@@ -95,8 +97,7 @@ void app_update_poll(uint32_t now, bool connected, bool stopping, int64_t utc) {
     result.version[0] = result.path[0] = 0;
     snprintf(result.message, sizeof(result.message), "Checking for updates...");
     waiting_since = now;
-    // Acquiring the path may wait for existing storage jobs. No path is
-    // guessed.
+    // Destination inspection waits for existing storage jobs.
   } else if (result.state == UPDATE_CHECKING &&
              net_https_state() == HTTPS_IDLE) {
     path_pending = update_path_submit_native();
@@ -123,7 +124,8 @@ void app_update_poll(uint32_t now, bool connected, bool stopping, int64_t utc) {
                manifest.version);
     }
   } else if (result.state == UPDATE_WAIT_STORAGE) {
-    if (update_submit_native(image, manifest.size, &manifest)) {
+    if (update_submit_native(
+            image, manifest.size, &manifest, !result.path[0])) {
       result.state = UPDATE_INSTALLING;
       snprintf(result.message,
                sizeof(result.message),
@@ -149,15 +151,16 @@ void app_update_poll(uint32_t now, bool connected, bool stopping, int64_t utc) {
       } else {
         net_https_cancel();
         result.state = UPDATE_AVAILABLE;
-        result.can_install = result.path[0] != 0;
+        result.can_install = true;
         snprintf(
             result.version, sizeof(result.version), "%s", manifest.version);
         snprintf(result.message,
                  sizeof(result.message),
-                 result.can_install
+                 result.path[0]
                      ? "Version %s is available. Install this update?"
-                     : "Version %s is available. Loader SD path unavailable; "
-                       "install manually.",
+                     : "Version %s. Launch file unavailable. "
+                       "Save to default Luma payload? "
+                       "Any existing file will be replaced.",
                  manifest.version);
       }
     } else if (net_https_state() == HTTPS_DONE &&
@@ -182,5 +185,12 @@ void app_update_poll(uint32_t now, bool connected, bool stopping, int64_t utc) {
       result.state != UPDATE_DOWNLOADING &&
       result.state != UPDATE_WAIT_STORAGE &&
       result.state != UPDATE_INSTALLING && result.state != UPDATE_INSTALLED;
+  result.received_bytes = result.total_bytes = 0;
+  if (result.state == UPDATE_DOWNLOADING) {
+    result.total_bytes = manifest.size;
+    size_t received = net_https_received();
+    result.received_bytes =
+        received > manifest.size ? manifest.size : (uint32_t)received;
+  }
   check_requested = install_requested = cancel_requested = false;
 }

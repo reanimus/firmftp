@@ -41,6 +41,9 @@ void net_https_poll(uint32_t ms, int64_t utc) {
 HttpsState net_https_state(void) {
   return https;
 }
+size_t net_https_received(void) {
+  return net_https_size();
+}
 size_t net_https_size(void) {
   return downloaded;
 }
@@ -67,7 +70,9 @@ bool update_result_native(uint32_t *code) {
 }
 bool update_submit_native(const void *image,
                           size_t size,
-                          const UpdateManifest *m) {
+                          const UpdateManifest *m,
+                          bool fallback) {
+  assert(fallback == !app_update_result()->path[0]);
   assert(size == m->size && update_image_valid(image, size, m));
   if (!storage_ready) {
     return false;
@@ -82,6 +87,7 @@ static void word(uint8_t *p, uint32_t x) {
     p[i] = x >> (8 * i);
   }
 }
+static uint32_t path_reply;
 static void begin(void) {
   poll(true, false);
   app_update_check();
@@ -89,7 +95,7 @@ static void begin(void) {
   assert(app_update_result()->state == UPDATE_CHECKING);
   poll(true, false);
   assert(path_pending);
-  reply = 0;
+  reply = path_reply;
   reply_ready = true;
   poll(true, false);
   assert(https == HTTPS_RUNNING && capacity == UPDATE_MANIFEST_MAX);
@@ -143,16 +149,24 @@ int main(void) {
   app_update_cancel();
   poll(true, false);
   assert(app_update_result()->state == UPDATE_CANCELLED);
+  path_reply = UPDATE_PATH_FALLBACK;
   begin();
   offer("99.0.0", image, sizeof(image));
+  assert(app_update_result()->can_install && !app_update_result()->path[0]);
+  assert(strstr(app_update_result()->message, "default Luma"));
   app_update_install();
   poll(true, false);
   assert(https == HTTPS_RUNNING);
+  downloaded = sizeof(image) / 2;
+  poll(true, false);
+  assert(app_update_result()->received_bytes == sizeof(image) / 2 &&
+         app_update_result()->total_bytes == sizeof(image));
   memcpy(download, image, sizeof(image));
   downloaded = sizeof(image);
   https = HTTPS_DONE;
   poll(true, false);
   assert(app_update_result()->state == UPDATE_WAIT_STORAGE);
+  assert(!app_update_result()->total_bytes);
   storage_ready = false;
   poll(true, false);
   assert(!installs);

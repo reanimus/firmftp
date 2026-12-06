@@ -170,7 +170,7 @@ def main(argv=None):
         json.dump(report, output, indent=2)
         output.write('\n')
     print(report['result'] + ': ' + ('checksummed TCP transfer complete' if report['tcp_result'] == 'PASS' else report.get('error', 'TCP failed')))
-    print('Result saved. Logging is automatic when enabled; use START for safe shutdown.')
+    print('Result saved. Logging is automatic when enabled; choose Server > Power off for safe shutdown.')
     return 0 if report['result'] == 'PASS' else 1
 
 

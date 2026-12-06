@@ -19,18 +19,34 @@ static void erase_secret(void) {
   }
 }
 void ui_close_dialog(void) {
+  ui_settings_close_choices();
+  if (ui.dialog == DIALOG_SHUTDOWN) {
+    ui_shutdown_close();
+    return;
+  }
+  if (ui.dialog == DIALOG_FTP_RESTART) {
+    ui.settings.confirm_ftp_restart = false;
+    ui.action = APP_UI_CANCEL_FTP_SAVE;
+  }
   if (ui.dialog == DIALOG_UPDATE) {
     ui.action = APP_UI_CANCEL_UPDATE;
   }
+  if (ui.keyboard_field && ui.keyboard_password) {
+    // Pinned LVGL returns its allocated password storage here. Erase the
+    // current draft before widget destruction; prior reallocations are owned
+    // by LVGL and do not provide a secure-erasure guarantee.
+    const char *password = lv_textarea_get_text(ui.keyboard_field);
+    settings_erase((void *)password, strlen(password));
+  }
+  ui.update_spinner = ui.update_bar = NULL;
   if (ui.overlay) {
     lv_obj_delete(ui.overlay);
   }
   ui.overlay = ui.dialog_body = ui.dialog_viewport = ui.zone_list = NULL;
   ui.dialog = DIALOG_NONE;
   ui.dialog_count = 0;
-  ui.keyboard_field = ui.keyboard_hint = NULL;
+  ui.keyboard = ui.keyboard_field = ui.keyboard_hint = NULL;
   settings_erase(ui.keyboard_text, sizeof(ui.keyboard_text));
-  settings_erase(ui.keyboard_display, sizeof(ui.keyboard_display));
   erase_secret();
   ui_refresh_focus();
 }
@@ -68,15 +84,6 @@ void ui_refresh_focus(void) {
       }
     }
   }
-  if (ui.dialog == DIALOG_KEYBOARD) {
-    for (unsigned i = 0; i < ui.keyboard_count; ++i) {
-      if (i == ui.keyboard_focus) {
-        lv_obj_add_state(ui.keyboard_buttons[i], LV_STATE_FOCUSED);
-      } else {
-        lv_obj_remove_state(ui.keyboard_buttons[i], LV_STATE_FOCUSED);
-      }
-    }
-  }
   ui_zone_refresh_focus();
   for (unsigned i = 0; i < ui.dialog_count; ++i) {
     if (i == ui.dialog_focus) {
@@ -85,6 +92,18 @@ void ui_refresh_focus(void) {
       lv_obj_remove_state(ui.dialog_buttons[i], LV_STATE_FOCUSED);
     }
   }
+}
+static lv_obj_t *busy_spinner(lv_obj_t *parent, int x, int y) {
+  lv_obj_t *spinner = lv_spinner_create(parent);
+  lv_obj_set_pos(spinner, x, y);
+  lv_obj_set_size(spinner, 16, 16);
+  lv_spinner_set_anim_params(spinner, 1000, 90);
+  lv_obj_set_style_arc_width(spinner, 3, LV_PART_MAIN);
+  lv_obj_set_style_arc_width(spinner, 3, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(spinner, lv_color_hex(0xd5e5ee), LV_PART_MAIN);
+  lv_obj_set_style_arc_color(
+      spinner, lv_color_hex(0x159bd1), LV_PART_INDICATOR);
+  return spinner;
 }
 static void open_dialog(UiDialog dialog) {
   ui_close_dialog();
@@ -135,6 +154,23 @@ static void open_dialog(UiDialog dialog) {
     ui.dialog_count = 2;
   }
   if (dialog == DIALOG_UPDATE) {
+    lv_obj_set_scrollable(ui.dialog_viewport, false);
+    lv_obj_set_width(ui.dialog_body, 280);
+    lv_obj_set_style_text_line_space(ui.dialog_body, 2, 0);
+    lv_label_set_text(hint, "B: Back");
+    ui.update_spinner = busy_spinner(card, 12, 164);
+    lv_obj_set_x(hint, 36);
+    lv_obj_set_width(hint, 248);
+    lv_obj_set_height(ui.dialog_viewport, 104);
+    ui.update_bar = lv_bar_create(card);
+    lv_obj_set_pos(ui.update_bar, 12, 153);
+    lv_obj_set_size(ui.update_bar, 280, 6);
+    lv_bar_set_range(ui.update_bar, 0, 100);
+    lv_obj_set_style_bg_opa(ui.update_bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(ui.update_bar, lv_color_hex(0xd5e5ee), 0);
+    lv_obj_set_style_bg_opa(ui.update_bar, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(
+        ui.update_bar, lv_color_hex(0x159bd1), LV_PART_INDICATOR);
     ui.dialog_buttons[1] =
         ui_button(card, "Check again", 150, 184, 146, 32, UPDATE_ACTION);
     ui.dialog_count = 2;
@@ -143,23 +179,37 @@ static void open_dialog(UiDialog dialog) {
   ui_refresh_focus();
 }
 static void present_dialog(void) {
+  if (ui.dialog == DIALOG_FTP_RESTART) {
+    return;
+  }
+  if (ui.dialog == DIALOG_SHUTDOWN) {
+    ui_shutdown_present();
+    return;
+  }
   if (ui.dialog == DIALOG_NONE || ui.dialog == DIALOG_PASSWORD ||
-      ui.dialog == DIALOG_KEYBOARD || ui.dialog == DIALOG_COUNT ||
-      ui.dialog == DIALOG_ZONE) {
+      ui.dialog == DIALOG_KEYBOARD || ui.dialog == DIALOG_ZONE) {
     return;
   }
   static FTP_WORK char details[1200];
   if (ui.dialog == DIALOG_UPDATE) {
+    lv_obj_set_hidden(ui.update_spinner, !ui.snapshot.update_busy);
+    lv_obj_set_hidden(ui.update_bar, !ui.snapshot.update_total_bytes);
+    if (ui.snapshot.update_total_bytes) {
+      uint64_t percent = (uint64_t)ui.snapshot.update_received_bytes * 100 /
+                         ui.snapshot.update_total_bytes;
+      lv_bar_set_value(
+          ui.update_bar, percent > 100 ? 100 : (int32_t)percent, LV_ANIM_OFF);
+    }
     snprintf(details,
              sizeof(details),
-             "Running %s\n\n%s\n\n%s%s",
+             "Running %s\n%s",
              FIRMFTP_VERSION,
-             ui.snapshot.update_status,
-             ui.snapshot.update_path[0] ? "Replace: " : "",
-             ui.snapshot.update_path);
-    ui_button_text(ui.dialog_buttons[1],
-                   ui.snapshot.update_install_available ? "Install update"
-                                                        : "Check again");
+             ui.snapshot.update_status);
+    ui_button_text(
+        ui.dialog_buttons[1],
+        ui.snapshot.update_install_available
+            ? (ui.snapshot.update_path[0] ? "Install update" : "Download")
+            : "Check again");
     ui_enabled(ui.dialog_buttons[1],
                ui.snapshot.update_install_available ||
                    ui.snapshot.update_check_available);
@@ -182,25 +232,33 @@ static void present_dialog(void) {
              ui.snapshot.details);
   }
   ui_set_text(ui.dialog_body, details);
+  if (ui.dialog == DIALOG_UPDATE) {
+    // Long transport errors still fit the fixed card without hiding controls.
+    lv_obj_set_style_text_font(ui.dialog_body, &lv_font_montserrat_14, 0);
+    lv_obj_update_layout(ui.dialog_body);
+    if (lv_obj_get_height(ui.dialog_body) > 104) {
+      lv_obj_set_style_text_font(ui.dialog_body, &lv_font_montserrat_12, 0);
+    }
+  }
 }
 // LVGL callbacks stage values only; main applies hardware changes in its poll.
 static void build_page(void) {
   ui_close_dialog();
-  lv_obj_clean(ui.content);
+  if (ui.settings_tabview) {
+    lv_obj_delete(ui.settings_tabview);
+    ui.settings_tabview = NULL;
+  }
+  for (unsigned page = 0; page < PAGE_COUNT; ++page) {
+    lv_obj_clean(ui.pages[page]);
+  }
+  ui.content = ui.pages[ui.page];
+  lv_tabview_set_active(ui.tabview, ui.page, LV_ANIM_OFF);
   ui.button_count = 0;
   ui.brightness_slider = NULL;
+  memset(ui.level_dropdowns, 0, sizeof(ui.level_dropdowns));
+  ui.count_row = ui.count_spinbox = ui.count_less = ui.count_more = NULL;
   ui.caption = ui.address = ui.port = ui.hostname = ui.network = NULL;
   ui.status = ui.permissions = ui.viewport = ui.body = NULL;
-  for (unsigned page = 0; page < PAGE_COUNT; ++page) {
-    bool selected = page == ui.page;
-    lv_obj_set_style_bg_color(
-        ui.tabs[page], lv_color_hex(selected ? 0x178fc5 : 0xf8fbfd), 0);
-    lv_obj_set_style_bg_grad_dir(ui.tabs[page], LV_GRAD_DIR_NONE, 0);
-    lv_obj_set_style_bg_opa(
-        ui.tabs[page], selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-    lv_obj_set_style_text_color(
-        ui.tabs[page], lv_color_hex(selected ? 0xffffff : 0x405b6c), 0);
-  }
   if (ui.page == PAGE_CONNECT) {
     lv_obj_t *card = ui_area(ui.content, 8, 4, 304, 126, true);
     ui.caption = ui_label(
@@ -214,20 +272,7 @@ static void build_page(void) {
     ui_page_button("Login details", 8, 136, OPEN_LOGIN);
     ui_page_button("Allow changes", 164, 136, APP_UI_UNLOCK);
   } else if (ui.page == PAGE_TRANSFERS) {
-    lv_obj_t *card = ui_area(ui.content, 8, 4, 304, 162, true);
-    ui_label(
-        card, 12, 10, 280, &lv_font_montserrat_16, "File transfers", false);
-    ui.viewport = ui_area(card, 12, 36, 280, 114, false);
-    lv_obj_set_scrollable(ui.viewport, true);
-    lv_obj_set_scroll_dir(ui.viewport, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(ui.viewport, LV_SCROLLBAR_MODE_AUTO);
-    lv_obj_set_style_width(ui.viewport, 3, LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_opa(ui.viewport, LV_OPA_60, LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_color(
-        ui.viewport, lv_color_hex(0x6d9bb4), LV_PART_SCROLLBAR);
-    ui.body =
-        ui_label(ui.viewport, 0, 0, 268, &lv_font_montserrat_14, "", true);
-    lv_obj_set_style_text_line_space(ui.body, 4, 0);
+    ui_transfers_build();
   } else if (ui.page == PAGE_SETTINGS) {
     ui_settings_build();
   } else {
@@ -248,7 +293,8 @@ static void build_page(void) {
              "Version " FIRMFTP_VERSION,
              false);
     ui.time_sync_status =
-        ui_label(ui.content, 12, 160, 296, &lv_font_montserrat_10, "", false);
+        ui_label(ui.content, 32, 160, 276, &lv_font_montserrat_10, "", false);
+    ui.time_spinner = busy_spinner(ui.content, 12, 158);
     lv_obj_set_style_text_color(ui.buttons[2], lv_color_hex(0x9c4545), 0);
   }
   present_page();
@@ -256,13 +302,20 @@ static void build_page(void) {
 }
 void ui_clicked(lv_event_t *event) {
   lv_obj_t *target = lv_event_get_target_obj(event);
-  if (lv_obj_has_state(target, LV_STATE_DISABLED)) {
+  if (lv_obj_has_state(target, LV_STATE_DISABLED) ||
+      ui.action == APP_UI_SHUTDOWN) {
     return;
   }
+  // A different action dismisses any uncommitted dropdown highlight.
+  ui_settings_close_choices();
   unsigned action = (unsigned)(uintptr_t)lv_event_get_user_data(event);
-  if (action >= KEYBOARD_ACTION &&
-      action < KEYBOARD_ACTION + ui.keyboard_count) {
-    ui_keyboard_input(action - KEYBOARD_ACTION);
+  for (unsigned i = 0; i < ui.button_count; ++i) {
+    if (target == ui.buttons[i]) {
+      ui.focus[ui.page] = i;
+    }
+  }
+  if (ui_shutdown_action(action)) {
+    ui_refresh_focus();
     return;
   }
   // If another UI action supersedes an unconsumed edit, retain no secret.
@@ -275,54 +328,40 @@ void ui_clicked(lv_event_t *event) {
     if (target == ui.tabs[page]) {
       if (ui.page != page) {
         ui.page = (UiPage)page;
-        build_page();
+        ui.page_rebuild_pending = true;
+        return;
       }
       return;
     }
   }
-  for (unsigned i = 0; i < ui.button_count; ++i) {
-    if (target == ui.buttons[i]) {
-      ui.focus[ui.page] = i;
+  if (ui.dialog == DIALOG_FTP_RESTART) {
+    ui_close_dialog();
+    if (action == APP_UI_CONFIRM_FTP_SAVE) {
+      ui.action = APP_UI_CONFIRM_FTP_SAVE;
     }
+    return;
   }
   if (action == APP_UI_UNLOCK && ui.snapshot.writes_allowed) {
     action = APP_UI_LOCK;
   }
-  if (action >= SETTINGS_SCREEN && action <= SETTINGS_LOG) {
-    ui.settings_page = action - SETTINGS_SCREEN;
+  if (action >= SETTINGS_GENERAL && action <= SETTINGS_LOG) {
+    ui.settings_page = action - SETTINGS_GENERAL;
     ui.ftp_subpage = 0;
-    build_page();
+    ui.page_rebuild_pending = true;
+    return;
   } else if (action == SETTINGS_PORTS) {
     ui.ftp_subpage = 1;
-    build_page();
+    ui.page_rebuild_pending = true;
+    return;
   } else if (action == SETTINGS_LOGIN) {
     ui.ftp_subpage = 2;
-    build_page();
+    ui.page_rebuild_pending = true;
+    return;
   } else if (action == EDIT_TIMEZONE) {
     ui.zone_prefix[0] = 0;
     ui_zone_open(NULL);
   } else if (ui_zone_activate(action)) {
     // The timezone view staged a selection or navigated within its dialog.
-  } else if (action == EDIT_LOG_COUNT) {
-    ui_count_open();
-  } else if (action == COUNT_LESS || action == COUNT_MORE) {
-    if (action == COUNT_LESS && ui.log_count > 1) {
-      --ui.log_count;
-    }
-    if (action == COUNT_MORE && ui.log_count < LOG_FILE_MAX_COUNT) {
-      ++ui.log_count;
-    }
-    char count[32];
-    snprintf(count, sizeof(count), "%u files", ui.log_count);
-    ui_set_text(ui.dialog_body, count);
-    ui_enabled(ui.dialog_buttons[0], ui.log_count > 1);
-    ui_enabled(ui.dialog_buttons[1], ui.log_count < LOG_FILE_MAX_COUNT);
-  } else if (action == COUNT_DONE) {
-    ui.settings_edit = ui.settings.values;
-    ui.settings_edit.log_keep_files = ui.log_count;
-    ui.settings_edit_ready = true;
-    ui.action = APP_UI_EDIT_SETTINGS;
-    ui_close_dialog();
   } else if (action >= EDIT_USERNAME && action <= EDIT_PASSIVE_LAST) {
     ui_keyboard_open(action);
   } else if (action == OPEN_UPDATE) {
@@ -391,15 +430,7 @@ static void present_page(void) {
                ui.snapshot.ready && ui.snapshot.writes_configured &&
                    !ui.snapshot.always_writable);
   } else if (ui.page == PAGE_TRANSFERS) {
-    const char *activity = ui.snapshot.activity;
-    ui_set_text(
-        ui.body,
-        !activity[0] || !strcmp(activity, "Waiting for a client")
-            ? (ui.snapshot.ready ? "Connect an FTP client to this "
-                                   "device.\n\nTransfers will appear here."
-                                 : "The server is offline.\n\nReturn to "
-                                   "Connect for status and next steps.")
-            : activity);
+    ui_transfers_refresh();
   } else if (ui.page == PAGE_SETTINGS) {
     ui_settings_refresh();
   } else {
@@ -407,6 +438,7 @@ static void present_page(void) {
     ui_enabled(ui.buttons[4],
                ui.snapshot.update_check_available ||
                    ui.snapshot.update_install_available);
+    lv_obj_set_hidden(ui.time_spinner, !ui.snapshot.time_sync_busy);
     ui_set_text(ui.time_sync_status,
                 ui.snapshot.time_sync_status[0] ? ui.snapshot.time_sync_status
                                                 : "Sync UTC clock using NIST");
@@ -439,6 +471,11 @@ bool app_ui_init(AppUiFlush flush, uint32_t (*milliseconds)(void)) {
       display, buffer, NULL, 320 * 24 * 2, LV_DISPLAY_RENDER_MODE_PARTIAL);
   lv_display_set_flush_cb(display, flush_pixels);
   lv_indev_t *input = lv_indev_create();
+  if (!input) {
+    lv_display_delete(display);
+    free(buffer);
+    return false;
+  }
   lv_indev_set_display(input, display);
   lv_indev_set_type(input, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(input, touch_read);
@@ -452,27 +489,16 @@ bool app_ui_init(AppUiFlush flush, uint32_t (*milliseconds)(void)) {
   ui.badge =
       ui_label(ui.screen, 190, 6, 118, &lv_font_montserrat_14, "", false);
   lv_obj_set_style_text_align(ui.badge, LV_TEXT_ALIGN_RIGHT, 0);
-  ui.content = ui_area(ui.screen, 0, 28, 320, 174, false);
-  // Navigation is one inset pill track, distinct from raised action buttons.
-  lv_obj_t *tab_bar = ui_area(ui.screen, 8, 202, 304, 34, false);
-  lv_obj_set_style_radius(tab_bar, 17, 0);
-  lv_obj_set_style_bg_color(tab_bar, lv_color_hex(0xdce7ee), 0);
-  lv_obj_set_style_bg_opa(tab_bar, LV_OPA_COVER, 0);
-  lv_obj_set_style_border_width(tab_bar, 1, 0);
-  lv_obj_set_style_border_color(tab_bar, lv_color_hex(0xc4d5e0), 0);
+  ui.tabview = ui_tabview_create(ui.screen, true);
   const char *tabs[] = {"Connect", "Transfers", "Server", "Settings"};
   for (unsigned page = 0; page < PAGE_COUNT; ++page) {
-    ui.tabs[page] =
-        ui_button(tab_bar, tabs[page], 2 + page * 75, 2, 74, 28, APP_UI_NONE);
-    lv_obj_set_style_text_font(ui.tabs[page], &lv_font_montserrat_12, 0);
-    lv_obj_set_style_radius(ui.tabs[page], 14, 0);
-    lv_obj_set_style_border_width(ui.tabs[page], 0, 0);
-    lv_obj_set_style_shadow_width(ui.tabs[page], 0, 0);
+    ui.pages[page] = ui_tabview_add(ui.tabview, tabs[page], page, true);
+    ui.tabs[page] = lv_tabview_get_tab_button(ui.tabview, page);
+    lv_obj_add_event_cb(ui.tabs[page], ui_clicked, LV_EVENT_CLICKED, NULL);
   }
   ui.initialized = true;
   strcpy(ui.snapshot.status, "Starting...");
-  strcpy(ui.snapshot.guidance,
-         "Preparing Wi-Fi and the SD card.\nSTART: Shut down");
+  strcpy(ui.snapshot.guidance, "Preparing Wi-Fi and the SD card.");
   build_page();
   return true;
 }
@@ -545,7 +571,10 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
   }
   ui.now = milliseconds;
   bool back = (down & KEY_BACK) != 0;
-  if (back && ui.dialog == DIALOG_ZONE && !(held & KEY_SHUTDOWN)) {
+  if (back && ui_settings_controls_poll(KEY_BACK, 0)) {
+    return;
+  }
+  if (back && ui.dialog == DIALOG_ZONE) {
     ui_zone_back();
     back = false;
   }
@@ -554,11 +583,11 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
     ui.ftp_subpage = 0;
     build_page();
   }
-  if ((held & KEY_SHUTDOWN) || back) {
+  if (back) {
     ui_close_dialog();
     settings_erase(&ui.keyboard_result, sizeof(ui.keyboard_result));
   }
-  if (down & KEY_FOCUS) {
+  if ((down & KEY_FOCUS) && ui.dialog != DIALOG_SHUTDOWN) {
     ui_close_dialog();
     settings_erase(&ui.keyboard_result, sizeof(ui.keyboard_result));
     ui.logs = !ui.logs;
@@ -580,11 +609,10 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
   }
   uint32_t shoulders = held & (KEY_PREVIOUS_TAB | KEY_NEXT_TAB);
   bool change_tab =
+      ui.dialog != DIALOG_SHUTDOWN && ui.dialog != DIALOG_FTP_RESTART &&
       (shoulders == KEY_PREVIOUS_TAB || shoulders == KEY_NEXT_TAB) &&
       (down & shoulders);
-  if (held & KEY_SHUTDOWN) {
-    // Main owns shutdown. Do not enqueue a competing UI action.
-  } else if (change_tab) {
+  if (change_tab) {
     ui_close_dialog();
     settings_erase(&ui.keyboard_result, sizeof(ui.keyboard_result));
     ui.logs = false;
@@ -595,20 +623,11 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
     ui.repeat_key = 0;
   } else if (!ui.logs && !back) {
     if (ui.dialog == DIALOG_KEYBOARD) {
-      if (down & directions) {
-        ui.keyboard_focus = directional_focus(ui.keyboard_buttons,
-                                              ui.keyboard_count,
-                                              ui.keyboard_focus,
-                                              direction);
-      }
-      ui_refresh_focus();
-      if (down & KEY_CONFIRM) {
-        lv_obj_send_event(
-            ui.keyboard_buttons[ui.keyboard_focus], LV_EVENT_CLICKED, NULL);
-      }
+      ui_keyboard_poll(down, direction);
     } else if (ui.dialog == DIALOG_ZONE) {
       ui_zone_poll(down, direction);
-    } else if (ui.dialog == DIALOG_COUNT) {
+    } else if (ui.dialog == DIALOG_SHUTDOWN ||
+               ui.dialog == DIALOG_FTP_RESTART) {
       if (down & directions) {
         ui.dialog_focus = directional_focus(
             ui.dialog_buttons, ui.dialog_count, ui.dialog_focus, direction);
@@ -631,6 +650,8 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
         lv_obj_send_event(
             ui.dialog_buttons[ui.dialog_focus], LV_EVENT_CLICKED, NULL);
       }
+    } else if (ui_settings_controls_poll(down, direction)) {
+      // An open choice list consumes navigation until A or B closes it.
     } else if (ui.page == PAGE_TRANSFERS) {
       if (down & (KEY_UP | KEY_DOWN)) {
         lv_obj_scroll_by_bounded(
@@ -671,6 +692,14 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
     ui.rendered = milliseconds;
     lv_timer_handler();
   }
+  // Input callbacks run inside LVGL's timer/event/layout stack. Constructing a
+  // nested tabview there adds layout recursion to the native 8 KiB stack.
+  // Rebuild only after LVGL and controller callbacks unwind; never delete the
+  // tab button while its event is still being dispatched.
+  if (ui.page_rebuild_pending) {
+    ui.page_rebuild_pending = false;
+    build_page();
+  }
 }
 bool app_ui_logs_focused(void) {
   return !ui.initialized || ui.logs;
@@ -696,8 +725,12 @@ void app_ui_password(const char *password) {
 }
 void app_ui_touch(bool pressed, unsigned x, unsigned y) {
   ui.touching = pressed;
-  ui.touch_x = x > 319 ? 319 : x;
-  ui.touch_y = y > 239 ? 239 : y;
+  // Native release/timeout samples have no coordinates. LVGL resolves some
+  // controls (notably dropdown options) at release, so retain the last contact.
+  if (pressed) {
+    ui.touch_x = x > 319 ? 319 : x;
+    ui.touch_y = y > 239 ? 239 : y;
+  }
   if (pressed && ui.initialized && ui.logs) {
     ui.logs = false;
     app_ui_log_focus(false);
@@ -711,6 +744,8 @@ void app_ui_settings_present(const AppUiSettings *settings) {
     return;
   }
   ui.settings = *settings;
+  ui_ftp_restart_present();
+  ui_shutdown_present();
   if (ui.page == PAGE_SETTINGS) {
     present_page();
     ui_refresh_focus();

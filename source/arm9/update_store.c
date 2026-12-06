@@ -62,15 +62,33 @@ static Result inspect_file(const char *path,
   Result closed = fClose(handle);
   return result ? result : closed;
 }
+uint32_t update_target_native(char output[UPDATE_PATH_MAX]) {
+  if (!update_launch_path(firmftp_loader_path, UPDATE_PATH_MAX, output)) {
+    return UPDATE_PATH_FALLBACK;
+  }
+  FILINFO info;
+  Result status = fStat(output, &info);
+  if (status == RES_FR_NO_FILE || status == RES_FR_NO_PATH ||
+      (!status && (info.fattrib & AM_DIR))) {
+    output[0] = 0;
+    return UPDATE_PATH_FALLBACK;
+  }
+  return status;
+}
 uint32_t update_install_native(const void *image,
                                size_t size,
-                               const UpdateManifest *manifest) {
+                               const UpdateManifest *manifest,
+                               bool fallback) {
   char path[UPDATE_PATH_MAX], temporary[UPDATE_PATH_MAX + 32],
       backup[UPDATE_PATH_MAX + 32];
-  if (!update_launch_path(
-          firmftp_loader_path, sizeof(firmftp_loader_path), path) ||
+  if ((!fallback &&
+       !update_launch_path(
+           firmftp_loader_path, sizeof(firmftp_loader_path), path)) ||
       !update_image_valid(image, size, manifest)) {
     return RES_INVALID_ARG;
+  }
+  if (fallback) {
+    snprintf(path, sizeof(path), "%s", UPDATE_FALLBACK_PATH);
   }
   snprintf(temporary, sizeof(temporary), "%s.update-tmp", path);
   snprintf(backup, sizeof(backup), "%s.update-bak", path);
@@ -79,7 +97,20 @@ uint32_t update_install_native(const void *image,
   if (result != RES_FR_NO_FILE) {
     return result ? result : RES_FR_EXIST;
   }
-  result = inspect_file(path, 0, NULL, true);
+  // The fallback command carries explicit consent to replace this fixed file.
+  // Unlike the loader path, it need not contain the running build.
+  if (fallback) {
+    result = fStat(path, &info);
+    if (result && result != RES_FR_NO_FILE) {
+      return result;
+    }
+    if (!result && (info.fattrib & AM_DIR)) {
+      return RES_FR_DENIED;
+    }
+    result = RES_OK;
+  } else {
+    result = inspect_file(path, 0, NULL, true);
+  }
   if (result) {
     return result;
   }

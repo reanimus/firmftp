@@ -447,19 +447,17 @@ int main(void) {
 }
 
 char firmftp_loader_path[UPDATE_PATH_MAX];
-bool update_launch_path(const char *input,
-                        size_t size,
-                        char output[UPDATE_PATH_MAX]) {
-  (void)input;
-  (void)size;
+uint32_t update_target_native(char output[UPDATE_PATH_MAX]) {
   output[0] = 0;
-  return false;
+  return UPDATE_PATH_FALLBACK;
 }
 uint32_t update_install_native(const void *image,
                                size_t size,
-                               const UpdateManifest *manifest) {
+                               const UpdateManifest *manifest,
+                               bool fallback) {
   (void)image;
   (void)size;
   (void)manifest;
+  (void)fallback;
   return RES_INVALID_ARG;
 }

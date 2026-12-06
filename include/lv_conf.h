@@ -7,7 +7,7 @@
 #define LV_USE_3DTEXTURE 0
 #define LV_USE_ANIMIMG 0
 #define LV_USE_ARABIC_PERSIAN_CHARS 0
-#define LV_USE_ARC 0
+#define LV_USE_ARC 1
 #define LV_USE_ARCLABEL 0
 #define LV_USE_ASSERT 1
 #define LV_USE_ASSERT_MALLOC 1
@@ -20,7 +20,7 @@
 #define LV_USE_BIDI 0
 #define LV_USE_BMP 0
 #define LV_USE_BUTTON 1
-#define LV_USE_BUTTONMATRIX 0
+#define LV_USE_BUTTONMATRIX 1
 #define LV_USE_CALENDAR 0
 #define LV_USE_CALENDAR_CHINESE 0
 #define LV_USE_CALENDAR_HEADER_ARROW 0
@@ -60,12 +60,12 @@
 #define LV_USE_DRAW_SW 1
 #define LV_USE_DRAW_SW_COMPLEX_GRADIENTS 0
 #define LV_USE_DRAW_VG_LITE 0
-#define LV_USE_DROPDOWN 0
+#define LV_USE_DROPDOWN 1
 #define LV_USE_EVDEV 0
 #define LV_USE_EXT_DATA 0
 #define LV_USE_FFMPEG 0
 #define LV_USE_FILE_EXPLORER 0
-#define LV_USE_FLEX 0
+#define LV_USE_FLEX 1
 #define LV_USE_FLOAT 0
 #define LV_USE_FONT_COMPRESSED 0
 #define LV_USE_FONT_MANAGER 0
@@ -100,7 +100,7 @@
 #define LV_USE_IMAGEBUTTON 0
 #define LV_USE_IME_PINYIN 0
 #define LV_USE_IMGFONT 0
-#define LV_USE_KEYBOARD 0
+#define LV_USE_KEYBOARD 1
 #define LV_USE_LABEL 1
 #define LV_USE_LAYER_DEBUG 0
 #define LV_USE_LED 0
@@ -175,8 +175,8 @@
 #define LV_USE_SLIDER 1
 #define LV_USE_SNAPSHOT 0
 #define LV_USE_SPAN 0
-#define LV_USE_SPINBOX 0
-#define LV_USE_SPINNER 0
+#define LV_USE_SPINBOX 1
+#define LV_USE_SPINNER 1
 #define LV_USE_ST7735 0
 #define LV_USE_ST7789 0
 #define LV_USE_ST7796 0
@@ -184,13 +184,13 @@
 #define LV_USE_SVG 0
 #define LV_USE_SVG_ANIMATION 0
 #define LV_USE_SVG_DEBUG 0
-#define LV_USE_SWITCH 0
+#define LV_USE_SWITCH 1
 #define LV_USE_SYSMON 0
 #define LV_USE_TABLE 0
-#define LV_USE_TABVIEW 0
+#define LV_USE_TABVIEW 1
 #define LV_USE_TEST 0
 #define LV_USE_TEST_SCREENSHOT_COMPARE 0
-#define LV_USE_TEXTAREA 0
+#define LV_USE_TEXTAREA 1
 #define LV_USE_TFT_ESPI 0
 #define LV_USE_THEME_DEFAULT 0
 #define LV_USE_THEME_MONO 0
@@ -213,6 +213,20 @@
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_CLIB
 #define LV_USE_STDLIB_STRING LV_STDLIB_CLIB
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_CLIB
+// LCDs use RGB565; rounded clipping/translucent layers need ARGB8888.
+// Retain alpha glyph masks and premultiplied alpha for LVGL image/layer paths.
+// No application images or displays use the other packed/grayscale formats.
+#define LV_DRAW_SW_SUPPORT_RGB565 1
+#define LV_DRAW_SW_SUPPORT_ARGB8888 1
+#define LV_DRAW_SW_SUPPORT_ARGB8888_PREMULTIPLIED 1
+#define LV_DRAW_SW_SUPPORT_A8 1
+#define LV_DRAW_SW_SUPPORT_RGB565_SWAPPED 0
+#define LV_DRAW_SW_SUPPORT_RGB565A8 0
+#define LV_DRAW_SW_SUPPORT_RGB888 0
+#define LV_DRAW_SW_SUPPORT_XRGB8888 0
+#define LV_DRAW_SW_SUPPORT_L8 0
+#define LV_DRAW_SW_SUPPORT_AL88 0
+#define LV_DRAW_SW_SUPPORT_I1 0
 #define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565
 #define LV_DEF_REFR_PERIOD 33
 #define LV_FONT_MONTSERRAT_10 1

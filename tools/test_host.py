@@ -176,7 +176,9 @@ def host_commands(cc, out):
     commands.append([str(out/'test-touch-input')])
     lvgl_make = (ROOT / 'arm11/lvgl.mk').read_text()
     lvgl_files = lvgl_make.split('LVGL_FILES :=', 1)[1].split('LVGL_OBJECTS', 1)[0].replace('\\', '').split()
-    commands.append([*common, '-D_POSIX_C_SOURCE=200809L', '-DLV_CONF_INCLUDE_SIMPLE',
+    # LVGL leaves three inline conversion helpers unused with trimmed formats.
+    # Keep other warnings fatal; do not patch imported rendering algorithms.
+    commands.append([*common, '-Wno-unused-function', '-D_POSIX_C_SOURCE=200809L', '-DLV_CONF_INCLUDE_SIMPLE',
                      '-Ilibraries/lvgl', '-Ilibraries/lvgl/include', '-Ilibraries/lvgl/src',
                      *['libraries/lvgl/src/' + name for name in lvgl_files],
                      'source/settings.c', *[str(p) for p in sorted((ROOT/'source/ui').glob('app_ui*.c'))], 'tests/host/test_app_ui.c', '-o', str(out/'test-app-ui')])
