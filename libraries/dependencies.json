@@ -14,7 +14,8 @@
         "patches/libn3ds-touch.patch": "41a126e6f849c839d0573602b55f380e7ff8c4a3040f39da29352fb746f98beb",
         "patches/fatfs-incremental-space.patch": "8b5b8200acaaa5befc27fb3f57a7b4faecaa4ee63275e7155b3a8f3279df3782",
         "patches/libn3ds-boot-path.patch": "ac0c638827fd94e298c66f34c663a3e297008ea17f0b34aab45b2134a3c6e006",
-        "patches/libn3ds-app-stack.patch": "43dc82187224559cea9a6932baec42fa93ff23624f53f051e2db8a736e0c1461"
+        "patches/libn3ds-app-stack.patch": "43dc82187224559cea9a6932baec42fa93ff23624f53f051e2db8a736e0c1461",
+        "patches/libn3ds-fcram-code.patch": "cc705a61c29f92c42434a660d8db2d7b497d91c9d522593f2abe9f9063265811"
       },
       "patched_files": {
         "include/drivers/pxi.h": "dd254abac91ecc71c07817428a5459dce9e347cc4943748b5728e5d7817ae224",
@@ -26,7 +27,7 @@
         "source/arm11/drivers/gfx.c": "e443c639d659bc5b169b52f9cb6a9748527b936c508acfffb8c55c384a3420a8",
         "source/arm11/drivers/i2c.c": "dfdb553ee3fa6051d71329d36390a25b6d83b42886925002bf2679f417c22021",
         "source/arm11/drivers/mcu.c": "5766179008e1ff61bcb5c7c033d9d4adad2ab2c9595ec8a4ebfeb42bcd65c065",
-        "source/arm11/drivers/mmu.c": "e09bdaf1b3a5128d125f3d2864bff56df10a43663efb88bf19a19d661cb97096",
+        "source/arm11/drivers/mmu.c": "e512ffd57248e0f7828be94609a519f481b941113b5f474e9966242f25ed88a5",
         "source/arm11/drivers/pdn.c": "75b3430a4db6356870c4af6bff5bb913aa9455483626b8736f8ef859ed7650e5",
         "source/arm11/drivers/timer.c": "ddd0fd8e7cc6b6197455891430847b2d1bca1e58b18e1eb17a5fc911753a00e1",
         "source/arm11/ipc_handler.c": "3aaa3fde308a307d0b361f3f0b3b2baccf3f6da0c5528d9dafc3c62670912444",
@@ -90,8 +91,14 @@
       "upstream": "upstream/lvgl",
       "dependency": "lvgl",
       "inventory": "libraries/lvgl.upstream.json",
-      "patches": {},
-      "patched_files": {}
+      "patches": {
+        "patches/lvgl-snapshot-null.patch": "24bafaf608dd3964e40bbecd8a09b9a8af31b453b0c427e93e5011a95e87cbec",
+        "patches/lvgl-thorvg-features.patch": "62f6c1f4a3930151ae7008da9a030fc789d5c07974092db7dc1f9e3b425e6907"
+      },
+      "patched_files": {
+        "src/draw/snapshot/lv_snapshot.c": "dae2e150b902b1ad6fde663a138aa2ab7ac3e8843a4f740846c65cdc94fe5483",
+        "src/libs/thorvg/config.h": "6347559ec55b398d740732e54d0739d9e6e8063df82251042477b4c6f29bb10b"
+      }
     },
     {
       "name": "mbedtls",

@@ -1,0 +1,41 @@
+--- a/source/arm11/drivers/mmu.c
++++ b/source/arm11/drivers/mmu.c
+@@ -67,6 +67,9 @@
+ } MmuTables;
+ // Separate coarse table for the guarded application stack reservation. BSS is
+ // cleared by core 0 before setupMmu; its publication follows the donor tables.
++static u32 imageTables[2][256] __attribute__((aligned(1024)));
++extern const u32 __fcram_text_start__[], __fcram_text_end__[];
++extern const u32 __fcram_rodata_end__[];
+ static u32 appStackTable[256] __attribute__((aligned(1024)));
+ extern const u32 __app_stack_start[], __app_stack_end[];
+ 
+@@ -232,7 +235,27 @@
+         // with a page table inside that supersection is not valid.
+         mmuMapSections(0x27000000, 0x27000000, 16, true,
+                        PERM_PRIV_RW_USR_NA, 0, true, ATTR_NORM_WRITE_BACK_ALLOC);
+-        // Heap ends at 0x27E00000. Only the 64 KiB stack is mapped within this
++        // Publish both initially empty tables, including an unused second MiB.
++        // A zero-page call installs only the coarse-table descriptor.
++        for (u32 i = 0; i < 2; ++i) {
++            const u32 base = (u32)__fcram_text_start__ + i * 0x100000;
++            mmuMapPages(base, base, 0, imageTables[i], true,
++                        PERM_PRIV_RO_USR_NA, 0, true,
++                        L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
++        }
++        // The loaded FCRAM image has executable code followed by immutable
++        // assets. Install distinct RO/X and RO/XN pages; unlinked tail pages
++        // remain fault entries. No heap/stack page becomes executable.
++        for (u32 page = (u32)__fcram_text_start__;
++             page < (u32)__fcram_rodata_end__; page += 4096) {
++            const bool executable = page < (u32)__fcram_text_end__;
++            mmuMapPages(page, page, 1,
++                        imageTables[(page - (u32)__fcram_text_start__) >> 20],
++                        true, PERM_PRIV_RO_USR_NA, 0, !executable,
++                        L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
++        }
++
++        // Stack reservation begins at 0x27E00000. Only 64 KiB is mapped in this
+         // reserved MiB; the first 4 KiB and the entire tail remain fault entries.
+         // Match the shareability of the surrounding FCRAM section mappings.
+         mmuMapPages((u32)__app_stack_start, (u32)__app_stack_start,

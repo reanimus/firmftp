@@ -9,18 +9,19 @@ import json
 from pathlib import Path
 import struct
 
-from verify_firm import AXI_BASE, AXI_LIMIT, DSP_BASE, DSP_LIMIT, FCRAM_DATA_BASE, FCRAM_DATA_LIMIT
+from verify_firm import AXI_BASE, AXI_LIMIT, DSP_BASE, DSP_LIMIT, FCRAM_DATA_BASE, FCRAM_DATA_LIMIT, FCRAM_IMAGE_BASE, FCRAM_IMAGE_LIMIT
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def measure(arm9, arm11):
     """Consume already-verified ELF32 images; return byte counts per region."""
+    code_image = b".fcram_text\0" in arm11
     regions = {
         'ARM9 AHB': (0x08000040, 0x080f0000, 1),
         'ARM11 AXI': (AXI_BASE, AXI_LIMIT, 1),
         'DSP': (DSP_BASE, DSP_LIMIT, 4096),
-        'FCRAM constants': (FCRAM_DATA_BASE, FCRAM_DATA_LIMIT, 1),
+        'FCRAM constants': (FCRAM_IMAGE_BASE if code_image else FCRAM_DATA_BASE, FCRAM_IMAGE_LIMIT if code_image else FCRAM_DATA_LIMIT, 1),
         'FCRAM workspace': (0x20000000, 0x20200000, 1),
     }
     ends = {name: bounds[0] for name, bounds in regions.items()}
@@ -69,7 +70,8 @@ def render(manifests):
         values = [m['memory']['regions'][region] for m in manifests]
         cells = ['{:.1f} / {:.1f}'.format(v['used'] / 1024, v['free'] / 1024) for v in values]
         lines.append('| ' + region + ' | ' + ' | '.join(cells) + ' |')
-    lines += ['', 'Includes BSS, alignment holes and DSP page rounding; excludes reserved guard pages.',
+    lines += ['', 'The FCRAM constants row includes executable code in the map-picker layout.',
+              'Includes BSS, alignment holes and DSP page rounding; excludes reserved guard pages.',
               'Heap values are capacity, not measured runtime availability.', '']
     for manifest in manifests:
         lines.append('- {}: FIRM {:,} bytes; heap capacity {:g} MiB ({}).'.format(

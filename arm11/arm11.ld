@@ -7,17 +7,36 @@ PHDRS
 	ui     PT_LOAD FLAGS(5) /* DSP UI code: Read | Execute */;
 	code   PT_LOAD FLAGS(5) /* Read | Execute */;
 	rodata PT_LOAD FLAGS(4) /* Read */;
+	fcramcode PT_LOAD FLAGS(5);
 	fcram  PT_LOAD FLAGS(4) /* Fonts and TZif data in reserved FCRAM */;
 	data   PT_LOAD FLAGS(6) /* Read | Write */;
 }
 
 SECTIONS
 {
-    /* Fourth FIRM section: deduplicated TZif data plus immutable fonts. Keep clear
-       of Luma's low-FCRAM staging image and its upper-FCRAM chainloader/args.
-       Neither startup BSS clearing nor the allocator owns this reservation. */
-    .fcram_rodata 0x27F00000 : ALIGN(4096) {
+    /* Fourth FIRM load image: code then page-separated immutable assets.
+       The 2 MiB reservation is outside the heap and below the guarded stack. */
+    .fcram_text 0x27C00000 : ALIGN(4096) {
+        __fcram_text_start__ = .;
+        /* Application-only helpers run after MMU/heap initialization. */
+        *app_diagnostics.o(.text .text.*)
+        *event_log.o(.text .text.*)
+        *service_log.o(.text .text.*)
+        *settings.o(.text .text.*)
+        *timezone.o(.text .text.*)
+        *libstdc++.a:*(.text .text.*)
+        /* Decimal parsing pulled in by SVG; not used during native startup. */
+        *libg.a:libc_a-strtod.o(.text .text.*)
+        *libg.a:libc_a-mprec.o(.text .text.*)
+        *libg.a:libc_a-gdtoa*.o(.text .text.*)
+        *libfirmftp_lvgl.a:*(.text .text.*)
+        *app_ui*.o(.text .text.*)
+        . = ALIGN(4096);
+        __fcram_text_end__ = .;
+    } :fcramcode
+    .fcram_rodata : ALIGN(4096) {
         __fcram_rodata_start__ = .;
+        *libstdc++.a:*(.rodata .rodata.*)
         __timezone_start__ = .;
         KEEP(*(.timezone))
         __timezone_end__ = .;
@@ -38,7 +57,7 @@ SECTIONS
         *update_ca.o(.rodata .rodata.*)
         *aes.o(.rodata .rodata.*)
         *ecp_curves.o(.rodata .rodata.*)
-        . = ALIGN(512);
+        . = ALIGN(4096);
         __fcram_rodata_end__ = .;
     } :fcram
     ASSERT(__timezone_end__ > __timezone_start__, "Missing embedded timezone database")
@@ -49,7 +68,7 @@ SECTIONS
     ASSERT(lv_font_montserrat_16 >= __font_rodata_start__ && lv_font_montserrat_16 < __font_rodata_end__, "Font 16 is outside FCRAM constants")
     ASSERT(lv_font_montserrat_20 >= __font_rodata_start__ && lv_font_montserrat_20 < __font_rodata_end__, "Font 20 is outside FCRAM constants")
     ASSERT(__timezone_start__ >= __newlib_heap_end, "Timezone overlaps heap")
-    ASSERT(__fcram_rodata_end__ <= 0x27F80000, "Constants exceed 512 KiB reservation")
+    ASSERT(__fcram_rodata_end__ <= 0x27E00000, "FCRAM image exceeds 2 MiB reservation")
 
 	/* =========== CODE section =========== */
 
@@ -229,17 +248,17 @@ SECTIONS
     } :NONE
     ASSERT(__ftp_work_end <= 0x20200000, "FTP FCRAM arena overflow")
 
-    /* Newlib owns 124 MiB below the timezone reservation. Keep every allocation
+    /* Newlib owns 122 MiB below the timezone reservation. Keep every allocation
        within ARM9 IPC's shared range on both console families. No bytes are
        loaded from FIRM or cleared during startup. Set both fake_heap bounds
        after MMU setup and before constructors or any other malloc user. */
     .newlib_heap 0x20200000 (NOLOAD) : ALIGN(32) {
         __newlib_heap_start = .;
-        . += 0x7C00000;
+        . += 0x7A00000;
         __newlib_heap_end = .;
     } :NONE
     ASSERT(__newlib_heap_start >= __ftp_work_end, "FCRAM arenas overlap")
-    ASSERT(__newlib_heap_end == 0x27E00000, "Unexpected newlib heap bounds")
+    ASSERT(__newlib_heap_end == 0x27C00000, "Unexpected newlib heap bounds")
 
     /* Guarded core-0 application stack. The enclosing MiB is excluded from
        newlib; MMU setup maps only these 16 pages, read/write and execute-never.
@@ -249,9 +268,9 @@ SECTIONS
         . += 0x10000;
         __app_stack_end = .;
     } :NONE
-    ASSERT(__app_stack_start == __newlib_heap_end + 4096, "Missing stack guard")
+    ASSERT(__app_stack_start == 0x27E00000 + 4096, "Missing stack guard")
     ASSERT(__app_stack_end == 0x27E11000, "Unexpected application stack bounds")
-    ASSERT(__app_stack_end < __fcram_rodata_start__, "Stack overlaps constants")
+    ASSERT(__fcram_rodata_end__ <= __app_stack_start - 4096, "Stack overlaps constants")
 
 
 

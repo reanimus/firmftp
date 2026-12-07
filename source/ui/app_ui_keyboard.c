@@ -12,6 +12,8 @@ static bool numeric_editor(void) {
 }
 static unsigned editor_limit(void) {
   switch (ui.editor) {
+    case EDIT_ZONE_SEARCH:
+      return 63;
     case EDIT_USERNAME:
       return 32;
     case EDIT_PASSWORD:
@@ -87,69 +89,111 @@ static bool editor_values(SettingsValues *values) {
   return settings_values_valid(values);
 }
 
+// Character actions are separate from editor commands, so every printable
+// ASCII symbol remains available without changing command identities.
+enum {
+  KEY_CHARACTER = 100
+};
 static const char *keyboard_map(void) {
-  if (ui.keyboard_symbols) {
-    return "!@#$%^&*()"
-           "-_=+[]{}\\|"
-           ";:'\",.<>/?"
-           "`~01234567";
+  if (numeric_editor()) {
+    return "1234567890";
   }
-  return ui.keyboard_upper ? "!@#$%^&*()"
-                             "QWERTYUIOP"
-                             "ASDFGHJKL:"
-                             "ZXCVBNM<>?"
-                           : "1234567890"
-                             "qwertyuiop"
-                             "asdfghjkl;"
-                             "zxcvbnm,./";
+  if (ui.keyboard_symbols) {
+    return "1234567890"
+           "!@#$%^&*()"
+           "-_=+[]{}\\|"
+           ";:'\",.<>/?`~";
+  }
+  return ui.keyboard_upper ? "QWERTYUIOPASDFGHJKLZXCVBNM"
+                           : "qwertyuiopasdfghjklzxcvbnm";
 }
 // Maps contain key legends only, never edited text. They outlive the widget.
-static char key_letters[40][2];
-static const char *key_map[64];
-static lv_buttonmatrix_ctrl_t key_controls[52];
-static unsigned key_actions[52], key_count, map_count;
+static char key_letters[42][2];
+static const char *key_map[72];
+static lv_buttonmatrix_ctrl_t key_controls[64];
+static unsigned key_actions[64], key_count, map_count;
 static void add_key(const char *caption, unsigned action, bool enabled) {
   key_map[map_count++] = caption;
   key_actions[key_count] = action;
   key_controls[key_count++] = 1 | LV_BUTTONMATRIX_CTRL_NO_REPEAT |
                               (enabled ? 0 : LV_BUTTONMATRIX_CTRL_DISABLED);
 }
+static void wide_key(const char *caption,
+                     unsigned action,
+                     unsigned width,
+                     bool enabled) {
+  add_key(caption, action, enabled);
+  key_controls[key_count - 1] += width - 1;
+}
+static void letter_key(unsigned index, unsigned width) {
+  key_letters[index][0] = keyboard_map()[index];
+  wide_key(key_letters[index],
+           KEY_CHARACTER + index,
+           width,
+           editor_character(key_letters[index][0]));
+}
 static void keyboard_layout(void) {
   unsigned selected = lv_keyboard_get_selected_button(ui.keyboard);
   key_count = map_count = 0;
-  const char *letters = keyboard_map();
-  unsigned count = numeric_editor() ? 10 : 40;
-  for (unsigned i = 0; i < count; ++i) {
-    if (i && i % (numeric_editor() ? 3 : 10) == 0) {
-      key_map[map_count++] = "\n";
+  if (!numeric_editor() && !ui.keyboard_symbols) {
+    // Twenty width units per row: full-width QWERTY, a half-key inset for
+    // ASDF, then wider Shift/Backspace keys surrounding ZXCV. Hidden spacers
+    // reserve geometry but cannot receive touches or directional focus.
+    for (unsigned i = 0; i < 10; ++i) {
+      letter_key(i, 2);
     }
-    key_letters[i][0] = letters[i];
-    add_key(key_letters[i], i, editor_character(letters[i]));
-  }
-  if (numeric_editor()) {
+    key_map[map_count++] = "\n";
+    add_key(" ", 0, false);
+    key_controls[key_count - 1] |= LV_BUTTONMATRIX_CTRL_HIDDEN;
+    for (unsigned i = 10; i < 19; ++i) {
+      letter_key(i, 2);
+    }
+    add_key(" ", 0, false);
+    key_controls[key_count - 1] |= LV_BUTTONMATRIX_CTRL_HIDDEN;
+    key_map[map_count++] = "\n";
+    wide_key(ui.keyboard_upper ? "Lower" : "Shift", 40, 3, true);
+    for (unsigned i = 19; i < 26; ++i) {
+      letter_key(i, 2);
+    }
+    wide_key("Back", 43, 3, true);
+  } else {
+    unsigned count = numeric_editor() ? 10 : 42;
+    for (unsigned i = 0; i < count; ++i) {
+      if (i && i % (numeric_editor() ? 3 : 10) == 0 &&
+          (numeric_editor() || i < 40)) {
+        key_map[map_count++] = "\n";
+      }
+      letter_key(i, 1);
+    }
     if (size_editor()) {
       add_key(".", 40, true);
     }
     if (ui.editor == EDIT_TIMEZONE) {
       add_key("+/-", 40, true);
     }
-  } else {
-    key_map[map_count++] = "\n";
-    add_key(ui.keyboard_upper ? "Lower" : "Shift", 40, !ui.keyboard_symbols);
-    add_key(ui.keyboard_symbols ? "ABC" : "Symbols", 41, true);
-    add_key("Space", 42, ui.editor != EDIT_HOSTNAME);
   }
   key_map[map_count++] = "\n";
-  add_key(LV_SYMBOL_LEFT, 50, true);
-  add_key(LV_SYMBOL_RIGHT, 51, true);
-  add_key("Back", 43, true);
+  if (!numeric_editor()) {
+    wide_key(ui.keyboard_symbols ? "ABC" : "Symbols", 41, 4, true);
+    wide_key("Space", 42, 10, ui.editor != EDIT_HOSTNAME);
+    wide_key(LV_SYMBOL_LEFT, 50, 3, true);
+    wide_key(LV_SYMBOL_RIGHT, 51, 3, true);
+    key_map[map_count++] = "\n";
+  } else {
+    add_key(LV_SYMBOL_LEFT, 50, true);
+    add_key(LV_SYMBOL_RIGHT, 51, true);
+  }
+  if (numeric_editor() || ui.keyboard_symbols) {
+    add_key("Back", 43, true);
+  }
   add_key("Clear", 45, true);
   add_key("Cancel", 46, true);
   SettingsValues candidate;
   add_key("Done",
           44,
-          ui.editor >= EDIT_HOSTNAME ? editor_values(&candidate)
-                                     : ui.keyboard_text[0] != 0);
+          ui.editor == EDIT_ZONE_SEARCH ? true
+          : ui.editor >= EDIT_HOSTNAME  ? editor_values(&candidate)
+                                        : ui.keyboard_text[0] != 0);
   if (size_editor()) {
     key_map[map_count++] = "\n";
     static const char *const units[] = {"Bytes", "KiB", "MiB"};
@@ -176,6 +220,20 @@ static void keyboard_event(lv_event_t *event) {
   }
 }
 void ui_keyboard_poll(uint32_t down, uint32_t direction) {
+  // Reuse the on-screen actions, including validation and secret cleanup.
+  // Cancellation wins if several shortcut buttons arrive in the same sample.
+  if (down & KEY_FOCUS) {
+    ui_keyboard_input(46);
+    return;
+  }
+  if (down & KEY_DONE) {
+    ui_keyboard_input(44);
+    return;
+  }
+  if (down & KEY_BACK) {
+    ui_keyboard_input(43);
+    return;
+  }
   if (down & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT)) {
     uint32_t key = direction == KEY_UP     ? LV_KEY_UP
                    : direction == KEY_DOWN ? LV_KEY_DOWN
@@ -192,7 +250,7 @@ static void ui_keyboard_refresh(void) {
   char hint[80];
   snprintf(hint,
            sizeof(hint),
-           "%u/%u characters. Done keeps edit; B cancels.",
+           "%u/%u  START: Done / B: Backspace / SELECT: Cancel",
            (unsigned)length,
            editor_limit());
   const char *guidance = hint;
@@ -241,7 +299,9 @@ void ui_keyboard_open(unsigned editor) {
   ui.keyboard_password = editor == EDIT_PASSWORD;
   ui.keyboard_upper = ui.keyboard_symbols = false;
   ui.size_unit = 0;
-  if (editor == EDIT_USERNAME) {
+  if (editor == EDIT_ZONE_SEARCH) {
+    memcpy(ui.keyboard_text, ui.zone_query, sizeof(ui.zone_query));
+  } else if (editor == EDIT_USERNAME) {
     memcpy(
         ui.keyboard_text, ui.settings.username, sizeof(ui.settings.username));
   } else if (editor == EDIT_HOSTNAME) {
@@ -285,7 +345,8 @@ void ui_keyboard_open(unsigned editor) {
            5,
            230,
            &lv_font_montserrat_16,
-           editor == EDIT_PASSWORD        ? "New FTP password"
+           editor == EDIT_ZONE_SEARCH     ? "Search timezone cities"
+           : editor == EDIT_PASSWORD      ? "New FTP password"
            : editor == EDIT_USERNAME      ? "FTP username"
            : editor == EDIT_HOSTNAME      ? "Discovery name"
            : editor == EDIT_PORT          ? "FTP port"
@@ -373,7 +434,7 @@ void ui_keyboard_open(unsigned editor) {
   ui_keyboard_refresh();
 }
 void ui_keyboard_input(unsigned key) {
-  if (ui.dialog != DIALOG_KEYBOARD || key >= 52) {
+  if (ui.dialog != DIALOG_KEYBOARD) {
     return;
   }
   if (key == 50 || key == 51) {
@@ -385,7 +446,7 @@ void ui_keyboard_input(unsigned key) {
     return;
   }
   size_t length = strlen(ui.keyboard_text);
-  if (key >= 47 && size_editor()) {
+  if (key >= 47 && key <= 49 && size_editor()) {
     uint32_t bytes;
     if (settings_size_parse(ui.keyboard_text, ui.size_unit, &bytes)) {
       ui.size_unit = key - 47;
@@ -396,10 +457,19 @@ void ui_keyboard_input(unsigned key) {
     return;
   }
   if (key == 46) {
+    if (ui.editor == EDIT_ZONE_SEARCH) {
+      ui_zone_map_open(false);
+      return;
+    }
     ui_close_dialog();
     return;
   }
   if (key == 44) {
+    if (ui.editor == EDIT_ZONE_SEARCH) {
+      snprintf(ui.zone_query, sizeof(ui.zone_query), "%s", ui.keyboard_text);
+      ui_zone_map_open(true);
+      return;
+    }
     if (ui.editor >= EDIT_HOSTNAME) {
       if (!editor_values(&ui.settings_edit)) {
         return;
@@ -449,8 +519,11 @@ void ui_keyboard_input(unsigned key) {
   } else if (key == 45) {
     settings_erase(ui.keyboard_text, sizeof(ui.keyboard_text));
     lv_textarea_set_text(ui.keyboard_field, "");
-  } else if ((key < 40 || key == 42) && length < editor_limit()) {
-    char character = key == 42 ? ' ' : keyboard_map()[key];
+  } else if (((key >= KEY_CHARACTER &&
+               key - KEY_CHARACTER < strlen(keyboard_map())) ||
+              key == 42) &&
+             length < editor_limit()) {
+    char character = key == 42 ? ' ' : keyboard_map()[key - KEY_CHARACTER];
     if (editor_character(character)) {
       char input[2] = {character, 0};
       lv_textarea_add_text(ui.keyboard_field, input);

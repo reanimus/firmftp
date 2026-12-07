@@ -51,7 +51,7 @@ def source_patch(paths):
     inputs={str(p.relative_to(ROOT)):p for p in paths}
     deleted=subprocess.run(['git','diff','--name-only','--diff-filter=D','-z','HEAD','--',
                             'source','include','tools','config','libraries','patches',
-                            'tests/host','licenses','.github','Makefile','dependencies.json',
+                            'tests/host','assets','licenses','.github','Makefile','dependencies.json',
                             'LICENSE.txt','AGENTS.md','.gitignore','.gitattributes','.gitmodules','.clang-format','.clang-format-ignore','README.md',
                             'arm9/Makefile','arm9/arm9.ld','arm9/arm9.specs',
                             'arm11/Makefile','arm11/arm11.ld','arm11/arm11.specs'],

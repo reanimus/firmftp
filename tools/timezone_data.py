@@ -66,6 +66,45 @@ def embedded_source(cache, zones):
     return source + '};\n'
 
 
+def location_source(archives, zones):
+    """Read coordinates directly from the hash-verified source archive.
+
+    zone.tab keeps a representative location per country, including locations
+    merged by zone1970.tab. Aliases without coordinates remain searchable.
+    """
+    table = None
+    for data in archives.values():
+        with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+            try:
+                table = archive.extractfile('zone.tab').read().decode('utf-8')
+            except KeyError:
+                continue
+    if table is None:
+        raise ValueError('Pinned tzdb has no location table')
+    import re
+    entries = []
+    for line in table.splitlines():
+        if not line or line.startswith('#'):
+            continue
+        country, coords, name, *_ = line.split('\t')
+        match = re.fullmatch(r'([+-])(\d{2})(\d{2})(\d{2})?([+-])(\d{3})(\d{2})(\d{2})?', coords)
+        if not match or name not in zones:
+            raise ValueError('Invalid timezone location: ' + line)
+        a, b, c, d, e, f, g, h = match.groups()
+        if any(int(value or 0) >= 60 for value in (c, d, g, h)):
+            raise ValueError("Invalid coordinate minutes/seconds")
+        lat = (int(b) + int(c) / 60 + int(d or 0) / 3600) * (-1 if a == '-' else 1)
+        lon = (int(f) + int(g) / 60 + int(h or 0) / 3600) * (-1 if e == '-' else 1)
+        if not -90 <= lat <= 90 or not -180 <= lon <= 180:
+            raise ValueError('Timezone coordinate outside globe')
+        entries.append((zones.index(name), round(lat * 100), round(lon * 100)))
+    if not entries or len(entries) > 1024:
+        raise ValueError('Timezone location table exceeds native bound')
+    return ('// Generated from verified IANA zone.tab; public domain.\n'
+            'static const struct { uint16_t zone; int16_t latitude, longitude; } zone_locations[] = {\n'
+            + ''.join('  {%d, %d, %d},\n' % entry for entry in entries) + '};\n')
+
+
 def prepare(fetch=False):
     pin = json.loads((ROOT / 'config/tzdb.json').read_text())
     cache = ROOT / 'build/tzdb' / pin['version']
@@ -105,6 +144,9 @@ def prepare(fetch=False):
             write_generated(generated / 'timezone_catalog.inc', (cache / 'timezone_catalog.inc').read_bytes())
             write_generated(generated / 'timezone_version.h', ('#define TIMEZONE_VERSION ' + json.dumps(pin['version']) + '\n').encode())
             write_generated(generated / 'timezone_embedded.inc', embedded_source(cache, zones).encode())
+            write_generated(generated / 'timezone_locations.inc', location_source(archives, zones).encode())
+            world = (ROOT / 'assets/timezone-world.svg').read_text()
+            write_generated(generated / 'timezone_world.inc', ('static const char timezone_world_svg[] =\n' + json.dumps(world) + ';\n').encode())
             return cache, manifest
     # Extract regular, top-level source files only, with bounded total bytes.
     for data in archives.values():

@@ -32,3 +32,31 @@ class Timezones(unittest.TestCase):
         self.assertGreater(len(manifest['zones']), 500)
         self.assertEqual(timezone_data.names(), manifest['zones'])
         self.assertTrue((cache / 'LICENSE').is_file())
+
+    def test_location_coordinates_and_verified_archive(self):
+        import io
+        import re
+        import tarfile
+        import timezone_data
+        cache, manifest = timezone_data.prepare()
+        archives = {name: (cache / name).read_bytes() for name in manifest['pin']['archives']}
+        locations = timezone_data.location_source(archives, manifest['zones'])
+        self.assertEqual(locations, (ROOT / 'build/generated/timezone_locations.inc').read_text())
+        rows = re.findall(r'\{(\d+), (-?\d+), (-?\d+)\}', locations)
+        self.assertGreater(len(rows), 300)
+        seen = {}
+        for index, latitude, longitude in rows:
+            name = manifest['zones'][int(index)]
+            self.assertNotIn(name, seen)
+            self.assertLessEqual(abs(int(latitude)), 9000)
+            self.assertLessEqual(abs(int(longitude)), 18000)
+            seen[name] = (int(latitude), int(longitude))
+        self.assertEqual(seen['America/Los_Angeles'], (3405, -11824))
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode='w') as archive:
+            data = b'US\t+9999-11814\tAmerica/Los_Angeles\n'
+            info = tarfile.TarInfo('zone.tab')
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        with self.assertRaises(ValueError):
+            timezone_data.location_source({'fake': stream.getvalue()}, manifest['zones'])

@@ -176,12 +176,23 @@ def host_commands(cc, out):
     commands.append([str(out/'test-touch-input')])
     lvgl_make = (ROOT / 'arm11/lvgl.mk').read_text()
     lvgl_files = lvgl_make.split('LVGL_FILES :=', 1)[1].split('LVGL_OBJECTS', 1)[0].replace('\\', '').split()
+    thorvg_files = lvgl_make.split('THORVG_FILES :=', 1)[1].split('THORVG_OBJECTS', 1)[0].split()
+    thorvg_objects = []
+    for index, name in enumerate(thorvg_files):
+        target = str(out / ('thorvg-%d.o' % index))
+        thorvg_objects.append(target)
+        commands.append([*shared_flags, '-Wno-unused-parameter', '-Wno-unused-function',
+                         '-x', 'c++', '-std=c++17', '-fno-exceptions', '-fno-rtti',
+                         '-DLV_CONF_INCLUDE_SIMPLE', '-Iinclude', '-Ilibraries/lvgl',
+                         '-Ilibraries/lvgl/include', '-c', 'libraries/lvgl/src/' + name,
+                         '-o', target])
     # LVGL leaves three inline conversion helpers unused with trimmed formats.
     # Keep other warnings fatal; do not patch imported rendering algorithms.
     commands.append([*common, '-Wno-unused-function', '-D_POSIX_C_SOURCE=200809L', '-DLV_CONF_INCLUDE_SIMPLE',
                      '-Ilibraries/lvgl', '-Ilibraries/lvgl/include', '-Ilibraries/lvgl/src',
                      *['libraries/lvgl/src/' + name for name in lvgl_files],
-                     'source/settings.c', *[str(p) for p in sorted((ROOT/'source/ui').glob('app_ui*.c'))], 'tests/host/test_app_ui.c', '-o', str(out/'test-app-ui')])
+                     'source/settings.c', *[str(p) for p in sorted((ROOT/'source/ui').glob('app_ui*.c'))], 'tests/host/test_app_ui.c', *thorvg_objects,
+                     '-lc++' if sys.platform == 'darwin' else '-lstdc++', '-lm', '-o', str(out/'test-app-ui')])
     commands.append([str(out/'test-app-ui')])
     # Include native main.c in a host harness so its actual private handoffs are
     # tested. Discard only the unused hardware entry path; referenced native

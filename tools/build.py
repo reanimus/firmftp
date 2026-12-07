@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 FIRM_NAME = "firmftp.firm"
 sys.path.insert(0, str(ROOT / "tools"))
-from verify_firm import APP_STACK_HEAP_SIZE, FCRAM_DATA_BASE, verify
+from verify_firm import FCRAM_CODE_HEAP_SIZE, FCRAM_IMAGE_BASE, verify
 from memory_report import measure
 
 def sha(path):
@@ -26,7 +26,7 @@ def source_files():
         from dependencies import prepare
         prepare(ROOT)
     paths = [ROOT / "arm11/lvgl.mk"] + [ROOT / n for n in ("Makefile", "dependencies.json", "LICENSE.txt", "AGENTS.md", ".gitignore", ".gitattributes", ".gitmodules", ".clang-format", ".clang-format-ignore", "README.md")]
-    for d in ("source", "include", "tools", "config", "libraries", "patches", "tests/host", "licenses", ".github"):
+    for d in ("assets", "source", "include", "tools", "config", "libraries", "patches", "tests/host", "licenses", ".github"):
         paths += [p for p in (ROOT/d).rglob("*") if p.is_file() and "__pycache__" not in p.parts
                   and p.suffix != ".pyc" and p.name != ".DS_Store"]
     for cpu in ("arm9", "arm11"):
@@ -115,7 +115,7 @@ def build(mode):
     run(["firm_builder", firm, "0x08000040", "0x1FF89034", "0x08000040", "0", ROOT/"arm9/firmftp9.bin",
          "0x1FF89000", "1", ROOT/"arm11/firmftp11.bin",
          "0x1FF00000", "1", ROOT/"arm11/firmftp11.dsp.bin",
-         hex(FCRAM_DATA_BASE), "1", ROOT/"arm11/firmftp11.fcram.bin"])
+         hex(FCRAM_IMAGE_BASE), "1", ROOT/"arm11/firmftp11.fcram.bin"])
     for cpu, n in (("arm9", "9"), ("arm11", "11")):
         for suffix in ("elf", "bin"):
             shutil.copyfile(ROOT/cpu/("firmftp"+n+"."+suffix), out/(cpu+"."+suffix))
@@ -123,7 +123,7 @@ def build(mode):
             shutil.copyfile(ROOT/cpu/"build"/("firmftp"+n+"."+suffix), out/(cpu+"."+suffix))
     shutil.copyfile(ROOT/"arm11/firmftp11.dsp.bin", out/"arm11.dsp.bin")
     shutil.copyfile(ROOT/"arm11/firmftp11.fcram.bin", out/"arm11.fcram.bin")
-    checked = verify(firm, out, expected_heap_size=APP_STACK_HEAP_SIZE, require_timezone=True)
+    checked = verify(firm, out, expected_heap_size=FCRAM_CODE_HEAP_SIZE, require_timezone=True)
     for cpu,arch in (("arm9","v5TE"),("arm11","v6K")):
         attrs=subprocess.check_output([str(Path(os.environ["DEVKITARM"])/"bin/arm-none-eabi-readelf"),"-A",str(out/(cpu+".elf"))],text=True)
         if "Tag_CPU_arch: "+arch+"\n" not in attrs: raise RuntimeError(cpu+" CPU architecture mismatch")

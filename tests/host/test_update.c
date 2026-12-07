@@ -31,6 +31,18 @@ static void firm(uint8_t bytes[2560], UpdateManifest *m) {
   strcpy(m->version, "2.0.0");
   assert(sha256_hash(bytes, 2560, m->sha256));
 }
+static void fcram_image_test(void) {
+  uint8_t bytes[2560];
+  UpdateManifest manifest;
+  firm(bytes, &manifest);
+  const uint32_t addresses[] = {
+      0x27c00000, 0x27dffe00, 0x27e00000, 0x27e01000, 0x27effe00};
+  for (unsigned i = 0; i < sizeof(addresses) / sizeof(addresses[0]); ++i) {
+    word(bytes + 64 + 48 * 3 + 4, addresses[i]);
+    assert(sha256_hash(bytes, sizeof(bytes), manifest.sha256));
+    assert(update_image_valid(bytes, sizeof(bytes), &manifest) == (i < 2));
+  }
+}
 static void manifest_test(void) {
   UpdateVersion a, b;
   assert(update_version_parse("1.10.0", &a) &&
@@ -178,6 +190,7 @@ int main(int argc, char **argv) {
     free(image);
     printf("Native FIRM accepted by updater: %s\n", argv[index]);
   }
+  fcram_image_test();
   manifest_test();
   http_test();
   puts(

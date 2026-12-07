@@ -1,5 +1,8 @@
 # Pinned minimal LVGL software renderer; retain source paths in object names.
-LVGL_FILES := themes/lv_theme.c draw/convert/lv_draw_buf_convert.c  core/lv_group.c \
+LVGL_FILES := \
+  draw/snapshot/lv_snapshot.c \
+  widgets/image/lv_image.c \
+  themes/lv_theme.c draw/convert/lv_draw_buf_convert.c  core/lv_group.c \
   core/lv_obj.c \
   core/lv_obj_class.c \
   core/lv_obj_draw.c \
@@ -166,7 +169,11 @@ LVGL_FILES := themes/lv_theme.c draw/convert/lv_draw_buf_convert.c  core/lv_grou
   widgets/label/lv_label.c
 LVGL_OBJECTS := $(addprefix lvgl/,$(LVGL_FILES:.c=.o))
 
-libfirmftp_lvgl.a: $(LVGL_OBJECTS)
+THORVG_FILES := libs/thorvg/tvgAccessor.cpp libs/thorvg/tvgAnimation.cpp libs/thorvg/tvgCanvas.cpp libs/thorvg/tvgCapi.cpp libs/thorvg/tvgCompressor.cpp libs/thorvg/tvgFill.cpp libs/thorvg/tvgGlCanvas.cpp libs/thorvg/tvgInitializer.cpp libs/thorvg/tvgLoader.cpp libs/thorvg/tvgMath.cpp libs/thorvg/tvgPaint.cpp libs/thorvg/tvgPicture.cpp libs/thorvg/tvgRawLoader.cpp libs/thorvg/tvgRender.cpp libs/thorvg/tvgSaver.cpp libs/thorvg/tvgScene.cpp libs/thorvg/tvgShape.cpp libs/thorvg/tvgStr.cpp libs/thorvg/tvgSwCanvas.cpp libs/thorvg/tvgSwFill.cpp libs/thorvg/tvgSwImage.cpp libs/thorvg/tvgSwMath.cpp libs/thorvg/tvgSwMemPool.cpp libs/thorvg/tvgSwPostEffect.cpp libs/thorvg/tvgSwRaster.cpp libs/thorvg/tvgSwRenderer.cpp libs/thorvg/tvgSwRle.cpp libs/thorvg/tvgSwShape.cpp libs/thorvg/tvgSwStroke.cpp libs/thorvg/tvgTaskScheduler.cpp libs/thorvg/tvgText.cpp libs/thorvg/tvgWgCanvas.cpp
+THORVG_OBJECTS := $(addprefix lvgl/,$(THORVG_FILES:.cpp=.o))
+
+libfirmftp_lvgl.a: $(LVGL_OBJECTS) $(THORVG_OBJECTS)
+	@rm -f $@
 	$(AR) rcs $@ $^
 
 lvgl/%.o: ../../libraries/lvgl/src/%.c
@@ -174,4 +181,8 @@ lvgl/%.o: ../../libraries/lvgl/src/%.c
 	$(CC) $(CFLAGS) -fno-lto -D_POSIX_C_SOURCE=200809L -DLV_CONF_INCLUDE_SIMPLE -I../../libraries/lvgl -I../../libraries/lvgl/include -I../../libraries/lvgl/src -c $< -o $@
 
 # Preserve object identity for the DSP section selectors under release LTO.
-$(filter app_ui%.o,$(OFILES_SOURCES)): CFLAGS += -fno-lto
+$(filter app_ui%.o app_diagnostics.o event_log.o service_log.o settings.o timezone.o,$(OFILES_SOURCES)): CFLAGS += -fno-lto
+
+lvgl/%.o: ../../libraries/lvgl/src/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(filter-out -I%/libn3ds/include,$(CXXFLAGS)) -fno-lto -DLV_CONF_INCLUDE_SIMPLE -I../../libraries/lvgl -I../../libraries/lvgl/include -I../../libraries/lvgl/src -c $< -o $@

@@ -185,6 +185,8 @@ bool update_image_valid(const void *bytes,
   // overlap another section. New layout families require an updater release.
   const uint32_t lower[4] = {0x08000000, 0x1ff89000, 0x1ff00000, 0x27f00000};
   const uint32_t upper[4] = {0x080f0000, 0x1ffff000, 0x1ff7f000, 0x27f80000};
+  // Both the older constants-only image and the code/assets image are valid.
+  // Never admit the guarded stack or the gap between these reservations.
   uint32_t end = 512, used = 0;
   bool arm9 = false, arm11 = false;
   for (unsigned i = 0; i < 4; ++i) {
@@ -201,6 +203,10 @@ bool update_image_valid(const void *bytes,
           length <= upper[region] - address) {
         break;
       }
+    }
+    if (region == 4 && address >= 0x27c00000 && address < 0x27e00000 &&
+        length <= 0x27e00000 - address) {
+      region = 3;
     }
     if (region == 4 || (used & (1u << region))) {
       return false;

@@ -195,3 +195,10 @@ The selected Mbed TLS client and X.509 parser provide TLS/certificate processing
 project code supplies bounded raw-lwIP I/O and the HTTP/manifest parsers.
 CA input hashes, selected subjects and generation provenance are recorded in
 `config/update-ca.json`. See [updates](UPDATES.md) for trust and validation limits.
+
+The map picker uses GNOME Control Center's
+[timezone search](https://github.com/GNOME/gnome-control-center/blob/main/panels/system/datetime/cc-tz-dialog.c)
+as an interaction reference (word matching, location selection); no GTK or
+GWeather dependency is imported. Map geometry provenance and transformation are
+recorded in [assets/README.md](../assets/README.md). Coordinates come from the
+pinned IANA `zone.tab`; they are representative points, not zone polygons.

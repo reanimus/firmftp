@@ -10,6 +10,7 @@
 // selected_entry restores the parent row when returning from a subdirectory.
 void ui_zone_open(const char *selected_entry) {
   ui_close_dialog();
+  ui.zone_map = false;
   ui.dialog = DIALOG_ZONE;
   ui.overlay = ui_area(ui.screen, 0, 0, 320, 240, true);
   ui_label(ui.overlay,
@@ -67,9 +68,13 @@ void ui_zone_open(const char *selected_entry) {
 }
 
 void ui_zone_back(void) {
+  if (ui.zone_map) {
+    ui_zone_map_back();
+    return;
+  }
   size_t length = strlen(ui.zone_prefix);
   if (!length) {
-    ui_close_dialog();
+    ui_zone_map_open(false);
     return;
   }
   char selected[64];
@@ -85,6 +90,10 @@ void ui_zone_back(void) {
   ui_zone_open(selected);
 }
 void ui_zone_refresh_focus(void) {
+  if (ui.dialog == DIALOG_ZONE && ui.zone_map) {
+    ui_zone_map_focus();
+    return;
+  }
   if (ui.dialog == DIALOG_ZONE) {
     for (unsigned i = 0; i <= ui.zone_total; ++i) {
       lv_obj_t *item = i < ui.zone_total ? lv_obj_get_child(ui.zone_list, i)
@@ -98,6 +107,10 @@ void ui_zone_refresh_focus(void) {
   }
 }
 void ui_zone_poll(uint32_t down, uint32_t direction) {
+  if (ui.zone_map) {
+    ui_zone_map_poll(down);
+    return;
+  }
   // Use catalogue order, not screen coordinates: clipped rows must remain
   // reachable. Scroll only on directional input so touch drags stay put.
   if (down & (KEY_UP | KEY_DOWN)) {
@@ -120,6 +133,9 @@ void ui_zone_poll(uint32_t down, uint32_t direction) {
   }
 }
 bool ui_zone_activate(unsigned action) {
+  if (ui.dialog == DIALOG_ZONE && ui.zone_map) {
+    return ui_zone_map_activate(action);
+  }
   if (ui.dialog == DIALOG_ZONE && action >= ZONE_ENTRY &&
       action - ZONE_ENTRY < timezone_count()) {
     const char *name = timezone_name(action - ZONE_ENTRY);

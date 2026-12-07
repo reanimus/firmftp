@@ -148,3 +148,14 @@ inventory. No generators or network fetches run implicitly in normal preparation
 The eight public CA roots, source pin and license are recorded in
 `config/update-ca.*` and `licenses/update-ca.txt`; `tools/update_ca.py` verifies
 and embeds them offline. Do not replace these with a host's private trust store.
+
+The timezone-map prototype enables LVGL's SVG Tiny parser, matrix/vector drawing,
+image widget and snapshots, plus its pinned ThorVG software rasterizer. The
+ThorVG MIT notice is included in `licenses/thorvg.txt`. No GPU, animation or
+separate ThorVG SVG/Lottie parser is enabled. `lvgl-thorvg-features.patch` makes
+loader feature macros absent when disabled (ThorVG uses `#ifdef`);
+`lvgl-snapshot-null.patch` returns a pointer-typed NULL from snapshot validation.
+The native C++ compilation excludes the libn3ds include directory to avoid its
+unrelated `memory.h` shadowing the standard library header. No donor header is
+changed. `libn3ds-fcram-code.patch` maps the bounded image RO/X and RO/XN before
+cache/constructor startup. All modifications are recipe/hash checked.

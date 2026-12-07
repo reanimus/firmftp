@@ -27,6 +27,15 @@ HARDWARE_PENDING. The operator reported that the embedded-timezone debug build
 works well; this does not establish a release-specific pass, explicit cold-boot
 scope, or every settings editor/persistence path. See [interface](INTERFACE.md) and the [hardware handoff](../TEST_REQUEST.md), when a check is requested.
 
+The operator reports the SVG timezone picker working nicely and the staggered
+QWERTY keyboard looking good on the deployed debug build (scoped HARDWARE_PASS).
+The associated executable FCRAM layout has native debug/release validation.
+This observation does not establish a release-specific hardware pass, measured
+render latency, cold-launch/shutdown scope or every settings persistence path.
+
+**Upgrading to v1.3.0:** copy the new FIRM using SD or FTP; v1.2.0 and earlier
+in-app validators reject its changed FCRAM layout. See [release notes](RELEASE-NOTES.md).
+
 ## Supported configurations
 
 | Area | Tested coverage | Limits |

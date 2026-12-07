@@ -1,0 +1,16 @@
+--- a/src/libs/thorvg/config.h
++++ b/src/libs/thorvg/config.h
+@@ -10,9 +10,10 @@
+ 
+ #define THORVG_SW_RASTER_SUPPORT 1
+ 
+-#define THORVG_SVG_LOADER_SUPPORT LV_USE_LOTTIE
+-
+-#define THORVG_LOTTIE_LOADER_SUPPORT LV_USE_LOTTIE
++#if LV_USE_LOTTIE
++#define THORVG_SVG_LOADER_SUPPORT 1
++#define THORVG_LOTTIE_LOADER_SUPPORT 1
++#endif
+ 
+ #define THORVG_VERSION_STRING "0.15.3"
+ 

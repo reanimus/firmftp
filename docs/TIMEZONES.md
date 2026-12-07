@@ -1,13 +1,31 @@
 # Timezone selection and data
 
-Settings → General → Timezone browses the IANA region/subregion/city hierarchy.
-Each level is a continuous touch-scrollable list. Up/Down moves through entries
-and automatically brings the focused row into view; Back stays at the bottom.
-B goes up one level and restores the parent row; at the root it cancels.
-Selecting a file stages its name;
-Save persists `timezone`, then restart to apply it. For Pacific time choose
-`America/Los_Angeles`. The header clock and FAT/FTP conversions use the rules for
-the timestamp's date, including daylight-saving changes.
+Settings → General → Timezone opens the offline map/search picker.
+Tap the map to propose a nearby IANA representative location, or choose Search
+and enter city/region words (for example `los angeles`). Search ignores ASCII
+case and IANA underscores/slashes and requires every word to match. Selecting a
+result returns to the map; **Use timezone** stages it. Save persists `timezone`,
+then restart to apply it. The RTC stays UTC.
+
+The map uses Natural Earth's public-domain land geometry and IANA `zone.tab`
+coordinates. It selects representative locations by wrapped screen distance, not
+political/timezone boundaries. Search covers IANA names/aliases, not every city,
+translated place name or address. Verify the displayed zone before confirming.
+No geolocation, network requests or external SD assets are used.
+
+D-pad navigation reaches Search, All zones, the map and footer controls. Press A
+on the map to pan with the D-pad, A again to propose the location at the center,
+or B to leave panning without changing the proposed zone. At 1× the D-pad moves
+the cursor instead, since the full world is already visible. **− / +** select
+1×, 2× or 4× zoom centered on the selected location (clamped at world edges).
+Drag the map to pan; a drag does not select a city. Zoom limits disable the
+corresponding button and the map displays the current scale. Search results scroll continuously; Up/Down keeps the selected row visible.
+START submits keyboard text, B backspaces, and SELECT cancels back to the map.
+All zones retains the region/subregion list, including non-geographic UTC zones;
+Back at its root returns to the map. Cancel closes without staging an edit.
+
+For Pacific time choose `America/Los_Angeles`. Header and FAT/FTP conversions
+use the rules for the timestamp's date, including daylight-saving changes.
 
 An empty name preserves the legacy fixed `timezone_offset_minutes`, default UTC.
 An explicit name must exist in the compiled catalogue and its embedded TZif
@@ -30,14 +48,21 @@ unique TZif blobs: 336,744 data bytes plus a 4,776-byte index, padded to a
 512-byte FIRM boundary. No compression, runtime copying or SD reads are needed.
 The existing bounded parser validates the selected view directly in memory.
 
-The fourth FIRM load section places the database at `0x27F00000`, with a
-512 KiB shared bound for timezone data and immutable Montserrat font tables
-(`.fcram_rodata`). The timezone component remains about 334 KiB; font data uses
-about 71 KiB. The newlib heap ends there, leaving 125 MiB, and the remaining
-upper FCRAM is left unused. This is outside startup-cleared workspace/BSS and
-Luma's staging/chainloader memory. Linker and ELF/FIRM checks enforce the region,
-initialization, read-only ELF permissions and heap separation. See
+The fourth FIRM image occupies a bounded 2 MiB reservation at
+`0x27C00000–0x27E00000`. Page-separated executable UI/vector code precedes
+read-only timezone data, fonts and the map. The 122 MiB newlib heap ends at
+`0x27C00000`; the guarded stack remains above the image. See
 [memory ownership](ARCHITECTURE.md#memory-and-platform-ownership).
+
+The verified IANA source archive also generates the bounded location table; the
+native parser never trusts a separately editable coordinate cache. The SVG is
+parsed/rasterized into a RGB565 cache at the selected zoom, once per visit or
+zoom change, and freed on close. The maximum 4× cache is 1152×576 (1,327,104
+pixel bytes); panning and marker changes reuse it without rerendering the SVG. SVG animation and
+ThorVG's separate SVG/Lottie loaders remain disabled. The operator reports the
+debug picker working nicely, establishing scoped interactive HARDWARE_PASS.
+Timing measurements, original-model coverage, cold-launch/shutdown scope and
+release-variant hardware validation remain unconfirmed.
 
 Timezone data ships only inside the FIRM; updating it means installing a new
 build. Packaging still includes IANA's license and the catalogue for host config

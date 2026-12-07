@@ -8,6 +8,8 @@ DSP_BASE, DSP_LIMIT = 0x1ff00000, 0x1ff7f000
 AXI_BASE, AXI_LIMIT = 0x1ff89000, 0x1ffff000
 HEAP_BASE, HEAP_SIZE = 0x20200000, 0x7d00000
 FCRAM_DATA_BASE, FCRAM_DATA_LIMIT = 0x27f00000, 0x27f80000
+FCRAM_IMAGE_BASE, FCRAM_IMAGE_LIMIT = 0x27c00000, 0x27e00000
+FCRAM_CODE_HEAP_SIZE = 0x7a00000
 APP_STACK_HEAP_SIZE = 0x7c00000
 APP_STACK_BASE, APP_STACK_SIZE = 0x27e01000, 0x10000
 PRE_TIMEZONE_HEAP_SIZE = 0x7e00000
@@ -27,6 +29,8 @@ def verify_work_arena(elf, require_heap=False, expected_heap_size=None, require_
         raise ValueError('Invalid ELF section names')
     found = heap_found = timezone_found = stack_found = False
     heap_size = None
+    image_code = ui_code_range(elf, b".fcram_text", FCRAM_IMAGE_BASE, FCRAM_IMAGE_LIMIT)
+    image_rodata = None
     for h in headers:
         name, typ, flags, address, offset, size, link, info, align, entry = h
         if name >= len(strings):
@@ -39,9 +43,9 @@ def verify_work_arena(elf, require_heap=False, expected_heap_size=None, require_
             found = True
         elif label == b'.newlib_heap':
             if (heap_found or not require_heap or typ != 8 or flags != 3 or
-                    address != HEAP_BASE or size not in (LEGACY_HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, HEAP_SIZE, APP_STACK_HEAP_SIZE) or
+                    address != HEAP_BASE or size not in (LEGACY_HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, HEAP_SIZE, APP_STACK_HEAP_SIZE, FCRAM_CODE_HEAP_SIZE) or
                     (expected_heap_size is not None and size != expected_heap_size) or
-                    (require_timezone and size not in (HEAP_SIZE, APP_STACK_HEAP_SIZE)) or align < 32):
+                    (require_timezone and size not in (HEAP_SIZE, APP_STACK_HEAP_SIZE, FCRAM_CODE_HEAP_SIZE)) or align < 32):
                 raise ValueError('Invalid newlib NOLOAD heap')
             heap_found = True
             heap_size = size
@@ -50,24 +54,33 @@ def verify_work_arena(elf, require_heap=False, expected_heap_size=None, require_
                     size != APP_STACK_SIZE or align < 4096):
                 raise ValueError('Invalid application stack reservation')
             stack_found = True
+        elif label == b'.fcram_text':
+            if not image_code:
+                raise ValueError('Invalid FCRAM code')
         elif label in (b'.timezone', b'.fcram_rodata'):
             if (timezone_found or not require_timezone or typ != 1 or flags != 2 or
-                    address != FCRAM_DATA_BASE or not size or size % 512 or
-                    address + size > FCRAM_DATA_LIMIT or offset + size > len(elf) or align < 4096):
+                    address != (sum(image_code) if image_code else FCRAM_DATA_BASE) or not size or
+                    size % (4096 if image_code else 512) or
+                    address + size > (FCRAM_IMAGE_LIMIT if image_code else FCRAM_DATA_LIMIT) or offset + size > len(elf) or align < 4096):
                 raise ValueError('Invalid embedded timezone section')
             timezone_found = True
+            image_rodata = (address, size)
         elif flags & 2 and address >= 0x20000000:
             raise ValueError('Unaccounted FCRAM allocation')
     if require_heap and not heap_found:
         raise ValueError('Missing newlib heap')
     if require_timezone and not timezone_found:
         raise ValueError('Missing embedded timezone section')
-    if stack_found != (heap_size == APP_STACK_HEAP_SIZE):
+    if bool(image_code) != (heap_size == FCRAM_CODE_HEAP_SIZE):
+        raise ValueError("FCRAM code and heap reservation disagree")
+    if image_code and not image_rodata:
+        raise ValueError("FCRAM image missing constants")
+    if stack_found != (heap_size in (APP_STACK_HEAP_SIZE, FCRAM_CODE_HEAP_SIZE)):
         raise ValueError('Application stack and heap reservation disagree')
     return found
 
 
-def ui_code_range(elf):
+def ui_code_range(elf, section_name=b".ui_text", base=DSP_BASE, limit=DSP_LIMIT):
     """Return the one page-aligned DSP UI section, if present.
 
     Older bundles have only DSP constants. Do not make the whole DSP region
@@ -82,11 +95,12 @@ def ui_code_range(elf):
     strings = elf[table[4]:table[4] + table[5]]
     result = None
     for name, typ, flags, address, offset, size, link, info, align, entry in headers:
-        if strings[name:].split(b'\0', 1)[0] != b'.ui_text':
+        if strings[name:].split(b'\0', 1)[0] != section_name:
             continue
-        if (result or typ != 1 or flags != 6 or address != DSP_BASE or
-                not size or size % 4096 or address + size > DSP_LIMIT):
-            raise ValueError('Invalid DSP UI code section')
+        if (result or typ != 1 or flags != 6 or address != base or
+                not size or size % 4096 or address + size > limit or
+                (section_name == b".fcram_text" and align < 4096)):
+            raise ValueError('Invalid executable code section: ' + section_name.decode())
         result = (address, size)
     return result
 
@@ -106,12 +120,13 @@ def verify_elf(elf, data, sections, cpu, entry, modern_layout):
     # DSP may contain a separately protected UI code section.
     # Heap and workspace must never become FIRM load segments.
     ui_range = ui_code_range(elf) if cpu == "arm11" else None
+    image_code = ui_code_range(elf, b".fcram_text", FCRAM_IMAGE_BASE, FCRAM_IMAGE_LIMIT) if cpu == "arm11" else None
     candidates = [(sections[0], 0x080f0000)] if cpu == 'arm9' else [
         (sections[1], AXI_LIMIT if modern_layout else 0x1ffef000)]
     if cpu == 'arm11' and modern_layout:
         candidates.append((sections[2], DSP_LIMIT))
     if cpu == 'arm11' and len(sections) == 4:
-        candidates.append((sections[3], FCRAM_DATA_LIMIT))
+        candidates.append((sections[3], FCRAM_IMAGE_LIMIT if int(sections[3]["address"], 16) == FCRAM_IMAGE_BASE else FCRAM_DATA_LIMIT))
     entry_found = dsp_found = timezone_found = False
     loaded_ranges = []
     for n in range(count):
@@ -135,6 +150,18 @@ def verify_elf(elf, data, sections, cpu, entry, modern_layout):
             if ui_range and perm == 4 and vaddr % 4096:
                 raise ValueError('DSP constants must start on a protected page')
             dsp_found = True
+        if base == FCRAM_IMAGE_BASE:
+            if not image_code or memsz != filesz or not filesz or align < 4096:
+                raise ValueError('Invalid FCRAM image segment')
+            if perm == 5:
+                if (vaddr, filesz) != image_code:
+                    raise ValueError('FCRAM executable segment exceeds code')
+            elif perm == 4:
+                if timezone_found or vaddr != sum(image_code) or filesz % 4096:
+                    raise ValueError('Invalid FCRAM constants segment')
+                timezone_found = True
+            else:
+                raise ValueError('Writable FCRAM image')
         if base == FCRAM_DATA_BASE:
             if (timezone_found or vaddr != FCRAM_DATA_BASE or memsz != filesz or
                     not filesz or perm != 4 or align < 4096):
@@ -175,7 +202,9 @@ def verify(path, elf_dir=None, expected_heap_size=None, require_timezone=False):
     if require_timezone and not embedded_timezone:
         raise ValueError('Missing embedded timezone load section')
     if embedded_timezone and modern_layout:
-        expected.append((FCRAM_DATA_BASE, 1, FCRAM_DATA_LIMIT))
+        image_base = struct.unpack_from('<I', data, 0xd4)[0]
+        expected.append((FCRAM_IMAGE_BASE, 1, FCRAM_IMAGE_LIMIT) if image_base == FCRAM_IMAGE_BASE
+                        else (FCRAM_DATA_BASE, 1, FCRAM_DATA_LIMIT))
     ranges, destinations, sections = [], [], []
     for i in range(4):
         off, address, size, method = struct.unpack_from('<IIII', data, 0x40 + i * 0x30)
@@ -200,7 +229,7 @@ def verify(path, elf_dir=None, expected_heap_size=None, require_timezone=False):
         sections.append({'address': hex(address), 'size': size, 'method': method, 'offset': off})
     if max(b for a, b in ranges) != len(data):
         raise ValueError('Trailing bytes')
-    if embedded_timezone and 0x20001000 + len(data) >= FCRAM_DATA_BASE:
+    if embedded_timezone and 0x20001000 + len(data) >= min(int(s["address"], 16) for s in sections if int(s["address"], 16) >= 0x20000000):
         raise ValueError('Timezone overlaps chainloader staging image')
     if elf_dir:
         for cpu, entry in (('arm9', entry9), ('arm11', entry11)):

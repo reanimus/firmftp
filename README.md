@@ -91,10 +91,11 @@ completion and cancellation.
 | Control | Action |
 | --- | --- |
 | Power off (Server tab) | Drain storage, close logs, unmount and power off |
-| B | Cancel an editor or go back one submenu; does not stop the server |
+| B | Backspace in keyboard editors; otherwise close a dialog or go back one submenu |
 | Allow changes / Protect files (Connect tab) | Unlock or re-lock configured writes; accepted operations finish safely; reconnect relocks writes when protection is on |
 | L / R | Previous / next tab; simultaneous L+R does nothing |
-| SELECT | Switch D-pad focus between the dashboard and top-screen logs |
+| START | Accept a valid keyboard entry (Done) |
+| SELECT | Cancel a keyboard entry; otherwise switch D-pad focus between the dashboard and top-screen logs |
 | D-pad, with dashboard focus | Move between controls in the indicated direction; up/down scrolls text |
 | A, with dashboard focus | Activate the selected control; touch also works |
 | Up/Down, with log focus | Scroll one display row; hold to repeat |
@@ -104,7 +105,9 @@ Diagnostics is available on the Server tab, with a five-second cooldown.
 **Check for updates** checks stable GitHub releases on request and asks before
 installing into the loader-provided SD path. Nothing checks or updates
 automatically. See [software updates](docs/UPDATES.md) for requirements and recovery.
-START has no action during normal operation.
+In keyboard editors, START accepts a valid entry, B backspaces at the cursor,
+and SELECT cancels without switching to the logs. START has no action outside
+keyboard editors.
 Power off safely closes the service and shuts down; there is no
 separate Stop action.
 

@@ -54,7 +54,7 @@ ifeq ($(strip $(NO_DEBUG)),)
 	LDFLAGS	:=	$(subst -flto,,$(LDFLAGS)) -fstack-protector-strong -fno-inline -Wl,-wrap=malloc,-wrap=calloc,-wrap=aligned_alloc,-wrap=realloc,-wrap=free
 endif
 
-LIBS	:=	-lm
+LIBS	:=	-lstdc++ -lm
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
@@ -147,7 +147,7 @@ else
 # Produce separate images, never a flat binary spanning DSP and AXI addresses.
 # Make the DSP side artifact an explicit prerequisite so deleting it is repaired.
 $(OUTPUT)11.bin : $(OUTPUT)11.elf $(OUTPUT)11.dsp.bin $(OUTPUT)11.fcram.bin
-	@$(OBJCOPY) -O binary -R .fcram_rodata -R .ui_text -R .rodata -R .ARM.extab -R ARM.exidx $< $@
+	@$(OBJCOPY) -O binary -R .fcram_text -R .fcram_rodata -R .ui_text -R .rodata -R .ARM.extab -R ARM.exidx $< $@
 	@echo built ... $(notdir $@)
 
 $(OUTPUT)11.dsp.bin : $(OUTPUT)11.elf
@@ -155,7 +155,7 @@ $(OUTPUT)11.dsp.bin : $(OUTPUT)11.elf
 	@echo built ... $(notdir $@)
 
 $(OUTPUT)11.fcram.bin : $(OUTPUT)11.elf
-	@$(OBJCOPY) -O binary -j .fcram_rodata $< $@
+	@$(OBJCOPY) -O binary -j .fcram_text -j .fcram_rodata $< $@
 	@echo built ... $(notdir $@)
 
 $(OFILES_SOURCES) : $(HFILES)

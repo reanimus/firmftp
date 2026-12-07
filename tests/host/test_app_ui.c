@@ -164,7 +164,8 @@ static void keyboard_key(const char *caption) {
   if (!title) {
     title = find_label(lv_screen_active(), "FTP username");
   }
-  static const char *const other_titles[] = {"Discovery name",
+  static const char *const other_titles[] = {"Search timezone cities",
+                                             "Discovery name",
                                              "FTP port",
                                              "Size per log file",
                                              "Number of log files",
@@ -231,7 +232,19 @@ static void keyboard_tests(void) {
   tap_button("Login");
   tap_button("Password");
   assert(has_label(lv_screen_active(), "New FTP password"));
-  keyboard_key("Done");  // Empty password cannot replace the current one.
+  lv_obj_t *keyboard = find_widget(lv_screen_active(), &lv_keyboard_class);
+  lv_obj_update_layout(keyboard);
+  lv_buttonmatrix_t *matrix = (lv_buttonmatrix_t *)keyboard;
+  // Staggered home row and wider Space; hidden half-key spacers are inert.
+  assert(matrix->button_areas[11].x1 > matrix->button_areas[0].x1);
+  assert(matrix->button_areas[11].x1 < matrix->button_areas[1].x1);
+  assert(lv_buttonmatrix_has_button_ctrl(
+      keyboard, 10, LV_BUTTONMATRIX_CTRL_HIDDEN));
+  lv_buttonmatrix_set_selected_button(keyboard, 9);  // p, before home-row gap.
+  tick(16);
+  assert(lv_keyboard_get_selected_button(keyboard) == 11);  // a, not spacer.
+  lv_buttonmatrix_set_selected_button(keyboard, 0);
+  tick(8);  // START respects the same validation as Done.
   assert(app_ui_action() == APP_UI_NONE && !app_ui_take_login(&edit));
   touch_keyboard_key = true;
   keyboard_key("q");
@@ -256,7 +269,14 @@ static void keyboard_tests(void) {
   tap_button("Password");
   assert(!has_label(lv_screen_active(), "***"));  // Never prefill passwords.
   keyboard_key("q");
-  tick(2);  // B cancels without staging an edit.
+  tick(2);  // B backspaces without closing the editor.
+  assert(has_label(lv_screen_active(), "New FTP password"));
+  assert(!app_ui_logs_focused());
+  tick(2);  // Empty backspace is harmless.
+  assert(has_label(lv_screen_active(), "New FTP password"));
+  keyboard_key("q");
+  tick(4 | 8);  // SELECT cancels, even when START is also pressed.
+  assert(!app_ui_logs_focused());
   assert(app_ui_action() == APP_UI_NONE && !app_ui_take_login(&edit));
   tap_button("Password");
   keyboard_key("q");
@@ -282,23 +302,36 @@ static void keyboard_tests(void) {
   assert(app_ui_take_login(&edit) && settings_login_valid(&edit));
   assert(edit.fields == SETTINGS_USERNAME && strlen(edit.username) == 32);
   tap_button("Password");
-  tick(16);  // D-pad right then A enters the second key (2).
+  keyboard_key("Symbols");
+  const char *symbols = "1234567890!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?`~";
+  touch_keyboard_key = true;
+  for (const char *at = symbols; *at; ++at) {
+    char legend[2] = {*at, 0};
+    keyboard_key(legend);
+  }
+  touch_keyboard_key = false;
+  keyboard_key("Done");
+  assert(app_ui_action() == APP_UI_EDIT_LOGIN);
+  assert(app_ui_take_login(&edit) && !strcmp(edit.password, symbols));
+  tap_button("Password");
+  tick(16);  // D-pad right then A enters the second key (w).
   tick(1);
   keyboard_key("Done");
   assert(app_ui_action() == APP_UI_EDIT_LOGIN);
-  assert(app_ui_take_login(&edit) && !strcmp(edit.password, "2"));
+  assert(app_ui_take_login(&edit) && !strcmp(edit.password, "w"));
   tap_button("Password");
   keyboard_key("q");
   keyboard_key("Cancel");
   assert(app_ui_action() == APP_UI_NONE && !app_ui_take_login(&edit));
   tap_button("Password");
   keyboard_key("q");
-  tick(8);  // START has no graphical action, including in an editor.
+  keyboard_key("w");
+  keyboard_key(LV_SYMBOL_LEFT);
+  tick(2);  // Backspace uses the textarea cursor, not the end of the string.
+  tick(8);  // START stages the remaining password without powering off.
   assert(!has_label(lv_screen_active(), "Power off?"));
-  assert(app_ui_action() == APP_UI_NONE);
-  assert(has_label(lv_screen_active(), "New FTP password"));
-  assert(!app_ui_take_login(&edit));
-  keyboard_key("Cancel");
+  assert(app_ui_action() == APP_UI_EDIT_LOGIN);
+  assert(app_ui_take_login(&edit) && !strcmp(edit.password, "w"));
   settings_erase(&edit, sizeof(edit));
 }
 
@@ -351,10 +384,10 @@ static void extra_settings_tests(void) {
   assert(!settings_ports_valid(&edited));
   tap_button("Port: 2121");
   enter_number("0");
-  keyboard_key("Done");
+  tick(8);
   assert(app_ui_action() == APP_UI_NONE);
   enter_number("65535");
-  keyboard_key("Done");
+  tick(8);
   assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
   assert(app_ui_take_settings(&edited) && edited.port == 65535);
   tap_button("Port: 2121");
@@ -365,6 +398,9 @@ static void extra_settings_tests(void) {
   tap_button("Port: 2121");
   enter_number("2222");
   tick(2);
+  assert(has_label(lv_screen_active(), "FTP port"));
+  tick(4);
+  assert(!app_ui_logs_focused());
   assert(app_ui_action() == APP_UI_NONE && !app_ui_take_settings(&edited));
   tap_button("Data ports");
   assert(!has_label(lv_screen_active(), "Port: 2121"));
@@ -451,6 +487,110 @@ static void extra_settings_tests(void) {
   assert(app_ui_take_settings(&edited) && edited.max_sessions == 31);
   tap_button("General");
   tap_button("Timezone");
+  assert(has_label(lv_screen_active(), "Use timezone"));
+  tap(64, 78);  // Western North America proposes a city, without staging it.
+  assert(has_label(lv_screen_active(), "America/Boise"));
+  assert(app_ui_action() == APP_UI_NONE);
+  tap_button("Search city or timezone...");
+  keyboard_key("l");
+  keyboard_key("o");
+  keyboard_key("s");
+  keyboard_key("Space");
+  keyboard_key("a");
+  keyboard_key("n");
+  keyboard_key("g");
+  keyboard_key("e");
+  keyboard_key("l");
+  keyboard_key("e");
+  keyboard_key("s");
+  tick(8);  // START submits the search, not a timezone setting.
+  assert(has_label(lv_screen_active(), "America/Los_Angeles"));
+  assert(!has_label(lv_screen_active(), "America/Boise"));
+  assert(app_ui_action() == APP_UI_NONE);
+  tick(128);  // Search -> first result, brought into view.
+  tick(1);
+  assert(has_label(lv_screen_active(), "Use timezone"));
+  assert(has_label(lv_screen_active(), "1x"));
+  tap_button("+");
+  assert(has_label(lv_screen_active(), "2x"));
+  lv_obj_t *map = find_widget(lv_screen_active(), &lv_image_class);
+  assert(map && lv_obj_get_width(map) == 576);
+  tap_button("+");
+  assert(has_label(lv_screen_active(), "4x"));
+  assert(
+      lv_obj_has_state(lv_obj_get_parent(find_label(lv_screen_active(), "+")),
+                       LV_STATE_DISABLED));
+  map = find_widget(lv_screen_active(), &lv_image_class);
+  assert(lv_obj_get_width(map) == 1152);
+  int before_pan = lv_obj_get_x(map);
+  app_ui_touch(true, 180, 110);
+  tick(0);
+  for (int x = 170; x >= 100; x -= 10) {
+    app_ui_touch(true, x, 110);
+    tick(0);
+  }
+  app_ui_touch(false, 100, 110);
+  tick(0);
+  assert(lv_obj_get_x(map) < before_pan);
+  assert(has_label(lv_screen_active(), "America/Los_Angeles"));
+  assert(app_ui_action() == APP_UI_NONE);  // A drag never proposes a new city.
+  // Focus map from the zoom-in control, enter panning, and hit both limits.
+  tick(32);
+  tick(32);
+  tick(32);
+  tick(1);
+  assert(has_label(lv_screen_active(), "D-pad: Pan / A: Choose / B: Back"));
+  for (unsigned i = 0; i < 100; ++i) {
+    tick(128);
+    tick(16);
+  }
+  assert(lv_obj_get_x(map) == -864 && lv_obj_get_y(map) == -432);
+  for (unsigned i = 0; i < 100; ++i) {
+    tick(64);
+    tick(32);
+  }
+  assert(lv_obj_get_x(map) == 0 && lv_obj_get_y(map) == 0);
+  tick(2);  // Leaving movement preserves the proposed timezone.
+  assert(has_label(lv_screen_active(), "America/Los_Angeles"));
+  tap_button("-");
+  tap_button("-");
+  assert(has_label(lv_screen_active(), "1x"));
+  assert(
+      lv_obj_has_state(lv_obj_get_parent(find_label(lv_screen_active(), "-")),
+                       LV_STATE_DISABLED));
+  map = find_widget(lv_screen_active(), &lv_image_class);
+  assert(lv_obj_get_x(map) == 0 && lv_obj_get_y(map) == 0);
+  tap_button("Use timezone");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) &&
+         !strcmp(edited.timezone, "America/Los_Angeles"));
+  tap_button("Timezone");
+  tap_button("Search city or timezone...");
+  keyboard_key("z");
+  keyboard_key("z");
+  keyboard_key("z");
+  tick(8);
+  assert(
+      has_label(lv_screen_active(),
+                "No matching timezone cities.\nTry a region or another name."));
+  tick(2);  // Return to the map with no staged setting.
+  assert(has_label(lv_screen_active(), "Use timezone"));
+  tap_button("zzz");
+  tick(4);  // Cancel search returns to map without switching log focus.
+  assert(has_label(lv_screen_active(), "Use timezone"));
+  assert(!app_ui_logs_focused() && app_ui_action() == APP_UI_NONE);
+  tap_button("Cancel");
+  tap_button("Timezone");
+  // Controller map movement remains bounded; A proposes, B leaves movement.
+  tick(16);
+  tick(16);
+  tick(1);
+  for (unsigned i = 0; i < 80; ++i) {
+    tick(64);
+  }
+  tick(1);
+  assert(app_ui_action() == APP_UI_NONE);
+  tap_button("All zones");
   tap_button("America/");
   focus_zone("Argentina/");
   tap_button("Argentina/");
@@ -1680,10 +1820,21 @@ int main(int argc, char **argv) {
       tap_button("Logs");
       tap_button("+");
     }
+    if (!strcmp(argv[3], "timezone-map") || !strcmp(argv[3], "timezone-zoom")) {
+      tap(270, 218);
+      tap_button("General");
+      tap_button("Timezone");
+      tap(64, 78);
+      if (!strcmp(argv[3], "timezone-zoom")) {
+        tap_button("+");
+        tap_button("+");
+      }
+    }
     if (!strcmp(argv[3], "settings-zone")) {
       tap(270, 218);
       tap_button("General");
       tap_button("Timezone");
+      tap_button("All zones");
       tap_button("America/");
     }
     if (!strcmp(argv[3], "settings-login")) {

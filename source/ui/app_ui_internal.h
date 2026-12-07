@@ -12,6 +12,7 @@ enum {
   KEY_CONFIRM = 1,
   KEY_BACK = 2,
   KEY_FOCUS = 4,
+  KEY_DONE = 8,
   KEY_RIGHT = 16,
   KEY_LEFT = 32,
   KEY_UP = 64,
@@ -38,6 +39,7 @@ typedef enum {
   DIALOG_FTP_RESTART
 } UiDialog;
 enum {
+  EDIT_ZONE_SEARCH = 99,
   OPEN_LOGIN = 100,
   OPEN_SERVER,
   CLOSE_DIALOG,
@@ -62,6 +64,13 @@ enum {
   SETTINGS_PORTS,
   SETTINGS_LOGIN,
   ZONE_BACK = 150,
+  ZONE_SEARCH = 151,
+  ZONE_MAP_LIST,
+  ZONE_MAP_BACK,
+  ZONE_ZOOM_OUT,
+  ZONE_ZOOM_IN,
+  ZONE_USE,
+  ZONE_MAP,
   ZONE_ENTRY = 1000
 };
 
@@ -103,6 +112,11 @@ typedef struct {
   unsigned size_unit;
   unsigned editor;
   char zone_prefix[64];
+  char zone_query[64];
+  bool zone_map, zone_results, zone_moving;
+  unsigned zone_selected, zone_map_focus;
+  int zone_x, zone_y;
+  lv_obj_t *zone_map_controls[7], *zone_marker, *zone_caption;
   lv_obj_t *zone_list;
   unsigned zone_focus, zone_total;
   bool keyboard_password, keyboard_upper, keyboard_symbols;
@@ -186,3 +200,12 @@ lv_obj_t *ui_tabview_add(lv_obj_t *tabview,
                          const char *name,
                          unsigned index,
                          bool main_tabs);
+
+// Map/search prototype owns only widgets; selections stage existing settings.
+void ui_zone_map_open(bool results);
+void ui_zone_map_start(void);
+void ui_zone_map_poll(uint32_t down);
+void ui_zone_map_focus(void);
+bool ui_zone_map_activate(unsigned action);
+void ui_zone_map_back(void);
+void ui_zone_map_release(void);

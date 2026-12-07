@@ -12,6 +12,13 @@ Timezone data is now embedded in a fourth FIRM section, removing the SD file
 dependency. The operator reported that the deployed debug build works well;
 explicit cold-launch scope and the full settings persistence checklist remain
 pending.
+An offline SVG timezone map/search prototype is implemented, with IANA city-name
+search, touch/controller selection, explicit confirmation and the original zone
+list. It places UI/vector code and assets in a page-protected FCRAM image while
+preserving stack guards. The operator reports the timezone picker working nicely
+and the staggered QWERTY keyboard looking good (scoped debug HARDWARE_PASS).
+No cold-launch, shutdown, original-model rendering-latency or release-variant
+result is inferred; see [timezone limits](TIMEZONES.md).
 Main navigation and Settings sections use LVGL tabviews with pill styling,
 controller navigation and touch swiping disabled. Settings uses a shallow sibling
 hierarchy, and core 0 has a guarded 64 KiB FCRAM application stack; bootstrap and

@@ -42,6 +42,8 @@ void ui_close_dialog(void) {
   if (ui.overlay) {
     lv_obj_delete(ui.overlay);
   }
+  ui_zone_map_release();
+  memset(ui.zone_map_controls, 0, sizeof(ui.zone_map_controls));
   ui.overlay = ui.dialog_body = ui.dialog_viewport = ui.zone_list = NULL;
   ui.dialog = DIALOG_NONE;
   ui.dialog_count = 0;
@@ -358,8 +360,7 @@ void ui_clicked(lv_event_t *event) {
     ui.page_rebuild_pending = true;
     return;
   } else if (action == EDIT_TIMEZONE) {
-    ui.zone_prefix[0] = 0;
-    ui_zone_open(NULL);
+    ui_zone_map_start();
   } else if (ui_zone_activate(action)) {
     // The timezone view staged a selection or navigated within its dialog.
   } else if (action >= EDIT_USERNAME && action <= EDIT_PASSIVE_LAST) {
@@ -570,7 +571,8 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
     return;
   }
   ui.now = milliseconds;
-  bool back = (down & KEY_BACK) != 0;
+  bool editing = ui.dialog == DIALOG_KEYBOARD;
+  bool back = !editing && (down & KEY_BACK) != 0;
   if (back && ui_settings_controls_poll(KEY_BACK, 0)) {
     return;
   }
@@ -587,7 +589,7 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
     ui_close_dialog();
     settings_erase(&ui.keyboard_result, sizeof(ui.keyboard_result));
   }
-  if ((down & KEY_FOCUS) && ui.dialog != DIALOG_SHUTDOWN) {
+  if ((down & KEY_FOCUS) && !editing && ui.dialog != DIALOG_SHUTDOWN) {
     ui_close_dialog();
     settings_erase(&ui.keyboard_result, sizeof(ui.keyboard_result));
     ui.logs = !ui.logs;

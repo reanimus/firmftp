@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
-from verify_firm import APP_STACK_HEAP_SIZE, APP_STACK_BASE, APP_STACK_SIZE, HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, FCRAM_DATA_BASE, FCRAM_DATA_LIMIT, verify, verify_work_arena
+from verify_firm import FCRAM_CODE_HEAP_SIZE, FCRAM_IMAGE_BASE, FCRAM_IMAGE_LIMIT, APP_STACK_HEAP_SIZE, APP_STACK_BASE, APP_STACK_SIZE, HEAP_SIZE, PRE_TIMEZONE_HEAP_SIZE, FCRAM_DATA_BASE, FCRAM_DATA_LIMIT, verify, verify_work_arena
 
 class FirmTests(unittest.TestCase):
     def image(self):
@@ -187,6 +187,38 @@ class EmbeddedTimezoneLayoutTests(unittest.TestCase):
         struct.pack_into('<10I', elf, 416, names.index(b'.timezone'), 1, 2,
                          FCRAM_DATA_BASE, 1536, 512, 0, 0, 4096, 0)
         return elf
+
+    def test_fcram_executable_image_reservations(self):
+        elf = self.embedded_elf()
+        elf.extend(bytes(12288 - len(elf)))
+        names = b'\0.shstrtab\0.ftp_work\0.newlib_heap\0.fcram_rodata\0.app_stack\0.fcram_text\0'
+        elf[800:800 + len(names)] = names
+        struct.pack_into('<I', elf, 296 + 16, 800)
+        struct.pack_into('<I', elf, 296 + 20, len(names))
+        struct.pack_into('<H', elf, 48, 7)
+        struct.pack_into('<I', elf, 396, FCRAM_CODE_HEAP_SIZE)
+        struct.pack_into('<10I', elf, 416, names.index(b'.fcram_rodata'), 1, 2,
+                         FCRAM_IMAGE_BASE + 4096, 8192, 4096, 0, 0, 4096, 0)
+        struct.pack_into('<10I', elf, 456, names.index(b'.app_stack'), 8, 3,
+                         APP_STACK_BASE, 0, APP_STACK_SIZE, 0, 0, 4096, 0)
+        struct.pack_into('<10I', elf, 496, names.index(b'.fcram_text'), 1, 6,
+                         FCRAM_IMAGE_BASE, 4096, 4096, 0, 0, 4096, 0)
+        self.assertTrue(verify_work_arena(elf, require_heap=True,
+                         expected_heap_size=FCRAM_CODE_HEAP_SIZE, require_timezone=True))
+        for offset, value in ((504, 7), (508, FCRAM_IMAGE_BASE + 4096),
+                              (516, 4097), (528, 32), (424, 6),
+                              (428, FCRAM_IMAGE_LIMIT), (396, APP_STACK_HEAP_SIZE)):
+            bad = bytearray(elf)
+            struct.pack_into('<I', bad, offset, value)
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                verify_work_arena(bad, require_heap=True, require_timezone=True)
+        image = self.embedded_image()
+        struct.pack_into('<I', image, 0xd4, FCRAM_IMAGE_BASE)
+        self.assertEqual(FirmTests().check_image(image)['sections'][3]['address'], hex(FCRAM_IMAGE_BASE))
+        for address in (FCRAM_IMAGE_BASE + 4096, FCRAM_IMAGE_LIMIT, APP_STACK_BASE):
+            struct.pack_into('<I', image, 0xd4, address)
+            with self.assertRaises(ValueError):
+                FirmTests().check_image(image)
 
     def test_guarded_application_stack(self):
         elf = self.embedded_elf()

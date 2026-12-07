@@ -63,7 +63,7 @@ to UTC; the selected timezone still controls local display and file timestamps.
 See [manual NTP](NETWORK.md#manual-ntp-clock-sync).
 
 Settings has four sections selected by touch or D-pad/A: **General**, **FTP**,
-**Files** and **Logs**. General previews brightness and selects an IANA timezone from a continuous scrollable region/city list.
+**Files** and **Logs**. General previews brightness and selects an IANA timezone through an offline map/search picker with an All zones list.
 The staged timezone name (or legacy fixed UTC offset) is visible below the
 Timezone button without opening the picker.
 Touch drags scroll; Up/Down follows entries beyond the screen edge automatically.
@@ -128,7 +128,9 @@ File storage, timezone and scrollback changes still need a console restart.
 The status distinguishes those from live previews and FTP-only restarts. Changing sections or tabs preserves staged edits.
 
 Username and Password open a full-screen LVGL keyboard: touch a key or navigate with
-D-pad and press A. Shift changes case; Symbols exposes punctuation; Space,
+D-pad and press A. Letter keys use staggered QWERTY rows, with Shift on the
+lower left, Backspace on the lower right, and a wider Space key below.
+Shift changes case; Symbols exposes digits and punctuation; Space,
 Back and Clear edit the text. Input is printable ASCII, up to 32 characters for
 the username (no colon) and 64 for the password. Password entry always starts
 blank and masked; it does not reveal the old password. Neither field may be
@@ -143,8 +145,9 @@ The current password draft and validation copy are erased on close. LVGL owns
 its editing allocations; earlier reallocated storage is not guaranteed erased.
 D-pad Left/Right follow LVGL's wrapping key order;
 Up/Down move between rows. Size units are keyboard keys alongside the numpad.
-Done stages the edit and returns to Settings; **Save settings** publishes it.
-Cancel/B discards the current keyboard draft; switching tabs or powering off
+Done or START stages the edit and returns to Settings; **Save settings** publishes it.
+B backspaces at the cursor. Cancel or SELECT discards the current keyboard draft
+without switching to log focus; switching tabs or powering off
 also closes it. Unsaved staged edits are lost on shutdown. Successful saving
 updates new logins immediately, leaves existing authenticated sessions/transfers
 running and does not unlock FTP writes. See [save semantics](CONFIGURATION.md#settings-menu-and-brightness).
@@ -161,7 +164,8 @@ focus to the dashboard. Each tab remembers its action selection.
 The D-pad moves focus spatially among enabled controls in all four directions,
 preferring the same row/column; edges do not wrap. A activates the selected
 control. On Transfers, Up/Down scrolls the list. In dialogs, Up/Down scrolls text
-and Left/Right chooses among the fixed footer buttons; B closes the dialog.
+and Left/Right chooses among the fixed footer buttons; B closes the dialog
+except in keyboard editors, where it backspaces.
 Holding a direction repeats. Scrolling stops at content boundaries, including
 when all content fits or updates become shorter. Multiple simultaneous directions
 cancel. Selected tabs use a filled blue background; action focus uses an outline.
@@ -170,8 +174,8 @@ Close is selected initially in dialogs. Tapping their body or outside does not
 dismiss them or activate controls underneath. Snapshots update existing labels
 without rebuilding the page or resetting focus.
 
-SELECT switches D-pad focus between the dashboard and top-screen log. A touch
-returns focus to the dashboard. Use Allow changes on the Connect tab to unlock
+Outside keyboard editors, SELECT switches D-pad focus between the dashboard and
+top-screen log. A touch returns focus to the dashboard. Use Allow changes on the Connect tab to unlock
 writes; X has no unlock action. START has no shutdown shortcut.
 Diagnostics is a Server-tab action with a five-second cooldown; L+R no longer
 triggers it. B never stops service, and there is no separate Stop server action.
@@ -273,22 +277,21 @@ read-only IPC copies cached counts without scanning or disk I/O. FatFs maintains
 the completed count as files/directories allocate and release clusters. No NAND
 capacity or private-volume data is returned.
 
-LVGL and project UI text live in a separately mapped read-only/executable DSP
-section. Constants follow on a page boundary and remain non-executable; the final
-DSP guard page is preserved. ARM11 startup and network code remain in AXI. Core 0 switches from its AXI
-bootstrap stack to a guarded 64 KiB FCRAM application stack after MMU setup;
-other-core stacks remain in AXI. See [memory ownership](ARCHITECTURE.md#memory-and-platform-ownership).
-Newlib/FCRAM supplies allocations; bounded UI snapshots use the existing FCRAM
-workspace. Immutable Montserrat font descriptors/glyph tables share the fourth
-FCRAM load section with timezone data; mutable font caches stay in AXI. Font
-rendering code stays in DSP. ELF/FIRM checks account for all segments and older
-rollback images. See [memory ownership](ARCHITECTURE.md#memory-and-platform-ownership).
+LVGL/ThorVG and project UI code live in a page-protected executable FCRAM
+section. Immutable assets follow on a page boundary and remain non-executable.
+The DSP guard page is preserved; TLS/selected crypto code still uses DSP.
+ARM11 startup and network code remain in AXI. Core 0 switches from its AXI
+bootstrap stack to a guarded 64 KiB FCRAM stack after MMU setup; other-core stacks
+remain in AXI. Newlib/FCRAM supplies image buffers and other allocations; bounded
+UI snapshots use the existing FCRAM workspace. Mutable font caches stay in AXI.
+ELF/FIRM checks account for executable/constant boundaries and older rollback
+images. See [memory ownership](ARCHITECTURE.md#memory-and-platform-ownership).
 
 `app_ui.c` owns the single private context, screen/dialog lifetime, action routing
 and application-facing API. `app_ui_settings.c` builds and refreshes settings;
 `app_ui_settings_controls.c` owns dropdowns and inline count adapters;
 `app_ui_keyboard.c` owns text/numeric/size editor presentation;
-`app_ui_timezone.c` owns the scrollable zone picker; `app_ui_widgets.c` provides
+`app_ui_timezone.c` owns the scrollable zone list and `app_ui_zone_map.c` owns map/search; `app_ui_widgets.c` provides
 shared styles. Their private declarations are in `app_ui_internal.h`.
 `app_ui_log.c` remains the independent top-screen viewer. These modules borrow
 the same application-context state; none performs storage or network work.
@@ -323,7 +326,7 @@ belongs in the active test request; this guide makes no hardware-pass claim.
 With write protection off, Connect shows a disabled **Writes allowed** button;
 new authenticated sessions can mutate files without a local unlock. With it on,
 **Allow changes** and **Protect files** retain their existing per-boot behavior.
-The timezone picker browses region/subregion folders in continuous scrollable
-lists. Touch drags scroll; Up/Down keeps the focused row visible. B returns one
-level and restores the parent selection; Back at the root cancels. Selection is staged until Save.
+The timezone prototype combines an SVG world map, representative IANA locations,
+word search and explicit confirmation. All zones retains the continuous
+region/subregion list. See [timezone picker controls and limits](TIMEZONES.md).
 Network profiles and IP configuration have no GUI overrides.

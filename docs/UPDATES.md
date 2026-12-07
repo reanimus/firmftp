@@ -129,3 +129,11 @@ radio hardware. The operator reports the release manual-check retry working
 correctly after the stack-buffer correction (HARDWARE_PASS for that check).
 Exact loader-path confirmation and SD replacement/relaunch remain HARDWARE_PENDING.
 This does not establish cold-launch/shutdown scope or a successful installation.
+
+Version 1.3.0 introduces a code/assets FCRAM image at
+0x27C00000–0x27E00000. Its validator accepts both this and the older constants-only
+window, without admitting the intervening stack reservation. Earlier releases
+which only accept 0x27F00000–0x27F80000 cannot install this layout via their
+in-app updater; install v1.3.0 manually through SD or FTP. Versions 1.2.0 and earlier
+will reject this update before publication; their existing payload remains intact.
+After migrating, the v1.3.0 updater accepts the new image layout.

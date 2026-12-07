@@ -45,7 +45,9 @@ SD deployment stages, syncs and verifies files before exclusive publication.
 The UI separates shared widgets, settings, editors and timezone navigation while
 keeping dialog lifetime and actions in one application-context owner. CI reports
 static regional memory budgets for both variants; immutable font tables share
-the bounded FCRAM constants section with timezone data to preserve DSP headroom.
+the bounded FCRAM image with timezone data. The map prototype also moves UI/vector
+code into page-protected FCRAM; its native mapping and rendering latency await
+a focused hardware smoke.
 These are completed changes, not an outstanding refactor plan.
 
 Preserve those boundaries when extending behavior. Use the

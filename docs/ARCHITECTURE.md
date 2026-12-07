@@ -138,8 +138,8 @@ and authentication cleanup. No PSA handle or context crosses IPC.
 | ARM11 code / writable state | AXI load 0x1FF89000; entry 0x1FF89034; code/data/BSS end <=0x1FFFF000; last 4 KiB reserved for donor vectors/stacks |
 | ARM11 stacks | Core 0 bootstrap 0x1FF80000–0x1FF82000; application 64 KiB at 0x27E01000–0x27E11000; core 1 remains 0x1FF82000–0x1FF84000 |
 | MMU tables | Donor tables from 0x1FF84000, below image |
-| ARM11 newlib heap | `.newlib_heap`, NOLOAD FCRAM 0x20200000–0x27E00000; 124 MiB shared by ordinary/aligned allocations, initialized before constructors |
-| FCRAM constants | `.fcram_rodata`, loaded at 0x27F00000, limited to 0x27F80000; immutable TZif data/index, Montserrat fonts, strings and crypto/CA tables outside heap and cleared workspace |
+| ARM11 newlib heap | `.newlib_heap`, NOLOAD FCRAM 0x20200000–0x27C00000; 122 MiB shared by ordinary/aligned allocations, initialized before constructors |
+| FCRAM image | `.fcram_text` at 0x27C00000 followed by page-aligned `.fcram_rodata`, bounded by 0x27E00000; UI/ThorVG/C++ and application helper code, TZif data, fonts and map assets |
 | FTP/network workspace | `.ftp_work`, NOLOAD FCRAM 0x20000000–0x20200000 reserved; linker/ELF checked |
 | Screen history / NAND extraction buffers | Standard malloc/aligned_alloc/free from the same newlib heap; screen history 1650 bytes–8 MiB, NAND IPC buffers aligned to 32 bytes |
 | DSP RAM | UI/TLS/selected crypto code followed by page-aligned constants/unwind tables loaded at 0x1FF00000; 508 KiB usable plus final 4 KiB guard; UI code read-only/executable, constants read-only/non-executable |
@@ -170,13 +170,14 @@ it; full bootstrap resets it. Data submission ensures a stream exists and reserv
 setup plus payload credits without recursively polling RX. See
 [stream lifetime](RADIO.md#implicit-best-effort-stream-lifetime).
 
-The FIRM has four load sections: ARM9 AHB, ARM11 AXI, ARM11 DSP UI/TLS code/constants,
-and embedded timezone data in reserved FCRAM.
-`arm11/arm11.ld` places page-aligned `.ui_text`, `.rodata` and optional ARM unwind tables in DSP, while
+The FIRM has four load sections: ARM9 AHB, ARM11 AXI, ARM11 DSP TLS code/constants,
+and UI/vector code plus immutable assets in reserved FCRAM.
+`arm11/arm11.ld` retains page-aligned `.ui_text` (TLS/crypto), `.rodata` and optional ARM unwind tables in DSP, while
 `.text`, `.data`, constructors and `.bss` remain in AXI. The build extracts two
 separate ARM11 binaries and verifies each against its ELF load segments. DSP
 pages containing constants become read-only/execute-never through the existing
-MMU rodata mapping; UI text has its own read-only/executable mapping and unused DSP pages retain donor writable/execute-never mapping.
+MMU rodata mapping; the remaining DSP code has its own read-only/executable
+mapping and unused DSP pages retain donor writable/execute-never mapping.
 The last DSP page remains unmapped as the stack guard. The last AXI page is
 excluded from the image, preserving donor fallback vectors and temporary
 secondary-core stacks. Debug retains `-O2`, ARM mode, hard-float ABI, stack
@@ -194,23 +195,32 @@ already required by the fixed FTP workspace; this does not reset the DRAM
 controller. The NOLOAD heap need not be zeroed: malloc returns uninitialized
 memory, while calloc still clears its allocation.
 
-The first 2 MiB remain reserved for `.ftp_work`; newlib owns 124 MiB of baseline
-FCRAM, from 0x20200000 to 0x27E00000. The next MiB is reserved for the application
-stack: only 0x27E01000–0x27E11000 is mapped, read/write and execute-never;
-the first page and the remainder are fault guards. MMU setup replaces all 16
-entries of the enclosing supersection with ordinary sections before installing
-the stack page table. Core 0 switches SP after MMU setup returns, before
-constructors, with no live C frames to migrate. Other cores retain their stacks.
-Panic output accepts both bootstrap and application stack bounds. The upper
-1 MiB is excluded: embedded TZif
-data/index and font constants occupy at most the first 512 KiB; the rest stays unused. Ordinary `malloc`/`calloc` and
-32-byte `aligned_alloc` calls use this one heap, including screen history and
-NAND extraction/save buffers. IPC allocations are rounded to complete cache lines
-by their callers; configuration parsing retains existing per-allocation limits.
+The first 2 MiB remain reserved for `.ftp_work`; newlib owns 122 MiB,
+from 0x20200000 to 0x27C00000. The next 2 MiB contain the loaded FCRAM image:
+LVGL/ThorVG, UI, C++ runtime and application-only settings/timezone/log/diagnostic
+helpers, then immutable assets. These functions are first called after MMU setup.
+Linker selectors retain object identity across LTO. Separate ELF RX/R segments
+form one contiguous fourth FIRM section; the verifier checks exact bytes and
+page boundaries, disallows writable loaded FCRAM, and pairs it with the smaller
+heap. Old constants-only bundles retain their separate validation path.
+
+MMU setup demotes the enclosing 16 MiB supersection, then installs two coarse
+page tables for the image. Code pages are read-only/executable, constant pages
+read-only/execute-never; unused image tail pages are unmapped. Mapping completes
+before cache enable and the constructor handoff. The next MiB remains reserved
+for the application stack: only 0x27E01000–0x27E11000 is RW/XN; its first page and
+tail remain fault guards. No heap or stack page becomes executable. Core 0
+switches SP after MMU setup returns, with no live C frames to migrate. Other cores
+retain their stacks. Panic output recognizes both stack ranges. The final MiB
+of baseline FCRAM remains unused.
+
+Ordinary malloc/calloc and aligned_alloc use this heap, including UI image caches,
+screen history and NAND buffers. IPC allocations are rounded to complete cache
+lines by their callers; configuration parsing retains its bounds.
 Private NAND buffers use compiler-resistant clearing before standard free.
 The shared upper bound applies on both original and New models: the extra New
 3DS FCRAM remains unused so heap buffers always stay within ARM9's accepted IPC
-range. The allocator does not eagerly touch or clear all 124 MiB.
+range. The allocator does not eagerly touch or clear all 122 MiB.
 
 The donor FCRAM allocator is excluded from the ARM11 source list, removing its
 separate pool and bookkeeping. The graphics-specific VRAM allocator remains,

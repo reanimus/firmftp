@@ -98,8 +98,9 @@ These describe the current product, not a prohibition on requested extensions.
   deliberately retain partial destination files for resume across reconnect or
   reboot. Respect the selected mode rather than enforcing the old no-overwrite
   or temporary-only policy. Keep file/ancestor locking and failure semantics.
-- Server-tab Power off confirms unsaved settings (Save and power off / Discard / Cancel), then drains work and powers off; START has no normal UI action; “Allow changes” unlocks configured writes; L/R switch tabs,
-  D-pad navigates controls and B closes dialogs. Diagnostics is a debounced UI
+- Server-tab Power off confirms unsaved settings (Save and power off / Discard / Cancel), then drains work and powers off; START accepts keyboard entries and otherwise has no UI action; “Allow changes” unlocks configured writes; L/R switch tabs,
+  D-pad navigates controls. In keyboard editors B backspaces and SELECT cancels;
+  elsewhere B closes dialogs. Diagnostics is a debounced UI
   action; there is no separate Stop action or L+R shortcut. Top-screen logs remain usable
   with file logging disabled. Display/file thresholds are independent, with
   `log_level` as their fallback. Exit diagnostics respect filters.

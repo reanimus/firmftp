@@ -63,6 +63,7 @@ jobs:
           set -euo pipefail
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9][A-Za-z0-9.-]*)?$ ]]
           mkdir -p build/release-assets
+          cp docs/RELEASE-NOTES.md build/release-assets/RELEASE_NOTES.md
           cp build/release/firmftp.firm "build/release-assets/firmftp-${RELEASE_TAG}.firm"
           cp dist/firmftp-debug-*.zip dist/firmftp-release-*.zip build/release-assets/
           # Prereleases remain manual downloads; latest/download resolves stable releases.
@@ -109,6 +110,6 @@ jobs:
           # Upload everything while still a draft. Do not replace an existing
           # release or clobber assets when rerunning an already published tag.
           shopt -s nullglob
-          gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes \
+          gh release create "$RELEASE_TAG" --verify-tag --draft --notes-file RELEASE_NOTES.md \
             --title "firmftp $RELEASE_TAG" "${flags[@]}" -- *.firm *.zip *.json SHA256SUMS
           gh release edit "$RELEASE_TAG" --draft=false

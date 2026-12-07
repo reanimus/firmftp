@@ -61,6 +61,13 @@ def validate_commands(root, out, compiler, commands):
         if not {'-fsanitize=address,undefined', '-fno-sanitize-recover=all',
                 '-fno-omit-frame-pointer'} <= set(command):
             raise ValueError(f'Missing required sanitizer diagnostics: {target.name}')
+        # The UI links the actual C++ ThorVG rasterizer, compiled separately.
+        if target.suffix == '.o' and '-c' in command:
+            if not target.name.startswith('thorvg-') or not any(
+                    a.startswith('libraries/lvgl/src/libs/thorvg/') and a.endswith('.cpp')
+                    for a in command):
+                raise ValueError('Unexpected host support object')
+            continue
         sources = set()
         for argument in command[1:-2]:
             if argument.endswith('.c'):
