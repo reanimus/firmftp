@@ -130,7 +130,7 @@ bool update_manifest_parse(const void *bytes,
     } else if (!strcmp(key, "size")) {
       bit = 4;
       if (!number_value(&cursor, &parsed.size) || parsed.size < 512 ||
-          parsed.size > UPDATE_IMAGE_MAX || (parsed.size & 511)) {
+          parsed.size > UPDATE_IMAGE_MAX) {
         return false;
       }
     } else if (!strcmp(key, "sha256")) {
@@ -170,8 +170,8 @@ static uint32_t little32(const uint8_t *bytes) {
 bool update_image_valid(const void *bytes,
                         size_t size,
                         const UpdateManifest *manifest) {
-  if (!bytes || !manifest || size != manifest->size || size < 512 ||
-      size > UPDATE_IMAGE_MAX || (size & 511)) {
+  if (!bytes || !manifest || size != manifest->size || size <= 512 ||
+      size > UPDATE_IMAGE_MAX) {
     return false;
   }
   const uint8_t *image = bytes;
@@ -180,52 +180,63 @@ bool update_image_valid(const void *bytes,
       memcmp(digest, manifest->sha256, 32)) {
     return false;
   }
-  // This updater installs the project's four-section layout. Each section is
-  // fully hashed, lies within the file and an allowed RAM window, and cannot
-  // overlap another section. New layout families require an updater release.
-  const uint32_t lower[4] = {0x08000000, 0x1ff89000, 0x1ff00000, 0x27f00000};
-  const uint32_t upper[4] = {0x080f0000, 0x1ffff000, 0x1ff7f000, 0x27f80000};
-  // Both the older constants-only image and the code/assets image are valid.
-  // Never admit the guarded stack or the gap between these reservations.
-  uint32_t end = 512, used = 0;
-  bool arm9 = false, arm11 = false;
+  // Follow Luma's homebrew checkFirm contract, not this build's linker map.
+  // Reference: Luma3DS c7790ee1d79574471f948e1078bb6f2c5c620e9b,
+  // arm9/source/firm.c (also unchanged in v13.4). End addresses below are
+  // exclusive for loaded bytes. Luma's staging overlap test includes endpoints.
+  static const uint32_t lower[] = {
+      0x08000000, 0x18000000, 0x1ff00000, 0x20000000};
+  static const uint32_t upper[] = {
+      0x08100000, 0x18600000, 0x1ffffc00, 0x28000000};
+  const uint32_t staging_start = 0x20001000;
+  uint32_t loaded_size = 512;
+  for (unsigned i = 0; i < 4; ++i) {
+    uint32_t length = little32(image + 64 + 48 * i + 8);
+    // Bound the sum before addition; malformed lengths cannot wrap it.
+    if (length > size - loaded_size) {
+      return false;
+    }
+    loaded_size += length;
+  }
+  uint32_t staging_end = staging_start + loaded_size;
+  uint32_t arm9_entry = little32(image + 12);
+  uint32_t arm11_entry = little32(image + 8);
+  bool arm9_found = false, arm11_found = arm11_entry == 0;
+  if (!arm9_entry) {
+    return false;
+  }
   for (unsigned i = 0; i < 4; ++i) {
     const uint8_t *section = image + 64 + 48 * i;
     uint32_t offset = little32(section), address = little32(section + 4),
              length = little32(section + 8);
-    if (!length || (offset & 511) || (length & 511) || offset < end ||
-        offset > size || length > size - offset || little32(section + 12) > 2) {
+    if (!length) {
+      continue;
+    }
+    // Luma skips empty slots and permits arbitrary section ordering. Explicit
+    // file bounds are additional parser safety: never hash outside the buffer.
+    if (offset < 512 || (offset & 511) || (length & 511) || (address & 3) ||
+        offset > size || length > size - offset ||
+        length > UINT32_MAX - address) {
       return false;
     }
-    unsigned region;
-    for (region = 0; region < 4; ++region) {
-      if (address >= lower[region] && address < upper[region] &&
-          length <= upper[region] - address) {
-        break;
-      }
+    uint32_t end = address + length;
+    bool allowed = false;
+    for (unsigned region = 0; region < 4; ++region) {
+      allowed |= address >= lower[region] && end <= upper[region];
     }
-    if (region == 4 && address >= 0x27c00000 && address < 0x27e00000 &&
-        length <= 0x27e00000 - address) {
-      region = 3;
-    }
-    if (region == 4 || (used & (1u << region))) {
+    if (!allowed || (address <= staging_end && end >= staging_start)) {
       return false;
     }
-    used |= 1u << region;
     if (!sha256_hash(image + offset, length, digest) ||
         memcmp(digest, section + 16, 32)) {
       return false;
     }
-    uint32_t entry = little32(image + (region == 0 ? 12 : 8));
-    if (region == 0) {
-      arm9 = entry >= address && entry < address + length && !(entry & 3);
-    }
-    if (region == 1) {
-      arm11 = entry >= address && entry < address + length && !(entry & 3);
-    }
-    end = offset + length;
+    // Entry points may belong to any loaded section; ARM11 is optional. The
+    // copy-method word and section-to-section overlap are not rejected by Luma.
+    arm9_found |= arm9_entry >= address && arm9_entry < end;
+    arm11_found |= arm11_entry >= address && arm11_entry < end;
   }
-  return used == 15 && arm9 && arm11 && end == size;
+  return arm9_found && arm11_found;
 }
 bool update_launch_path(const char *input,
                         size_t size,

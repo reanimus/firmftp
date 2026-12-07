@@ -36,6 +36,10 @@ render latency, cold-launch/shutdown scope or every settings persistence path.
 **Upgrading to v1.3.0:** copy the new FIRM using SD or FTP; v1.2.0 and earlier
 in-app validators reject its changed FCRAM layout. See [release notes](RELEASE-NOTES.md).
 
+Version 1.3.1 replaces updater-specific layout windows with Luma-compatible
+validation; v1.3.0 can install it in-app. The change retains bounded reads,
+hashes and the 4 MiB download cap. See [validation rules](UPDATES.md#load-layout-validation).
+
 ## Supported configurations
 
 | Area | Tested coverage | Limits |

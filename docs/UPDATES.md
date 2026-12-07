@@ -96,7 +96,7 @@ must be strictly newer than `include/release_version.h`.
 
 ## Release publication
 
-Stable tags must match the compiled `FIRMFTP_VERSION`, currently `1.1.0`.
+Stable tags must match the compiled `FIRMFTP_VERSION`.
 The existing release workflow builds/tests both variants before publishing. Its
 `tools/update_manifest.py` verifies the release FIRM/ELFs and recorded artifact
 hash, then creates `update.json` alongside the standalone FIRM and bundles:
@@ -137,3 +137,32 @@ which only accept 0x27F00000–0x27F80000 cannot install this layout via their
 in-app updater; install v1.3.0 manually through SD or FTP. Versions 1.2.0 and earlier
 will reject this update before publication; their existing payload remains intact.
 After migrating, the v1.3.0 updater accepts the new image layout.
+
+## Load-layout validation
+
+Starting with v1.3.1, the validator follows Luma3DS `checkFirm` at
+[`c7790ee1d795`](https://github.com/LumaTeam/Luma3DS/blob/c7790ee1d79574471f948e1078bb6f2c5c620e9b/arm9/source/firm.c#L60),
+reviewed in the local checkout; these checks are also present in v13.4.
+This replaces v1.3.0's project-specific linker windows. The build-time ELF/map
+verifier still checks our actual image and memory permissions independently.
+
+Nonempty sections may load within ARM9 RAM (`0x08000000–0x08100000`), VRAM
+(`0x18000000–0x18600000`), DSP/AXI RAM (`0x1FF00000–0x1FFFFC00`), or FCRAM
+(`0x20000000–0x28000000`), with exclusive upper limits. Destinations are word
+aligned; section offsets and sizes are 512-byte aligned. Luma's inclusive
+staging-buffer overlap rule is retained: no section may touch the interval from
+`0x20001000` through that address plus 512 plus the sum of section sizes.
+
+Empty slots, arbitrary section ordering, multiple sections in one region,
+shared/overlapping sections, file gaps/trailers and a zero ARM11 entrypoint are
+accepted as Luma accepts them. ARM9 must be nonzero; every nonzero entrypoint
+must fall inside a loaded section, regardless of region. The copy-method field
+is ignored by Luma's byte-copy chainloader and is not constrained here.
+
+The updater additionally bounds each section read to the downloaded file and
+checks sums without integer wrap. It retains whole-image and section SHA-256
+checks and the separate 4 MiB download/resource limit. Accepting load addresses
+is not executing them: installation writes the SD file, and the next chainload
+owns its own heap, stack and memory layout. This change cannot alter validators
+already installed in older releases; their documented manual migration remains
+necessary.

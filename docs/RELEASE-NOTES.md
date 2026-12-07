@@ -1,32 +1,33 @@
-# firmftp v1.3.0
-
-## Installation from earlier releases
-
-**Upgrade from v1.2.0 or earlier by copying the FIRM through FTP or SD.**
-The new executable FCRAM image is outside the layout accepted by older in-app
-updaters. They reject the update without replacing the existing payload.
-Copy `firmftp-v1.3.0.firm` into `sd:/luma/payloads/`, power off safely, and select
-it through Luma. Preserve your INI and a known-good rollback payload.
-No separate timezone assets or configuration migration are needed.
+# firmftp v1.3.1
 
 ## Changes
 
-- Offline timezone map with 1×/2×/4× zoom, touch dragging, D-pad navigation and
-  IANA city/region search. The complete region/city list remains available.
-- Staggered QWERTY keyboard with a wider spacebar and a separate digits/symbols
-  page. Password masking and cursor editing are preserved.
-- Keyboard shortcuts: START accepts, B backspaces, SELECT cancels.
-- UI/vector code and immutable assets use a page-protected FCRAM image,
-  retaining stack guards and a 122 MiB heap.
+The updater now validates load layouts against Luma3DS's accepted RAM regions
+and entrypoint rules instead of firmftp's current linker map. Future changes to
+our code, assets, heap or stack placement no longer need a preliminary updater
+release merely to expand project-specific address windows.
 
-Search matches IANA timezone names, not every city or street address. Map taps
-choose representative locations rather than geographic timezone boundaries;
-check the displayed zone before selecting Use timezone and saving.
+It accepts empty section slots, arbitrary ordering, multiple sections in one
+RAM region and an optional ARM11 entrypoint. Full-file and section SHA-256,
+alignment, Luma's staging-buffer exclusion and bounded file reads remain checked.
+The separate 4 MiB download/resource limit is unchanged.
+
+## Installation
+
+**v1.3.0 users can use Server → Check for updates.** The v1.3.1 binary still uses
+the image layout accepted by v1.3.0.
+
+Users on v1.2.0 or earlier must copy `firmftp-v1.3.1.firm` into
+`sd:/luma/payloads/` through FTP or SD, power off safely, and select it in Luma.
+Their installed updater cannot accept the FCRAM layout introduced in v1.3.0.
+Preserve the INI and a known-good rollback payload; no settings migration is needed.
 
 ## Validation
 
-Host sanitizer/UI tests, 281 Python tests, and debug/release native builds passed
-for the deployment candidate. The operator reports the deployed debug keyboard
-looking good and the timezone picker working nicely. This does not establish a
-release-specific hardware run, measured latency, or cold-launch/shutdown scope.
-Tagged CI repeats host tests and both builds before publishing these assets.
+Host regressions exercise Luma RAM boundaries, staging overlap, empty/reordered
+sections, shared source ranges, optional ARM11/Thumb entrypoints, file gaps and
+trailers, truncated/out-of-range reads, alignment, overflow and hash failures.
+Tagged CI runs the complete sanitizer/Python suite and builds and packages both
+native variants before publication. This validator change has no new hardware
+installation result; the preceding keyboard/timezone-picker hardware observations
+remain scoped to those UI features.

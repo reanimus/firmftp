@@ -28,6 +28,9 @@ int update_version_compare(const UpdateVersion *left,
 bool update_manifest_parse(const void *bytes,
                            size_t size,
                            UpdateManifest *manifest);
+// Validate manifest/section hashes and Luma-compatible load destinations and
+// entrypoints, plus bounded file reads. Does not impose the running linker map.
+// UPDATE_IMAGE_MAX remains a separate download/resource limit.
 bool update_image_valid(const void *bytes,
                         size_t size,
                         const UpdateManifest *manifest);

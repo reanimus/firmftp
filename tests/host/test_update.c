@@ -31,17 +31,105 @@ static void firm(uint8_t bytes[2560], UpdateManifest *m) {
   strcpy(m->version, "2.0.0");
   assert(sha256_hash(bytes, 2560, m->sha256));
 }
-static void fcram_image_test(void) {
-  uint8_t bytes[2560];
+static bool image_result(uint8_t *bytes, size_t size) {
+  UpdateManifest manifest = {.size = (uint32_t)size};
+  assert(sha256_hash(bytes, size, manifest.sha256));
+  return update_image_valid(bytes, size, &manifest);
+}
+static void layout_test(void) {
+  uint8_t bytes[4097] = {0};
   UpdateManifest manifest;
-  firm(bytes, &manifest);
-  const uint32_t addresses[] = {
-      0x27c00000, 0x27dffe00, 0x27e00000, 0x27e01000, 0x27effe00};
-  for (unsigned i = 0; i < sizeof(addresses) / sizeof(addresses[0]); ++i) {
-    word(bytes + 64 + 48 * 3 + 4, addresses[i]);
-    assert(sha256_hash(bytes, sizeof(bytes), manifest.sha256));
-    assert(update_image_valid(bytes, sizeof(bytes), &manifest) == (i < 2));
+  // Each boundary is the start of a 512-byte section. These include RAM used
+  // by today's heap/stacks: the next payload owns its own layout after reboot.
+  static const uint32_t accepted[] = {0x08000000,
+                                      0x080ffe00,
+                                      0x18000000,
+                                      0x185ffe00,
+                                      0x1ff00000,
+                                      0x1ffffa00,
+                                      0x20000000,
+                                      0x20000dfc,
+                                      0x20001a04,
+                                      0x20200000,
+                                      0x27c00000,
+                                      0x27e01000,
+                                      0x27effe00,
+                                      0x27fffe00};
+  static const uint32_t rejected[] = {0x07fffffc,
+                                      0x080ffe04,
+                                      0x08100000,
+                                      0x17fffffc,
+                                      0x185ffe04,
+                                      0x18600000,
+                                      0x1feffffc,
+                                      0x1ffffa04,
+                                      0x1ffffc00,
+                                      0x28000000,
+                                      0x27fffe04,
+                                      0xffffff00,
+                                      0x18000001,
+                                      0x18000002,
+                                      0x20000e00,
+                                      0x20001000,
+                                      0x20001800,
+                                      0x20001a00};
+  for (unsigned i = 0; i < sizeof(accepted) / sizeof(*accepted); ++i) {
+    firm(bytes, &manifest);
+    word(bytes + 64 + 48 * 3 + 4, accepted[i]);
+    assert(image_result(bytes, 2560));
   }
+  for (unsigned i = 0; i < sizeof(rejected) / sizeof(*rejected); ++i) {
+    firm(bytes, &manifest);
+    word(bytes + 64 + 48 * 3 + 4, rejected[i]);
+    assert(!image_result(bytes, 2560));
+  }
+  // Section order is independent of file offsets and CPU entrypoints.
+  firm(bytes, &manifest);
+  uint8_t section[48];
+  memcpy(section, bytes + 64, 48);
+  memcpy(bytes + 64, bytes + 64 + 48 * 3, 48);
+  memcpy(bytes + 64 + 48 * 3, section, 48);
+  assert(image_result(bytes, 2560));
+  // Luma permits shared source ranges and overlapping destination sections.
+  memcpy(bytes + 64, bytes + 64 + 48 * 2, 48);
+  assert(image_result(bytes, 2560));
+  // One populated slot, optional ARM11, Thumb entry, ignored copy-method word.
+  firm(bytes, &manifest);
+  memset(bytes + 64 + 48, 0xff, 48 * 3);
+  for (unsigned i = 1; i < 4; ++i) {
+    word(bytes + 64 + 48 * i + 8, 0);
+  }
+  word(bytes + 8, 0);
+  word(bytes + 12, 0x18000001);
+  word(bytes + 64 + 4, 0x18000000);
+  word(bytes + 64 + 12, UINT32_MAX);
+  assert(image_result(bytes, 1024));
+  // Gaps and trailing bytes do not change load validity; whole-file hashes
+  // still authenticate them. Luma does not require overall file alignment.
+  memcpy(bytes + 3072, bytes + 512, 512);
+  word(bytes + 64, 3072);
+  assert(image_result(bytes, sizeof(bytes)));
+  word(bytes + 8, 0x180001ff);
+  assert(image_result(bytes, sizeof(bytes)));
+  word(bytes + 8, 0x18000200);
+  assert(!image_result(bytes, sizeof(bytes)));
+  word(bytes + 8, 0);
+  word(bytes + 12, 0x18000200);
+  assert(!image_result(bytes, sizeof(bytes)));
+  word(bytes + 12, 0x18000001);
+  const uint32_t offsets[] = {0, 511, 513, 4096, 0xfffffe00};
+  for (unsigned i = 0; i < sizeof(offsets) / sizeof(*offsets); ++i) {
+    word(bytes + 64, offsets[i]);
+    assert(!image_result(bytes, sizeof(bytes)));
+  }
+  word(bytes + 64, 3072);
+  word(bytes + 64 + 8, 511);
+  assert(!image_result(bytes, sizeof(bytes)));
+  word(bytes + 64 + 8, 0xfffffe00);
+  assert(!image_result(bytes, sizeof(bytes)));
+  word(bytes + 64 + 8, 0);
+  assert(!image_result(bytes, sizeof(bytes)));
+  assert(!image_result(bytes, 512));
 }
 static void manifest_test(void) {
   UpdateVersion a, b;
@@ -190,7 +278,7 @@ int main(int argc, char **argv) {
     free(image);
     printf("Native FIRM accepted by updater: %s\n", argv[index]);
   }
-  fcram_image_test();
+  layout_test();
   manifest_test();
   http_test();
   puts(
