@@ -48,8 +48,12 @@ jobs:
           set -euo pipefail
           make deps
           make -C upstream/ctr_firm_builder
+          # Upstream has no ignore rule for its generated executable. Keep the
+          # pinned submodule clean before recording native build provenance.
+          mkdir -p build/ci-tools
+          mv upstream/ctr_firm_builder/firm_builder build/ci-tools/firm_builder
           make -C upstream/dma330as VERS_STRING=v0.0.0-61a8748 VERS_MAJOR=0 VERS_MINOR=0
-          export PATH="$PWD/upstream/ctr_firm_builder:$PWD/upstream/dma330as:$PATH"
+          export PATH="$PWD/build/ci-tools:$PWD/upstream/dma330as:$PATH"
           make doctor
           make
           make release
