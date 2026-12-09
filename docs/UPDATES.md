@@ -82,7 +82,7 @@ redirects; HTTP downgrades, userinfo and alternate ports are refused. HTTP parsi
 bounds headers to 8 KiB, URLs to 2048 bytes, the manifest to 1024 bytes and the
 FIRM to 4 MiB. Duplicate length/encoding fields, conflicting framing, compressed
 responses, unexpected trailers and truncation fail. Receive buffering is 32 KiB; the 2 KiB plaintext and 2 KiB redirect scratch
-buffers also belong to the heap transaction, not the 8 KiB application stack.
+buffers also belong to the heap transaction, not the application stack.
 Both native modes enforce a 512-byte adapter frame limit.
 TLS consumes before TCP acknowledges those bytes. Thirty seconds without progress
 or five minutes per GET ends that manual attempt. Redirect URLs/tokens, TLS
@@ -97,7 +97,8 @@ must be strictly newer than `include/release_version.h`.
 ## Release publication
 
 Stable tags must match the compiled `FIRMFTP_VERSION`.
-The existing release workflow builds/tests both variants before publishing. Its
+Publication reuses an exact-commit candidate from successful formatting, host
+tests and both native builds; see [release automation](RELEASE.md#tagged-github-releases). Its
 `tools/update_manifest.py` verifies the release FIRM/ELFs and recorded artifact
 hash, then creates `update.json` alongside the standalone FIRM and bundles:
 
@@ -125,10 +126,9 @@ readback, and real Mbed TLS over a loopback TCP/DNS shim. TLS cases include
 verified redirects and fragmented/chunked data, wrong hostname, untrusted,
 expired/future certificates, HTTP downgrade and truncated downloads. Existing
 raw-lwIP tests retain their actual TCP/IP coverage; the TLS transport shim is not
-radio hardware. The operator reports the release manual-check retry working
-correctly after the stack-buffer correction (HARDWARE_PASS for that check).
-Exact loader-path confirmation and SD replacement/relaunch remain HARDWARE_PENDING.
-This does not establish cold-launch/shutdown scope or a successful installation.
+radio hardware. The operator reports successful upgrades as well as update checking
+(HARDWARE_PASS for normal upgrade use). This does not establish every fallback
+path, injected failure, power-loss outcome or model/version combination.
 
 Version 1.3.0 introduces a code/assets FCRAM image at
 0x27C00000–0x27E00000. Its validator accepts both this and the older constants-only

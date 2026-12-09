@@ -6,39 +6,14 @@ hardware coverage. Published builds are available from
 to observed builds and configurations; it does not imply that every combination
 has been tested on every build.
 
-TF-PSA-Crypto 1.3.0 has a scoped debug cold-start/authentication/rekey/download
-pass. Migration validation is complete at that scope; controlled recovery and a
-release-specific hardware run were not repeated. The broader support evidence
-below predates that change; see [crypto validation](CRYPTO.md).
+The support matrix records observations, not an exhaustive test plan. Host
+regressions and debug/release build checks cover additional failure paths without
+claiming hardware results. Use the matrix to choose a focused check for a changed
+behavior rather than repeating all historical acceptance tests.
 
-The LVGL dashboard/log viewer, touch input and DSP executable layout are HOST_TESTED and
-BUILD_VERIFIED in debug and release. Scoped debug hardware observations confirm
-navigation, bounded scrolling, populated Wi-Fi signal readings and the
-username-first Login details dialog with explicit password reveal; a verified
-FTP read also passed. Charging indication was observed with a polling delay;
-the interrupt-driven refresh remains HARDWARE_PENDING. These observations do not
-establish signal calibration, all telemetry accuracy or a release-specific UI
-pass. The operator reported the focused Settings brightness/log-level/save check
-looking good. This is not a photometric calibration measurement or coverage of
-all panel models. The username/password keyboard, live credential updates and endpoint/file-log
-settings, fixed whole-SD sharing, write policy, advanced preferences, passive-range editing and the normalized
-brightness slider remain
-HARDWARE_PENDING. The operator reported that the embedded-timezone debug build
-works well; this does not establish a release-specific pass, explicit cold-boot
-scope, or every settings editor/persistence path. See [interface](INTERFACE.md) and the [hardware handoff](../TEST_REQUEST.md), when a check is requested.
-
-The operator reports the SVG timezone picker working nicely and the staggered
-QWERTY keyboard looking good on the deployed debug build (scoped HARDWARE_PASS).
-The associated executable FCRAM layout has native debug/release validation.
-This observation does not establish a release-specific hardware pass, measured
-render latency, cold-launch/shutdown scope or every settings persistence path.
-
-**Upgrading to v1.3.0:** copy the new FIRM using SD or FTP; v1.2.0 and earlier
-in-app validators reject its changed FCRAM layout. See [release notes](RELEASE-NOTES.md).
-
-Version 1.3.1 replaces updater-specific layout windows with Luma-compatible
-validation; v1.3.0 can install it in-app. The change retains bounded reads,
-hashes and the 4 MiB download cap. See [validation rules](UPDATES.md#load-layout-validation).
+**Migration:** versions through v1.2.0 require manual FTP/SD installation of the
+FCRAM layout introduced in v1.3.0. v1.3.0 can install v1.3.1 in-app; v1.3.1
+relaxes layout validation to Luma's load rules. See [updates](UPDATES.md).
 
 ## Supported configurations
 
@@ -46,6 +21,9 @@ hashes and the 4 MiB download cap. See [validation rules](UPDATES.md#load-layout
 | --- | --- | --- |
 | Console and launcher | Original 3DS XL and New 3DS XL, Luma3DS 13.4; direct cold launch, safe shutdown and normal boot afterward | The previous DSP/FCRAM layout and allocator have debug/release coverage on New 3DS XL only. Other retail models are unverified. There is no model whitelist; controller/radio/firmware checks still gate initialization. |
 | Tabview UI and application stack | Operator confirmed that Settings > Files remained open through connection completion without crashing with the guarded 64 KiB FCRAM stack | Scoped regression pass; not exhaustive settings navigation, stack stress, or separately confirmed cold-launch/shutdown coverage. |
+| Settings and graphical interface | Operator confirmation of brightness/log settings, missing-INI startup/Save persistence, navigation and scrolling, login details, QWERTY keyboard and timezone map/search interaction | Not exhaustive coverage of every editor, model, telemetry reading or failure path; no measured rendering-latency guarantee. |
+| Manual software updates | Operator independently verified successful upgrades, in addition to earlier release-check coverage (HARDWARE_PASS for normal upgrade use) | No claim of every fallback destination, injected failure, power-loss outcome or model/version permutation. |
+| Clock synchronization | Operator confirmed manual NIST synchronization on the release variant | No separate hardware claim for every network-failure path or RTC persistence scenario. |
 | Runtime and dependencies | Pre-dashboard selected dependencies and extracted application/IPC/filesystem/FTP owners have scoped New 3DS XL debug/release cold-launch, NAND startup, transfer, diagnostics and shutdown coverage | Not a whole-heap/stack stress test, complete security audit or original-model retest. See [dependency assessment](DEPENDENCY-ASSESSMENT.md) and [architecture](ARCHITECTURE.md). |
 | Main network | TP-Link Omada EAP660, 2.4 GHz WPA2-CCMP on a WPA2/3 mixed SSID; DHCP, sustained transfers and AP-loss recovery | This is WPA2, not WPA3; no throughput or reconnect-time guarantee. |
 | Legacy networks | FreshTomato WPA1/TKIP and WPA1/AES connection and FTP traffic; explicit WEP-128/open-system/key slot 0/static IPv4. Current-pin saved-network tests additionally cover WPA1/AES and WEP-128/DHCP/recovery on Pi APs. | WPA1/TKIP was not retested on the current supplicant pin. Legacy rekey, WPA2/TKIP, WEP-64/152, shared-key authentication and other WEP slots remain unverified. |
@@ -141,11 +119,6 @@ part of the project. Fresh installations may omit the INI and use `root` / `alpi
 protected; the public template uses the same values. See [setup](../README.md), [configuration](CONFIGURATION.md) and
 [maintenance](MAINTENANCE.md).
 
-Manual NIST time sync from the Server tab is HARDWARE_PASS based on operator
-feedback on the release variant. Reboot persistence and failure paths have not
-been separately confirmed on hardware.
-It sets raw RTC UTC and preserves Nintendo's separate OS offset.
-
 ## Tagged GitHub releases
 
 Set `include/release_version.h` to the intended stable version before building,
@@ -158,10 +131,25 @@ git push origin v1.1.0
 ```
 
 Use an unused version; do not move published tags. Tags such as `v1.0.0-rc.1`
-are marked as prereleases. The tag's workflow runs formatting, host tests,
-both native builds and both package checks. Only when all succeed does the
-publish job use its scoped `contents: write` token to create a GitHub Release.
-No personal access token is required. Ordinary branch/PR runs cannot publish.
+are marked as prereleases. `.github/workflows/build.yml` validates branch pushes,
+PRs and manual dispatches: formatting, host tests, both builds and both packages.
+Non-PR builds retain a `verified-release` candidate artifact for seven days.
+
+`.github/workflows/release.yml` handles tags without duplicating that work. It
+selects a successful build of the exact commit, from this repository's build
+workflow and a push/manual-dispatch event. A pending build is awaited; a failed
+build must be fixed or rerun. After a 90-second registration grace period, missing
+or expired artifacts cause one manual build dispatch at the tag. Publication
+waits up to 45 minutes, then fails with instructions to retry after validation.
+A tag-only push and a delayed tag therefore work without requiring a fresh branch
+push. The workflow must already exist on the default branch for dispatch.
+
+The selector has `actions: write` only to request that build. The publisher has
+`actions: read` to download its artifact and `contents: write` to create the
+release. It checks commit, version, exact file inventory and hashes before using
+those bytes. The entire selected build run must succeed, including formatting;
+PR/fork artifacts and older successful runs hidden behind a newer failed run are
+not accepted. No personal access token is required. Branch/PR runs cannot publish.
 
 Assets include `firmftp-vVERSION.firm` (the release variant), both immutable
 bundle ZIPs with symbols/source/license information, and `SHA256SUMS`. Stable
@@ -173,8 +161,8 @@ its content rather than being rewritten to the tag. Download the FIRM to
 `sd:/luma/payloads/`; existing private settings remain on SD. This publishes a
 GitHub asset, not an automatic update of a running console.
 
-The workflow uploads to a draft before publishing, verifies the transferred
-checksums, and refuses to replace an existing release. A failed upload can leave
+The workflow verifies downloaded candidate checksums, uploads to a draft before
+publishing, and refuses to replace an existing release. A failed upload can leave
 a draft: inspect/remove that incomplete draft before rerunning the tag workflow.
 Never delete a published release to retry it; use a new version. CI artifact
 retention is seven days; published release assets are separate.
@@ -183,11 +171,11 @@ No tag/release is created merely by editing this workflow or pushing a branch.
 
 ## Manual updater coverage
 
-The manual HTTPS updater is HOST_TESTED and BUILD_VERIFIED in both variants.
-The operator reports the corrected release update check working (HARDWARE_PASS
-for that check). Its HTTP scratch is heap-owned and both modes enforce a small
-adapter stack frame. Exact loader-path confirmation and replacement/relaunch on
-SD remain HARDWARE_PENDING; cold-launch and shutdown scope were not separately
-confirmed for this retry.
+The operator has independently verified successful upgrades (HARDWARE_PASS for
+normal installation use), in addition to release-check coverage. Host tests cover
+validation, storage failure/rollback and transport paths; native debug/release
+builds pass. Do not extend the operator's confirmation to every fallback path,
+power-loss case or model/version combination.
+
 The v1.0.0 release has no updater manifest. Stable releases starting with v1.1.0
 publish one through the tagged-release workflow.

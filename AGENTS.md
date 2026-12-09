@@ -101,7 +101,7 @@ These are existing behavior to preserve, not restrictions against requested exte
 | Logging | `source/event_log.c`, `source/service_log.c`, `source/arm11/log_native.c`, `source/ui/app_ui_log.c`; [logging](docs/LOGGING.md), [message audit](docs/LOG-MESSAGE-AUDIT.md) |
 | Runtime / memory | `source/platform.c`, `source/platform_panic.c`, `arm11/arm11.ld`, `arm9/arm9.ld`, `patches/`; [architecture](docs/ARCHITECTURE.md) |
 | Builds / dependencies | `tools/build.py`, `tools/verify_firm.py`, `tools/memory_report.py`, `arm11/lvgl.mk`, `libraries/dependencies.json`, `tools/dependencies.py` |
-| Packaging / releases | `tools/package.py`, `tools/update_manifest.py`, `.github/workflows/build.yml`, `include/release_version.h`, `docs/RELEASE-NOTES.md` |
+| Packaging / releases | `tools/package.py`, `tools/update_manifest.py`, `tools/ci_release.py`, `.github/workflows/`, `include/release_version.h`, `docs/RELEASE-NOTES.md` |
 | Tests / deployment | `tests/host/`, `tools/test_host.py`, `tools/host_test_inventory.py`, `tools/prepare_sd.py`, `tools/*client.py`; [testing](docs/TESTING.md) |
 
 ## UI work
@@ -286,9 +286,11 @@ When the user requests publication:
    `docs/RELEASE-NOTES.md`, record any migration constraints and validate changes.
 2. Commit intended files, push the branch and an annotated matching `vX.Y.Z` tag.
    Never move a published tag or silently replace release assets.
-3. Monitor the **tag run** in `.github/workflows/build.yml`. A separate main-branch
-   run may finish first; branch success does not publish. Formatting, host tests,
-   both builds and packages must pass before `publish_release` runs.
+3. Monitor the **tag run** in `.github/workflows/release.yml`. It reuses a successful
+   non-PR `build.yml` run for the exact commit, waits for one in progress, or
+   dispatches a build if no candidate artifact is reusable. Failed builds block
+   publication; never substitute PR artifacts or a different commit. Branch success
+   alone does not publish. See the release guide for grace/timeout/retry rules.
 4. Confirm the public release and assets: versioned release FIRM, debug/release
    bundles, `SHA256SUMS`, and stable `update.json`. Prereleases omit that manifest.
    Releases upload as drafts, then publish; inspect a failed draft before retrying.
@@ -305,7 +307,8 @@ payload names may remain for compatibility/tests; do not rename serialized magic
 or remove migration support solely to make names look current.
 
 Use SOURCE_REVIEWED, HOST_TESTED, BUILD_VERIFIED, HARDWARE_PENDING/PASS/FAIL at their
-actual scope. The keyboard/timezone-picker debug interaction has operator approval;
-that does not establish every editor, model, cold-launch or release-install path.
+actual scope. Normal in-app upgrades and the keyboard/timezone-picker interaction
+have operator approval; that does not establish every editor, model, cold-launch
+or release-install path.
 Report what changed, checks/results, concrete artifacts and remaining uncertainty.
 Do not claim commit, deployment, publication or hardware success without evidence.

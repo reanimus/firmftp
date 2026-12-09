@@ -37,7 +37,7 @@ to PATH; no helper installation or floating source fetch is needed. See
 [the workflow](../.github/workflows/build.yml) and [dependencies](DEPENDENCIES.md).
 Tool versions and helper hashes are recorded in each build manifest.
 
-CI runs host sanitizer/Python tests once on the Ubuntu runner with `HOST_CC=clang-21`,
+Each validation run executes host sanitizer/Python tests once on the Ubuntu runner with `HOST_CC=clang-21`,
 then mounts the same checkout into the devkitPro container to build debug and
 release sequentially. Both packages are checked with `tools/package.py`; it
 requires the matching host-test stamp and verified native artifacts without
@@ -45,6 +45,13 @@ rebuilding or rerunning the suite. The base container's host GCC 12 cannot parse
 the C23 `bool`/`alignas` used by native-adapter tests; its devkitARM cross-compiler
 is a separate, newer compiler. Local host tests likewise need a C23-capable host
 compiler (for example Clang 21), selected with `HOST_CC` when necessary.
+
+Branch pushes and PRs use `build.yml`; version tags use `release.yml`, which
+reuses a successful non-PR build of the same commit. A tag arriving during that
+build waits rather than launching a second full pipeline. Expired/missing candidate
+artifacts trigger one build dispatch; failed builds block publication. Candidate
+checks include commit/version, exact inventory and checksums. See
+[release automation](RELEASE.md#tagged-github-releases) for retry and permission rules.
 
 Local macOS ARM64 checks and GitHub's Linux x64 checks need not use the same host
 executables. The pinned public devkitPro image has both Linux ARM64 and x64
