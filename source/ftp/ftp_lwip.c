@@ -625,14 +625,41 @@ bool ftp_server_client_view(unsigned slot, FtpClientView *view) {
     return false;
   }
   const FtpSession *session = &clients[slot].ftp;
+  view->session_id = session->event_session;
   memcpy(view->peer, session->peer, sizeof(view->peer));
   view->authenticated = session->result.authenticated;
   view->transferring = session->result.transferring;
   view->uploading = session->uploading;
+  view->listing = session->transfer_kind == FTP_TRANSFER_LIST;
+  view->cancelling = session->state == FTP_CLEANUP;
+  view->finishing = session->uploading && session->upload_eof;
+  if (view->transferring) {
+    view->transfer_id = session->transfer_id;
+    view->download_total = session->download_total;
+  }
   view->bytes =
       session->uploading ? session->upload_received : session->transfer_acked;
   memcpy(view->path, session->path, sizeof(view->path));
   view->path[sizeof(view->path) - 1] = 0;
+  return true;
+}
+
+bool ftp_server_disconnect(unsigned slot, uint64_t session_id) {
+  if (!active || stopping || !config || slot >= config->sessions ||
+      !session_id) {
+    return false;
+  }
+  Client *client = &clients[slot];
+  if (!client->control || client->ftp.event_session != session_id) {
+    return false;
+  }
+  // A confirmation can outlive the client. Only touch the matching control
+  // socket and follow the normal loss path so accepted SD jobs drain safely.
+  detach(client->control);
+  tcp_abort(client->control);
+  client->control = NULL;
+  discard(client);
+  ftp_control_lost(&client->ftp);
   return true;
 }
 

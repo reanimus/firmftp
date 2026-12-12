@@ -200,7 +200,7 @@ def host_commands(cc, out):
     app_sources = list(dict.fromkeys([
         *security, *network, "source/firmftp_config.c", "source/nwm_keys.c",
         "source/event_log.c", "source/service_log.c", "source/sdio/sdio.c", "source/brightness.c", "source/settings.c",
-        "source/arm11/app_diagnostics.c", "source/arm11/app_lifecycle.c",
+        "source/arm11/runtime_stats.c", "source/arm11/app_diagnostics.c", "source/arm11/app_lifecycle.c", "source/arm11/display_power.c", "source/arm11/transfer_monitor.c",
         "source/arm11/app_network.c", "source/arm11/app_radio.c", "source/arm11/app_update.c", "source/update.c",
         *[str(p) for p in sorted(Path("source/radio").glob("*.c"))],
         *[str(p) for p in sorted(Path("source/security").glob("*.c"))],
@@ -210,7 +210,7 @@ def host_commands(cc, out):
         *common, "-std=c2x", "-O1", "-ffunction-sections", "-fdata-sections",
         "-D__ARM11__", "-DFIRMFTP_RADIO_TRACE=1", "-Wno-pointer-to-int-cast",
         "-Ilibraries/libn3ds/include", "-Ilibraries/libn3ds/libraries",
-        "-Ilibraries/libn3ds/source/arm9/fatfs", *app_sources,
+        "-Ilibraries/libn3ds/source/arm9/fatfs", "-DFIRMFTP_RUNTIME_STATS=1", *app_sources,
         "tests/host/test_app_lifecycle.c", section_gc,
         "-o", str(out / "test-app-lifecycle"),
     ])
@@ -218,10 +218,10 @@ def host_commands(cc, out):
 
     commands.append([*common,'source/event_log.c','tests/host/test_log_rotation.c','-o',str(out/'test-log-rotation')])
     commands.append([str(out/'test-log-rotation')])
-    commands.append([*common,'source/ftp/ftp.c','source/ftp/ftp_config.c','source/ftp/ftp_time.c',
+    commands.append([*common,'source/ftp/ftp.c','source/ftp/ftp_failure.c','source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                     'tests/host/test_ftp.c','-o',str(out/'test-ftp')])
     commands.append([str(out/'test-ftp')])
-    commands.append([*common,'source/ftp/ftp.c','source/ftp/ftp_config.c','source/ftp/ftp_time.c',
+    commands.append([*common,'source/ftp/ftp.c','source/ftp/ftp_failure.c','source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                     'tests/host/test_upload.c','-o',str(out/'test-upload')])
     commands.append([str(out/'test-upload')])
     commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
@@ -248,7 +248,7 @@ def host_commands(cc, out):
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
                     "source/settings.c","source/arm11/settings_native.c","source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-debug')])
     commands.append([str(out/'test-log-native-debug')])
-    commands.append([*common,'source/ftp/ftp.c' ,'source/ftp/ftp_config.c','source/ftp/ftp_time.c',
+    commands.append([*common,'source/ftp/ftp.c','source/ftp/ftp_failure.c' ,'source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                     'tests/host/ftp_posix.c','-o',str(out/'ftp-posix')])
     commands.append([*c2x_flags,"-D__ARM9__","-Iinclude","-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "tests/host/test_fs_handles.c","-o",str(out/'test-fs-handles')])

@@ -6,6 +6,7 @@
 #include <setjmp.h>
 #include <stdarg.h>
 #include "arm11/drivers/hid.h"
+#include "ipc_handler.h"
 #undef REG_HID_PAD
 static unsigned test_keys;
 #define REG_HID_PAD test_keys
@@ -51,6 +52,30 @@ static SettingsLogin keyboard_edit, submitted_login;
 static unsigned credential_updates, settings_submissions;
 static uint32_t settings_error;
 static unsigned brightness_applied;
+static uint32_t shell_events, ui_held, ui_down;
+static bool lid_closed, ui_pressed, dark;
+static unsigned cancelled_gestures;
+static TouchSample test_touch;
+
+u32 MCU_getIrqs(u32 mask) {
+  assert(mask == (MCU_IRQ_SHELL_CLOSE | MCU_IRQ_SHELL_OPEN));
+  uint32_t events = shell_events & mask;
+  shell_events &= ~mask;
+  return events;
+}
+bool MCU_readRegArray(McuReg reg, void *out, u32 bytes) {
+  assert(reg == MCU_REG_EX_HW_STAT && bytes == 1);
+  *(uint8_t *)out = lid_closed ? 0 : 2;
+  return true;
+}
+void GFX_powerOffBacklight(GfxBl mask) {
+  assert(mask == GFX_BL_BOTH && !dark);
+  dark = true;
+}
+void GFX_powerOnBacklight(GfxBl mask) {
+  assert(mask == GFX_BL_BOTH && dark);
+  dark = false;
+}
 static SettingsValues submitted_settings, edited_settings;
 static bool edited_settings_ready;
 static FtpConfig native_config;
@@ -60,6 +85,7 @@ static AppUiSystemStatus presented_system_status;
 static FtpIo test_storage;
 static unsigned unlocks, locks, opens, root_loads, saved_loads;
 static AppUiAction test_ui_action;
+static unsigned interruption_prompts;
 static unsigned logger_pauses, credential_loads;
 static uint32_t saved_load_error;
 static uint32_t test_clock;
@@ -198,6 +224,24 @@ void clock_native_timezone(const TimeZone *zone) {
 }
 void clock_native_configure(int offset) {
   (void)offset;
+}
+static unsigned applied_keep;
+bool log_native_prepare(size_t bytes, bool enabled) {
+  (void)bytes;
+  (void)enabled;
+  return true;
+}
+void log_native_cancel(void) {
+}
+void log_native_apply(size_t bytes, bool enabled, size_t limit, unsigned keep) {
+  (void)bytes;
+  (void)enabled;
+  (void)limit;
+  applied_keep = keep;
+}
+void clock_native_apply_timezone(const TimeZone *zone, int minutes) {
+  (void)zone;
+  (void)minutes;
 }
 void log_native_input(uint32_t held, uint32_t down) {
   (void)held;
@@ -727,10 +771,25 @@ static void diagnostic_snapshots(void) {
                 "download ACKed 500 B"));
 
   diagnostic_reset(LOG_ERROR, LOG_DEBUG);
+  runtime_allocated(123);
+  runtime_allocated(32);
+  runtime_freed(32);
+  runtime_render(7);
+  runtime_storage(IPC_CMD9_FREAD, 4);
+  runtime_storage(IPC_CMD9_FREAD, 8);
+  runtime_loop(UINT32_MAX - 2);
+  runtime_loop(4);
+  assert(!diagnostic_file.queued);
   log_diagnostics("exit", false);
   text = diagnostic_output();
   assert(!runtime_log.next);  // File DEBUG must not promote display ERROR.
   assert(strstr(text, "BEGIN detailed diagnostics: exit"));
+  assert(
+      strstr(text, "Guarded heap live=123 B peak=155 B largest_request=123 B"));
+  assert(strstr(text, "SD read samples=2 mean_us=6000 max_us=8000"));
+  assert(strstr(text, "LVGL render samples=1 mean_us=7000 max_us=7000"));
+  assert(strstr(text, "Main pump gap samples="));
+  assert(strstr(text, "Network current/peak/limit"));
   assert(strstr(text, "vendor=0271 device=0201 identity_valid=1"));
   assert(strstr(text, "ftp_writes_configured=1 unlocked=1"));
   assert(!strstr(text, "private-pmk-sentinel"));
@@ -880,6 +939,7 @@ static void ui_failure_messages(void) {
       {"FAIL SD MOUNT", "SD card unavailable", "Power off"},
       {"FAIL CONFIG READ", "Settings unavailable", "3ds/firmftp/firmftp.ini"},
       {"FAIL CONFIG", "Check settings", "firmftp.ini"},
+      {"FAIL TIMEZONE", "Time zone unavailable", "timezone"},
       {"FAIL EXPORT ROOT", "Folder unavailable", "SD card"},
       {"FAIL RECONNECT ROOT", "Folder unavailable", "SD card"},
       {"FAIL SYSTEM NETWORKS", "Wi-Fi settings unavailable", "System Settings"},
@@ -902,6 +962,12 @@ static void ui_failure_messages(void) {
     assert(strstr(ui_snapshot.details, cases[i].stage));
     assert(presented_system_status.wifi == APP_UI_WIFI_OFFLINE);
   }
+  platform_stage = "FAIL CONFIG";
+  config_issue = (ConfigIssue){.line = 17, .problem = "Unknown setting"};
+  ui_update();
+  assert(strstr(ui_snapshot.guidance, "line 17") &&
+         strstr(ui_snapshot.guidance, "Unknown setting"));
+  config_issue = (ConfigIssue){0};
   platform_stage = "FAIL AUTH INPUT";
   network.credentials.error = WIFI_CREDENTIAL_PASSPHRASE;
   network.settings.wifi.ssid_length = 0;
@@ -965,7 +1031,7 @@ static void settings_preview_and_save(void) {
                                            .scrollback_bytes = 196608},
                                 .brightness = {20, 117, true},
                                 .available = true};
-  saved_preferences = boot_preferences = ui_settings.values;
+  saved_preferences = ui_settings.values;
   native_config = (FtpConfig){.port = 2121,
                               .first = 50010,
                               .last = 50073,
@@ -1078,8 +1144,8 @@ static void service_settings_stay_staged(void) {
                                         .write_protect = 1,
                                         .max_sessions = 4,
                                         .scrollback_bytes = 196608};
-  saved_preferences = boot_preferences = ui_settings.values;
-  ui_settings.dirty = ui_settings.saving = ui_settings.restart_required = false;
+  saved_preferences = ui_settings.values;
+  ui_settings.dirty = ui_settings.saving = false;
   native_config.sessions = 4;
   native_config.port = 2121;
   native_config.first = 50010;
@@ -1116,6 +1182,7 @@ static void service_settings_stay_staged(void) {
   strcpy(edited_settings.mdns_hostname, "other-console");
   edited_settings.log_file_max_bytes = 8192;
   edited_settings.log_keep_files = 2;
+  strcpy(edited_settings.timezone, "America/Los_Angeles");
   edited_settings_ready = true;
   settings_controls(APP_UI_EDIT_SETTINGS);
   settings_controls(APP_UI_FILE_TOGGLE);
@@ -1126,26 +1193,25 @@ static void service_settings_stay_staged(void) {
   settings_error = RES_FR_DISK_ERR;
   settings_controls(APP_UI_NONE);
   assert(ui_settings.dirty && native_config.port == 2121);
+  assert(strcmp(native_config.timezone, "America/Los_Angeles"));
   settings_controls(APP_UI_SAVE_SETTINGS);
   settings_completion = true;
   settings_error = 0;
   settings_controls(APP_UI_NONE);
   assert(ui_settings.saving && ftp_settings_applying);
   settings_controls(APP_UI_NONE);
-  assert(!ui_settings.dirty && ui_settings.restart_required &&
-         !ui_settings.saving);
+  assert(!ui_settings.dirty && !ui_settings.saving);
   assert(native_config.port == 2222 &&
          !strcmp(native_config.mdns_hostname, "other-console"));
   assert(!native_config.unlocked && runtime_log.file == file_owner);
   assert(saved_preferences.log_keep_files == 2);
-  // A reconnect can apply endpoints; file rotation still waits for reboot.
+  // Both the FTP endpoint and log retention apply on Save.
   native_config.first = 51000;
   native_config.last = 51031;
   native_config.port = 2222;
   strcpy(native_config.mdns_hostname, "other-console");
-  assert(settings_need_restart(&saved_preferences));
-  boot_preferences = saved_preferences;
-  assert(!settings_need_restart(&saved_preferences));
+  assert(applied_keep == 2);
+  assert(!strcmp(native_config.timezone, "America/Los_Angeles"));
 }
 
 static void live_policy_save(void) {
@@ -1170,14 +1236,12 @@ static void live_policy_save(void) {
   settings_completion = true;
   settings_controls(APP_UI_NONE);
   assert(native_config.always_writable && native_config.unlocked);
-  assert(native_config.direct_uploads != old_direct &&
-         !ui_settings.restart_required);
+  assert(native_config.direct_uploads != old_direct);
   settings_controls(APP_UI_WRITE_PROTECT);
   settings_controls(APP_UI_SAVE_SETTINGS);
   settings_completion = true;
   settings_controls(APP_UI_NONE);
   assert(!native_config.always_writable && !native_config.unlocked);
-  assert(!ui_settings.restart_required);
 }
 
 static void service_restart_consent(void) {
@@ -1220,7 +1284,7 @@ static void service_restart_consent(void) {
   settings_controls(APP_UI_NONE);
   assert(!ftp_settings_applying && test_ftp.running &&
          server_starts == starts + 1);
-  assert(native_config.port == old_port + 1 && !ui_settings.restart_required);
+  assert(native_config.port == old_port + 1);
   // Failed new listener restores the old endpoint; saved settings remain
   // retryable.
   ui_settings.values.port++;
@@ -1300,6 +1364,25 @@ static void settings_poweroff(void) {
   assert(exit_requested && !shutdown_after_save);
   assert(settings_submissions == submitted);
 
+  // A transfer begins after Save and power off, before the SD reply.
+  reset_input();
+  test_ftp.running = true;
+  ui_settings.values.brightness = 0.5f;
+  ui_settings.dirty = true;
+  settings_controls(APP_UI_SAVE_AND_SHUTDOWN);
+  assert(ui_settings.saving && shutdown_after_save);
+  test_ftp.transferring = true;
+  settings_completion = true;
+  settings_controls(APP_UI_NONE);
+  assert(!exit_requested && !shutdown_after_save && !ui_settings.saving &&
+         interruption_prompts == 1);
+  test_ui_action = APP_UI_CANCEL_SHUTDOWN;
+  assert(!pump() && test_ftp.transferring && !exit_requested);
+  test_ui_action = APP_UI_SHUTDOWN;
+  assert(!pump() && interruption_prompts == 2 && test_ftp.transferring);
+  test_ui_action = APP_UI_CONFIRM_INTERRUPTION;
+  assert(pump() && exit_requested);
+
   // START is inert; only the UI can request poweroff during service.
   reset_input();
   test_keys = KEY_START;
@@ -1307,6 +1390,123 @@ static void settings_poweroff(void) {
   test_ui_action = APP_UI_SHUTDOWN;
   assert(pump() && exit_requested);
   reset_input();
+}
+
+static void monitor_transfers(void) {
+  TransferMonitor monitor = {0};
+  AppUiTransfer transfer;
+  FtpClientView client = {.transferring = true,
+                          .transfer_id = 1,
+                          .bytes = 100,
+                          .download_total = 5000,
+                          .path = "/private/file"};
+  transfer_monitor_client(&monitor, 0, &client, UINT32_MAX - 499, &transfer);
+  assert(!transfer.rate_valid && !strcmp(transfer.filename, "file"));
+  client.bytes += 1234;
+  transfer_monitor_client(&monitor, 0, &client, 500, &transfer);
+  assert(transfer.rate_valid && transfer.bytes_per_second == 1234);
+  transfer_monitor_client(&monitor, 1, &client, 500, &transfer);
+  assert(!transfer.rate_valid);
+  transfer_monitor_client(&monitor, 0, &client, 1500, &transfer);
+  assert(transfer.rate_valid && !transfer.bytes_per_second);
+  ++client.transfer_id;
+  client.bytes += 200;
+  transfer_monitor_client(&monitor, 0, &client, 2500, &transfer);
+  assert(!transfer.rate_valid);
+  FtpEvent event = {.type = FTP_EVENT_TRANSFER_DONE,
+                    .transfer = FTP_TRANSFER_LIST,
+                    .path = "/private/name"};
+  transfer_monitor_event(&monitor, &event);
+  assert(!monitor.recent_count);
+  event.transfer = FTP_TRANSFER_UPLOAD;
+  for (unsigned i = 0; i < APP_UI_RECENT_FILES + 1; ++i) {
+    event.bytes = i;
+    transfer_monitor_event(&monitor, &event);
+  }
+  assert(monitor.recent_count == APP_UI_RECENT_FILES &&
+         monitor.recent[0].bytes == APP_UI_RECENT_FILES &&
+         monitor.recent[APP_UI_RECENT_FILES - 1].bytes == 1 &&
+         !strcmp(monitor.recent[0].filename, "name"));
+  event.type = FTP_EVENT_TRANSFER_FAILED;
+  event.code = 226;
+  transfer_monitor_event(&monitor, &event);
+  assert(monitor.recent[0].cancelled && !monitor.recent[0].failed);
+  event.code = 450;
+  event.failure_result = FTP_FS_BUSY;
+  transfer_monitor_event(&monitor, &event);
+  assert(monitor.recent[0].failed && strstr(monitor.recent[0].reason, "busy"));
+}
+
+static void power_management(void) {
+  reset_input();
+  test_ftp.running = test_ftp.transferring = true;
+  display_power = (DisplayPower){0};
+  preferences_initialized = true;
+  ui_settings.brightness = (BrightnessLimits){16, 142, true};
+  ui_settings.values.brightness = 0.5f;
+  ui_settings.values.screen_timeout_seconds = 30;
+  elapsed_ticks = UINT32_MAX - 10000;
+  last_ticks = test_clock;
+  assert(!pump() && !dark);
+  uint32_t start = display_power.last_activity_ms;
+  elapsed_ticks = start + 14998u;
+  last_ticks = test_clock;
+  assert(!pump() && !display_power.dimmed);
+  assert(!pump() && display_power.dimmed && brightness_applied == 16);
+  elapsed_ticks = start + 29999u;
+  last_ticks = test_clock;
+  assert(!pump() && dark && cancelled_gestures == 1);
+  assert(!pump() && dark && test_ftp.running && test_ftp.transferring);
+  test_keys = KEY_A;
+  assert(!pump() && !dark && !ui_down && !ui_held && brightness_applied == 79);
+  assert(!pump() && !ui_held);
+  test_keys = 0;
+  assert(!pump());
+  test_keys = KEY_A;
+  assert(!pump() && ui_down == KEY_A);
+  test_keys = 0;
+  ui_settings.values.screen_timeout_seconds = 0;
+  elapsed_ticks += 900000;
+  assert(!pump() && !dark && !display_power.dimmed);
+  lid_closed = true;
+  shell_events =
+      MCU_IRQ_SHELL_CLOSE | MCU_IRQ_SHELL_OPEN | MCU_IRQ_BATT_CHARGE_START;
+  test_touch = (TouchSample){true, 240, 181};
+  assert(!pump() && dark && !ui_pressed &&
+         shell_events == MCU_IRQ_BATT_CHARGE_START);
+  lid_closed = false;
+  shell_events |= MCU_IRQ_SHELL_OPEN;
+  assert(!pump() && !dark && !ui_pressed);
+  assert(!pump() && !ui_pressed);
+  test_touch.pressed = false;
+  assert(!pump());
+  test_touch.pressed = true;
+  assert(!pump() && ui_pressed);
+  test_touch.pressed = false;
+  ui_settings.values.screen_timeout_seconds = 30;
+  elapsed_ticks += 30001;
+  assert(!pump() && dark);
+  test_touch.pressed = true;
+  assert(!pump() && !dark && !ui_pressed);
+  test_touch.pressed = false;
+  assert(!pump());
+  lid_closed = true;
+  shell_events = MCU_IRQ_SHELL_CLOSE;
+  assert(!pump() && dark);
+  lid_closed = false;
+  elapsed_ticks += 1000;
+  assert(!pump() && !dark);  // Missed open edge.
+  ui_settings.values.brightness = 0;
+  elapsed_ticks += 16000;
+  assert(!pump() && !display_power.dimmed);
+  test_keys = KEY_A;
+  assert(!pump() && ui_down == KEY_A);  // No invisible wake at 0%.
+  assert(!display_power_warning(&display_power, false, 0, false, true));
+  assert(!display_power_warning(&display_power, true, 10, false, false));
+  assert(display_power_warning(&display_power, true, 10, false, true));
+  assert(!display_power_warning(&display_power, true, 9, false, true));
+  assert(!display_power_warning(&display_power, true, 9, true, true));
+  assert(display_power_warning(&display_power, true, 9, false, true));
 }
 
 int main(void) {
@@ -1328,6 +1528,8 @@ int main(void) {
   service_settings_stay_staged();
   service_restart_consent();
   settings_poweroff();
+  monitor_transfers();
+  power_management();
   puts(
       "Native lifecycle: shutdown priority, reload ownership, evicted-history "
       "totals, saved credential handoff and diagnostic snapshots PASS");
@@ -1342,8 +1544,20 @@ uint32_t touch_calibration_load_native(const char *path, bool (*cancel)(void)) {
 bool touch_native_init(void) {
   return false;
 }
-void touch_native_poll(uint32_t ms) {
+TouchSample touch_native_poll(uint32_t ms) {
   (void)ms;
+  return test_touch;
+}
+void app_ui_touch(bool pressed, unsigned x, unsigned y) {
+  (void)x;
+  (void)y;
+  ui_pressed = pressed;
+}
+void app_ui_confirm_interruption(void) {
+  ++interruption_prompts;
+}
+void app_ui_screen_off(void) {
+  ++cancelled_gestures;
 }
 bool app_ui_init(AppUiFlush flush, uint32_t (*ms)(void)) {
   (void)flush;
@@ -1368,12 +1582,16 @@ void ui_status_native_sample(uint32_t now,
 void ui_status_native_prepare_space(void) {
 }
 void app_ui_poll(uint32_t held, uint32_t down, uint32_t ms) {
-  (void)held;
-  (void)down;
+  ui_held = held;
+  ui_down = down;
   (void)ms;
 }
 bool app_ui_logs_focused(void) {
   return true;
+}
+uint64_t app_ui_disconnect_target(unsigned *slot) {
+  *slot = 0;
+  return 0;
 }
 AppUiAction app_ui_action(void) {
   AppUiAction action = test_ui_action;
@@ -1425,6 +1643,13 @@ bool app_ui_take_login(SettingsLogin *login) {
   *login = keyboard_edit;
   settings_erase(&keyboard_edit, sizeof(keyboard_edit));
   return true;
+}
+void ftp_native_set_timezone(const SettingsValues *values,
+                             const TimeZone *zone) {
+  native_config.zone = zone;
+  native_config.timezone_offset_minutes = values->timezone_offset_minutes;
+  memcpy(
+      native_config.timezone, values->timezone, sizeof(native_config.timezone));
 }
 void ftp_native_set_policy(bool write_protect, bool direct_uploads) {
   if (!native_config.writes ||

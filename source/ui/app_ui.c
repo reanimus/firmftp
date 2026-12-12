@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#include "runtime_stats.h"
+#include "platform.h"
 #include "app_ui_internal.h"
 #include "ftp_memory.h"
 #include "release_version.h"
@@ -42,6 +44,9 @@ void ui_close_dialog(void) {
   if (ui.overlay) {
     lv_obj_delete(ui.overlay);
   }
+  ui_qr_release();
+  ui.password_offset = 0;
+  ui.qr_private = false;
   ui_zone_map_release();
   memset(ui.zone_map_controls, 0, sizeof(ui.zone_map_controls));
   ui.overlay = ui.dialog_body = ui.dialog_viewport = ui.zone_list = NULL;
@@ -146,13 +151,21 @@ static void open_dialog(UiDialog dialog) {
                 "Close",
                 8,
                 184,
-                (dialog == DIALOG_LOGIN || dialog == DIALOG_UPDATE) ? 134 : 288,
+                dialog == DIALOG_LOGIN                                   ? 64
+                : (dialog == DIALOG_PASSWORD || dialog == DIALOG_UPDATE) ? 134
+                                                                         : 288,
                 32,
                 CLOSE_DIALOG);
   ui.dialog_count = 1;
   if (dialog == DIALOG_LOGIN) {
     ui.dialog_buttons[1] =
-        ui_button(card, "Show password", 150, 184, 146, 32, APP_UI_REVEAL);
+        ui_button(card, "Show password", 78, 184, 132, 32, APP_UI_REVEAL);
+    ui.dialog_buttons[2] =
+        ui_button(card, "QR code", 216, 184, 80, 32, SHOW_QR);
+    ui.dialog_count = 3;
+  } else if (dialog == DIALOG_PASSWORD) {
+    ui.dialog_buttons[1] =
+        ui_button(card, "QR with login", 150, 184, 146, 32, SHOW_QR);
     ui.dialog_count = 2;
   }
   if (dialog == DIALOG_UPDATE) {
@@ -164,15 +177,7 @@ static void open_dialog(UiDialog dialog) {
     lv_obj_set_x(hint, 36);
     lv_obj_set_width(hint, 248);
     lv_obj_set_height(ui.dialog_viewport, 104);
-    ui.update_bar = lv_bar_create(card);
-    lv_obj_set_pos(ui.update_bar, 12, 153);
-    lv_obj_set_size(ui.update_bar, 280, 6);
-    lv_bar_set_range(ui.update_bar, 0, 100);
-    lv_obj_set_style_bg_opa(ui.update_bar, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(ui.update_bar, lv_color_hex(0xd5e5ee), 0);
-    lv_obj_set_style_bg_opa(ui.update_bar, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(
-        ui.update_bar, lv_color_hex(0x159bd1), LV_PART_INDICATOR);
+    ui.update_bar = ui_progress_bar(card, 12, 153, 280, 6);
     ui.dialog_buttons[1] =
         ui_button(card, "Check again", 150, 184, 146, 32, UPDATE_ACTION);
     ui.dialog_count = 2;
@@ -188,7 +193,8 @@ static void present_dialog(void) {
     ui_shutdown_present();
     return;
   }
-  if (ui.dialog == DIALOG_NONE || ui.dialog == DIALOG_PASSWORD ||
+  if (ui.dialog == DIALOG_NONE || ui.dialog == DIALOG_DISCONNECT ||
+      ui.dialog == DIALOG_QR || ui.dialog == DIALOG_PASSWORD ||
       ui.dialog == DIALOG_KEYBOARD || ui.dialog == DIALOG_ZONE) {
     return;
   }
@@ -221,6 +227,7 @@ static void present_dialog(void) {
              "Username: %s",
              ui.snapshot.username[0] ? ui.snapshot.username : "Not configured");
     ui_enabled(ui.dialog_buttons[1], ui.snapshot.ready);
+    ui_enabled(ui.dialog_buttons[2], ui.snapshot.ready);
     if (!ui.snapshot.ready) {
       ui.dialog_focus = 0;
     }
@@ -305,7 +312,8 @@ static void build_page(void) {
 void ui_clicked(lv_event_t *event) {
   lv_obj_t *target = lv_event_get_target_obj(event);
   if (lv_obj_has_state(target, LV_STATE_DISABLED) ||
-      ui.action == APP_UI_SHUTDOWN) {
+      ui.action == APP_UI_SHUTDOWN ||
+      ui.action == APP_UI_CONFIRM_INTERRUPTION) {
     return;
   }
   // A different action dismisses any uncommitted dropdown highlight.
@@ -336,6 +344,17 @@ void ui_clicked(lv_event_t *event) {
       return;
     }
   }
+  if (action == SHOW_QR) {
+    ui_qr_show();
+    return;
+  }
+  if (ui.dialog == DIALOG_DISCONNECT) {
+    ui_close_dialog();
+    if (action == APP_UI_DISCONNECT) {
+      ui.action = APP_UI_DISCONNECT;
+    }
+    return;
+  }
   if (ui.dialog == DIALOG_FTP_RESTART) {
     ui_close_dialog();
     if (action == APP_UI_CONFIRM_FTP_SAVE) {
@@ -359,6 +378,12 @@ void ui_clicked(lv_event_t *event) {
     ui.ftp_subpage = 2;
     ui.page_rebuild_pending = true;
     return;
+  } else if (action == SETTINGS_SCREEN_TIMEOUT) {
+    ui.settings_edit = ui.settings.values;
+    ui.settings_edit.screen_timeout_seconds =
+        settings_timeout_next(ui.settings.values.screen_timeout_seconds);
+    ui.settings_edit_ready = true;
+    ui.action = APP_UI_EDIT_SETTINGS;
   } else if (action == EDIT_TIMEZONE) {
     ui_zone_map_start();
   } else if (ui_zone_activate(action)) {
@@ -388,13 +413,15 @@ void ui_clicked(lv_event_t *event) {
 static void present_page(void) {
   char text[192];
   ui_set_text(ui.badge,
-              ui.logs             ? "Log controls"
-              : ui.snapshot.ready ? "Online"
-                                  : "Offline");
+              ui.snapshot.low_battery ? "Low battery"
+              : ui.logs               ? "Log controls"
+              : ui.snapshot.ready     ? "Online"
+                                      : "Offline");
   lv_obj_set_style_text_color(ui.badge,
-                              lv_color_hex(ui.logs             ? 0x087bb4
-                                           : ui.snapshot.ready ? 0x267353
-                                                               : 0x597383),
+                              lv_color_hex(ui.snapshot.low_battery ? 0xb3261e
+                                           : ui.logs               ? 0x087bb4
+                                           : ui.snapshot.ready     ? 0x267353
+                                                                   : 0x597383),
                               0);
   if (ui.page == PAGE_CONNECT) {
     ui_set_text(ui.caption,
@@ -507,11 +534,14 @@ void app_ui_present(const AppUiSnapshot *snapshot) {
   if (!ui.initialized || !snapshot) {
     return;
   }
+  if ((ui.dialog == DIALOG_PASSWORD || ui.dialog == DIALOG_QR) &&
+      (!snapshot->ready || snapshot->port != ui.snapshot.port ||
+       strcmp(snapshot->address, ui.snapshot.address) ||
+       strcmp(snapshot->username, ui.snapshot.username))) {
+    ui_close_dialog();
+  }
   if (snapshot != &ui.snapshot) {
     ui.snapshot = *snapshot;
-  }
-  if (!snapshot->ready && ui.dialog == DIALOG_PASSWORD) {
-    ui_close_dialog();
   }
   present_page();
   present_dialog();
@@ -628,7 +658,8 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
       ui_keyboard_poll(down, direction);
     } else if (ui.dialog == DIALOG_ZONE) {
       ui_zone_poll(down, direction);
-    } else if (ui.dialog == DIALOG_SHUTDOWN ||
+    } else if (ui.dialog == DIALOG_DISCONNECT || ui.dialog == DIALOG_QR ||
+               ui.dialog == DIALOG_SHUTDOWN ||
                ui.dialog == DIALOG_FTP_RESTART) {
       if (down & directions) {
         ui.dialog_focus = directional_focus(
@@ -655,10 +686,7 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
     } else if (ui_settings_controls_poll(down, direction)) {
       // An open choice list consumes navigation until A or B closes it.
     } else if (ui.page == PAGE_TRANSFERS) {
-      if (down & (KEY_UP | KEY_DOWN)) {
-        lv_obj_scroll_by_bounded(
-            ui.viewport, 0, (down & KEY_UP) ? 28 : -28, LV_ANIM_OFF);
-      }
+      ui_transfers_input(down);
     } else {
       if (down & directions) {
         lv_obj_t *focused = ui.buttons[ui.focus[ui.page]];
@@ -686,13 +714,19 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
       }
     }
   }
-  if (ui.dialog == DIALOG_PASSWORD &&
+  if ((ui.dialog == DIALOG_PASSWORD || ui.qr_private) &&
       (uint32_t)(milliseconds - ui.revealed) >= 30000) {
     ui_close_dialog();
   }
   if ((uint32_t)(milliseconds - ui.rendered) >= 33) {
     ui.rendered = milliseconds;
+#ifdef FIRMFTP_RUNTIME_STATS
+    uint32_t start = platform_ticks();
+#endif
     lv_timer_handler();
+#ifdef FIRMFTP_RUNTIME_STATS
+    runtime_render(platform_ticks() - start);
+#endif
   }
   // Input callbacks run inside LVGL's timer/event/layout stack. Constructing a
   // nested tabview there adds layout recursion to the native 8 KiB stack.
@@ -721,10 +755,24 @@ void app_ui_password(const char *password) {
            "Username: %s\n\nPassword: %.64s",
            ui.snapshot.username[0] ? ui.snapshot.username : "Not configured",
            password);
+  size_t length = strlen(password);
+  ui.password_offset = strlen(ui.secret) - (length > 64 ? 64 : length);
   ui.revealed = ui.now;
   lv_obj_set_style_text_font(ui.dialog_body, &lv_font_montserrat_16, 0);
   lv_label_set_text_static(ui.dialog_body, ui.secret);
 }
+void app_ui_screen_off(void) {
+  if (!ui.initialized) {
+    return;
+  }
+  // A lid closure during a tap must not turn into a click on release.
+  ui.touching = false;
+  lv_indev_reset(NULL, NULL);
+  if (ui.dialog == DIALOG_PASSWORD || ui.dialog == DIALOG_QR) {
+    ui_close_dialog();
+  }
+}
+
 void app_ui_touch(bool pressed, unsigned x, unsigned y) {
   ui.touching = pressed;
   // Native release/timeout samples have no coordinates. LVGL resolves some

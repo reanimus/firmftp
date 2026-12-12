@@ -850,11 +850,11 @@ static void scroll_boundaries(AppUiSnapshot *snapshot) {
   tap(50, 218);  // Connect.
   tap(80, 181);  // Username-only login details fit without scrolling.
   check_scroll_ends(false);
-  tap(80, 207);
+  tap(48, 207);
   app_ui_password("short-test-value");
   tick(0);
   check_scroll_ends(false);
-  tap(80, 207);
+  tap(48, 207);
   // Maximum configured credentials remain complete and scrollable. The label
   // borrows the private static buffer, which must be erased when closed.
   char saved_username[sizeof(snapshot->username)];
@@ -877,7 +877,7 @@ static void scroll_boundaries(AppUiSnapshot *snapshot) {
   assert(credentials);
   const char *private_text = lv_label_get_text(credentials);
   check_scroll_ends(true);
-  tap(80, 207);
+  tap(48, 207);
   for (size_t index = 0; index < strlen(expected); ++index) {
     assert(private_text[index] == 0);
   }
@@ -888,7 +888,8 @@ static void scroll_boundaries(AppUiSnapshot *snapshot) {
   snapshot->client_count = APP_UI_MAX_CLIENTS;
   for (unsigned index = 0; index < APP_UI_MAX_CLIENTS; ++index) {
     AppUiTransfer *transfer = &snapshot->clients[index];
-    *transfer = (AppUiTransfer){.authenticated = true,
+    *transfer = (AppUiTransfer){.session_id = index + 1,
+                                .authenticated = true,
                                 .transferring = true,
                                 .uploading = index % 2,
                                 .slot = index,
@@ -905,8 +906,16 @@ static void scroll_boundaries(AppUiSnapshot *snapshot) {
   lv_obj_t *list = find_scroll_viewport(lv_screen_active());
   lv_obj_t *first =
       lv_obj_get_parent(find_label(lv_screen_active(), "backup-0.zip"));
-  snapshot->clients[0].bytes++;
+  snapshot->clients[0].download_total = 48u * 1024u * 1024u;
+  snapshot->clients[0].rate_valid = true;
+  snapshot->clients[0].bytes_per_second = 512u * 1024u;
   app_ui_present(snapshot);
+  assert(has_label(lv_screen_active(), "50%  0:48 left"));
+  assert(has_label(lv_screen_active(), "24.0 MiB  512.0 KiB/s"));
+  snapshot->clients[0].bytes_per_second = 0;
+  app_ui_present(snapshot);
+  assert(has_label(lv_screen_active(), "50%") &&
+         !has_label(lv_screen_active(), "50%  0:48 left"));
   assert(lv_obj_get_parent(find_label(lv_screen_active(), "backup-0.zip")) ==
          first);
   assert(lv_obj_get_scroll_y(list) == 0);
@@ -939,6 +948,18 @@ static void scroll_boundaries(AppUiSnapshot *snapshot) {
   app_ui_present(snapshot);
   tick(128);
   check_scroll_ends(false);
+  snapshot->recent_count = 2;
+  snapshot->recent[0] =
+      (AppUiFileResult){.filename = "notes.txt",
+                        .failed = true,
+                        .reason = "File busy. Try again later"};
+  snapshot->recent[1] = (AppUiFileResult){
+      .filename = "holiday.jpg", .uploading = true, .bytes = 2048};
+  app_ui_present(snapshot);
+  assert(has_label(lv_screen_active(), "Failed: File busy. Try again later"));
+  assert(has_label(lv_screen_active(), "Received  2.0 KiB"));
+  snapshot->recent_count = 0;
+  app_ui_present(snapshot);
   tap(50, 218);
 }
 
@@ -1019,6 +1040,16 @@ static void shutdown_confirmation(AppUiSettings *settings) {
   assert(app_ui_action() == APP_UI_NONE);
   tap_button("Power off");
   assert(app_ui_action() == APP_UI_SHUTDOWN);
+  app_ui_confirm_interruption();
+  assert(has_label(lv_screen_active(), "Stop transfers?"));
+  tick(1);
+  assert(app_ui_action() == APP_UI_CANCEL_SHUTDOWN);
+  app_ui_confirm_interruption();
+  tick(2);
+  assert(app_ui_action() == APP_UI_CANCEL_SHUTDOWN);
+  app_ui_confirm_interruption();
+  tap_button("Stop transfers and power off");
+  assert(app_ui_action() == APP_UI_CONFIRM_INTERRUPTION);
   settings->dirty = true;
   strcpy(settings->status, "Unsaved changes.\nActive now; save to keep.");
   app_ui_settings_present(settings);
@@ -1353,7 +1384,7 @@ int main(int argc, char **argv) {
   offline_guidance_fits(&failed);
   tap(80, 181);
   assert(has_label(lv_screen_active(), "Username: Not configured"));
-  tap(80, 207);
+  tap(48, 207);
   strcpy(failed.status, "Wi-Fi firmware unavailable");
   strcpy(failed.guidance,
          "Open Server details for the error.\nSee the firmware setup guide.");
@@ -1425,7 +1456,24 @@ int main(int argc, char **argv) {
   assert(!app_ui_logs_focused());
   assert(app_ui_action() == APP_UI_NONE);
   status.writes_configured = true;
+  status.low_battery = true;
   app_ui_present(&status);
+  assert(has_label(lv_screen_active(), "Low battery"));
+  status.low_battery = false;
+  app_ui_present(&status);
+  app_ui_password("hidden-on-close");
+  tick(0);
+  const char *revealed_login = "Username: example\n\nPassword: hidden-on-close";
+  assert(has_label(lv_screen_active(), revealed_login));
+  app_ui_screen_off();
+  tick(0);
+  assert(!has_label(lv_screen_active(), revealed_login));
+  // Closing the lid in the middle of a tap must never unlock writes.
+  app_ui_touch(true, 240, 181);
+  tick(0);
+  app_ui_screen_off();
+  tick(0);
+  assert(app_ui_action() == APP_UI_NONE);
   tap(240, 181);
   assert(app_ui_action() == APP_UI_UNLOCK);
   status.writes_allowed = true;
@@ -1523,9 +1571,9 @@ int main(int argc, char **argv) {
   /* Background taps neither close a dialog nor activate the page beneath it. */
   tap(80, 181);
   tap(160, 100);
-  tap(240, 207);
+  tap_button("Show password");
   assert(app_ui_action() == APP_UI_REVEAL);
-  tap(80, 207);
+  tap(48, 207);
   assert(app_ui_action() == APP_UI_NONE);
   // B closes a dialog, while shoulders close it (and hide passwords) before
   // switching tabs. Either shoulder also returns log focus to the dashboard.
@@ -1555,9 +1603,9 @@ int main(int argc, char **argv) {
   app_ui_present(&status);
   tick(0);
   assert(memcmp(details, frame, sizeof(frame)) == 0);
-  tap(240, 207);
+  tap_button("Show password");
   assert(app_ui_action() == APP_UI_NONE);
-  tap(80, 207);
+  tap(48, 207);
   assert(memcmp(details, frame, sizeof(frame)) != 0);
   status.ready = true;
   app_ui_present(&status);
@@ -1571,6 +1619,41 @@ int main(int argc, char **argv) {
   status.ready = true;
   app_ui_present(&status);
   tick(0);
+  tap(80, 181);
+  tap_button("QR code");
+  assert(has_label(lv_screen_active(), "FTP address"));
+  assert(!has_label(lv_screen_active(), "QR with login"));
+  tick(2);
+  app_ui_password("p@ss:/% word");
+  tick(0);
+  clock_ms += 20000;
+  tap_button("QR with login");
+  assert(has_label(lv_screen_active(), "FTP login"));
+  clock_ms += 10000;
+  tick(0);
+  assert(!has_label(lv_screen_active(), "FTP login"));
+  status.client_count = 2;
+  status.clients[0] = (AppUiTransfer){.slot = 2, .session_id = 123};
+  status.clients[1] = (AppUiTransfer){.slot = 5, .session_id = 456};
+  app_ui_present(&status);
+  tap(120, 218);
+  tap(110, 80);
+  assert(has_label(lv_screen_active(), "Disconnect client?"));
+  tick(1);  // Cancel is the default.
+  assert(app_ui_action() == APP_UI_NONE);
+  tick(128);
+  tick(1);
+  tap_button("Disconnect");
+  unsigned slot;
+  assert(app_ui_action() == APP_UI_DISCONNECT);
+  assert(app_ui_disconnect_target(&slot) == 456 && slot == 5);
+  tick(1);
+  status.clients[1].session_id++;
+  app_ui_present(&status);
+  assert(!has_label(lv_screen_active(), "Disconnect client?"));
+  tap(50, 218);
+  status.client_count = 0;
+  app_ui_present(&status);
   scroll_boundaries(&status);
   memcpy(before, frame, sizeof(frame));
   for (unsigned row = 0; row < APP_UI_LOG_ROWS; ++row) {
@@ -1586,6 +1669,7 @@ int main(int argc, char **argv) {
   assert(!memcmp(before, frame, sizeof(frame)));
   AppUiSettings settings = {
       .values = {.brightness = 0.4f,
+                 .screen_timeout_seconds = 300,
                  .passive_first = 50010,
                  .passive_last = 50073,
                  .display_level = 2,
@@ -1605,6 +1689,23 @@ int main(int argc, char **argv) {
   tap(270, 218);
   assert(has_label(lv_screen_active(), "Brightness 40%"));
   assert(has_label(lv_screen_active(), "UTC+00:00 (fixed offset)"));
+  tap_button("Screen off: 5 min");
+  SettingsValues timeout_edit;
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&timeout_edit) &&
+         timeout_edit.screen_timeout_seconds == 600);
+  settings.values = timeout_edit;
+  app_ui_settings_present(&settings);
+  assert(has_label(lv_screen_active(), "Screen off: 10 min"));
+  tick(1);
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&timeout_edit) &&
+         timeout_edit.screen_timeout_seconds == 0);
+  settings.values = timeout_edit;
+  app_ui_settings_present(&settings);
+  assert(has_label(lv_screen_active(), "Screen off: Never"));
+  settings.values.screen_timeout_seconds = 300;
+  app_ui_settings_present(&settings);
   const int32_t offsets[] = {-480, 345, -840, 840};
   const char *offset_names[] = {"UTC-08:00 (fixed offset)",
                                 "UTC+05:45 (fixed offset)",
@@ -1844,7 +1945,7 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(argv[3], "settings")) {
       strcpy(settings.values.timezone, "America/Los_Angeles");
-      strcpy(settings.status, "Unsaved changes.\nSave, then restart.");
+      strcpy(settings.status, "Unsaved changes.\nSave to apply.");
       app_ui_settings_present(&settings);
       tap(270, 218);
       tap_button("General");
@@ -1896,7 +1997,26 @@ int main(int argc, char **argv) {
       app_ui_present(&status);
       tap_button("Check for updates");
     }
-    if (!strcmp(argv[3], "transfers")) {
+    if (!strcmp(argv[3], "interrupt")) {
+      tap(195, 218);
+      app_ui_confirm_interruption();
+    }
+    if (!strcmp(argv[3], "recent")) {
+      status.client_count = 0;
+      status.recent_count = 3;
+      status.recent[0] =
+          (AppUiFileResult){.filename = "holiday-photo.jpg",
+                            .uploading = true,
+                            .failed = true,
+                            .reason = "Write failed. Check free space"};
+      status.recent[1] =
+          (AppUiFileResult){.filename = "backup.zip", .bytes = 48u << 20};
+      status.recent[2] =
+          (AppUiFileResult){.filename = "notes.txt", .cancelled = true};
+      app_ui_present(&status);
+      tap(120, 218);
+    }
+    if (!strcmp(argv[3], "transfers") || !strcmp(argv[3], "disconnect")) {
       status.client_count = 3;
       status.clients[0] = (AppUiTransfer){.authenticated = true, .slot = 0};
       strcpy(status.clients[0].peer, "192.0.2.21");
@@ -1904,6 +2024,9 @@ int main(int argc, char **argv) {
                                           .transferring = true,
                                           .bytes = 24u * 1024u * 1024u,
                                           .slot = 1};
+      status.clients[1].download_total = 48u << 20;
+      status.clients[1].rate_valid = true;
+      status.clients[1].bytes_per_second = 512u << 10;
       strcpy(status.clients[1].peer, "192.0.2.20");
       strcpy(status.clients[1].filename, "example-backup.zip");
       status.clients[2] = (AppUiTransfer){.authenticated = true,
@@ -1911,10 +2034,33 @@ int main(int argc, char **argv) {
                                           .uploading = true,
                                           .bytes = 127u * 1024u,
                                           .slot = 2};
+      status.clients[2].rate_valid = true;
+      status.clients[2].bytes_per_second = 192u << 10;
       strcpy(status.clients[2].peer, "192.0.2.20");
       strcpy(status.clients[2].filename, "holiday-photo.jpg");
+      for (unsigned i = 0; i < 3; ++i) {
+        status.clients[i].session_id = i + 1;
+      }
       app_ui_present(&status);
       tap(120, 218);
+    }
+    if (!strcmp(argv[3], "disconnect")) {
+      tap(110, 80);
+    }
+    if (!strcmp(argv[3], "qr-escaped")) {
+      strcpy(status.username, "test@user");
+      app_ui_present(&status);
+      app_ui_password("p%:/?# a");
+      tap_button("QR with login");
+    }
+    if (!strcmp(argv[3], "qr") || !strcmp(argv[3], "qr-login")) {
+      tap(80, 181);
+      if (!strcmp(argv[3], "qr-login")) {
+        app_ui_password("example-password");
+        tap_button("QR with login");
+      } else {
+        tap_button("QR code");
+      }
     }
     if (!strcmp(argv[3], "login") || !strcmp(argv[3], "password")) {
       tap(80, 181);

@@ -91,7 +91,7 @@ int main(void) {
   assert(again_size == size && !memcmp(output, again, size));
   SettingsValues same_zone = values;
   same_zone.timezone_offset_minutes = 0;
-  assert(!settings_restart_required(&values, &same_zone));
+  assert(!settings_apply_on_save(&values, &same_zone));
   values.timezone[0] = 0;
   assert(settings_rewrite((const uint8_t *)old_offset,
                           strlen(old_offset),
@@ -189,14 +189,14 @@ int main(void) {
   login.fields = 0;
   assert(settings_login_valid(&login));
   const SettingsValues defaults = values;
-  assert(!settings_restart_required(&values, &defaults));
+  assert(!settings_apply_on_save(&values, &defaults));
   values.file_level = 2;
-  assert(!settings_restart_required(&values, &defaults));
+  assert(!settings_apply_on_save(&values, &defaults));
   values.write_protect = !defaults.write_protect;
   values.direct_uploads = !defaults.direct_uploads;
-  assert(!settings_restart_required(&values, &defaults));
+  assert(!settings_apply_on_save(&values, &defaults));
   values.port = 2222;
-  assert(!settings_restart_required(&values, &defaults));
+  assert(!settings_apply_on_save(&values, &defaults));
   assert(settings_ftp_restart_required(&values, &defaults));
   const uint32_t bad_ports[] = {0, 65536, UINT32_MAX};
   for (unsigned i = 0; i < 3; ++i) {

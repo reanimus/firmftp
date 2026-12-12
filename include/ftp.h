@@ -247,6 +247,8 @@ typedef struct {
   uint64_t bytes;
   int code;
   uint8_t peer[4];
+  FtpOp failure_op;
+  int failure_result;
   FtpSocketEvent socket;
   FtpState state;
   uint16_t port;
@@ -254,6 +256,8 @@ typedef struct {
 } FtpEvent;
 
 #define FTP_EVENT_CAPACITY 64u
+// Fixed, single-line descriptions safe for protocol replies and the UI.
+const char *ftp_failure_reason(int reply, FtpOp operation, int result);
 bool ftp_event_pop(FtpEvent *event_record);
 uint64_t ftp_event_dropped(void);
 void ftp_event_busy(void);
@@ -308,7 +312,8 @@ typedef struct {
   uint32_t passive_at;
   uint32_t progress;
   uint32_t job_at;
-  uint32_t transfer_at;
+  uint64_t transfer_id;
+  uint32_t download_total;  // Binary data after REST, fixed at RETR stat.
   uint32_t remaining;
   uint64_t transfer_queued;
   uint64_t transfer_acked;
@@ -435,9 +440,12 @@ bool ftp_native_storage_safe(void);
 typedef struct {
   uint8_t peer[4];
   bool authenticated, transferring, uploading;
-  uint64_t bytes;
+  bool listing, finishing, cancelling;
+  uint64_t session_id, transfer_id, bytes;
+  uint32_t download_total;
   char path[FTP_PATH];
 } FtpClientView;
+bool ftp_server_disconnect(unsigned slot, uint64_t session_id);
 bool ftp_server_client_view(unsigned slot, FtpClientView *view);
 
 // Application context, after a successful local settings publication. Updates
@@ -447,6 +455,8 @@ bool ftp_native_set_login(const SettingsLogin *login);
 // Apply saved local policy in application context. Enabling protection relocks
 // new operations; unchanged protection preserves a per-boot unlock. Accepted
 // jobs retain authorization and upload mode until their owners drain.
+void ftp_native_set_timezone(const SettingsValues *values,
+                             const TimeZone *zone);
 void ftp_native_set_policy(bool write_protect, bool direct_uploads);
 // Invalidate partial USER/PASS exchanges after updating the shared credentials.
 // Already authenticated sessions and accepted transfers remain authorized.

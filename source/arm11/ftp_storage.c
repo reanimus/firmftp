@@ -542,6 +542,12 @@ bool ftp_native_set_login(const SettingsLogin *login) {
   return true;
 }
 
+void ftp_native_set_timezone(const SettingsValues *values,
+                             const TimeZone *zone) {
+  config.zone = zone;
+  config.timezone_offset_minutes = values->timezone_offset_minutes;
+  memcpy(config.timezone, values->timezone, sizeof(config.timezone));
+}
 void ftp_native_set_policy(bool write_protect, bool direct_uploads) {
   bool always_writable = !write_protect;
   if (!config.writes || config.always_writable != always_writable) {

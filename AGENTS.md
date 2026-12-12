@@ -67,8 +67,9 @@ These are existing behavior to preserve, not restrictions against requested exte
   changes apply live, with accepted uploads retaining their starting mode.
   Enabling protection relocks; unrelated saves preserve the local unlock.
   Endpoint/session/mDNS changes restart only FTP after confirmation where needed,
-  draining accepted storage and warning about affected clients. File logging/
-  rotation and timezone changes require restart. Network credentials are not GUI
+  draining accepted storage and warning about affected clients. Timezone, scrollback and SD logging changes apply
+  on Save. Drain queued file output before closing and switch rotation limits
+  only between rotation chains. Network credentials are not GUI
   settings. See [configuration](docs/CONFIGURATION.md) for validation and aliases.
 - **Time:** raw RTC is UTC. Server → Sync time is a manual NIST NTP request.
   Embedded, checksum-pinned IANA TZif supplies local display/FAT time and DST;
@@ -118,6 +119,8 @@ shared styling over parallel hand-rolled controls.
   START shutdown or L+R diagnostic shortcut. There is no separate Stop server.
 - Server → Power off confirms unsaved edits, then drains work and shuts down.
   Login details initially shows the username, with explicit password reveal.
+  The address QR omits credentials. The private QR needs a separate action
+  after reveal and shares its expiry. Confirm disconnect by session ID and slot.
   Password editors start blank and masked; never prefill or log the current secret.
 - The QWERTY editor uses `lv_keyboard`/buttonmatrix maps plus `lv_textarea`;
   numbers/symbols have a separate page and numeric settings have their own maps.

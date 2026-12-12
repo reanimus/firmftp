@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#include "runtime_stats.h"
 #include "types.h"
 #include "arm.h"
 #include "platform.h"
@@ -20,6 +21,9 @@ void platform_runtime_init(void) {
     // metadata of the graphics-only VRAM allocator.
     fake_heap_start = __newlib_heap_start;
     fake_heap_end = __newlib_heap_end;
+#ifdef FIRMFTP_RUNTIME_STATS
+    runtime_stack_init();
+#endif
     __libc_init_array();
     __dsb();
     runtime_ready = true;

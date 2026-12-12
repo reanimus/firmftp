@@ -28,7 +28,7 @@ ASSETS		:=
 ifneq ($(strip $(NO_DEBUG)),)
 	DEFINES += -DNDEBUG -DFIRMFTP_RADIO_TRACE=0
 else
-	DEFINES += -DFIRMFTP_RADIO_TRACE=1 -DFIRMFTP_HEAP_GUARDS=1
+	DEFINES += -DFIRMFTP_RADIO_TRACE=1 -DFIRMFTP_HEAP_GUARDS=1 -DFIRMFTP_RUNTIME_STATS=1
 endif
 
 #---------------------------------------------------------------------------------
@@ -51,7 +51,7 @@ ifeq ($(strip $(NO_DEBUG)),)
 	CFLAGS	:=	$(subst -flto,,$(CFLAGS)) -fstack-protector-strong -fno-inline -fstack-usage
 	CXXFLAGS	:=	$(subst -flto,,$(CXXFLAGS)) -fstack-protector-strong -fno-inline -fstack-usage
 	ASFLAGS	:=	$(subst -flto,,$(ASFLAGS))
-	LDFLAGS	:=	$(subst -flto,,$(LDFLAGS)) -fstack-protector-strong -fno-inline -Wl,-wrap=malloc,-wrap=calloc,-wrap=aligned_alloc,-wrap=realloc,-wrap=free
+	LDFLAGS	:=	$(subst -flto,,$(LDFLAGS)) -fstack-protector-strong -fno-inline -Wl,-wrap=malloc,-wrap=calloc,-wrap=aligned_alloc,-wrap=realloc,-wrap=free,-wrap=PXI_beginCmd,-wrap=PXI_pollCmd
 endif
 
 LIBS	:=	-lstdc++ -lm

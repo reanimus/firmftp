@@ -7,7 +7,7 @@ work. See [support and limits](RELEASE.md) for scoped hardware coverage and
 
 ## Performance and responsiveness
 
-- Measure live stack usage, heap fragmentation and UI latency during concurrent
+- Use [debug diagnostic snapshots](LOGGING.md#runtime-measurements) to compare stack usage, heap fragmentation indicators and UI latency during concurrent
   transfers, map zooming and HTTPS work. Static memory budgets do not establish
   runtime headroom; optimize demonstrated bottlenecks rather than moving code
   or expanding buffers speculatively.

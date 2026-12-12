@@ -19,6 +19,7 @@ SECTIONS
     .fcram_text 0x27C00000 : ALIGN(4096) {
         __fcram_text_start__ = .;
         /* Application-only helpers run after MMU/heap initialization. */
+        *runtime_stats.o(.text .text.*)
         *app_diagnostics.o(.text .text.*)
         *event_log.o(.text .text.*)
         *service_log.o(.text .text.*)

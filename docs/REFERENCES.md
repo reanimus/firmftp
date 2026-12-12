@@ -169,6 +169,10 @@ Detailed pinned links and uncertainties are in [SYSTEM-NETWORKS](SYSTEM-NETWORKS
   `include/arm11/drivers/hw_cal.h` and `source/arm11/drivers/hw_cal.c`:
   HWCAL/BacklightPwmCal layout, aging flag and reverse CRC16 (seed 0x55AA).
   `source/arm11/drivers/lcd.c` provides the reused luminance-to-PWM conversion.
+  The same pin's `hid.c` maps inverted external hardware status bit 1 to shell
+  closed. `mcu.c` and `mcu_regmap.h` define shared interrupt handling and the
+  lid event masks. `gfx.c` and `lcd.c` provide the backlight power sequence
+  and single-panel handling on Original 2DS.
 - [3dbrew Flash Filesystem](https://www.3dbrew.org/wiki/Flash_Filesystem):
   fixed CTRNAND `ro/sys/HWCAL0.dat` and `HWCAL1.dat` locations.
 - [open_agb_firm configuration reference](https://github.com/profi200/open_agb_firm/blob/401c3dff900f658d3edf77ababcfaf5dca54a0a8/README.md):
@@ -202,3 +206,6 @@ as an interaction reference (word matching, location selection); no GTK or
 GWeather dependency is imported. Map geometry provenance and transformation are
 recorded in [assets/README.md](../assets/README.md). Coordinates come from the
 pinned IANA `zone.tab`; they are representative points, not zone polygons.
+
+The login QR image uses Project Nayuki's QR Code generator from the pinned
+LVGL tree. Its [MIT notice](../licenses/lvgl-qrcode.txt) ships with the project.

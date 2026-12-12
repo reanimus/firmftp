@@ -44,6 +44,18 @@ static bool append(char *buffer,
 }
 
 bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
+  ConfigIssue ignored;
+  return firmftp_config_diagnose(data, data_size, out, &ignored);
+}
+
+bool firmftp_config_diagnose(const uint8_t *data,
+                             size_t data_size,
+                             FirmftpConfig *out,
+                             ConfigIssue *issue) {
+  if (!issue) {
+    return false;
+  }
+  *issue = (ConfigIssue){.problem = "Empty or oversized file"};
   if (!out) {
     return false;
   }
@@ -56,6 +68,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   FirmftpConfig parsed = {.nand_keys_path = NWM_KEYS_DEFAULT,
                           .log_level = LOG_INFO,
                           .brightness = 0.4f,
+                          .screen_timeout_seconds = SCREEN_TIMEOUT_DEFAULT,
                           .log_scrollback_bytes = LOG_SCROLLBACK_DEFAULT,
                           .log_file_max_bytes = LOG_FILE_DEFAULT_BYTES,
                           .log_keep_files = LOG_FILE_DEFAULT_COUNT};
@@ -75,6 +88,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   bool wep_shared = false, wep_options_valid = true;
   bool ip_valid = true;
   bool valid = false;
+  bool timeout_seen = false;
   bool backlight_seen = false, brightness_seen = false;
   bool level_seen = false;
   bool display_level_seen = false;
@@ -90,7 +104,9 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   char hostname[64] = "firmftp";
   bool ip_mode_seen = false;
   unsigned ip_fields_seen = 0;
+  issue->problem = "Invalid or duplicate setting";
   for (size_t position = 0; position < data_size;) {
+    ++issue->line;
     size_t end = position;
     while (end < data_size && data[end] != '\n') {
       ++end;
@@ -102,6 +118,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
     const char *line = (const char *)data + position;
     position = end < data_size ? end + 1 : end;
     if (line_length > 127) {
+      issue->problem = "Line exceeds 127 bytes";
       goto done;
     }
     for (size_t i = 0; i < line_length; ++i) {
@@ -114,6 +131,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
     }
     const char *separator = memchr(line, '=', line_length);
     if (!separator) {
+      issue->problem = "Expected name=value";
       goto done;
     }
     size_t key_length = (size_t)(separator - line),
@@ -321,6 +339,17 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
       } else {
         parsed.log_keep_files = (unsigned)value;
       }
+    } else if (IS("screen_timeout_seconds")) {
+      char seconds[4] = {0};
+      if (timeout_seen || !value_length || value_length >= sizeof(seconds)) {
+        goto done;
+      }
+      memcpy(seconds, value_bytes, value_length);
+      if (!settings_number(seconds, 0, 600, &parsed.screen_timeout_seconds) ||
+          !settings_timeout_valid(parsed.screen_timeout_seconds)) {
+        goto done;
+      }
+      timeout_seen = true;
     } else if (IS("brightness")) {
       if (brightness_seen ||
           !settings_brightness_parse(
@@ -387,10 +416,14 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
         goto done;
       }
     } else {
+      issue->problem = "Unknown setting";
       goto done;
     }
 #undef IS
   }
+  // Downstream parsers check several related options together.
+  issue->line = 0;
+  issue->problem = "Too many settings";
   static const char default_profile[] = "firmware_profile=ar6014-nwm-11264";
   if (!profile_seen && !append(wifi_text,
                                sizeof(wifi_text),
@@ -408,9 +441,16 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
     parsed.legacy_backlight = 0;
   }
   int fat_offset = parsed.ftp.timezone_offset_minutes;
-  if (!schema_seen ||
-      wifi_parse_optional_config(wifi_text, strlen(wifi_text), &parsed.wifi) ||
-      !ftp_config((const uint8_t *)ftp_text, strlen(ftp_text), &parsed.ftp)) {
+  if (!schema_seen) {
+    issue->problem = "Missing schema=firmftp-v1";
+    goto done;
+  }
+  if (wifi_parse_optional_config(wifi_text, strlen(wifi_text), &parsed.wifi)) {
+    issue->problem = "Check SSID and firmware profile";
+    goto done;
+  }
+  if (!ftp_config((const uint8_t *)ftp_text, strlen(ftp_text), &parsed.ftp)) {
+    issue->problem = "Check FTP login, ports and options";
     goto done;
   }
   if (parsed.wifi.ssid_length) {
@@ -418,10 +458,15 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
         (security == WIFI_SECURITY_WEP
              ? !wep_key_seen
              : (wep_key_seen || wep_index_seen || wep_auth_seen)) ||
-        !key_seen || !key_valid || !ip_valid ||
+        !key_seen || !key_valid) {
+      issue->problem = "Check Wi-Fi security and key";
+      goto done;
+    }
+    if (!ip_valid ||
         (parsed.ip.manual ? (ip_fields_seen & 3u) != 3u
                           : ip_fields_seen != 0) ||
         !net_ip_config_valid(&parsed.ip)) {
+      issue->problem = "Check IP settings for this SSID";
       goto done;
     }
     parsed.wifi.security = security;
@@ -447,6 +492,7 @@ bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out) {
   parsed.wifi.allow_log_write = parsed.log_file;
   parsed.wifi.plaintext_credentials = !parsed.raw_pmk;
   *out = parsed;
+  *issue = (ConfigIssue){0};
   valid = true;
 done:
   wipe(&parsed, sizeof(parsed));

@@ -85,6 +85,7 @@ void ui_settings_build(void) {
                                    LV_PART_KNOB | LV_STATE_FOCUSED);
     ui.buttons[ui.button_count++] = ui.brightness_slider;
     ui_setting_button("Timezone", 8, 86, EDIT_TIMEZONE);
+    ui_setting_button("", 164, 86, SETTINGS_SCREEN_TIMEOUT);
     ui.body =
         ui_label(ui.content, 12, 118, 296, &lv_font_montserrat_12, "", false);
     lv_label_set_long_mode(ui.body, LV_LABEL_LONG_DOT);
@@ -172,7 +173,20 @@ void ui_settings_refresh(void) {
     lv_slider_set_value(ui.brightness_slider, percent, LV_ANIM_OFF);
     ui_enabled(ui.brightness_slider,
                ui.settings.available && !ui.settings.saving);
-    // Show the staged choice. Until Save/restart, the active clock can still
+    uint32_t seconds = ui.settings.values.screen_timeout_seconds;
+    if (seconds >= 60) {
+      snprintf(text,
+               sizeof(text),
+               "Screen off: %lu min",
+               (unsigned long)(seconds / 60));
+    } else {
+      snprintf(text,
+               sizeof(text),
+               "%s",
+               seconds ? "Screen off: 30 sec" : "Screen off: Never");
+    }
+    ui_setting_text(ui.buttons[6], text);
+    // Show the staged choice. Until Save, the active clock can still
     // use its previous zone; the shared settings status explains that delay.
     if (!ui.settings.available) {
       ui_set_text(ui.body, "Timezone unavailable");

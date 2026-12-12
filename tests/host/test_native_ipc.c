@@ -227,8 +227,12 @@ static void test_clock_registration(void) {
   clock_native_timezone(&zone);
   clock_native_configure(0);
   assert(fat_clock[0] == ftp_zone_utc_fat(seconds, 0, &zone));
-  clock_native_timezone(NULL);
   unsigned before = rtc_reads;
+  clock_native_apply_timezone(NULL, 330);
+  assert(fat_clock[0] == ftp_utc_fat(seconds, 330));
+  clock_native_apply_timezone(&zone, 0);
+  assert(fat_clock[0] == ftp_zone_utc_fat(seconds, 0, &zone));
+  clock_native_apply_timezone(NULL, 0);
   clock_native_poll(999);
   assert(rtc_reads == before);
   rtc_valid = false;

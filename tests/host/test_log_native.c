@@ -3,10 +3,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-static void *test_history_malloc(size_t size);
-#define malloc test_history_malloc
 #include "../../source/arm11/log_native.c"
-#undef malloc
 #include "ftp.h"
 #include "update_native.h"
 
@@ -49,16 +46,6 @@ static void graphical_display(const LogDisplayStatus *status,
   graphical_history = history;
   graphical_status = *status;
 }
-static char allocated_history[LOG_SCROLLBACK_MIN];
-static LogFile allocated_file;
-static void *test_history_malloc(size_t n) {
-  if (n == sizeof(allocated_file)) {
-    return &allocated_file;
-  }
-  assert(n == sizeof(allocated_history));
-  return allocated_history;
-}
-
 uint32_t platform_ticks(void) {
   return clock_ms;
 }
@@ -563,6 +550,27 @@ int main(void) {
   log_native_flush(true);
   assert(file->finished && !file->failed && !pending &&
          checks > LOG_FILE_MAX_COUNT);
+  // Re-enable without replaying the display history or dropping the old
+  // ring on a failed save. Switch retention during a pending probe.
+  assert(log_native_prepare(LOG_SCROLLBACK_DEFAULT, false));
+  log_native_cancel();
+  assert(runtime_log.capacity == LOG_SCROLLBACK_MIN);
+  assert(log_native_prepare(LOG_SCROLLBACK_DEFAULT, true));
+  log_native_apply(LOG_SCROLLBACK_DEFAULT, true, rotation_bytes, 8);
+  assert(runtime_log.capacity == LOG_SCROLLBACK_DEFAULT && !file->queued);
+  log_native_resume();
+  log_native_poll();
+  assert(file->pending);
+  log_native_apply(LOG_SCROLLBACK_DEFAULT, true, rotation_bytes, 2);
+  event_log(&runtime_log, LOG_INFO, "test", "after retention change");
+  log_native_apply(LOG_SCROLLBACK_DEFAULT, false, rotation_bytes, 2);
+  assert(!log_native_prepare(LOG_SCROLLBACK_DEFAULT, true));
+  for (unsigned i = 0; i < 500 && !file->finished; ++i) {
+    ++clock_ms;
+    log_native_poll();
+  }
+  assert(file->finished && !file->failed && file->keep_files == 2);
+  assert(file->cursor == file->queued && file->synced_cursor == file->queued);
   // A foreign file is checked and closed, never scheduled for deletion.
   files[31] = true;
   corrupt_probe = true;

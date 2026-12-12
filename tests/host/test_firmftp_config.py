@@ -42,6 +42,21 @@ class UnifiedConfig(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         cfg.parse(data)
 
+    def test_screen_timeout(self):
+        template = cfg.DEFAULTS.encode()
+        key = b'screen_timeout_seconds='
+        base = template.replace(key + b'300\n', b'')
+        self.assertTrue(self.target(base))
+        for value in (b'0', b'30', b'60', b'120', b'300', b'600'):
+            data = base + key + value + b'\n'
+            self.assertTrue(self.target(data))
+            self.assertEqual(cfg.parse(data)[key[:-1]], value)
+        for value in (b'', b'-1', b'15', b'31', b'0010', b'601', b'0.0', b'0\n' + key + b'30'):
+            data = base + key + value + b'\n'
+            self.assertFalse(self.target(data))
+            with self.assertRaises(ValueError):
+                cfg.parse(data)
+
     def test_backlight(self):
         base=cfg.DEFAULTS.encode().replace(b'username=\n',b'username=user\n').replace(b'password=\n',b'password=test\n').replace(b'backlight=64\n',b'')
         self.assertTrue(self.target(base))

@@ -21,6 +21,7 @@ typedef struct {
   LogLevel log_level;
   LogLevel log_display_level;
   LogLevel log_file_level;
+  uint32_t screen_timeout_seconds;
   float brightness;  // Normalized 0..1 across the calibrated model range.
   uint8_t legacy_backlight;  // Nonzero only for an old nits setting without
                              // brightness.
@@ -40,6 +41,17 @@ typedef struct {
  * output secrets and must clear them when no longer needed.
  */
 bool firmftp_config(const uint8_t *data, size_t data_size, FirmftpConfig *out);
+
+// Only a one-based physical line number or a fixed group description is
+// returned. Never retain or echo untrusted key names or private values.
+typedef struct {
+  unsigned line;
+  const char *problem;
+} ConfigIssue;
+bool firmftp_config_diagnose(const uint8_t *data,
+                             size_t data_size,
+                             FirmftpConfig *out,
+                             ConfigIssue *issue);
 
 /** Wipe passphrase, PMK and WEP key fields after transferring them to the auth
  * owner. */

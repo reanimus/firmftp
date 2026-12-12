@@ -116,6 +116,6 @@ int main(void) {
             subprocess.run([os.environ.get('HOST_CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror',
                             '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-I' + str(ROOT / 'include'),
                             '-I' + str(ROOT / 'libraries/tf-psa-crypto/include'), '-I' + str(ROOT / 'libraries/tf-psa-crypto/drivers/builtin/include'), '-DTF_PSA_CRYPTO_CONFIG_FILE="wifi_crypto_config.h"', str(c),
-                            str(ROOT / 'source/service_log.c'), str(ROOT / 'source/ftp/ftp_config.c'), str(ROOT / 'source/event_log.c'),
+                            str(ROOT / 'source/service_log.c'), str(ROOT / 'source/ftp/ftp_failure.c'), str(ROOT / 'source/ftp/ftp_config.c'), str(ROOT / 'source/event_log.c'),
                             str(ROOT / 'source/network/recovery.c'), str(ROOT / 'source/arm11/app_lifecycle.c'), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)

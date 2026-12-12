@@ -404,8 +404,12 @@ The [architecture](ARCHITECTURE.md) describes execution and cache ownership.
 
 ## Filesystem error diagnostics
 
-A negative reply caused by a filesystem operation includes numeric `operation`
-and `result` fields after the standard FTP reply code. The first failure is kept
+A negative reply caused by a filesystem operation includes a short description
+and numeric `operation` and `result` fields after the standard FTP reply code.
+For example, deleting a missing file can return
+`550 Filesystem failure: File or folder not found (operation 14, result -2)`.
+When several backend errors map to one code, the message suggests a check
+without assuming a specific cause. The first failure is kept
 through cleanup, then cleared before the next operation. Result values belong to
 the storage backend (native libn3ds/FatFs versus the host adapter); they are not
 FTP status codes. Replies do not include private filesystem paths or credentials.

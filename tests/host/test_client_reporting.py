@@ -11,6 +11,7 @@ class ClientReportingTests(unittest.TestCase):
     def test_structured_storage_failure_is_recorded_without_arbitrary_text(self):
         for reply, expected in (
             ('451 Filesystem failure (operation 14, result 17)',True),
+            ('451 Filesystem failure: Could not delete file (operation 14, result 17)',True),
             ('451 Filesystem failure (operation 14, result 17) private-path',False),
         ):
             ftp=MagicMock();ftp.__enter__.return_value=ftp;ftp.__exit__.return_value=False

@@ -88,12 +88,15 @@ void service_log_ftp(EventLog *log, const FtpEvent *event_record) {
                   : event_record->code == 426 ? LOG_WARN
                                               : LOG_INFO,
                   "FTP",
-                  "Client %llu %s failed: %s (%llu bytes; FTP result %d)",
+                  "Client %llu %s failed: %s (%llu bytes; FTP result %d) - %s",
                   id,
                   kind,
                   event_record->path,
                   bytes,
-                  event_record->code);
+                  event_record->code,
+                  ftp_failure_reason(event_record->code,
+                                     event_record->failure_op,
+                                     event_record->failure_result));
       }
       break;
     case FTP_EVENT_SOCKET: {
@@ -136,12 +139,15 @@ void service_log_ftp(EventLog *log, const FtpEvent *event_record) {
                 event_record->path);
       break;
     case FTP_EVENT_STORAGE_ERROR:
-      event_log(log,
-                LOG_ERROR,
-                "storage",
-                "Client %llu filesystem operation failed (result %d)",
-                id,
-                event_record->code);
+      event_log(
+          log,
+          LOG_ERROR,
+          "storage",
+          "Client %llu: %s (operation %u, result %d)",
+          id,
+          ftp_failure_reason(451, event_record->failure_op, event_record->code),
+          (unsigned)event_record->failure_op,
+          event_record->code);
       break;
   }
 }

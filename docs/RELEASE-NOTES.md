@@ -1,33 +1,35 @@
-# firmftp v1.3.1
+# firmftp v1.4.0
 
-## Changes
+## What's new
 
-The updater now validates load layouts against Luma3DS's accepted RAM regions
-and entrypoint rules instead of firmftp's current linker map. Future changes to
-our code, assets, heap or stack placement no longer need a preliminary updater
-release merely to expand project-specific address windows.
+- **Transfers** shows progress, speed, estimated time remaining for downloads
+  with a known size, and recent file results. Tap a connection or select it
+  with Up/Down and press A to disconnect just that client.
+- **Power off** asks for confirmation if transfers are active. Choose Cancel
+  to let them finish.
+- **Login details → QR code** shares the FTP address and port. To include
+  credentials, choose **Show password → QR with login**. The private code
+  expires with the original 30-second reveal. Your scanner may keep a copy
+  in its history.
+- **Save settings** applies the timezone, screen log size, file logging and
+  rotation limits without restarting. Lowering retention can remove older
+  firmftp logs when the new limits take effect.
+- **General → Screen off** controls the idle timeout. By default the screens
+  dim for the last 15 seconds of a five-minute timeout. Closing the lid turns
+  off both backlights. FTP keeps running in either case.
+- Configuration errors and failed file operations now give more specific
+  guidance. FTP replies retain numeric operation and result codes.
+- In the **debug build**, Server → Diagnostics adds stack and heap usage,
+  fragmentation indicators, application and rendering times, SD operation
+  latency and network buffer usage to the snapshot.
 
-It accepts empty section slots, arbitrary ordering, multiple sections in one
-RAM region and an optional ARM11 entrypoint. Full-file and section SHA-256,
-alignment, Luma's staging-buffer exclusion and bounded file reads remain checked.
-The separate 4 MiB download/resource limit is unchanged.
+## Installation and rollback
 
-## Installation
+On v1.3.0 or v1.3.1, use **Server → Check for updates**. On v1.2.0 or earlier,
+copy `firmftp-v1.4.0.firm` to `sd:/luma/payloads/` via FTP or SD, power off
+safely, then select it in Luma. Those older updaters cannot load the memory
+layout introduced in v1.3.0.
 
-**v1.3.0 users can use Server → Check for updates.** The v1.3.1 binary still uses
-the image layout accepted by v1.3.0.
-
-Users on v1.2.0 or earlier must copy `firmftp-v1.3.1.firm` into
-`sd:/luma/payloads/` through FTP or SD, power off safely, and select it in Luma.
-Their installed updater cannot accept the FCRAM layout introduced in v1.3.0.
-Preserve the INI and a known-good rollback payload; no settings migration is needed.
-
-## Validation
-
-Host regressions exercise Luma RAM boundaries, staging overlap, empty/reordered
-sections, shared source ranges, optional ARM11/Thumb entrypoints, file gaps and
-trailers, truncated/out-of-range reads, alignment, overflow and hash failures.
-Tagged CI runs the complete sanitizer/Python suite and builds and packages both
-native variants before publication. This validator change has no new hardware
-installation result; the preceding keyboard/timezone-picker hardware observations
-remain scoped to those UI features.
+Existing settings work without migration. Keep your previous payload and INI
+for rollback. After saving settings in v1.4.0, restore the previous INI or
+remove `screen_timeout_seconds` before launching an older build.

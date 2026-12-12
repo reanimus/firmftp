@@ -9,19 +9,30 @@
 #include "log_display.h"
 
 #define APP_UI_MAX_CLIENTS 32u
+#define APP_UI_RECENT_FILES 4u
 // Copied public metadata; counts are acknowledged downloads or received
 // uploads, never a promise of durable storage. No total is available for every
 // transfer.
 typedef struct {
   bool authenticated, transferring, uploading;
+  bool listing, finishing, cancelling, rate_valid;
+  uint64_t session_id;
   uint8_t slot;
-  uint64_t bytes;
+  uint32_t download_total;  // Zero for unknown/empty.
+  uint64_t bytes, bytes_per_second;
   char peer[16], filename[96];
 } AppUiTransfer;
+
+typedef struct {
+  bool uploading, failed, cancelled;
+  uint64_t bytes;
+  char filename[96], reason[64];
+} AppUiFileResult;
 
 /* Application-owned values only. No configuration, credential or socket owner
  * may be retained by the renderer. Strings are copied during presentation. */
 typedef struct {
+  bool low_battery;
   bool ready, writes_allowed, writes_configured, always_writable;
   bool time_sync_available, time_sync_busy;
   bool update_busy;
@@ -34,6 +45,8 @@ typedef struct {
   char status[80], guidance[160], details[256];
   unsigned client_count;
   AppUiTransfer clients[APP_UI_MAX_CLIENTS];
+  unsigned recent_count;
+  AppUiFileResult recent[APP_UI_RECENT_FILES];
   uint16_t port;
 } AppUiSnapshot;
 typedef enum {
@@ -58,6 +71,7 @@ typedef enum {
   APP_UI_NONE,
   APP_UI_UNLOCK,
   APP_UI_LOCK,
+  APP_UI_DISCONNECT,
   APP_UI_DIAGNOSTICS,
   APP_UI_SHUTDOWN,
   APP_UI_REVEAL,
@@ -76,6 +90,7 @@ typedef enum {
   APP_UI_INSTALL_UPDATE,
   APP_UI_CANCEL_UPDATE,
   APP_UI_SAVE_AND_SHUTDOWN,
+  APP_UI_CONFIRM_INTERRUPTION,
   APP_UI_CANCEL_SHUTDOWN
 } AppUiAction;
 /* Flush is synchronous and must not reenter LVGL or poll application owners. */
@@ -85,9 +100,14 @@ bool app_ui_init(AppUiFlush flush, uint32_t (*milliseconds)(void));
 void app_ui_present(const AppUiSnapshot *snapshot);
 void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds);
 bool app_ui_logs_focused(void);
+uint64_t app_ui_disconnect_target(unsigned *slot);
 AppUiAction app_ui_action(void);
 /* Only call in response to REVEAL; copied into a private, erased buffer. */
 void app_ui_password(const char *password);
+// Cancel a pending pointer gesture and conceal any revealed login on blanking.
+void app_ui_screen_off(void);
+// Called after the owner checks for live work at the final power-off boundary.
+void app_ui_confirm_interruption(void);
 // Release coordinates are ignored; LVGL retains the last pressed position.
 void app_ui_touch(bool pressed, unsigned x, unsigned y);
 
@@ -109,7 +129,7 @@ void app_ui_log_focus(bool focused);
 typedef struct {
   SettingsValues values;
   BrightnessLimits brightness;
-  bool available, saving, dirty, restart_required;
+  bool available, saving, dirty;
   bool confirm_ftp_restart;
   unsigned restart_clients;
   char status[80];

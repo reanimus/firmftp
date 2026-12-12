@@ -1,5 +1,6 @@
 # Pinned minimal LVGL software renderer; retain source paths in object names.
 LVGL_FILES := \
+  libs/qrcode/qrcodegen.c \
   draw/snapshot/lv_snapshot.c \
   widgets/image/lv_image.c \
   themes/lv_theme.c draw/convert/lv_draw_buf_convert.c  core/lv_group.c \

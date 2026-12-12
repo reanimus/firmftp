@@ -10,8 +10,8 @@
 #undef TIMEZONE_STORAGE
 
 // The chainloader supplies immutable TZif bytes in reserved FCRAM. This view
-// borrows them for the whole boot; switching the active view is still confined
-// to startup/drained reload so FTP and clock users never see it half-replaced.
+// borrows them for the whole boot. Parse separately before publishing the
+// replacement in application context so a failed selection leaves it intact.
 static TimeZone loaded;
 bool timezone_load_native(const char *name, const TimeZone **zone) {
   if (!zone) {
@@ -21,7 +21,7 @@ bool timezone_load_native(const char *name, const TimeZone **zone) {
   if (!timezone_name_valid(name)) {
     return false;
   }
-  memset(&loaded, 0, sizeof(loaded));
+  TimeZone candidate = {0};
   if (!*name) {
     return true;
   }
@@ -37,9 +37,10 @@ bool timezone_load_native(const char *name, const TimeZone **zone) {
     uint32_t length = zone_data_entries[i].length;
     if (offset > sizeof(zone_data_bytes) ||
         length > sizeof(zone_data_bytes) - offset ||
-        !timezone_parse(&loaded, zone_data_bytes + offset, length)) {
+        !timezone_parse(&candidate, zone_data_bytes + offset, length)) {
       return false;
     }
+    loaded = candidate;
     *zone = &loaded;
     return true;
   }

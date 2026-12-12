@@ -20,7 +20,10 @@ INI syntax is `key=value`, without sections, quoting, escapes or inline comments
 Blank lines and lines beginning `#` are ignored. Spaces in values are literal.
 LF and CRLF are accepted. Maximum file size is 1536 bytes; each line is at most
 127 bytes. Unknown/duplicate keys, missing required values and invalid bounds
-fail visibly before serving. Credentials are never printed in parse errors.
+fail visibly before serving. The Connect tab shows the one-based line for
+errors detected while reading an individual setting, counting blank lines and
+comments. Errors found during grouped validation identify the relevant settings
+instead. The message never echoes the line, key name or supplied value.
 Host/native parity tests combine maximum-length fields, both SSID encodings,
 saved-network fallback, reordered settings and the exact file-size limit. These
 valid combinations fit the existing bounded Wi-Fi/FTP text adapters; those
@@ -29,6 +32,7 @@ adapters are not used when decoding the saved NAND profiles.
 | Setting | Default / requirement |
 | --- | --- |
 | `brightness` | `0.4`; normalized 0.0–1.0 mapped over the calibrated model range |
+| `screen_timeout_seconds` | `300` by default. Choose `0` (never), `30`, `60`, `120`, `300` or `600`. |
 | `backlight` | Legacy nits (16–142); used only without `brightness`; migrated on GUI Save |
 | `schema` | Required: `firmftp-v1` |
 | `export_root` | Obsolete; ignored. FTP always exposes `sd:/` |
@@ -234,7 +238,7 @@ retention and the distinction between screen history and file output.
 ## Clock and FAT timestamps
 
 Choose **Settings → General → Timezone** and browse regions/subregions to a city,
-then Save and restart. `timezone=America/Los_Angeles`, for example, uses the
+then choose **Save settings**. `timezone=America/Los_Angeles`, for example, uses the
 selected location's rules for the header clock and FAT/FTP conversions, including
 automatic daylight-saving changes. The matching database is embedded in the FIRM; no SD zoneinfo files are needed.
 Invalid embedded data stops startup with `FAIL TIMEZONE`.
@@ -255,13 +259,19 @@ Older payloads reject this new key; remove it or restore the previous INI to rol
 
 ## Settings menu and brightness
 
-The Settings tab previews brightness and separate display/file log thresholds.
+The Settings tab previews brightness, the screen timeout and separate display/file log thresholds.
 Use **Save settings** to keep changes across reboot. Levels use the existing
 `error`, `warn`, `info`, `debug` order. Saving writes explicit
 `log_display_level` and `log_file_level` overrides; `log_level` continues to act
 as the fallback for either omitted override. Changing the file threshold does
 not enable a disabled file log; use the File Log section to change `log_file`
-for the next launch.
+and save to apply it.
+
+**General → Screen off** cycles through the idle delays. Only local controls
+reset the timer. In the last 15 seconds the screens use minimum brightness.
+Closing the lid always turns both backlights off, including with **Never**
+selected. Neither action suspends the console or interrupts file transfers.
+See [display power and wake controls](INTERFACE.md#display-power).
 
 `brightness` is a floating-point fraction, default **0.4**. Decimal syntax accepts
 `0` or `1`, optionally followed by a decimal point and one to six digits; values
@@ -307,12 +317,10 @@ file logging controls. It edits `log_display_level`, `log_scrollback_bytes`,
 and `log_keep_files` (1–32 including the current file), plus the file threshold.
 Numeric fields use a keypad and reject out-of-range values before Done.
 
-Name/port changes take effect on the next service start, including reconnection;
-file enablement and rotation are fixed for the boot and take effect on the next
-launch. Save does not disconnect clients or reopen/rotate the active log. Restart
-after saving to apply all changes. The dashboard/header continue to show the
-active endpoint and logger state; Settings shows the staged/saved values and a
-restart notice. Lowering retention may prune old owned logs on the next launch.
+File logging and rotation settings apply on Save. Enabling starts a fresh file.
+Disabling lets queued output finish, sync and close. Changing the size or count
+rotates the current file using the new policy. Reducing retention can remove
+older recognized logs at that point. See [logging](LOGGING.md).
 
 Saving writes these sixteen preferences plus any username/password explicitly
 edited in the software keyboard. The legacy `allow_log_write` alias is replaced
@@ -363,9 +371,9 @@ Cancel leaves the running service and draft settings intact. Accepted storage
 operations drain before the shared configuration changes; Wi-Fi and the IP lease
 remain active. If the new listener cannot open, the previous runtime endpoint is
 restored when possible and Save remains available to retry; the INI retains the
-new settings. Timezone and scrollback still require a console restart; timezone
-may also take effect during the next network recovery. Scrollback is
-allocated once per boot. Wi-Fi and IP settings remain NAND/INI-only.
+new settings. Timezone and scrollback apply on Save without interrupting FTP.
+The new display buffer retains as much recent visible history as fits.
+Wi-Fi and IP settings remain NAND/INI-only.
 
 Saving a named timezone writes its IANA identifier and removes
 `timezone_offset_minutes`. Offset-only configurations retain their fixed offset

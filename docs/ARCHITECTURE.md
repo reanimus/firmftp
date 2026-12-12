@@ -476,8 +476,10 @@ obtains fresh on-device entropy and relocks writes. Recent diagnostics use a
 FTP service/transfers have no total time cap; idle/progress deadlines still apply.
 The Power off UI action drains FTP and log work, unmounts and powers off. The Server-tab Diagnostics
 action appends best-effort diagnostics; there is no separate Stop action.
-File-log enablement/rotation and scrollback allocation are fixed for the boot;
-Settings can preview display/file thresholds immediately.
+Settings previews display/file thresholds immediately. The logger reserves a
+replacement ring before a resize is submitted, discards it on failure and
+migrates history only on successful Save. Disabling drains the existing writer.
+A pending limit change is installed on rotation close, before scanning slots.
 
 ## Detailed rationale
 
@@ -698,11 +700,9 @@ FTP configuration in application context. Sessions borrow that configuration.
 retaining authenticated sessions, in-flight transfers and local write state.
 Recovery reloads the saved INI through the existing serialized configuration path.
 
-Settings stages endpoint and file-enable/rotation changes without restarting
-network or storage owners. mDNS/port use the existing INI reload at the next
-service start; logger enablement/rotation remain fixed until a new boot. Main
-compares pending values with the current native endpoint and boot logger values
-for restart guidance. Numeric/name edits carry bounded non-secret value copies;
+Saving an endpoint change can restart FTP independently of the logger and Wi-Fi.
+Main compares pending values with the current native endpoint for restart guidance.
+Numeric/name edits carry bounded non-secret value copies;
 shared hostname validation keeps the INI and editor character rules identical.
 
 The native storage adapter fixes its path prefix to `sdmc:/`; configurable export
@@ -721,7 +721,8 @@ Timezone browsing and selection are memory-only. The native loader selects and
 validates one TZif view from the embedded data during startup/drained reload.
 Bytes live for the whole boot; FtpConfig and the clock borrow the current view
 until the next reload. No SD configuration can replace the embedded database. No filesystem I/O or timezone ownership
-change occurs in an LVGL callback. Saved timezone changes require restart/recovery.
+change occurs in an LVGL callback. After a successful Save, main publishes
+the parsed zone to FTP and updates the registered FAT clock word from cached UTC.
 
 ## Manual software update ownership
 

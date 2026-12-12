@@ -67,7 +67,7 @@ def check(host, port, user, password, *, full_fat_name=True):
             code=str(exc)[:3]
             if len(code)==3 and all('0'<=c<='9' for c in code):
                 report['ftp_reply_code']=int(code)
-            detail=re.fullmatch(r'[45][0-9]{2} Filesystem failure \(operation ([0-9]{1,3}), result (-?[0-9]{1,10})\)',str(exc))
+            detail=re.fullmatch(r'[45][0-9]{2} Filesystem failure(?:: [A-Za-z. ]{1,64})? \(operation ([0-9]{1,3}), result (-?[0-9]{1,10})\)',str(exc))
             if detail:
                 report['filesystem_operation']=int(detail[1])
                 report['filesystem_result']=int(detail[2])

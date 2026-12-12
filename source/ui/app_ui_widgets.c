@@ -3,6 +3,19 @@
 #include <string.h>
 #include <stdio.h>
 
+lv_obj_t *ui_progress_bar(
+    lv_obj_t *parent, int x, int y, int width, int height) {
+  lv_obj_t *bar = lv_bar_create(parent);
+  lv_obj_set_pos(bar, x, y);
+  lv_obj_set_size(bar, width, height);
+  lv_bar_set_range(bar, 0, 100);
+  lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(bar, lv_color_hex(0xd5e5ee), 0);
+  lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(bar, lv_color_hex(0x159bd1), LV_PART_INDICATOR);
+  return bar;
+}
+
 lv_obj_t *ui_area(
     lv_obj_t *parent, int x, int y, int width, int height, bool card) {
   lv_obj_t *object = lv_obj_create(parent);
@@ -161,7 +174,8 @@ void ui_setting_button(const char *text, int x, int y, unsigned action) {
     lv_obj_set_style_anim_duration(track, 0, LV_PART_MAIN);
     ui_setting_checked(button, false);
   } else {
-    bool cycle = action == APP_UI_DISPLAY_LEVEL ||
+    bool cycle = action == SETTINGS_SCREEN_TIMEOUT ||
+                 action == APP_UI_DISPLAY_LEVEL ||
                  action == APP_UI_FILE_LEVEL || action == APP_UI_UPLOAD_MODE;
     lv_obj_t *indicator = ui_label(button,
                                    0,

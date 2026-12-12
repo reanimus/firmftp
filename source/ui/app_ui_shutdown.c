@@ -2,6 +2,46 @@
 #include "app_ui_internal.h"
 #include <string.h>
 
+void app_ui_confirm_interruption(void) {
+  if (!ui.initialized || ui.shutdown.interrupting) {
+    return;
+  }
+  // A successful settings save may have brought us here from its own dialog.
+  // Replacing it does not cancel any accepted work.
+  ui_close_dialog();
+  ui.action = APP_UI_NONE;
+  ui.shutdown = (UiShutdownView){.logs = ui.logs, .interrupting = true};
+  ui.logs = false;
+  app_ui_log_focus(false);
+  ui.dialog = DIALOG_SHUTDOWN;
+  ui.overlay = ui_area(ui.screen, 0, 0, 320, 240, false);
+  lv_obj_set_style_bg_opa(ui.overlay, LV_OPA_COVER, 0);
+  lv_obj_t *card = ui_area(ui.overlay, 8, 8, 304, 224, true);
+  ui_label(card, 12, 12, 280, &lv_font_montserrat_20, "Stop transfers?", false);
+  ui.dialog_body =
+      ui_label(card,
+               12,
+               48,
+               280,
+               &lv_font_montserrat_14,
+               "Powering off will disconnect clients and interrupt active "
+               "transfers.\n\nCancel to let them finish.",
+               true);
+  ui.dialog_buttons[0] = ui_button(card,
+                                   "Stop transfers and power off",
+                                   12,
+                                   136,
+                                   280,
+                                   34,
+                                   APP_UI_CONFIRM_INTERRUPTION);
+  lv_obj_set_style_text_color(ui.dialog_buttons[0], lv_color_hex(0x9c4545), 0);
+  ui.dialog_buttons[1] =
+      ui_button(card, "Cancel", 12, 178, 280, 34, CLOSE_DIALOG);
+  ui.dialog_count = 2;
+  ui.dialog_focus = 1;
+  ui_refresh_focus();
+}
+
 void ui_shutdown_request(void) {
   if (ui.dialog == DIALOG_SHUTDOWN || ui.action == APP_UI_SHUTDOWN) {
     return;
@@ -35,7 +75,7 @@ void ui_shutdown_request(void) {
 }
 
 void ui_shutdown_present(void) {
-  if (ui.dialog != DIALOG_SHUTDOWN) {
+  if (ui.dialog != DIALOG_SHUTDOWN || ui.shutdown.interrupting) {
     return;
   }
   const char *message =
@@ -71,6 +111,15 @@ bool ui_shutdown_action(unsigned action) {
   }
   if (ui.dialog != DIALOG_SHUTDOWN) {
     return false;
+  }
+  if (ui.shutdown.interrupting) {
+    if (action == APP_UI_CONFIRM_INTERRUPTION || action == CLOSE_DIALOG) {
+      ui_shutdown_close();
+      if (action == APP_UI_CONFIRM_INTERRUPTION) {
+        ui.action = APP_UI_CONFIRM_INTERRUPTION;
+      }
+    }
+    return true;
   }
   if (action == APP_UI_SAVE_AND_SHUTDOWN) {
     ui.shutdown.attempted = true;

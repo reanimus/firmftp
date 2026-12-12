@@ -36,6 +36,8 @@ typedef enum {
   DIALOG_ZONE,
   DIALOG_UPDATE,
   DIALOG_SHUTDOWN,
+  DIALOG_DISCONNECT,
+  DIALOG_QR,
   DIALOG_FTP_RESTART
 } UiDialog;
 enum {
@@ -43,6 +45,7 @@ enum {
   OPEN_LOGIN = 100,
   OPEN_SERVER,
   CLOSE_DIALOG,
+  SHOW_QR = 169,
   OPEN_UPDATE = 170,
   UPDATE_ACTION,
   SHUTDOWN_DISCARD,
@@ -63,6 +66,7 @@ enum {
   SETTINGS_LOG,
   SETTINGS_PORTS,
   SETTINGS_LOGIN,
+  SETTINGS_SCREEN_TIMEOUT,
   ZONE_BACK = 150,
   ZONE_SEARCH = 151,
   ZONE_MAP_LIST,
@@ -76,11 +80,12 @@ enum {
 
 // Modal poweroff state; main owns the save and subsequent drain.
 typedef struct {
-  bool logs, attempted;
+  bool logs, attempted, interrupting;
 } UiShutdownView;
 
 typedef struct {
-  lv_obj_t *card, *name, *direction, *amount, *peer;
+  lv_obj_t *card, *name, *direction, *amount, *peer, *progress, *bar;
+  uint64_t id, pressed;
 } UiTransferRow;
 
 typedef struct {
@@ -89,9 +94,12 @@ typedef struct {
   lv_obj_t *caption, *address, *port, *hostname, *network, *status,
       *permissions;
   lv_obj_t *viewport, *body, *buttons[12];
-  lv_obj_t *transfer_summary;
+  lv_obj_t *transfer_summary, *transfer_hint, *recent_heading;
+  lv_obj_t *recent_names[APP_UI_RECENT_FILES],
+      *recent_results[APP_UI_RECENT_FILES];
   UiTransferRow transfer_rows[APP_UI_MAX_CLIENTS];
-  unsigned transfer_row_count;
+  unsigned transfer_row_count, disconnect_slot;
+  uint64_t selected_client, disconnect_id;
   lv_obj_t *overlay, *dialog_viewport, *dialog_body, *dialog_buttons[9];
   unsigned button_count, focus[PAGE_COUNT], dialog_count, dialog_focus;
   UiPage page;
@@ -127,6 +135,8 @@ typedef struct {
   // Static label storage: both credential fields, labels and separators.
   // Password bytes never enter the general details buffer or LVGL-owned text.
   char secret[128];
+  size_t password_offset;
+  bool qr_private;
   uint32_t now, rendered, revealed, repeat_at, repeat_key;
   bool initialized, logs, touching;
   bool page_rebuild_pending;
@@ -137,9 +147,13 @@ extern UiContext ui;
 
 // Core owns close/secret erasure, global focus and event-to-action routing.
 void ui_close_dialog(void);
+void ui_qr_show(void);
+void ui_qr_release(void);
 void ui_refresh_focus(void);
 void ui_clicked(lv_event_t *event);
 // Shared styling helpers create children in the caller-owned tree.
+lv_obj_t *ui_progress_bar(
+    lv_obj_t *parent, int x, int y, int width, int height);
 lv_obj_t *ui_area(
     lv_obj_t *parent, int x, int y, int width, int height, bool card);
 lv_obj_t *ui_label(lv_obj_t *parent,
@@ -189,6 +203,7 @@ void ui_zone_poll(uint32_t down, uint32_t direction);
 bool ui_zone_activate(unsigned action);
 
 // Transfers owns widgets only; snapshots contain copied metadata.
+void ui_transfers_input(uint32_t down);
 void ui_transfers_build(void);
 void ui_transfers_refresh(void);
 

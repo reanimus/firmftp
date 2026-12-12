@@ -12,6 +12,7 @@ by model, security mode and build; see [support and limits](docs/RELEASE.md).
 - Persistent scanning/reconnection and responsive local shutdown.
 - Matching LVGL screens: connection dashboard below, chronological logs above.
 - Touch/button navigation, connection details and local server controls.
+- Live transfer speeds, progress and time estimates for binary downloads, and the four most recent file outcomes.
 - Independently filtered display and optional bounded rotating SD logs.
 
 This is a trusted-LAN tool: FTP passwords and data travel unencrypted. It never
@@ -26,10 +27,22 @@ levels, login details, discovery name, FTP control/passive ports, file logging o
 file and retained-file count, write protection, upload mode, session limit, IANA timezone and log history size. Brightness/log levels preview immediately; keyboard
 edits are staged until **Save settings**. Saved credentials apply to new logins.
 Saving FTP endpoint/session changes restarts only FTP after confirmation; connected
-clients are disconnected. Protection and upload mode apply live. File logging/rotation
-changes still require a console restart.
+clients are disconnected. Protection, upload mode, timezone, file logging, rotation
+and scrollback size apply on Save. On Transfers, tap a connection or select it
+with Up/Down and press A to disconnect just that client after confirmation.
+
+**Connect → Login details → QR code** shares the FTP address and port.
+**Show password → QR with login** includes credentials. Treat that code like
+the password itself, including any scan history on the receiving device.
+
 Brightness is saved as a 0.0–1.0 fraction and uses read-only console calibration from NAND, with a limited fallback
 when calibration is unavailable. See [settings and brightness](docs/CONFIGURATION.md#settings-menu-and-brightness).
+
+**FTP stays running with the lid closed or the screens dark.** After five minutes
+without touch or button input, both backlights switch off. They dim for the last
+15 seconds. Open the lid, tap the screen or press a button to wake them. Release
+the wake input before using the controls. Tap **Settings → General → Screen off**
+to cycle through delays or choose **Never**, then **Save settings** to keep it.
 
 ## Setup and use
 
@@ -81,10 +94,12 @@ validate the selected library copies offline; see [dependencies](docs/DEPENDENCI
    `mdns_hostname` in the INI to choose another name. Empty disables discovery.
    See [discovery coverage](docs/NETWORK.md#local-network-discovery).
 5. Select **Allow changes** on the Connect tab to unlock writes when enabled in the INI. Choose **Protect files** to re-lock new changes. Choose **Power off** on the Server tab for safe shutdown; unsaved settings prompt to save or discard.
+   If transfers are active, choose **Cancel** to let them finish or confirm
+   **Stop transfers and power off** to interrupt them and close files safely.
 
 FTP always exposes the whole SD card. Old `export_root` entries are ignored.
 Write protection is on by default; disabling it in Settings allows authenticated
-clients to change files without a local unlock after saving and restarting.
+clients to change files without a local unlock after saving.
 [FTP behavior and limitations](docs/FTP.md) explains path rules, upload
 completion and cancellation.
 

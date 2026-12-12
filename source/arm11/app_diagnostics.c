@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#include "runtime_stats.h"
 #include "app_diagnostics.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -740,6 +741,9 @@ void app_diagnostics_log(EventLog *log,
   }
   event_log(
       log, LOG_DEBUG, "diagnostics", "BEGIN detailed diagnostics: %s", reason);
+#ifdef FIRMFTP_RUNTIME_STATS
+  runtime_report(log, snapshot->ip);
+#endif
   radio_trace_log(snapshot->transport, log);
   log_platform(log, snapshot);
   bool firmware_hashes_valid = log_radio(log, snapshot);

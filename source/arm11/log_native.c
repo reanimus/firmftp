@@ -291,6 +291,63 @@ void log_native_configure(LogLevel display_level,
             (unsigned long)bytes);
 }
 
+static char *reserved_history;
+static bool disabled_by_user;
+
+void log_native_cancel(void) {
+  free(reserved_history);
+  reserved_history = NULL;
+}
+
+bool log_native_prepare(size_t bytes, bool enabled) {
+  if (!configured || reserved_history ||
+      (enabled && file->closing && !file->finished)) {
+    return false;
+  }
+  if (runtime_log.capacity != bytes) {
+    reserved_history = malloc(bytes);
+    return reserved_history != NULL;
+  }
+  return true;
+}
+
+void log_native_apply(size_t bytes, bool enabled, size_t limit, unsigned keep) {
+  if (reserved_history) {
+    char *old = runtime_log.buffer;
+    if (!event_log_resize(&runtime_log, reserved_history, bytes)) {
+      platform_fault("LOG_SCROLLBACK_SIZE");
+    }
+    reserved_history = NULL;
+    free(old);
+    scroll = 0;
+    last_sequence = UINT64_MAX;
+    last_rows = runtime_log.rows_added;
+  }
+  disabled_by_user = !enabled;
+  if (!enabled) {
+    if (file->enabled && !file->closing) {
+      log_file_finish(file);
+    }
+    return;
+  }
+  if (!file->enabled || (file->finished && !file->failed)) {
+    // Never replay the display history into a newly enabled file. It may
+    // contain messages from when the user explicitly disabled SD logging.
+    LogIo io = file->io;
+    log_file_init(file, &runtime_log, &io, false, ms());
+    if (!log_file_rotate_config(file, limit, keep, FIRMFTP_BUILD_ID)) {
+      platform_fault("LOG_ROTATION_CONFIG");
+    }
+    file->enabled = true;
+  } else if (!file->failed) {
+    // Let the current operation finish. The writer syncs, closes and applies
+    // both limits together before preflighting the next chain of renames.
+    file->next_keep =
+        (keep != file->keep_files || limit != file->max_bytes) ? keep : 0;
+    file->next_limit = limit;
+  }
+}
+
 void log_native_poll(void) {
   settings_poll_native();
   if (settings_busy_native()) {
@@ -418,9 +475,10 @@ void log_native_tick(uint32_t keys) {
   LogDisplayStatus display_status = {
       .display_level = runtime_log.level,
       .file_level = runtime_log.file_level,
-      .file_state = !configured      ? LOG_DISPLAY_FILE_DISABLED
-                    : file->failed   ? LOG_DISPLAY_FILE_ERROR
-                    : !file->enabled ? LOG_DISPLAY_FILE_DISABLED
+      .file_state = !configured    ? LOG_DISPLAY_FILE_DISABLED
+                    : file->failed ? LOG_DISPLAY_FILE_ERROR
+                    : (!file->enabled || disabled_by_user)
+                        ? LOG_DISPLAY_FILE_DISABLED
                     : file->finished ? LOG_DISPLAY_FILE_CLOSED
                                      : LOG_DISPLAY_FILE_ENABLED};
   if (!input && last_sequence == runtime_log.next &&

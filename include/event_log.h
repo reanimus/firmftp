@@ -176,6 +176,9 @@ struct LogFile {
   const char *identity;
   size_t max_bytes;
   unsigned keep_files;
+  // Publish a replacement rotation policy only between rotation chains.
+  unsigned next_keep;
+  size_t next_limit;
   unsigned phase;
   unsigned scan;
   uint32_t present;

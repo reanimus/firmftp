@@ -2,7 +2,6 @@
 #include "types.h"
 #include "arm11/drivers/codec.h"
 #include "touch_native.h"
-#include "app_ui.h"
 #include "log_native.h"
 TouchCalibration native_touch_calibration;
 static bool enabled;
@@ -18,25 +17,26 @@ bool touch_native_init(void) {
   enabled = !NSPI_failed();
   return enabled;
 }
-void touch_native_poll(uint32_t milliseconds) {
+TouchSample touch_native_poll(uint32_t milliseconds) {
+  static TouchSample contact;
   if (!enabled || (uint32_t)(milliseconds - sampled) < 33) {
-    return;
+    return contact;
   }
   sampled = milliseconds;
   CdcAdcData data = {0};
   bool available = CODEC_getRawAdcData(&data);
   if (NSPI_failed()) {
     enabled = false;
-    app_ui_touch(false, 0, 0);
+    contact.pressed = false;
     event_log(
         &runtime_log, LOG_WARN, "input", "Touch unavailable; use buttons");
-    return;
+    return contact;
   }
   if (!available) {
     if ((uint32_t)(milliseconds - last_valid) >= 100) {
-      app_ui_touch(false, 0, 0);
+      contact.pressed = false;
     }
-    return;
+    return contact;
   }
   last_valid = milliseconds;
   unsigned rx = __builtin_bswap16(data.touchX[0]),
@@ -44,5 +44,6 @@ void touch_native_poll(uint32_t milliseconds) {
   bool pressed = !(rx & 0x1000) &&
                  touch_calibration_map(
                      &native_touch_calibration, rx & 4095, ry & 4095, &x, &y);
-  app_ui_touch(pressed, pressed ? x : 0, pressed ? y : 0);
+  contact = (TouchSample){pressed, pressed ? x : 0, pressed ? y : 0};
+  return contact;
 }

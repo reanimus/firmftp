@@ -19,6 +19,7 @@ schema=firmftp-v1
 firmware_profile=ar6014-nwm-11264
 nand_keys_path=sd:/gm9/out/aeskeydb.bin
 brightness=0.4
+screen_timeout_seconds=300
 log_level=info
 # Optional per-output overrides (otherwise inherit log_level):
 #log_display_level=info
@@ -68,12 +69,15 @@ def parse(data):
         k,sep,v=line.partition(b'=')
         if not sep or k in values:raise ValueError('Invalid or duplicate unified setting')
         values[k]=v
-    allowed={b'timezone',b'brightness',b'backlight',b'mdns_hostname',b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'write_protect',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
+    allowed={b'screen_timeout_seconds',b'timezone',b'brightness',b'backlight',b'mdns_hostname',b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'write_protect',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
     if values.get(b'schema')!=b'firmftp-v1' or set(values)-allowed:raise ValueError('Unsupported unified configuration')
     # Current payloads always export SD, including when reading an older INI.
     values[b'export_root']=b'sd:/'  # Obsolete input is ignored; fixed whole-SD export.
     hostname=values.get(b'mdns_hostname',b'firmftp')
     if hostname and not re.fullmatch(rb'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?',hostname):raise ValueError('Invalid mDNS hostname')
+    timeout = values.get(b'screen_timeout_seconds', b'300')
+    if not re.fullmatch(rb'[0-9]{1,3}', timeout) or int(timeout) not in (0, 30, 60, 120, 300, 600):
+        raise ValueError('Invalid screen timeout')
     brightness=values.get(b'brightness',b'0.4')
     if not re.fullmatch(rb'[01](?:\.[0-9]{1,6})?',brightness) or float(brightness)>1:raise ValueError('Invalid brightness fraction')
     backlight=values.get(b'backlight',b'64')

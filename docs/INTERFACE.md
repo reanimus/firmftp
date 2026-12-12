@@ -20,6 +20,11 @@ The bottom tab bar stays in one place: Connect, Transfers, Server and Settings. 
 on the card. Login details initially shows only the FTP username. Show password
 reveals the password alongside the username in the same titled dialog; the password
 is erased on Close, B, tab changes, SELECT, shutdown, disconnection or after 30 seconds.
+**QR code** encodes just the FTP URL with its IPv4 address and port.
+Only after revealing the password can you choose **QR with login**. It encodes
+the username and password with URI escaping and expires at the original
+30-second deadline. Closing the lid, blanking the screens or changing the
+endpoint dismisses the code. A scanner may retain the password in its history.
 Wi-Fi credentials are never supplied to the UI. An empty SSID reads Not selected;
 only the separate status line reports scanning. Login details explicitly says
 Not configured when the username is empty. Server details identifies the shared SD root.
@@ -30,21 +35,41 @@ the unused port row, and keeps Login details accessible. Settings, SD,
 export-folder, saved-network and firmware failures have distinct advice. Retry
 states say that attempts continue automatically; authentication timeouts suggest
 checking settings and signal without claiming that the password is wrong.
-Terminal failures never claim an automatic retry. Shutdown guidance asks the user
+A malformed INI shows the physical line for a local syntax or value error,
+or the relevant settings group for cross-field validation. Unrecognized zones
+have separate guidance. Terminal failures never claim an automatic retry. Shutdown guidance asks the user
 to leave the SD inserted while files close. Server details retains the build,
 stage and numeric result alongside this guidance. These dashboard messages do
 not add entries to the activity log or change retry/storage behavior.
 
 Allow changes is directly accessible on Connect and shows Read only or Changes
 allowed when appropriate. Transfers shows a summary of active transfers and connections above a scrollable
-card list. Active cards come first, with the filename, Sending/Receiving state,
-transferred amount (B, KiB, MiB or GiB), client address and connection number.
-Idle connections use compact Ready/Signing in rows without zero-byte counts.
+card list. Active cards come first, with the filename, direction, byte count,
+client address and connection number. Listings, upload finalization and cleanup
+have separate labels. Idle connections use compact Ready/Signing in rows.
+Tap a card or use Up/Down and A to open **Disconnect client?**. Cancel is
+selected first. Confirming interrupts just that connection, including its
+active transfer. A client with multiple connections can continue using the
+others or reconnect. The prompt closes if the selected session goes away.
 Touch scrolling and held Up/Down work through all 32 supported connections.
 Byte updates reuse widgets and preserve scroll position; the list clamps when
-connections disappear. No percentage or ETA is shown without a known total. Download amounts
-are TCP-acknowledged bytes and upload amounts are received bytes, not a durability
-claim. Long filenames are abbreviated; full paths remain in configured logs.
+connections disappear.
+
+Each transfer gets a new rate sample after at least one second. The rate uses
+TCP-acknowledged download bytes or received upload bytes. A stalled interval
+shows zero speed. Binary downloads with a nonzero known length also show a
+progress bar, percentage and estimated time left at the latest nonzero speed.
+A zero rate hides the estimate. For resumed downloads the total excludes the
+skipped prefix. FTP uploads, text downloads and directory listings have no
+reliable wire size. Receiving all the data is distinct from finishing the SD save.
+
+**Recent files** keeps the last four file outcomes in memory for this launch,
+newest first. It records successful uploads only after normal completion and
+distinguishes cancellation from failure. It shows abbreviated filenames and
+short explanations independently of log filters. Listings stay out of history.
+The bounded FTP event queue also feeds logging, so an event dropped on overflow
+can be absent from both. Full paths remain in configured logs.
+
 Server contains state, permissions, a details dialog for root/build/technical
 information, diagnostics, Sync time, Check for updates and safe power-off controls.
 The running semantic version appears above the tab bar. The manual update dialog
@@ -80,9 +105,8 @@ screen history under **On screen**, followed by **On SD card** controls for
 file logging on/off, threshold, size per file and retained file count. **File size** limits each SD log
 file before rotation; **Screen log** sets the in-memory scrollback capacity
 and remains useful with file logging off. Both editors explain their destination. Save settings is available in every section and saves all staged
-changes. Status distinguishes unsaved live previews (brightness/log thresholds),
-login edits that apply on Save, edits requiring Save then restart, and saved
-settings awaiting restart. Controls are disabled during an accepted save. Only saving
+changes. Status distinguishes unsaved live previews (brightness, screen timeout and log thresholds),
+changes applied on Save and endpoint edits that restart FTP. Controls are disabled during an accepted save. Only saving
 an explicit change to protection off allows writes. See [configuration](CONFIGURATION.md#settings-menu-and-brightness).
 
 Settings controls share left-aligned label/value text. A chevron opens an editor
@@ -101,7 +125,14 @@ validation errors, busy storage and save failures keep the console running.
 **Discard and power off** drops unsaved drafts and uses the usual safe drain.
 It is disabled during an accepted save, which cannot be rolled back. **Cancel**
 (or B) leaves the console running; it cancels only the requested poweroff, not
-an accepted SD write. Cancel is selected initially. With no pending edits, shutdown stays direct.
+an accepted SD write. Cancel is selected initially. Immediately before shutdown, the server checks for active transfers, including
+ones that began during a settings save. **Stop transfers and power off** confirms
+interruption and starts the normal safe drain. **Cancel** or B keeps serving.
+A completed settings save stays on SD. If applying a saved endpoint would
+disconnect clients, Save again to apply it after cancelling shutdown. Idle
+connections alone do not prompt. Power off is direct when there are no unsaved
+edits, pending saves or active transfers.
+
 START has no action during normal operation. If either LVGL screen cannot
 initialize, startup stops before mounting the SD or starting Wi-Fi. A minimal
 text error screen shows the build ID and accepts a fresh START press to power
@@ -124,8 +155,7 @@ FTP-service restart. Save asks for confirmation while serving, displays the clie
 count, and warns that connected clients and transfers will be interrupted.
 Cancel keeps the draft and existing service. Saving failures leave clients alone;
 successful saves drain storage before reopening FTP, without restarting Wi-Fi.
-File storage, timezone and scrollback changes still need a console restart.
-The status distinguishes those from live previews and FTP-only restarts. Changing sections or tabs preserves staged edits.
+File logging, rotation, timezone and screen log size apply on Save. Changing sections or tabs preserves staged edits.
 
 Username and Password open a full-screen LVGL keyboard: touch a key or navigate with
 D-pad and press A. Letter keys use staggered QWERTY rows, with Shift on the
@@ -163,7 +193,7 @@ focus to the dashboard. Each tab remembers its action selection.
 
 The D-pad moves focus spatially among enabled controls in all four directions,
 preferring the same row/column; edges do not wrap. A activates the selected
-control. On Transfers, Up/Down scrolls the list. In dialogs, Up/Down scrolls text
+control. On Transfers, Up/Down selects connections and scrolls through recent files. In dialogs, Up/Down scrolls text
 and Left/Right chooses among the fixed footer buttons; B closes the dialog
 except in keyboard editors, where it backspaces.
 Holding a direction repeats. Scrolling stops at content boundaries, including
@@ -185,6 +215,32 @@ The Connect action toggles between Allow changes and Protect files. Protect file
 immediately blocks new mutations across all sessions; accepted uploads and
 metadata operations finish or clean up normally. It does not abort transfers.
 Recovery relocks writes when protection is on. Saved policy changes apply immediately; unsaved drafts do not alter service.
+
+## Display power
+
+**Settings → General → Screen off** cycles through 30 seconds, 1, 2, 5 or 10
+minutes and Never. The default is 5 minutes. The change applies immediately.
+Use Save settings to keep it across launches. The final 15 seconds use the
+calibrated minimum brightness. At minimum brightness this step has no visible
+effect. Both backlights then switch off. Closing the lid turns them off
+immediately even when the idle timer is disabled.
+
+Open the lid to restore the selected brightness. With the lid open, a button
+or touch wakes a dim or dark screen. Release all controls before the next
+action. Closing the lid during a press cancels the gesture, and blanking
+conceals a revealed FTP password. Transfers, Wi-Fi recovery, logging and
+settings saves continue. Network activity never resets the idle timer.
+
+At 10% battery or below while not charging, the dashboard shows **Low battery**.
+An active transfer also produces a single warning subject to log filtering.
+Charging or a reading above 12% rearms the warning. It does not interrupt
+transfers or wake the screens.
+
+ARM11 checks the MCU shell events in application context, separately from
+charging and LCD events. A status read at startup and on transitions resolves
+coalesced events. While closed, a once-per-second check recovers a missed
+open event. Only the backlights change power state. The main loop, LCD
+framebuffers and monotonic clocks remain active.
 
 ## Ownership and port
 

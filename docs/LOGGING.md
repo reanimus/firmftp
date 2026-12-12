@@ -17,11 +17,12 @@ log_keep_files=8
 ```
 
 Logs under Settings can change the file enable flag, threshold, size per
-file and retained-file count. The threshold previews immediately. Choose Save
-settings and restart to apply enablement/rotation; the active log remains open
-with its original limits until shutdown. Lower retention prunes only owned
-rotation files under the existing rules on the next launch. Scrollback capacity
-remains an INI-only display setting.
+file and retained-file count. The threshold previews immediately. Save starts a
+new file when enabled, without replaying messages from the disabled interval.
+Disabling stops accepting new entries and lets the queue drain, sync and close.
+A change to rotation limits keeps queued entries, finishes the current file
+and starts the normal ownership checks under the new limits. Lower retention
+can remove older recognized files during that rotation. Screen logging stays available throughout.
 
 ## Levels and diagnostics
 
@@ -185,4 +186,27 @@ use those rendered byte positions. Display truncation cuts are padded at UTF-8
 boundaries so replay does not end with a partial character. The attached file
 writer receives full entries independently of display truncation.
 
-Logs also edits the scrollback allocation in bytes; Save and restart applies it.
+Save resizes screen history, keeping the newest entries that fit and returning to live view.
+
+## Runtime measurements
+
+In a debug build choose **Server → Diagnostics**. The existing detailed
+snapshot includes these measurements under **runtime**. Automatic exit snapshots
+respect the usual DEBUG level filter. There are no periodic measurement messages.
+
+- Stack usage estimates the deepest touched byte of the 64 KiB ARM11 application
+  stack since early startup. It includes a small initialization margin. Unwritten
+  stack space and other cores' stacks are outside this estimate.
+- Guarded heap bytes show live requests, peak concurrent requests and the
+  largest single request. Newlib reports its arena, allocated and free bytes,
+  free block count and interior free bytes excluding the top chunk. The last two
+  are fragmentation indicators. They do not measure the largest contiguous allocation.
+- Timings give sample counts and mean and maximum microseconds since boot.
+  The pump gap includes waits between application polls. LVGL timing includes
+  input, timers, drawing and flushing in the timer handler. SD timings cover
+  asynchronous ARM9 reads, writes, syncs and other storage requests from
+  submission to observed completion, including scheduling delay. NAND loading
+  is excluded. Categories without samples are omitted.
+- TX slots, lwIP packet buffers, TCP segments and network heap bytes show
+  current usage, high-water marks and configured capacities from the network
+  owner. Network counters can restart with that owner.

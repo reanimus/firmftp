@@ -25,9 +25,20 @@ int main(int argc, char **argv) {
       "2121\npassive_first=50010\npassive_last=50073\nmax_sessions=4\nallow_"
       "writes=1\n";
   FirmftpConfig c;
+  ConfigIssue issue;
+  const char unknown_line[] = "# comment\r\n\r\nsecret-name=private\n";
+  assert(!firmftp_config_diagnose(
+      (const uint8_t *)unknown_line, sizeof(unknown_line) - 1, &c, &issue));
+  assert(issue.line == 3 && !strcmp(issue.problem, "Unknown setting"));
+  const char missing[] = "log_level=info\n";
+  assert(!firmftp_config_diagnose(
+      (const uint8_t *)missing, sizeof(missing) - 1, &c, &issue));
+  assert(!issue.line && strstr(issue.problem, "schema"));
   uint8_t defaults[FF_CONFIG_MAX];
   size_t default_size = settings_default_config(defaults, sizeof(defaults));
-  assert(default_size && firmftp_config(defaults, default_size, &c));
+  assert(default_size &&
+         firmftp_config_diagnose(defaults, default_size, &c, &issue));
+  assert(!issue.line && !issue.problem);
   assert(!strcmp(c.ftp.user, "root") && !strcmp(c.ftp.password, "alpine"));
   assert(c.ftp.writes && !c.ftp.unlocked && !c.ftp.always_writable);
   assert(c.ftp.port == 21 && c.ftp.first == 50010 && c.ftp.last == 50073 &&
@@ -38,7 +49,7 @@ int main(int argc, char **argv) {
   assert(!settings_default_config(defaults, default_size - 1));
   assert(!settings_default_config(NULL, sizeof(defaults)));
   assert(firmftp_config((void *)base, strlen(base), &c));
-  assert(c.brightness == 0.4f);
+  assert(c.brightness == 0.4f && c.screen_timeout_seconds == 300);
   assert(!strcmp(c.nand_keys_path, NWM_KEYS_DEFAULT));
   assert(!strcmp(c.ftp.mdns_hostname, "firmftp"));
   assert(!c.ip.manual && net_ip_config_valid(&c.ip));
@@ -152,6 +163,7 @@ int main(int argc, char **argv) {
   assert(c.ftp.writes && !c.ftp.unlocked && !c.ftp.always_writable);
   preferences.passive_first = 51000;
   preferences.passive_last = 51031;
+  preferences.screen_timeout_seconds = 120;
   preferences.brightness = 0.123456f;
   preferences.write_protect = 0;
   preferences.direct_uploads = 1;
@@ -165,6 +177,7 @@ int main(int argc, char **argv) {
                           sizeof(rewritten),
                           &rewritten_size));
   assert(firmftp_config(rewritten, rewritten_size, &c));
+  assert(c.screen_timeout_seconds == 120);
   assert(c.brightness == preferences.brightness && c.ftp.first == 51000 &&
          c.ftp.last == 51031);
   assert(c.ftp.always_writable && c.ftp.direct_uploads && c.ftp.sessions == 8 &&

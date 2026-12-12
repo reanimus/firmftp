@@ -67,6 +67,29 @@ bool settings_login_valid(const SettingsLogin *login) {
   return true;
 }
 
+static const uint32_t screen_timeouts[] = {0, 30, 60, 120, 300, 600};
+enum {
+  kTimeoutCount = sizeof(screen_timeouts) / sizeof(screen_timeouts[0])
+};
+
+bool settings_timeout_valid(uint32_t seconds) {
+  for (unsigned i = 0; i < kTimeoutCount; ++i) {
+    if (screen_timeouts[i] == seconds) {
+      return true;
+    }
+  }
+  return false;
+}
+
+uint32_t settings_timeout_next(uint32_t seconds) {
+  for (unsigned i = 0; i < kTimeoutCount; ++i) {
+    if (screen_timeouts[i] == seconds) {
+      return screen_timeouts[(i + 1) % kTimeoutCount];
+    }
+  }
+  return SCREEN_TIMEOUT_DEFAULT;
+}
+
 bool settings_values_valid(const SettingsValues *values) {
   if (!values || !(values->brightness >= 0.0f && values->brightness <= 1.0f) ||
       values->display_level > 3 || values->file_level > 3 || values->port < 1 ||
@@ -88,12 +111,8 @@ bool settings_values_valid(const SettingsValues *values) {
       (values->mdns_hostname[0] && !hostname_valid(values->mdns_hostname))) {
     return false;
   }
-  for (unsigned i = 0; i < 2; ++i) {
-    if (values->reserved[i]) {
-      return false;
-    }
-  }
-  return true;
+  return !values->reserved[0] &&
+         settings_timeout_valid(values->screen_timeout_seconds);
 }
 
 bool settings_ports_valid(const SettingsValues *values) {
@@ -161,8 +180,8 @@ bool settings_ftp_restart_required(const SettingsValues *values,
          values->port != active->port ||
          strcmp(values->mdns_hostname, active->mdns_hostname);
 }
-bool settings_restart_required(const SettingsValues *values,
-                               const SettingsValues *boot) {
+bool settings_apply_on_save(const SettingsValues *values,
+                            const SettingsValues *boot) {
   return values->scrollback_bytes != boot->scrollback_bytes ||
          (!values->timezone[0] && !boot->timezone[0] &&
           values->timezone_offset_minutes != boot->timezone_offset_minutes) ||
@@ -174,10 +193,10 @@ bool settings_restart_required(const SettingsValues *values,
 
 // Keep these indices aligned with the serialized replacement keys below.
 enum {
-  kPreferenceKeys = 16,
-  kUsernameKey = 16,
-  kPasswordKey = 17,
-  kSettingKeys = 18
+  kPreferenceKeys = 17,
+  kUsernameKey = kPreferenceKeys,
+  kPasswordKey,
+  kSettingKeys
 };
 static bool selected_key(unsigned index, const SettingsLogin *login) {
   return index < kPreferenceKeys ||
@@ -253,6 +272,7 @@ bool settings_rewrite_login(const uint8_t *input,
                                      "passive_first",
                                      "passive_last",
                                      "timezone",
+                                     "screen_timeout_seconds",
                                      "username",
                                      "password"};
   static const char *const levels[] = {"error", "warn", "info", "debug"};
@@ -329,6 +349,10 @@ bool settings_rewrite_login(const uint8_t *input,
            sizeof(replacements[15]),
            "timezone=%s\n",
            values->timezone);
+  snprintf(replacements[16],
+           sizeof(replacements[16]),
+           "screen_timeout_seconds=%lu\n",
+           (unsigned long)values->screen_timeout_seconds);
   bool seen[kSettingKeys] = {false}, schema = false;
   size_t used = 0;
   for (size_t start = 0; start < size;) {

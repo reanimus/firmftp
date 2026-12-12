@@ -419,7 +419,8 @@ static void management_tests(void) {
     char expected[100];
     snprintf(expected,
              sizeof(expected),
-             "451 Filesystem failure (operation %u, result 1)\r\n",
+             "451 Filesystem failure: %s (operation %u, result 1)\r\n",
+             ftp_failure_reason(451, op, 1),
              op);
     assert(strstr(s.wire, expected) && !strstr(s.wire, "private-password"));
     assert(!s.f.failure_result && s.f.failure_op == FTP_FS_NONE);
@@ -702,7 +703,7 @@ static void orderly_quit(void) {
   line(&s, "QUIT\r\n");
   ftp_tick(&s.f, s.f.now + 15000);
   ticks(&s, 20);
-  assert(strstr(s.wire, "425 Operation failed\r\n221 Goodbye\r\n") &&
+  assert(strstr(s.wire, "425 Cannot open data connection\r\n221 Goodbye\r\n") &&
          ftp_session_done(&s.f));
   init(&s);
   ftp_connected(&s.f);
@@ -711,7 +712,7 @@ static void orderly_quit(void) {
   ticks(&s, 30);
   ftp_tick(&s.f, s.f.now + 60000);
   ticks(&s, 20);
-  assert(strstr(s.wire, "426 Operation failed\r\n221 Goodbye\r\n") &&
+  assert(strstr(s.wire, "426 Data transfer interrupted\r\n221 Goodbye\r\n") &&
          ftp_session_done(&s.f));
   init(&s);
   line(&s, "QUIT\r\n");
@@ -1090,6 +1091,7 @@ static void download_restart_tests(void) {
       assert(!fake.data_n && !strstr(fake.wire, "226 Transfer complete"));
     } else {
       assert(fake.seeks == (offsets[index] != 0));
+      assert(fake.f.download_total == 17 - offsets[index]);
       assert(fake.data_n == 17 - offsets[index]);
       for (size_t byte = 0; byte < fake.data_n; ++byte) {
         assert((uint8_t)fake.data[byte] == offsets[index] + byte);
@@ -1229,6 +1231,9 @@ static void error_reply_tests(void) {
              !strstr(s.wire, "226 Transfer complete") && !s.f.passive_port &&
              !s.f.storage_pending);
       assert(s.f.result.io_errors == (e == 3));
+      const char *reasons[] = {
+          "File or folder not found", "Access denied", "File busy", "SD error"};
+      assert(strstr(s.wire, reasons[e]) && !strstr(s.wire, "private-password"));
       s.fail = 0;
       line(&s, "NOOP\r\n");
       assert(strstr(s.wire, "200 OK"));

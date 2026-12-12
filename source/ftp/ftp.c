@@ -34,6 +34,7 @@ static FTP_WORK FtpFsResult poll_result;
 static unsigned event_head;
 static unsigned event_count;
 static uint64_t event_sequence;
+static uint64_t transfer_sequence;
 static uint64_t event_dropped;
 static FtpEvent *enqueue_event(FtpSession *session,
                                FtpEventType type,
@@ -643,7 +644,9 @@ static void dispatch_path_command(FtpSession *session,
     session->listing_names = !strcmp(command, "NLST");
     session->result.transferring = true;
     session->transfer_queued = session->transfer_acked = 0;
-    session->transfer_at = session->progress = session->now;
+    session->transfer_id = ++transfer_sequence;
+    session->download_total = 0;
+    session->progress = session->now;
   }
 }
 
@@ -1203,7 +1206,12 @@ static void complete_storage_error(FtpSession *session,
       storage_result->error != FTP_FS_BUSY &&
       storage_result->error != FTP_UPLOAD_RANGE) {
     ++session->result.io_errors;
-    enqueue_event(session, FTP_EVENT_STORAGE_ERROR, storage_result->error);
+    FtpEvent *failure =
+        enqueue_event(session, FTP_EVENT_STORAGE_ERROR, storage_result->error);
+    if (failure) {
+      failure->failure_op = operation;
+      failure->failure_result = storage_result->error;
+    }
   }
   if (session->state == FTP_CLEANUP) {
     if (session->completion != 0) {
@@ -1421,6 +1429,8 @@ static bool complete_read_job(FtpSession *session,
         begin_transfer_cleanup(session, 554);
       } else {
         session->remaining = storage_result->size - session->offset;
+        // Text conversion can expand the file on the wire.
+        session->download_total = session->binary ? session->remaining : 0;
         session->state = FTP_RETR_OPEN;
       }
       break;
@@ -1576,19 +1586,30 @@ static bool advance_cleanup(FtpSession *session) {
   if (session->completion == 226) {
     queue_reply(session, "426 Transfer aborted\r\n226 Abort complete\r\n");
   } else if (session->completion && session->failure_result) {
-    queue_reply(session,
-                "%d Filesystem failure (operation %u, result %d)\r\n",
-                session->completion,
-                (unsigned)session->failure_op,
-                session->failure_result);
+    queue_reply(
+        session,
+        "%d Filesystem failure: %s (operation %u, result %d)\r\n",
+        session->completion,
+        ftp_failure_reason(
+            session->completion, session->failure_op, session->failure_result),
+        (unsigned)session->failure_op,
+        session->failure_result);
   } else if (session->completion) {
-    queue_reply(session, "%d Operation failed\r\n", session->completion);
+    queue_reply(session,
+                "%d %s\r\n",
+                session->completion,
+                ftp_failure_reason(session->completion, FTP_FS_NONE, 0));
+  }
+  if (session->result.transferring) {
+    FtpEvent *failure =
+        enqueue_event(session, FTP_EVENT_TRANSFER_FAILED, session->completion);
+    if (failure) {
+      failure->failure_op = session->failure_op;
+      failure->failure_result = session->failure_result;
+    }
   }
   session->failure_op = FTP_FS_NONE;
   session->failure_result = 0;
-  if (session->result.transferring) {
-    enqueue_event(session, FTP_EVENT_TRANSFER_FAILED, session->completion);
-  }
   session->transfer_kind = FTP_TRANSFER_NONE;
   session->state = FTP_IDLE;
   session->result.transferring = false;

@@ -515,6 +515,14 @@ int main(int argc, char **argv) {
   command(1, "RETR /second\r\n");
   tick(40);
   assert(peers[3].n == 17 && peers[4].n == 17);
+  FtpClientView view;
+  assert(ftp_server_client_view(0, &view) && view.transferring && !view.bytes &&
+         view.download_total == 17 && view.transfer_id && !view.uploading &&
+         !view.listing);
+  uint64_t first_transfer = view.transfer_id;
+  uint64_t first_session = view.session_id;
+  assert(ftp_server_client_view(1, &view) && !view.transferring &&
+         !view.download_total);
   assert(!strstr((char *)peers[0].data, "226"));
   assert(strstr((char *)peers[1].data, "226"));
   peers[3].hold = false;
@@ -626,6 +634,8 @@ int main(int argc, char **argv) {
   command(0, "RETR /first\r\n");
   tick(20);
   assert(!strstr((char *)peers[0].data, "226"));
+  assert(ftp_server_client_view(0, &view) && view.transferring &&
+         view.transfer_id != first_transfer);
   const uint8_t interrupt[] = {255, 244, 255}, mark = 242;
   send_packet(&peers[0], TCP_ACK | TCP_PSH, interrupt, sizeof(interrupt));
   tick(2);
@@ -725,6 +735,12 @@ int main(int argc, char **argv) {
   tick(10);
   command(1, "NOOP\r\n");
   assert(!peers[1].reset);
+  if (!manual) {
+    assert(ftp_server_client_view(1, &view) && view.uploading);
+    assert(ftp_server_disconnect(1, view.session_id));
+    tick(10);
+    assert(peers[1].reset && !ftp_server_client_view(1, &view));
+  }
   if (manual) {
     net_ip_input(b, ipt_arp(b, mac, true));
     drain();
@@ -808,6 +824,17 @@ int main(int argc, char **argv) {
   command(0,
           "USER user\r\nPASS password\r\nTYPE I\r\nEPSV\r\nSTOR /upload\r\n");
   assert(strstr((char *)peers[0].data, "550"));
+  // A stale confirmation cannot terminate a new occupant of the same slot.
+  assert(ftp_server_client_view(0, &view) && view.session_id != first_session);
+  assert(!ftp_server_disconnect(0, first_session));
+  connect_peer(6, 21);
+  assert(ftp_server_client_view(1, &view));
+  assert(ftp_server_disconnect(1, view.session_id));
+  assert(!ftp_server_disconnect(1, view.session_id));
+  tick(10);
+  assert(peers[6].reset);
+  command(0, "NOOP\r\n");
+  assert(!peers[0].reset && strstr((char *)peers[0].data, "200 OK"));
   // Orderly final replies must survive unread pipelined bytes in both the
   // adapter's input pbuf and lwIP's refused_data. None are executed on close.
   const unsigned closing_peers[] = {1, 2, 6, 7};

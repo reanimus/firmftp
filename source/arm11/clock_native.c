@@ -39,6 +39,13 @@ void clock_native_poll(uint32_t now) {
   RtcTimeDate rtc;
   valid_utc = MCU_getRtcTimeDate(&rtc) &&
               ftp_rtc_utc((const uint8_t *)&rtc, 0, &cached_utc);
+  clock_native_apply_timezone(selected_timezone, offset);
+}
+
+// ARM9 already owns the registration. Update only the shared clock word.
+void clock_native_apply_timezone(const TimeZone *zone, int minutes) {
+  selected_timezone = zone;
+  offset = minutes;
   fat_clock[0] =
       valid_utc ? ftp_zone_utc_fat(cached_utc, offset, selected_timezone) : 0;
   cleanDCacheRange(fat_clock, sizeof(fat_clock));

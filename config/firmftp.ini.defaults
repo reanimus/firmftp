@@ -51,6 +51,10 @@
 # NAND HWCAL is read-only; values <=64 nits remain recommended.
 # GUI slider previews immediately; Save settings persists across reboot.
 # brightness=0.4
+# Idle seconds before both backlights turn off. Choose 0 (never), 30, 60,
+# 120, 300 or 600. The last 15 seconds are dimmed. Closing the lid always
+# turns off both backlights. FTP continues in either case.
+# screen_timeout_seconds=300
 # Legacy: backlight=16..142 integer nits, used only if brightness is absent.
 # GUI Save converts it to brightness and removes the old key.
 
@@ -213,7 +217,7 @@
 # Default: 0. Possible values: 0, 1.
 # 1 enables rotating SD file logs; independent of FTP write permission/unlock.
 # 0 disables file logging without disabling the top-screen log.
-# GUI: Settings -> Logs. Enable/rotation apply after Save and restart.
+# GUI: Settings -> Logs. Enablement and rotation apply on Save.
 # log_file=0
 
 # Legacy alias for log_file. Default: 0. Possible values: 0, 1.
@@ -253,6 +257,6 @@
 
 # --- Reload behavior ---
 # Network recovery reloads Wi-Fi/IP/FTP settings and applies write protection.
-# Log storage settings are chosen at boot; GUI thresholds preview immediately.
+# Log storage changes apply on Save. GUI thresholds preview immediately.
 # Older payloads may reject newer keys; keep a matching private INI for rollback.
 # See docs/CONFIGURATION.md for configuration and docs/LOGGING.md for logging.

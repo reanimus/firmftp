@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+#include "runtime_stats.h"
 // Debug-only guards around the single newlib heap. These wrappers add metadata
 // and red zones; they do not manage a separate pool or replace newlib
 // allocation.
@@ -89,6 +90,9 @@ static void *guard_allocate(size_t alignment, size_t bytes) {
   memcpy(user - prefix, &header, sizeof(header));
   memcpy(user - sizeof(guard_bytes), guard_bytes, sizeof(guard_bytes));
   memcpy(user + bytes, guard_bytes, sizeof(guard_bytes));
+#ifdef FIRMFTP_RUNTIME_STATS
+  runtime_allocated(bytes);
+#endif
   return user;
 }
 
@@ -153,6 +157,9 @@ void __wrap_free(void *pointer) {
     return;
   }
   HeapGuardHeader header = guard_validate(pointer);
+#ifdef FIRMFTP_RUNTIME_STATS
+  runtime_freed(header.requested_bytes);
+#endif
   __real_free((void *)header.allocation);
 }
 

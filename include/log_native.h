@@ -19,6 +19,11 @@ void log_native_configure(LogLevel display_level,
                           size_t bytes,
                           size_t file_bytes,
                           unsigned keep_files);
+// Reserve the replacement ring before submitting a save. Only commit it on
+// success.
+bool log_native_prepare(size_t bytes, bool enabled);
+void log_native_cancel(void);
+void log_native_apply(size_t bytes, bool enabled, size_t limit, unsigned keep);
 void log_native_tick(uint32_t keys);
 void log_native_input(uint32_t held, uint32_t down);
 void log_native_resume(void);

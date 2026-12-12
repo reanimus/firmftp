@@ -91,9 +91,9 @@ The level expression is shown exactly where a template has conditional severity.
 | E23 | `INFO` | FTP | `Client %llu sending file: %s` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |
 | E24 | `e->transfer==FTP_TRANSFER_LIST?DEBUG:INFO` | FTP | `Client %llu %s complete: %s (%llu bytes)` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |
 | E25 | `INFO` | FTP | `Client %llu %s cancelled: %s (%llu bytes)` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |
-| E26 | `e->code==451?ERROR:e->code==426?WARN:INFO` | FTP | `Client %llu %s failed: %s (%llu bytes; FTP result %d)` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |
+| E26 | `e->code==451?ERROR:e->code==426?WARN:INFO` | FTP | `Client %llu %s failed: %s (%llu bytes; FTP result %d) - %s` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |
 | E27 | `e->socket==FTP_SOCKET_REJECT\|\|e->socket==FTP_SOCKET_DATA_ERROR\|\|e->socket==FTP_SOCKET_CONTROL_ERROR?WARN:DEBUG` | FTP | `Client %llu %s (port %u; result %d; state %u)` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |
-| E28 | `ERROR` | storage | `Client %llu filesystem operation failed (result %d)` | Filesystem operation failure; no command text or credentials. [source](../source/service_log.c) |
+| E28 | `ERROR` | storage | `Client %llu: %s (operation %u, result %d)` | Filesystem operation failure; no command text or credentials. [source](../source/service_log.c) |
 | E29 | `INFO` | network | `Service stopped OR Connection attempt cancelled` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/service_log.c) |
 | E30 | `ERROR` | network | `Service stopped: radio %s; resource cleanup %s` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/service_log.c) |
 | E31 | `DEBUG` | network | `Diagnostic attempt ended: scan %s; network %s` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/service_log.c) |
@@ -531,6 +531,7 @@ incremental ARM9 FAT scan. No routine INFO message is added.
 | Level | Source | Message / trigger |
 | --- | --- | --- |
 | WARN | `display` | `LCD calibration unavailable; brightness limited to 20-64` when neither NAND copy is usable |
+| WARN | `power` | `Low battery during transfer. Connect the charger.` once during a transfer at 10% or below while not charging. Charging or a reading above 12% rearms it. |
 | INFO | `settings` | `Settings saved` after checked publication succeeds |
 | ERROR | `settings` | `Save failed (result %lu)` after an accepted save fails |
 
@@ -580,3 +581,12 @@ Source `update`; only state changes are emitted, with existing sink filters.
 `Verified update; waiting for storage...` is UI-only. HTTPS startup/allocation
 failures are summarized by the controller's start-failure messages. No redirect
 query tokens, certificates, payload bytes or credentials enter these logs.
+
+### Runtime and live settings
+
+- DEBUG **runtime** appears only in detailed debug-build snapshots. See
+  [runtime measurements](LOGGING.md#runtime-measurements) for fields and units.
+- INFO **FTP** reports whether a locally selected connection was disconnected
+  or had already closed. It contains only the connection number.
+- ERROR **settings** reports an unavailable saved timezone if the embedded
+  lookup fails. The previous clock view stays active.

@@ -12,6 +12,7 @@ void clock_native_poll(uint32_t now);
 bool clock_native_utc(int64_t *seconds);
 
 #include "timezone.h"
+void clock_native_apply_timezone(const TimeZone *zone, int minutes);
 void clock_native_timezone(const TimeZone *zone);
 
 // Set 2000..2099 UTC and verify readback before publishing cached/FAT time.

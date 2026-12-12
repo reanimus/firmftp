@@ -7,6 +7,10 @@
 // Non-secret preferences. Brightness is a normalized fraction; sizes are bytes.
 #define IPC_CMD9_SETTINGS_SAVE 0x4150u
 #define SETTINGS_CONFIG_MAX 1536u
+#define SCREEN_TIMEOUT_DEFAULT 300u
+bool settings_timeout_valid(uint32_t seconds);
+// Cycle through the same presets accepted by the INI and Save.
+uint32_t settings_timeout_next(uint32_t seconds);
 typedef struct {
   float brightness;
   uint32_t display_level, file_level;
@@ -15,7 +19,8 @@ typedef struct {
   uint32_t write_protect, direct_uploads, max_sessions, scrollback_bytes;
   int32_t timezone_offset_minutes;
   uint32_t passive_first, passive_last;
-  uint32_t reserved[2];
+  uint32_t screen_timeout_seconds;  // Zero disables the idle timer.
+  uint32_t reserved[1];
   char timezone[64];  // IANA name; empty preserves the legacy fixed offset.
 } SettingsValues;
 _Static_assert(sizeof(SettingsValues) == 192,
@@ -55,8 +60,8 @@ bool settings_number(const char *text,
                      uint32_t minimum,
                      uint32_t maximum,
                      uint32_t *value);
-bool settings_restart_required(const SettingsValues *values,
-                               const SettingsValues *boot);
+bool settings_apply_on_save(const SettingsValues *values,
+                            const SettingsValues *boot);
 // Preserve unrelated lines byte-for-byte, including credentials and comments.
 // Distinct buffers; failure returns no usable output. Caller erases both
 // buffers.

@@ -758,6 +758,11 @@ void log_file_tick(LogFile *file_log, uint32_t now, bool flush) {
       file_log->opened = false;
       if (file_log->rotate_close && !file_log->failed) {
         file_log->rotate_close = false;
+        if (file_log->next_keep) {
+          file_log->keep_files = file_log->next_keep;
+          file_log->max_bytes = file_log->next_limit;
+          file_log->next_keep = 0;
+        }
         file_log->phase = 1;
         file_log->scan = 0;
         file_log->present = 0;
@@ -806,7 +811,8 @@ void log_file_tick(LogFile *file_log, uint32_t now, bool flush) {
       size = sizeof(file_log->batch);
     }
     size_t limit = file_log->keep_files ? file_log->max_bytes : LOG_FILE_LIMIT;
-    if (file_log->keep_files && size && file_log->bytes >= limit) {
+    if (file_log->next_keep ||
+        (file_log->keep_files && size && file_log->bytes >= limit)) {
       size = 0;
       if (file_log->dirty) {
         op = LOG_SYNC;

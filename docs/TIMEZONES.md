@@ -5,7 +5,7 @@ Tap the map to propose a nearby IANA representative location, or choose Search
 and enter city/region words (for example `los angeles`). Search ignores ASCII
 case and IANA underscores/slashes and requires every word to match. Selecting a
 result returns to the map; **Use timezone** stages it. Save persists `timezone`,
-then restart to apply it. The RTC stays UTC.
+then applies it to the header clock and FAT/FTP conversions. The RTC stays UTC.
 
 The map uses Natural Earth's public-domain land geometry and IANA `zone.tab`
 coordinates. It selects representative locations by wrapped screen distance, not
