@@ -280,8 +280,10 @@ Track each allocation's region for free, realloc, alignment, guards and
 usage reporting. Keep IPC and DMA allocations in the baseline range and
 check their full extent at handoff. On original hardware use newlib alone.
 
-HARDWARE_PENDING for this mode. Cold-launch on a New and an original console,
-check the New-only debug message and compare elapsed time to a wall clock.
+[Hardware coverage](RELEASE.md#supported-configurations) includes the New 3DS XL
+with boost enabled. To verify the runtime switch, cold-launch on a New and an
+original console. Check the New-only debug message and compare elapsed time
+to a wall clock.
 Toggle boost both ways on the New model during byte-verified transfers with
 logging active, confirm the client remains connected, and check that a
 saved Off choice persists across a cold launch. Verify the switch is absent

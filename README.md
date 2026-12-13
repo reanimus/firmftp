@@ -34,7 +34,7 @@ These examples use the public default login. Use the QR code on your own console
 
 </details>
 
-- Optional 804 MHz ARM11 and L2 cache on New 3DS, New 3DS XL and New 2DS XL ([hardware validation pending](docs/ARCHITECTURE.md#new-model-startup-and-cache-ownership)).
+- Optional 804 MHz ARM11 and L2 cache on New 3DS, New 3DS XL and New 2DS XL ([tested on New 3DS XL](docs/RELEASE.md#supported-configurations)).
 - IPv4 DHCP or manual address settings and passive FTP, with 1–32 configurable sessions (default four).
 - Browse/download, upload/replace, rename/move, delete and create/remove directories; write protection requires a local UI unlock by default.
 - Whole-SD file management; FTP `/` is always `sd:/`.
