@@ -6,10 +6,10 @@
 
 // SDIO identification is one synchronous, bounded probe on ARM11's application
 // context. All callbacks and result storage outlive the call. No ISR,
-// allocation or DMA. service() keeps UI/time alive and returns true for local
-// cancellation. Register offsets refer ONLY to the dedicated radio TMIO
-// controller. See docs/SDIO.md for provenance, write inventory and timing
-// hypotheses.
+// allocation or DMA. service() runs between commands and during setup delays.
+// It returns true for local cancellation. Register offsets refer only to the
+// radio TMIO controller. See docs/SDIO.md for provenance, write inventory and
+// timing hypotheses.
 typedef enum {
   SDIO_OK,
   SDIO_BAD_INTERFACE,
@@ -160,7 +160,7 @@ typedef struct {
   uint32_t ticks_per_ms;
   // One-shot after successful identification/bootstrap. Cannot pet a deadline;
   // 0 means persistent service; nonzero is a finite diagnostic deadline.
-  // Per-command250ms and initial8s remain unchanged.
+  // The 250 ms command and 8 s identification limits remain unchanged.
   bool (*begin_service)(void *, uint32_t milliseconds);
   // One-shot fixed /16 clock, known AR6014 only, CIS-limited. Caller waits for
   // validated firmware/scan readiness. Failure is terminal for this session.

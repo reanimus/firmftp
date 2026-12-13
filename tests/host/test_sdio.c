@@ -45,6 +45,10 @@ typedef struct {
   bool func_never_ready;
   bool no_fifo;
   bool no_data_end;
+  bool defer_data_end;
+  bool data_end_pending;
+  uint32_t service_delay_ticks;
+  unsigned service_calls;
   bool stale_reset;
   bool extension;
   unsigned transfer_error_phase, transfer_status_reads;
@@ -88,6 +92,9 @@ static uint32_t ticks(void *ctx) {
 
 static bool service(void *ctx) {
   Fake *s = ctx;
+  ++s->service_calls;
+  s->tick += s->service_delay_ticks;
+  s->service_delay_ticks = 0;
   return s->cancel_tick && s->tick >= s->cancel_tick;
 }
 
@@ -121,7 +128,9 @@ static void fifo_done(Fake *s) {
     return;
   }
   s->status &= ~(SDIO_STAT_RX | SDIO_STAT_TX | SDIO_STAT_BUSY);
-  if (!s->no_data_end) {
+  if (s->defer_data_end) {
+    s->data_end_pending = true;
+  } else if (!s->no_data_end) {
     s->status |= SDIO_STAT_DATA_END;
   }
   if (s->current_cmd == SDIO_CMD53_WRITE) {
@@ -174,6 +183,13 @@ static uint16_t read16(void *ctx, uint16_t off) {
 static uint32_t read32(void *ctx, uint16_t off) {
   Fake *s = ctx;
   if (off == SDIO_REG_STATUS) {
+    // The last FIFO access can precede the controller's completion signal.
+    if (s->data_end_pending) {
+      uint32_t status = s->status | SDIO_STAT_BUSY;
+      s->data_end_pending = false;
+      s->status |= SDIO_STAT_DATA_END;
+      return status;
+    }
     if (s->extension && s->transfer_error_phase &&
         ++s->transfer_status_reads == s->transfer_error_phase) {
       s->status |= 1u << 17;
@@ -481,6 +497,38 @@ static void transfer_wait_errors(void) {
   }
 }
 
+static void command_timing(const SdioLink *link,
+                           const SdioResult *id,
+                           void *ctx) {
+  (void)ctx;
+  assert(link->begin_service(link->ctx, 0));
+  f.extension = true;
+  uint8_t data[128] = {0};
+  uint32_t completed = id->data_commands_ok;
+  unsigned calls = f.service_calls;
+
+  // A slow application callback (e.g. TLS verification) must finish before
+  // the command timer starts. No callbacks may run inside the transaction.
+  f.service_delay_ticks = 300 * link->ticks_per_ms;
+  f.defer_data_end = true;
+  assert(link->transfer(link->ctx, true, 0xf80, data, sizeof(data)) == SDIO_OK);
+  assert(!f.data_end_pending && f.service_calls == calls + 1);
+  f.defer_data_end = false;
+  assert(id->data_commands_ok == completed + 1);
+
+  // A missing completion still consumes the normal command budget, even
+  // across timer wrap. The FIFO bytes alone do not count as success.
+  f.tick = UINT32_MAX - 100;
+  uint32_t start = f.tick;
+  f.no_data_end = true;
+  assert(link->transfer(link->ctx, true, 0xf80, data, sizeof(data)) ==
+         SDIO_DATA_TIMEOUT);
+  uint32_t elapsed = f.tick - start;
+  assert(elapsed >= SDIO_COMMAND_MS * link->ticks_per_ms);
+  assert(elapsed < (SDIO_COMMAND_MS + 1) * link->ticks_per_ms);
+  assert(f.service_calls == calls + 2 && id->data_commands_ok == completed + 1);
+}
+
 static void clock_transition(const SdioLink *link,
                              const SdioResult *id,
                              void *ctx) {
@@ -635,6 +683,22 @@ static void width_tests(void) {
   }
 }
 
+static void finite_service_deadline(const SdioLink *link,
+                                    const SdioResult *id,
+                                    void *ctx) {
+  (void)ctx;
+  // The service budget includes the callback and can expire mid-command.
+  assert(link->begin_service(link->ctx, 100));
+  uint32_t start = f.tick;
+  uint32_t commands = id->commands;
+  f.service_delay_ticks = 90 * link->ticks_per_ms;
+  f.no_response = true;
+  uint8_t value = 0;
+  assert(link->direct(link->ctx, false, 0, &value) == SDIO_PROBE_TIMEOUT);
+  assert(id->commands == commands + 1);
+  assert(f.tick - start == 100 * link->ticks_per_ms);
+}
+
 static void long_service(const SdioLink *link,
                          const SdioResult *id,
                          void *ctx) {
@@ -679,7 +743,6 @@ static void persistent_service(const SdioLink *link,
 
 static void service_tests(void) {
   defaults();
-  f.tick = UINT32_MAX - 1000;
   SdioResult r;
   SdioIo io = {&f,
                read16,
@@ -691,6 +754,14 @@ static void service_tests(void) {
                reset,
                select_radio,
                10};
+  assert(sdio_session(&io, &r, command_timing, NULL) == SDIO_DATA_TIMEOUT);
+  assert(r.quiesced && f.radio_reset && !f.regs[SDIO_REG_CLOCK / 2]);
+  defaults();
+  assert(sdio_session(&io, &r, finite_service_deadline, NULL) ==
+         SDIO_PROBE_TIMEOUT);
+  assert(r.quiesced && f.radio_reset);
+  defaults();
+  f.tick = UINT32_MAX - 1000;
   assert(sdio_session(&io, &r, persistent_service, NULL) ==
          SDIO_RESPONSE_TIMEOUT);
   assert(r.quiesced && f.radio_reset);

@@ -69,6 +69,7 @@ bool firmftp_config_diagnose(const uint8_t *data,
                           .log_level = LOG_INFO,
                           .brightness = 0.4f,
                           .screen_timeout_seconds = SCREEN_TIMEOUT_DEFAULT,
+                          .new3ds_boost = 1,
                           .log_scrollback_bytes = LOG_SCROLLBACK_DEFAULT,
                           .log_file_max_bytes = LOG_FILE_DEFAULT_BYTES,
                           .log_keep_files = LOG_FILE_DEFAULT_COUNT};
@@ -88,7 +89,7 @@ bool firmftp_config_diagnose(const uint8_t *data,
   bool wep_shared = false, wep_options_valid = true;
   bool ip_valid = true;
   bool valid = false;
-  bool timeout_seen = false;
+  bool timeout_seen = false, boost_seen = false;
   bool backlight_seen = false, brightness_seen = false;
   bool level_seen = false;
   bool display_level_seen = false;
@@ -339,6 +340,13 @@ bool firmftp_config_diagnose(const uint8_t *data,
       } else {
         parsed.log_keep_files = (unsigned)value;
       }
+    } else if (IS("new3ds_boost")) {
+      if (boost_seen || value_length != 1 ||
+          (value_bytes[0] != '0' && value_bytes[0] != '1')) {
+        goto done;
+      }
+      boost_seen = true;
+      parsed.new3ds_boost = value_bytes[0] - '0';
     } else if (IS("screen_timeout_seconds")) {
       char seconds[4] = {0};
       if (timeout_seen || !value_length || value_length >= sizeof(seconds)) {

@@ -58,7 +58,8 @@ static unsigned cancelled_gestures;
 static TouchSample test_touch;
 
 u32 MCU_getIrqs(u32 mask) {
-  assert(mask == (MCU_IRQ_SHELL_CLOSE | MCU_IRQ_SHELL_OPEN));
+  assert(mask == (MCU_IRQ_SHELL_CLOSE | MCU_IRQ_SHELL_OPEN) ||
+         mask == (MCU_IRQ_HOME_PRESS | MCU_IRQ_HOME_RELEASE));
   uint32_t events = shell_events & mask;
   shell_events &= ~mask;
   return events;
@@ -145,7 +146,32 @@ McuSysModel MCU_getSystemModel(void) {
   return 0;
 }
 static jmp_buf startup_poweroff;
-static bool testing_startup_failure, cache_cleaned;
+static bool testing_startup_failure, cache_cleaned, outer_synced;
+static bool new_model;
+static bool boost_enabled;
+static unsigned mode_changes;
+bool new3ds_active(void) {
+  return new_model;
+}
+bool new3ds_l2_available(void) {
+  return new_model;
+}
+bool new3ds_high_clock(void) {
+  return boost_enabled;
+}
+bool new3ds_l2_enabled(void) {
+  return boost_enabled;
+}
+bool new3ds_apply_boost(bool enabled) {
+  assert(new_model && !settings_completion);
+  ++mode_changes;
+  boost_enabled = enabled;
+  return true;
+}
+void new3ds_outer_sync(void) {
+  assert(testing_startup_failure && cache_cleaned);
+  outer_synced = true;
+}
 static unsigned startup_waits;
 static char startup_message[512];
 u32 ee_printf(const char *fmt, ...) {
@@ -177,7 +203,7 @@ void platform_delay_ms(uint32_t ms) {
                                    : KEY_START;
 }
 bool I2C_writeRegIntSafe(I2cDevice device, u8 address, u8 value) {
-  assert(testing_startup_failure && cache_cleaned && startup_waits == 3);
+  assert(testing_startup_failure && outer_synced && startup_waits == 3);
   assert(device == I2C_DEV_CTR_MCU && address == MCU_REG_SYS_PWR &&
          value == BIT(0));
   longjmp(startup_poweroff, 1);
@@ -188,7 +214,7 @@ void platform_fault(const char *reason) {
 }
 static void startup_failure(void) {
   testing_startup_failure = true;
-  cache_cleaned = false;
+  cache_cleaned = outer_synced = false;
   startup_waits = 0;
   test_keys = KEY_START;
   unsigned previous_opens = opens;
@@ -1056,6 +1082,14 @@ static void settings_preview_and_save(void) {
   assert(runtime_log.file_level == LOG_ERROR && runtime_log.level == LOG_INFO);
   settings_controls(APP_UI_DISPLAY_LEVEL);
   assert(runtime_log.level == LOG_DEBUG && runtime_log.file_level == LOG_ERROR);
+  new_model = true;
+  edited_settings = ui_settings.values;
+  edited_settings.new3ds_boost = 1;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  edited_settings_ready = false;
+  assert(ui_settings.dirty && !mode_changes);
+  assert(strstr(ui_settings.status, "Save to apply"));
   settings_accept = false;
   settings_controls(APP_UI_SAVE_SETTINGS);
   assert(!ui_settings.saving && ui_settings.dirty);
@@ -1072,6 +1106,7 @@ static void settings_preview_and_save(void) {
   settings_completion = true;
   settings_error = RES_FR_DISK_ERR;
   settings_controls(APP_UI_NONE);
+  assert(!mode_changes);
   assert(!ui_settings.saving && ui_settings.dirty);
   settings_controls(APP_UI_SAVE_SETTINGS);
   settings_completion = true;
@@ -1079,6 +1114,9 @@ static void settings_preview_and_save(void) {
   settings_controls(APP_UI_NONE);
   assert(!ui_settings.saving && !ui_settings.dirty);
   assert(!strcmp(ui_settings.status, "Saved. Settings active."));
+  assert(mode_changes == 1 && boost_enabled);
+  assert(!ftp_settings_applying);
+  new_model = false;
   assert(!memcmp(
       &saved_preferences, &ui_settings.values, sizeof(saved_preferences)));
   strcpy(native_config.user, "old-user");
@@ -1437,6 +1475,40 @@ static void monitor_transfers(void) {
   assert(monitor.recent[0].failed && strstr(monitor.recent[0].reason, "busy"));
 }
 
+static unsigned captures, notices;
+static bool screenshot_accepted, screenshot_complete;
+static uint16_t dummy_pixel;
+void *GFX_getBuffer(GfxLcd lcd, GfxSide side) {
+  assert((lcd == GFX_LCD_TOP || lcd == GFX_LCD_BOT) && side == GFX_SIDE_LEFT);
+  return &dummy_pixel;
+}
+bool app_ui_screenshot(bool pressed) {
+  return pressed;
+}
+void app_ui_screenshot_notice(const char *message) {
+  assert(message && *message);
+  ++notices;
+}
+uint8_t *screenshot_encode(const uint16_t *top,
+                           const uint16_t *bottom,
+                           size_t *size) {
+  assert(top && bottom);
+  ++captures;
+  *size = 32;
+  return aligned_alloc(32, 32);
+}
+bool screenshot_submit_native(uint8_t *data, size_t size) {
+  assert(size == 32 && data);
+  if (!screenshot_accepted) {
+    return false;
+  }
+  free(data);
+  return true;
+}
+bool screenshot_result_native(uint32_t *result) {
+  *result = 0;
+  return screenshot_complete;
+}
 static void power_management(void) {
   reset_input();
   test_ftp.running = test_ftp.transferring = true;
@@ -1501,6 +1573,30 @@ static void power_management(void) {
   assert(!pump() && !display_power.dimmed);
   test_keys = KEY_A;
   assert(!pump() && ui_down == KEY_A);  // No invisible wake at 0%.
+  test_keys = 0;
+  mounted = true;
+  elapsed_ticks += 31000;
+  assert(!pump() && dark);
+  shell_events = MCU_IRQ_HOME_PRESS;
+  assert(!pump() && !dark && !captures);
+  shell_events = MCU_IRQ_HOME_RELEASE;
+  assert(!pump() && !captures);
+  shell_events = MCU_IRQ_HOME_PRESS | MCU_IRQ_BATT_CHARGE_START;
+  assert(!pump() && captures == 1 && shell_events == MCU_IRQ_BATT_CHARGE_START);
+  screenshot_accepted = true;
+  assert(!pump() && captures == 1 && !notices);
+  screenshot_complete = true;
+  assert(!pump() && captures == 1 && notices == 1);
+  shell_events = MCU_IRQ_HOME_PRESS;
+  assert(!pump() && captures == 1);
+  shell_events = MCU_IRQ_HOME_RELEASE;
+  assert(!pump());
+  shell_events = MCU_IRQ_HOME_PRESS | MCU_IRQ_HOME_RELEASE;
+  screenshot_accepted = false;
+  assert(!pump() && captures == 2);
+  elapsed_ticks += 3000;
+  assert(!pump() && notices == 2);
+  mounted = false;
   assert(!display_power_warning(&display_power, false, 0, false, true));
   assert(!display_power_warning(&display_power, true, 10, false, false));
   assert(display_power_warning(&display_power, true, 10, false, true));

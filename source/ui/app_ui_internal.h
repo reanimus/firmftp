@@ -67,6 +67,7 @@ enum {
   SETTINGS_PORTS,
   SETTINGS_LOGIN,
   SETTINGS_SCREEN_TIMEOUT,
+  SETTINGS_PERFORMANCE,
   ZONE_BACK = 150,
   ZONE_SEARCH = 151,
   ZONE_MAP_LIST,
@@ -147,6 +148,9 @@ extern UiContext ui;
 
 // Core owns close/secret erasure, global focus and event-to-action routing.
 void ui_close_dialog(void);
+void ui_screenshot_cancel(void);
+bool ui_screenshot_click(lv_obj_t *target);
+bool ui_screenshot_input(uint32_t down);
 void ui_qr_show(void);
 void ui_qr_release(void);
 void ui_refresh_focus(void);

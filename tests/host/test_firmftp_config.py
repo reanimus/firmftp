@@ -42,6 +42,19 @@ class UnifiedConfig(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         cfg.parse(data)
 
+    def test_new3ds_boost(self):
+        base = cfg.DEFAULTS.encode().replace(b'new3ds_boost=1\n', b'')
+        self.assertTrue(self.target(base))
+        for value in (b'0', b'1'):
+            data = base + b'new3ds_boost=' + value + b'\n'
+            self.assertTrue(self.target(data))
+            self.assertEqual(cfg.parse(data)[b'new3ds_boost'], value)
+        for value in (b'', b'01', b'2', b'true', b'0\nnew3ds_boost=1'):
+            data = base + b'new3ds_boost=' + value + b'\n'
+            self.assertFalse(self.target(data))
+            with self.assertRaises(ValueError):
+                cfg.parse(data)
+
     def test_screen_timeout(self):
         template = cfg.DEFAULTS.encode()
         key = b'screen_timeout_seconds='

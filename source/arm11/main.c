@@ -1,5 +1,7 @@
 #include "ff_wpa_port.h"
 #include "app_ui.h"
+#include "screenshot.h"
+#include <stdlib.h>
 #include "touch_native.h"
 #include "ui_status_native.h"
 #include "display_power.h"
@@ -23,6 +25,7 @@
 #include "legacy_config.h"
 #include "log_native.h"
 #include "platform.h"
+#include "new3ds.h"
 #include "sdio.h"
 #include "radio.h"
 #include "nwm.h"
@@ -522,6 +525,25 @@ static void request_shutdown(void) {
   app_ui_confirm_interruption();
 }
 
+// Apply only after a successful save or initial configuration. The hardware
+// transition is synchronous and owns no sockets or storage buffers.
+static bool apply_performance(bool requested) {
+  if (!new3ds_active()) {
+    return true;
+  }
+  bool applied = new3ds_apply_boost(requested);
+  event_log(&runtime_log,
+            applied ? LOG_DEBUG : LOG_WARN,
+            "system",
+            "New 3DS: %u MHz, L2 %s (boost requested: %s)",
+            new3ds_high_clock() ? 804u : 268u,
+            !new3ds_l2_available() ? "unavailable"
+            : new3ds_l2_enabled()  ? "on"
+                                   : "off",
+            requested ? "on" : "off");
+  return applied;
+}
+
 static void settings_controls(AppUiAction action) {
   bool confirmed =
       action == APP_UI_CONFIRM_FTP_SAVE && ui_settings.confirm_ftp_restart;
@@ -566,12 +588,16 @@ static void settings_controls(AppUiAction action) {
         event_log(
             &runtime_log, LOG_ERROR, "settings", "Saved timezone unavailable");
       }
+      bool performance_ok =
+          values->new3ds_boost == saved_preferences.new3ds_boost ||
+          apply_performance(values->new3ds_boost);
       saved_preferences = *values;
       ui_settings.dirty = false;
       snprintf(ui_settings.status,
                sizeof(ui_settings.status),
                "%s",
-               !zone_ok ? "Saved. Timezone unavailable."
+               !performance_ok ? "Saved. Performance unavailable."
+               : !zone_ok      ? "Saved. Timezone unavailable."
                : login_changed
                    ? (login_applied ? "Saved.\nNew logins updated."
                                     : "Saved.\nRestart to use login.")
@@ -847,6 +873,60 @@ static void update_controls(AppUiAction action) {
   }
 }
 
+// HOME is a separate MCU interrupt, not a bit in the digital pad register.
+// Consume only these two edges so the charger and lid owners see their events.
+static bool home_pressed(void) {
+  static bool held;
+  uint32_t events = MCU_getIrqs(MCU_IRQ_HOME_PRESS | MCU_IRQ_HOME_RELEASE);
+  bool pressed = (events & MCU_IRQ_HOME_PRESS) && !held;
+  if (events) {
+    held = !(events & MCU_IRQ_HOME_RELEASE);
+  }
+  return pressed;
+}
+
+static void screenshot_controls(bool home, bool interactive, uint32_t now) {
+  static uint8_t *queued;
+  static size_t size;
+  static uint32_t started;
+  static bool saving;
+  uint32_t result;
+  if (saving && screenshot_result_native(&result)) {
+    saving = false;
+    if (!exit_requested) {
+      app_ui_screenshot_notice(result ? "Screenshot save failed"
+                                      : "Screenshot saved");
+    }
+  }
+  if (!saving && !queued && interactive && !exit_requested &&
+      app_ui_screenshot(home)) {
+    queued = screenshot_encode(GFX_getBuffer(GFX_LCD_TOP, GFX_SIDE_LEFT),
+                               GFX_getBuffer(GFX_LCD_BOT, GFX_SIDE_LEFT),
+                               &size);
+    if (!queued) {
+      app_ui_screenshot_notice("Could not create screenshot");
+      return;
+    }
+    started = now;
+  }
+  if (!queued) {
+    return;
+  }
+  // Retry while FTP or logging owns PXI. Only an accepted command survives
+  // shutdown, and its storage owner then releases the image on completion.
+  if (exit_requested || (uint32_t)(now - started) >= 3000) {
+    settings_erase(queued, size);
+    free(queued);
+    queued = NULL;
+    if (!exit_requested) {
+      app_ui_screenshot_notice("SD card busy or unavailable");
+    }
+  } else if (mounted && screenshot_submit_native(queued, size)) {
+    queued = NULL;
+    saving = true;
+  }
+}
+
 static bool pump(void) {
   uint32_t now = platform_ticks();
 #ifdef FIRMFTP_RUNTIME_STATS
@@ -858,10 +938,11 @@ static bool pump(void) {
   uint32_t keys = REG_HID_PAD & 0xfffu;
   clock_native_poll(ms);
   TouchSample touch = touch_native_poll(ms);
+  bool home = home_pressed();
   bool interactive = display_power_poll(
       &display_power,
       ms,
-      keys || touch.pressed,
+      keys || touch.pressed || home,
       preferences_initialized ? ui_settings.values.screen_timeout_seconds : 0,
       preferences_initialized
           ? brightness_luminance(ui_settings.values.brightness,
@@ -898,6 +979,7 @@ static bool pump(void) {
   settings_controls(ui_action);
   time_controls(ui_action);
   update_controls(ui_action);
+  screenshot_controls(home, interactive, ms);
   log_discovery();
   poll_log_controls(ui_action == APP_UI_DIAGNOSTICS,
                     (uint32_t)(elapsed_ticks / platform_ticks_per_ms()));
@@ -1205,6 +1287,7 @@ static void initialize_preferences(void) {
       brightness_load_native(network.settings.nand_keys_path, pump);
   ui_settings.values = (SettingsValues){
       .screen_timeout_seconds = network.settings.screen_timeout_seconds,
+      .new3ds_boost = network.settings.new3ds_boost,
       .brightness = network.settings.legacy_backlight
                         ? brightness_fraction(network.settings.legacy_backlight,
                                               ui_settings.brightness)
@@ -1235,6 +1318,8 @@ static void initialize_preferences(void) {
            sizeof(ui_settings.username),
            "%s",
            network.settings.ftp.user);
+  ui_settings.performance_control = new3ds_l2_available();
+  bool performance_ok = apply_performance(ui_settings.values.new3ds_boost);
   ui_settings.available = true;
   preferences_initialized = true;
   if (!display_power.off) {
@@ -1242,7 +1327,10 @@ static void initialize_preferences(void) {
                                                  ui_settings.brightness));
   }
   snprintf(
-      ui_settings.status, sizeof(ui_settings.status), "No unsaved changes.");
+      ui_settings.status,
+      sizeof(ui_settings.status),
+      "%s",
+      performance_ok ? "No unsaved changes." : "Performance mode unavailable.");
   if (!ui_settings.brightness.calibrated) {
     event_log(&runtime_log,
               LOG_WARN,
@@ -1554,6 +1642,7 @@ static void log_ftp_events(void) {
 // Terminal boundary: callers have either drained storage or never started it.
 static __attribute__((noreturn)) void power_off(void) {
   cleanDCache();
+  new3ds_outer_sync();
   if (!I2C_writeRegIntSafe(I2C_DEV_CTR_MCU, MCU_REG_SYS_PWR, BIT(0))) {
     platform_fault("MCU_POWER_OFF");
   }
@@ -1600,6 +1689,7 @@ int main(void) {
             model_name());
   boot_ticks = last_ticks = refresh = platform_ticks();
   previous_keys = REG_HID_PAD;
+  (void)home_pressed();  // Discard any HOME edge left over from launch.
   if (!app_ui_init(ui_flush, ui_milliseconds) ||
       !app_ui_log_init(ui_log_flush, consoleGetDefault()->font.gfx)) {
     display_startup_failed();

@@ -22,6 +22,7 @@ typedef struct {
   LogLevel log_display_level;
   LogLevel log_file_level;
   uint32_t screen_timeout_seconds;
+  uint32_t new3ds_boost;
   float brightness;  // Normalized 0..1 across the calibrated model range.
   uint8_t legacy_backlight;  // Nonzero only for an old nits setting without
                              // brightness.

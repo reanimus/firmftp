@@ -20,8 +20,8 @@ typedef struct {
   int32_t timezone_offset_minutes;
   uint32_t passive_first, passive_last;
   uint32_t screen_timeout_seconds;  // Zero disables the idle timer.
-  uint32_t reserved[1];
-  char timezone[64];  // IANA name; empty preserves the legacy fixed offset.
+  uint32_t new3ds_boost;  // Clock and L2 switch, retained on all consoles.
+  char timezone[64];      // IANA name; empty preserves the legacy fixed offset.
 } SettingsValues;
 _Static_assert(sizeof(SettingsValues) == 192,
                "Settings owns complete cache lines");

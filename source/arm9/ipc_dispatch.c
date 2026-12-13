@@ -20,6 +20,7 @@
 #include "ipc_dispatch.h"
 #include "ipc_arguments.h"
 #include "settings.h"
+#include "screenshot.h"
 #include "update_native.h"
 #include <string.h>
 #include "ipc_validate.h"
@@ -74,6 +75,10 @@ uint32_t firmftp_ipc_dispatch(uint32_t command, const uint32_t *arguments) {
                                      ipc_buffer_size(arguments, 1),
                                      ipc_buffer_pointer(arguments, 0),
                                      command == IPC_CMD9_UPDATE_FALLBACK);
+      break;
+    case IPC_CMD9_SCREENSHOT_SAVE:
+      result = screenshot_save_native(ipc_buffer_pointer(arguments, 0),
+                                      ipc_buffer_size(arguments, 0));
       break;
     case IPC_CMD9_SETTINGS_SAVE:
       memset(ipc_buffer_pointer(arguments, 1), 0, 32);

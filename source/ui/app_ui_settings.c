@@ -48,10 +48,13 @@ void ui_settings_build(void) {
   lv_tabview_set_active(view, ui.settings_page, LV_ANIM_OFF);
   ui.content = selected_page;
   if (ui.settings_page == 0) {
-    lv_obj_t *card = ui_area(ui.content, 8, 34, 304, 48, true);
-    ui.caption = ui_label(card, 12, 8, 280, &lv_font_montserrat_12, "", false);
+    const bool performance = ui.settings.performance_control;
+    lv_obj_t *card = ui_area(
+        ui.content, 8, performance ? 30 : 34, 304, performance ? 40 : 48, true);
+    ui.caption = ui_label(
+        card, 12, performance ? 4 : 8, 280, &lv_font_montserrat_12, "", false);
     ui.brightness_slider = lv_slider_create(card);
-    lv_obj_set_pos(ui.brightness_slider, 16, 34);
+    lv_obj_set_pos(ui.brightness_slider, 16, performance ? 28 : 34);
     lv_obj_set_size(ui.brightness_slider, 272, 6);
     lv_slider_set_range(ui.brightness_slider, 0, 100);
     // This port omits LVGL themes, so all slider parts need explicit opacity.
@@ -84,10 +87,24 @@ void ui_settings_build(void) {
                                    lv_color_hex(0x08638f),
                                    LV_PART_KNOB | LV_STATE_FOCUSED);
     ui.buttons[ui.button_count++] = ui.brightness_slider;
-    ui_setting_button("Timezone", 8, 86, EDIT_TIMEZONE);
-    ui_setting_button("", 164, 86, SETTINGS_SCREEN_TIMEOUT);
+    int row = performance ? 73 : 86;
+    ui_setting_button("Timezone", 8, row, EDIT_TIMEZONE);
+    ui_setting_button("", 164, row, SETTINGS_SCREEN_TIMEOUT);
+    if (performance) {
+      ui_setting_button("", 8, 114, SETTINGS_PERFORMANCE);
+      lv_obj_set_width(ui.buttons[7], 304);
+      for (unsigned i = 5; i <= 7; ++i) {
+        lv_obj_set_height(ui.buttons[i], 27);
+      }
+    }
     ui.body =
-        ui_label(ui.content, 12, 118, 296, &lv_font_montserrat_12, "", false);
+        ui_label(ui.content,
+                 12,
+                 performance ? 101 : 118,
+                 296,
+                 performance ? &lv_font_montserrat_10 : &lv_font_montserrat_12,
+                 "",
+                 false);
     lv_label_set_long_mode(ui.body, LV_LABEL_LONG_DOT);
   } else if (ui.settings_page == 1 && ui.ftp_subpage == 1) {
     ui_setting_button("", 8, 34, EDIT_PASSIVE_FIRST);
@@ -186,6 +203,12 @@ void ui_settings_refresh(void) {
                seconds ? "Screen off: 30 sec" : "Screen off: Never");
     }
     ui_setting_text(ui.buttons[6], text);
+    // The first settings snapshot can arrive while General is already
+    // open. Wait for its deferred rebuild before touching the extra row.
+    if (ui.settings.performance_control && ui.button_count == 9) {
+      ui_setting_checked(ui.buttons[7], ui.settings.values.new3ds_boost);
+      ui_setting_text(ui.buttons[7], "Performance boost (New models only)");
+    }
     // Show the staged choice. Until Save, the active clock can still
     // use its previous zone; the shared settings status explains that delay.
     if (!ui.settings.available) {

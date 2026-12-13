@@ -19,7 +19,7 @@ const char *platform_stage = "BOOT";
 void platform_clock_init(void) {
 #ifdef __ARM11__
   // Private timer is not used by this revision's (disabled) kernel timers.
-  // /256 counter wraps after ~8192s at the donor's 268MHz CPU clock.
+  // The /256 timebase uses the peripheral clock, independent of CPU mode.
   TIMER_start(256, UINT32_MAX, TIMER_AUTO_RELOAD);
 #else
   // Timer0 /1024 cascades into timer1. Timer3 remains the donor sleep timer.

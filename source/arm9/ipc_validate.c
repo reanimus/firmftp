@@ -2,6 +2,7 @@
 #include "ipc_validate.h"
 #include "ipc_arguments.h"
 #include "settings.h"
+#include "screenshot.h"
 #include "update_native.h"
 #include "fs.h"
 #include "nwm.h"
@@ -58,6 +59,7 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
     case IPC_CMD9_FMOUNT:
     case IPC_CMD9_FUNMOUNT:
     case IPC_CMD9_FGETFREE:
+    case IPC_CMD9_SCREENSHOT_SAVE:
     case IPC_CMD9_SETTINGS_SAVE:
     case IPC_CMD9_UPDATE_PATH:
     case IPC_CMD9_UPDATE_FALLBACK:
@@ -126,6 +128,10 @@ bool firmftp_ipc_valid(uint32_t command, const uint32_t *arguments) {
              !(ipc_buffer_size(arguments, 1) & 511) &&
              ipc_buffer_size(arguments, 2) == 32 &&
              output_fits(arguments, 2, 32, 32);
+    case IPC_CMD9_SCREENSHOT_SAVE:
+      return !(ipc_buffer_address(arguments, 0) & 31) &&
+             ipc_buffer_size(arguments, 0) >= 8 &&
+             ipc_buffer_size(arguments, 0) <= SCREENSHOT_MAX_BYTES;
     case IPC_CMD9_SETTINGS_SAVE:
       return ipc_buffer_size(arguments, 0) == sizeof(SettingsRequest) &&
              !(ipc_buffer_address(arguments, 0) & 31) &&

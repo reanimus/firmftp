@@ -117,6 +117,9 @@ shared styling over parallel hand-rolled controls.
   B backspaces at the cursor, SELECT cancels. Elsewhere B closes dialogs and START
   has no action. Power off and Diagnostics are UI actions; no X unlock, B stop,
   START shutdown or L+R diagnostic shortcut. There is no separate Stop server.
+- HOME saves a two-screen PNG. Preserve per-shot confirmation for password
+  views, the password editor and the private QR, and consume wake presses.
+  See [screenshots](docs/INTERFACE.md#screenshots).
 - Server → Power off confirms unsaved edits, then drains work and shuts down.
   Login details initially shows the username, with explicit password reveal.
   The address QR omits credentials. The private QR needs a separate action
@@ -157,7 +160,13 @@ allocation, IPC, queues, layout or cleanup.
   the documented clean teardown path. Do not reintroduce withdrawn radio commands
   or reopen closed investigations without evidence.
 - ARM11 uses the unified newlib FCRAM heap (122 MiB, `0x20200000–0x27C00000`).
-  Do not add another FCRAM allocator. The first 2 MiB are the fixed workspace;
+  On retail New models, `source/arm11/new3ds.c` selects 804 MHz and enables
+  PL310 before MMU setup. The saved `new3ds_boost` preference applies after
+  configuration loads and on Save. Keep the LGR2 mapping and monotonic
+  timer intact across changes. Keep IPC and DMA buffers outer non-cacheable. The
+  extra 128 MiB is outside newlib and ARM9 IPC. See ARCHITECTURE before
+  considering a runtime allocator that pools the disjoint ranges.
+  The first 2 MiB are the fixed workspace;
   `0x27C00000–0x27E00000` holds page-separated executable code and read-only assets.
   The guarded 64 KiB application stack is `0x27E01000–0x27E11000`; bootstrap and
   other-core stacks are separate. DSP/AXI also retain loaded code/data. Consult

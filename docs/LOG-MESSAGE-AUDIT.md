@@ -80,6 +80,7 @@ The level expression is shown exactly where a template has conditional severity.
 | E12 | `DEBUG` | diagnostics | `END detailed diagnostics: %s` | Snapshot end; same manual/exit filtering behavior as BEGIN. [source](../source/arm11/app_diagnostics.c) |
 | E13 | `WARN` | logging | `FTP event queue full; %llu event(s) omitted` | Configuration details once at DEBUG; queue overflow WARN when omitted-event count increases. [source](../source/arm11/main.c) |
 | E14 | `INFO` | boot | `firmftp %s; console %s` | Once per boot. [source](../source/arm11/main.c) |
+| E14a | `DEBUG` / `WARN` | system | `New 3DS: %u MHz, L2 %s (boost requested: %s)` | New models only, after configuration and changed saves. WARN if the requested mode is unavailable. [source](../source/arm11/main.c) |
 | E15 | `INFO` | shutdown | `Shutting down` | Once on graceful shutdown. [source](../source/arm11/main.c) |
 | E16 | `INFO` | FTP | `Client %llu connected from %u.%u.%u.%u; awaiting login` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |
 | E17 | `INFO` | FTP | `Client %llu login successful` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |

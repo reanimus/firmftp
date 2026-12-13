@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app_ui.h"
+#include "screenshot.h"
+#include <stdlib.h>
 #include "release_version.h"
 #include "lvgl.h"
 #include "widgets/buttonmatrix/lv_buttonmatrix_private.h"
@@ -231,6 +233,11 @@ static void keyboard_tests(void) {
   SettingsLogin edit = {0};
   tap_button("Login");
   tap_button("Password");
+  assert(has_label(lv_screen_active(), "New FTP password"));
+  assert(!app_ui_screenshot(true));
+  assert(has_label(lv_screen_active(), "Save screenshot?"));
+  tick(2);
+  assert(!app_ui_screenshot(false));
   assert(has_label(lv_screen_active(), "New FTP password"));
   lv_obj_t *keyboard = find_widget(lv_screen_active(), &lv_keyboard_class);
   lv_obj_update_layout(keyboard);
@@ -1441,7 +1448,18 @@ int main(int argc, char **argv) {
   tick(16);
   tick(1);
   assert(app_ui_action() == APP_UI_REVEAL);
+  assert(app_ui_screenshot(true));
   app_ui_password("disposable-test-value");
+  assert(!app_ui_screenshot(true));
+  tick(1);  // Default Cancel.
+  assert(!app_ui_screenshot(false));
+  assert(!has_label(lv_screen_active(), "Save screenshot?"));
+  assert(!app_ui_screenshot(true));
+  tick(16);
+  tick(1);
+  assert(app_ui_screenshot(false));
+  assert(!app_ui_screenshot(false));
+  assert(!has_label(lv_screen_active(), "Save screenshot?"));
   assert(has_label(lv_screen_active(), "Login details"));
   assert(has_label(lv_screen_active(),
                    "Username: example\n\nPassword: disposable-test-value"));
@@ -1461,11 +1479,18 @@ int main(int argc, char **argv) {
   assert(has_label(lv_screen_active(), "Low battery"));
   status.low_battery = false;
   app_ui_present(&status);
+  tick(0);
+  memcpy(before, frame, sizeof(frame));
   app_ui_password("hidden-on-close");
   tick(0);
   const char *revealed_login = "Username: example\n\nPassword: hidden-on-close";
   assert(has_label(lv_screen_active(), revealed_login));
+  assert(!app_ui_screenshot(true));
   app_ui_screen_off();
+  assert(!app_ui_screenshot(false));
+  assert(!has_label(lv_screen_active(), "Save screenshot?"));
+  assert(app_ui_screenshot(true));
+  assert(!memcmp(before, frame, sizeof(frame)));
   tick(0);
   assert(!has_label(lv_screen_active(), revealed_login));
   // Closing the lid in the middle of a tap must never unlock writes.
@@ -1622,6 +1647,7 @@ int main(int argc, char **argv) {
   tap(80, 181);
   tap_button("QR code");
   assert(has_label(lv_screen_active(), "FTP address"));
+  assert(app_ui_screenshot(true));
   assert(!has_label(lv_screen_active(), "QR with login"));
   tick(2);
   app_ui_password("p@ss:/% word");
@@ -1629,9 +1655,15 @@ int main(int argc, char **argv) {
   clock_ms += 20000;
   tap_button("QR with login");
   assert(has_label(lv_screen_active(), "FTP login"));
+  assert(!app_ui_screenshot(true));
+  tap_button("Save");
+  assert(app_ui_screenshot(false));
+  assert(!app_ui_screenshot(true));
   clock_ms += 10000;
   tick(0);
   assert(!has_label(lv_screen_active(), "FTP login"));
+  assert(!has_label(lv_screen_active(), "Save screenshot?"));
+  assert(!app_ui_screenshot(false));
   status.client_count = 2;
   status.clients[0] = (AppUiTransfer){.slot = 2, .session_id = 123};
   status.clients[1] = (AppUiTransfer){.slot = 5, .session_id = 456};
@@ -1889,6 +1921,24 @@ int main(int argc, char **argv) {
   assert(lv_slider_get_value(slider) == 40);
   settings.saving = false;
   app_ui_settings_present(&settings);
+  assert(!has_label(lv_screen_active(), "Performance boost (New models only)"));
+  settings.performance_control = true;
+  settings.values.new3ds_boost = 1;
+  app_ui_settings_present(&settings);
+  tick(0);
+  tap_button("Performance boost (New models only)");
+  SettingsValues mode_edit;
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&mode_edit) && mode_edit.new3ds_boost == 0);
+  settings.values = mode_edit;
+  app_ui_settings_present(&settings);
+  assert(has_label(lv_screen_active(), "Performance boost (New models only)"));
+  tick(1);
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&mode_edit) && mode_edit.new3ds_boost == 1);
+  settings.performance_control = false;
+  app_ui_settings_present(&settings);
+  tick(0);
   keyboard_tests();
   extra_settings_tests();
   ftp_restart_confirmation(&settings);
@@ -1896,6 +1946,10 @@ int main(int argc, char **argv) {
   progress_tests(&status);
   tap(50, 218);
   if (argc > 3) {
+    if (!strcmp(argv[3], "screenshot-prompt")) {
+      app_ui_password("example-password");
+      assert(!app_ui_screenshot(true));
+    }
     if (!strcmp(argv[3], "shutdown")) {
       tap(195, 218);
       tap_button("Power off");
@@ -1943,7 +1997,9 @@ int main(int argc, char **argv) {
       tap_button("FTP");
       tap_button("Login");
     }
-    if (!strcmp(argv[3], "settings")) {
+    if (!strcmp(argv[3], "settings") || !strcmp(argv[3], "settings-new")) {
+      settings.performance_control = !strcmp(argv[3], "settings-new");
+      settings.values.new3ds_boost = 1;
       strcpy(settings.values.timezone, "America/Los_Angeles");
       strcpy(settings.status, "Unsaved changes.\nSave to apply.");
       app_ui_settings_present(&settings);
@@ -2112,6 +2168,26 @@ int main(int argc, char **argv) {
       }
     }
     assert(fclose(out) == 0);
+  }
+  if (argc > 4) {
+    // Reproduce the column-major native framebuffers from the same pixels
+    // exported above. The Python test independently decodes and compares.
+    static uint16_t top[400][240], bottom[320][240];
+    for (unsigned y = 0; y < 240; ++y) {
+      for (unsigned x = 0; x < 400; ++x) {
+        top[x][239 - y] = top_frame[y][x];
+        if (x < 320) {
+          bottom[x][239 - y] = frame[y][x];
+        }
+      }
+    }
+    size_t bytes;
+    uint8_t *png = screenshot_encode(&top[0][0], &bottom[0][0], &bytes);
+    assert(png && !((uintptr_t)png & 31) && bytes &&
+           bytes <= SCREENSHOT_MAX_BYTES);
+    FILE *out = fopen(argv[4], "wb");
+    assert(out && fwrite(png, 1, bytes, out) == bytes && !fclose(out));
+    free(png);
   }
   puts("UI smoke passed");
   return 0;

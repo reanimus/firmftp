@@ -99,6 +99,10 @@ typedef void (*AppUiFlush)(
 bool app_ui_init(AppUiFlush flush, uint32_t (*milliseconds)(void));
 void app_ui_present(const AppUiSnapshot *snapshot);
 void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds);
+// Once per interactive poll after app_ui_poll. True authorizes copying
+// the just-refreshed framebuffers exactly once, including after confirmation.
+bool app_ui_screenshot(bool pressed);
+void app_ui_screenshot_notice(const char *message);
 bool app_ui_logs_focused(void);
 uint64_t app_ui_disconnect_target(unsigned *slot);
 AppUiAction app_ui_action(void);
@@ -130,6 +134,7 @@ typedef struct {
   SettingsValues values;
   BrightnessLimits brightness;
   bool available, saving, dirty;
+  bool performance_control;
   bool confirm_ftp_restart;
   unsigned restart_clients;
   char status[80];

@@ -21,6 +21,7 @@ static void erase_secret(void) {
   }
 }
 void ui_close_dialog(void) {
+  ui_screenshot_cancel();
   ui_settings_close_choices();
   if (ui.dialog == DIALOG_SHUTDOWN) {
     ui_shutdown_close();
@@ -311,7 +312,8 @@ static void build_page(void) {
 }
 void ui_clicked(lv_event_t *event) {
   lv_obj_t *target = lv_event_get_target_obj(event);
-  if (lv_obj_has_state(target, LV_STATE_DISABLED) ||
+  if (ui_screenshot_click(target) ||
+      lv_obj_has_state(target, LV_STATE_DISABLED) ||
       ui.action == APP_UI_SHUTDOWN ||
       ui.action == APP_UI_CONFIRM_INTERRUPTION) {
     return;
@@ -378,6 +380,12 @@ void ui_clicked(lv_event_t *event) {
     ui.ftp_subpage = 2;
     ui.page_rebuild_pending = true;
     return;
+  } else if (action == SETTINGS_PERFORMANCE &&
+             ui.settings.performance_control) {
+    ui.settings_edit = ui.settings.values;
+    ui.settings_edit.new3ds_boost = !ui.settings.values.new3ds_boost;
+    ui.settings_edit_ready = true;
+    ui.action = APP_UI_EDIT_SETTINGS;
   } else if (action == SETTINGS_SCREEN_TIMEOUT) {
     ui.settings_edit = ui.settings.values;
     ui.settings_edit.screen_timeout_seconds =
@@ -596,11 +604,9 @@ static unsigned directional_focus(lv_obj_t *const *buttons,
   return best;
 }
 
-void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
-  if (!ui.initialized) {
-    return;
-  }
-  ui.now = milliseconds;
+static void controller_input(uint32_t held,
+                             uint32_t down,
+                             uint32_t milliseconds) {
   bool editing = ui.dialog == DIALOG_KEYBOARD;
   bool back = !editing && (down & KEY_BACK) != 0;
   if (back && ui_settings_controls_poll(KEY_BACK, 0)) {
@@ -714,6 +720,15 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
       }
     }
   }
+}
+void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
+  if (!ui.initialized) {
+    return;
+  }
+  ui.now = milliseconds;
+  if (!ui_screenshot_input(down)) {
+    controller_input(held, down, milliseconds);
+  }
   if ((ui.dialog == DIALOG_PASSWORD || ui.qr_private) &&
       (uint32_t)(milliseconds - ui.revealed) >= 30000) {
     ui_close_dialog();
@@ -766,6 +781,7 @@ void app_ui_screen_off(void) {
     return;
   }
   // A lid closure during a tap must not turn into a click on release.
+  ui_screenshot_cancel();
   ui.touching = false;
   lv_indev_reset(NULL, NULL);
   if (ui.dialog == DIALOG_PASSWORD || ui.dialog == DIALOG_QR) {
@@ -792,6 +808,10 @@ void app_ui_touch(bool pressed, unsigned x, unsigned y) {
 void app_ui_settings_present(const AppUiSettings *settings) {
   if (!ui.initialized || !settings) {
     return;
+  }
+  if (ui.page == PAGE_SETTINGS && ui.settings_page == 0 &&
+      ui.settings.performance_control != settings->performance_control) {
+    ui.page_rebuild_pending = true;
   }
   ui.settings = *settings;
   ui_ftp_restart_present();

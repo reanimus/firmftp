@@ -91,7 +91,11 @@ Settings has four sections selected by touch or D-pad/A: **General**, **FTP**,
 **Files** and **Logs**. General previews brightness and selects an IANA timezone through an offline map/search picker with an All zones list.
 The staged timezone name (or legacy fixed UTC offset) is visible below the
 Timezone button without opening the picker.
-Touch drags scroll; Up/Down follows entries beyond the screen edge automatically.
+**Performance boost (New models only)** appears on New 3DS, New 3DS XL and
+New 2DS XL when L2 is available. Save switches both the CPU clock and L2
+together. The preference has no effect on original hardware.
+
+In the timezone picker, touch drags scroll; Up/Down follows entries beyond the screen edge automatically.
 B returns to the parent region with the previous row focused.
 Brightness uses a touch slider showing percentage. When focused, Left/Right
 adjust by one percentage point (hold to repeat); Up/Down move to other controls.
@@ -215,6 +219,31 @@ The Connect action toggles between Allow changes and Protect files. Protect file
 immediately blocks new mutations across all sessions; accepted uploads and
 metadata operations finish or clean up normally. It does not abort transfers.
 Recovery relocks writes when protection is on. Saved policy changes apply immediately; unsaved drafts do not alter service.
+
+## Screenshots
+
+Press **HOME** once to save both screens as a 400 × 480 PNG in
+`sd:/3ds/firmftp/screenshots/`. The bottom screen is centered below the top
+screen with black margins. A brief notice reports success or failure.
+Filenames use local FAT time and a sequence number, such as
+`20261213-092436-002.png`, or `screenshot-002.png` without a valid clock.
+Existing files are preserved. Wait for the notice before taking another shot.
+If the screens are dim or off, the first press only wakes them.
+
+A revealed password, login QR code or password editor requires confirmation
+for each capture. Choose **Save** to capture the original view, or **Cancel**
+(default) or B to return. The 30-second reveal deadline continues to run.
+The public address QR needs no confirmation. Review both screens before
+sharing images, including any filenames or network details in the log.
+Authenticated FTP clients can read screenshots even while writes are locked.
+
+ARM11 consumes only the MCU HOME events. After LVGL dispatch, it repaints
+both screens and converts the native framebuffers to RGB. The bundled
+LodePNG encoder uses stored DEFLATE blocks for predictable work (about
+563 KiB per capture). ARM9 serializes the save with other SD operations,
+syncs and closes an exclusively created temporary file, then renames it.
+A failed close or uncertain rename can leave a private image in a `.tmp`
+file in the same directory. Shutdown drains accepted writes.
 
 ## Display power
 

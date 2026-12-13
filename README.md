@@ -6,6 +6,7 @@ includes **Original 3DS XL and New 3DS XL**, launched through Luma3DS 13.4, with
 TP-Link Omada EAP660 and controlled Raspberry Pi access points. Coverage differs
 by model, security mode and build; see [support and limits](docs/RELEASE.md).
 
+- Optional 804 MHz ARM11 and L2 cache on New 3DS, New 3DS XL and New 2DS XL ([hardware validation pending](docs/ARCHITECTURE.md#new-model-startup-and-cache-ownership)).
 - IPv4 DHCP or manual address settings and passive FTP, with 1–32 configurable sessions (default four).
 - Browse/download, upload/replace, rename/move, delete and create/remove directories; write protection requires a local UI unlock by default.
 - Whole-SD file management; FTP `/` is always `sd:/`.
@@ -37,6 +38,11 @@ the password itself, including any scan history on the receiving device.
 
 Brightness is saved as a 0.0–1.0 fraction and uses read-only console calibration from NAND, with a limited fallback
 when calibration is unavailable. See [settings and brightness](docs/CONFIGURATION.md#settings-menu-and-brightness).
+
+On New 3DS, New 3DS XL and New 2DS XL, **Settings → General → Performance boost**
+switches between 804 MHz with L2 (default) and 268 MHz without L2. Choose
+**Save settings** to apply it without restarting FTP or the console. Original
+models hide the switch and preserve the setting on the card.
 
 **FTP stays running with the lid closed or the screens dark.** After five minutes
 without touch or button input, both backlights switch off. They dim for the last
@@ -109,12 +115,17 @@ completion and cancellation.
 | B | Backspace in keyboard editors; otherwise close a dialog or go back one submenu |
 | Allow changes / Protect files (Connect tab) | Unlock or re-lock configured writes; accepted operations finish safely; reconnect relocks writes when protection is on |
 | L / R | Previous / next tab; simultaneous L+R does nothing |
+| HOME | Save both screens to one PNG in `sd:/3ds/firmftp/screenshots/` |
 | START | Accept a valid keyboard entry (Done) |
 | SELECT | Cancel a keyboard entry; otherwise switch D-pad focus between the dashboard and top-screen logs |
 | D-pad, with dashboard focus | Move between controls in the indicated direction; up/down scrolls text |
 | A, with dashboard focus | Activate the selected control; touch also works |
 | Up/Down, with log focus | Scroll one display row; hold to repeat |
 | Left / Right, with log focus | Page backward / return to live log |
+
+Screenshots are readable over FTP even with writes locked. HOME asks before
+saving a revealed password, login QR code or password editor. See
+[screenshots](docs/INTERFACE.md#screenshots) for details.
 
 Diagnostics is available on the Server tab, with a five-second cooldown.
 **Check for updates** checks stable GitHub releases on request and asks before

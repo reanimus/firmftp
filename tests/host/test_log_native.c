@@ -6,6 +6,7 @@
 #include "../../source/arm11/log_native.c"
 #include "ftp.h"
 #include "update_native.h"
+#include "screenshot.h"
 
 static uint32_t clock_ms;
 static bool pending;
@@ -84,6 +85,10 @@ bool PXI_beginCmd(u32 cmd, const u32 *args, u32 words) {
   assert(words > 0);
   pending = true;
   command = cmd;
+  if (cmd == IPC_CMD9_SCREENSHOT_SAVE) {
+    assert(words == 2 && args[1] == 63 && !(args[0] & 31));
+    return true;
+  }
   if (cmd == IPC_CMD9_SETTINGS_SAVE) {
     assert(words == 4 && args[1] == sizeof(SettingsRequest) && args[3] == 32);
     assert(!(args[0] & 31) && !(args[2] & 31));
@@ -160,7 +165,8 @@ bool PXI_pollCmd(u32 *result) {
                        ? RES_FR_NO_FILE
                        : 0)
                 : RES_FR_NO_FILE;
-  if (command == IPC_CMD9_SETTINGS_SAVE || command == IPC_CMD9_UPDATE_PATH ||
+  if (command == IPC_CMD9_SCREENSHOT_SAVE ||
+      command == IPC_CMD9_SETTINGS_SAVE || command == IPC_CMD9_UPDATE_PATH ||
       command == IPC_CMD9_UPDATE_INSTALL ||
       command == IPC_CMD9_UPDATE_FALLBACK) {
     *result = 0;
@@ -513,6 +519,19 @@ int main(void) {
   assert(settings_result_native(&saved_result) &&
          saved_result == RES_FR_LOCKED);
   failed_command = 0;
+  log_native_pause();
+  log_native_resume();
+  uint8_t *png = aligned_alloc(32, 64);
+  assert(png && !screenshot_submit_native(png + 1, 63));
+  assert(screenshot_submit_native(png, 63));
+  assert(!settings_submit_native(&settings_values) &&
+         !update_path_submit_native());
+  defer_completion = true;
+  log_native_pause();
+  assert(!pending && !settings_result_native(&saved_result) &&
+         !update_result_native(&saved_result));
+  assert(screenshot_result_native(&saved_result) && !saved_result);
+  assert(!screenshot_result_native(&saved_result));
   // The updater borrows the existing settings owner. Completions must reach
   // the correct caller, and shutdown drains accepted install buffers.
   log_native_pause();

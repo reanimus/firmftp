@@ -49,6 +49,7 @@ int main(int argc, char **argv) {
   assert(!settings_default_config(defaults, default_size - 1));
   assert(!settings_default_config(NULL, sizeof(defaults)));
   assert(firmftp_config((void *)base, strlen(base), &c));
+  assert(c.new3ds_boost == 1);
   assert(c.brightness == 0.4f && c.screen_timeout_seconds == 300);
   assert(!strcmp(c.nand_keys_path, NWM_KEYS_DEFAULT));
   assert(!strcmp(c.ftp.mdns_hostname, "firmftp"));
@@ -163,6 +164,7 @@ int main(int argc, char **argv) {
   assert(c.ftp.writes && !c.ftp.unlocked && !c.ftp.always_writable);
   preferences.passive_first = 51000;
   preferences.passive_last = 51031;
+  preferences.new3ds_boost = 0;
   preferences.screen_timeout_seconds = 120;
   preferences.brightness = 0.123456f;
   preferences.write_protect = 0;
@@ -177,6 +179,7 @@ int main(int argc, char **argv) {
                           sizeof(rewritten),
                           &rewritten_size));
   assert(firmftp_config(rewritten, rewritten_size, &c));
+  assert(c.new3ds_boost == 0);
   assert(c.screen_timeout_seconds == 120);
   assert(c.brightness == preferences.brightness && c.ftp.first == 51000 &&
          c.ftp.last == 51031);

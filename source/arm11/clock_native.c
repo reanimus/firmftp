@@ -8,6 +8,7 @@
 #include "ftp_time.h"
 #include "clock_native.h"
 #include "platform.h"
+#include "new3ds.h"
 
 // One atomic word, exclusive cache line. ARM11 writes/cleans; ARM9 only reads
 // after invalidating. Never share the line with ARM9-owned data.
@@ -49,6 +50,7 @@ void clock_native_apply_timezone(const TimeZone *zone, int minutes) {
   fat_clock[0] =
       valid_utc ? ftp_zone_utc_fat(cached_utc, offset, selected_timezone) : 0;
   cleanDCacheRange(fat_clock, sizeof(fat_clock));
+  new3ds_outer_sync();
 }
 
 void clock_native_configure(int fat_offset) {

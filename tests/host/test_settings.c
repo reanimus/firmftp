@@ -320,9 +320,9 @@ int main(void) {
   values.brightness = NAN;
   assert(!settings_values_valid(&values));
   values.brightness = 0.4f;
-  values.reserved[0] = 1;
+  values.new3ds_boost = 2;
   assert(!settings_values_valid(&values));
-  values.reserved[0] = 0;
+  values.new3ds_boost = 1;
   values.file_level = 4;
   assert(!settings_values_valid(&values));
   const char *valid_fractions[] = {"0", "1", "0.0", "1.000000", "0.123456"};

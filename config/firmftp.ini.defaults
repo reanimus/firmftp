@@ -55,6 +55,10 @@
 # 120, 300 or 600. The last 15 seconds are dimmed. Closing the lid always
 # turns off both backlights. FTP continues in either case.
 # screen_timeout_seconds=300
+
+# New 3DS, New 3DS XL and New 2DS XL only. Applies on Save.
+# 0 = 268 MHz with L2 off, 1 = 804 MHz with L2 on (default).
+# new3ds_boost=1
 # Legacy: backlight=16..142 integer nits, used only if brightness is absent.
 # GUI Save converts it to brightness and removes the old key.
 

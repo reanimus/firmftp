@@ -277,6 +277,18 @@ int main(void) {
   update_words[2] = 0x27ffffe0;
   update_words[3] = 512;
   rejected(IPC_CMD9_UPDATE_INSTALL, update_words);
+  uint32_t screenshot_words[] = {0x20200000, SCREENSHOT_MAX_BYTES};
+  assert(FIRMFTP_IPC_WORDS(IPC_CMD9_SCREENSHOT_SAVE) == 2);
+  assert(firmftp_ipc_valid(IPC_CMD9_SCREENSHOT_SAVE, screenshot_words));
+  screenshot_words[1]++;
+  rejected(IPC_CMD9_SCREENSHOT_SAVE, screenshot_words);
+  screenshot_words[1] = 0;
+  rejected(IPC_CMD9_SCREENSHOT_SAVE, screenshot_words);
+  screenshot_words[1] = 577123;
+  screenshot_words[0]++;
+  rejected(IPC_CMD9_SCREENSHOT_SAVE, screenshot_words);
+  screenshot_words[0] = 0x27ffffe0;
+  rejected(IPC_CMD9_SCREENSHOT_SAVE, screenshot_words);
   uint32_t settings_words[] = {
       0x20000100, sizeof(SettingsRequest), 0x20000200, 32};
   assert(FIRMFTP_IPC_WORDS(IPC_CMD9_SETTINGS_SAVE) == 4);
@@ -303,6 +315,7 @@ int main(void) {
   space_words[1] = 32;
   rejected(IPC_CMD9_FSPACE | IPC_CMD_RESP_FLAG, space_words);
   const uint32_t long_commands[] = {IPC_CMD9_UPDATE_INSTALL,
+                                    IPC_CMD9_SCREENSHOT_SAVE,
                                     IPC_CMD9_SETTINGS_SAVE,
                                     IPC_CMD9_FGETFREE,
                                     IPC_CMD9_FOPEN,
@@ -460,4 +473,10 @@ uint32_t update_install_native(const void *image,
   (void)manifest;
   (void)fallback;
   return RES_INVALID_ARG;
+}
+
+uint32_t screenshot_save_native(const uint8_t *png, uint32_t size) {
+  (void)png;
+  (void)size;
+  abort();
 }

@@ -73,6 +73,11 @@ void mbedtls_platform_zeroize(void *buffer, size_t size) {
   memset(buffer, 0, size);
 }
 
+static unsigned clock_cleans, clock_syncs;
+void new3ds_outer_sync(void) {
+  assert(++clock_syncs == clock_cleans);
+}
+
 void cleanDCacheRange(const void *p, size_t bytes) {
   assert(bytes == 32 && ((uintptr_t)p & 31) == 0);
   if (p == random_word) {
@@ -81,6 +86,7 @@ void cleanDCacheRange(const void *p, size_t bytes) {
     }
   } else {
     assert(p == fat_clock);
+    ++clock_cleans;
   }
   ++cleans;
 }
@@ -209,6 +215,7 @@ static void test_clock_registration(void) {
   reply = 0;
   expect(IPC_CMD9_FCLOCK, 1, (u32[]){address(fat_clock)});
   clock_native_configure(-480);
+  assert(clock_syncs && clock_syncs == clock_cleans);
   int64_t seconds;
   assert(clock_native_utc(&seconds));
   assert(fat_clock[0] == ftp_utc_fat(seconds, -480));

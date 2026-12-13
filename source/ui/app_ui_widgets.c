@@ -128,7 +128,7 @@ void ui_setting_text(lv_obj_t *object, const char *text) {
   bool toggle =
       lv_obj_get_child_count(object) > 1 &&
       lv_obj_check_type(lv_obj_get_child(object, 1), &lv_switch_class);
-  int width = toggle ? 108 : 120;
+  int width = lv_obj_get_style_width(object, 0) - (toggle ? 40 : 28);
   lv_obj_set_style_text_font(
       caption,
       extent.x <= width ? &lv_font_montserrat_12 : &lv_font_montserrat_10,
@@ -153,7 +153,8 @@ void ui_setting_button(const char *text, int x, int y, unsigned action) {
   ui_page_button(text, x, y, action);
   lv_obj_t *button = ui.buttons[ui.button_count - 1];
   lv_obj_set_style_text_font(button, &lv_font_montserrat_12, 0);
-  if (action == APP_UI_FILE_TOGGLE || action == APP_UI_WRITE_PROTECT) {
+  if (action == APP_UI_FILE_TOGGLE || action == APP_UI_WRITE_PROTECT ||
+      action == SETTINGS_PERFORMANCE) {
     lv_obj_t *track = lv_switch_create(button);
     // The entire row is the touch target and owns the application action.
     lv_obj_set_clickable(track, false);

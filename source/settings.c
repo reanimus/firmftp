@@ -111,7 +111,7 @@ bool settings_values_valid(const SettingsValues *values) {
       (values->mdns_hostname[0] && !hostname_valid(values->mdns_hostname))) {
     return false;
   }
-  return !values->reserved[0] &&
+  return values->new3ds_boost <= 1 &&
          settings_timeout_valid(values->screen_timeout_seconds);
 }
 
@@ -182,7 +182,8 @@ bool settings_ftp_restart_required(const SettingsValues *values,
 }
 bool settings_apply_on_save(const SettingsValues *values,
                             const SettingsValues *boot) {
-  return values->scrollback_bytes != boot->scrollback_bytes ||
+  return values->new3ds_boost != boot->new3ds_boost ||
+         values->scrollback_bytes != boot->scrollback_bytes ||
          (!values->timezone[0] && !boot->timezone[0] &&
           values->timezone_offset_minutes != boot->timezone_offset_minutes) ||
          strcmp(values->timezone, boot->timezone) ||
@@ -193,7 +194,7 @@ bool settings_apply_on_save(const SettingsValues *values,
 
 // Keep these indices aligned with the serialized replacement keys below.
 enum {
-  kPreferenceKeys = 17,
+  kPreferenceKeys = 18,
   kUsernameKey = kPreferenceKeys,
   kPasswordKey,
   kSettingKeys
@@ -273,6 +274,7 @@ bool settings_rewrite_login(const uint8_t *input,
                                      "passive_last",
                                      "timezone",
                                      "screen_timeout_seconds",
+                                     "new3ds_boost",
                                      "username",
                                      "password"};
   static const char *const levels[] = {"error", "warn", "info", "debug"};
@@ -353,6 +355,10 @@ bool settings_rewrite_login(const uint8_t *input,
            sizeof(replacements[16]),
            "screen_timeout_seconds=%lu\n",
            (unsigned long)values->screen_timeout_seconds);
+  snprintf(replacements[17],
+           sizeof(replacements[17]),
+           "new3ds_boost=%lu\n",
+           (unsigned long)values->new3ds_boost);
   bool seen[kSettingKeys] = {false}, schema = false;
   size_t used = 0;
   for (size_t start = 0; start < size;) {

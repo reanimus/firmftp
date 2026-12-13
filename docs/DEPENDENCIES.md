@@ -80,6 +80,11 @@ FCRAM allocations use newlib. The VRAM allocator remains compiled. The platform
 patch disables donor heap wrappers when project-owned aligned-allocation guards
 are enabled, while retaining donor stack guards and panic diagnostics.
 
+`libn3ds-new3ds.patch` hooks early clock and L2 setup, selects the outer
+cache policy in the MMU and synchronizes buffer publication in PXI.
+Apply it after the FCRAM image and stack patches. See
+[cache ownership](ARCHITECTURE.md#new-model-startup-and-cache-ownership).
+
 The ARM9 IPC dispatcher now lives in owned `source/arm9/ipc_dispatch.c`, with
 its upstream notice retained. The platform patch keeps only the forwarding
 `IPC_handleCmd` entry point in the donor dispatcher file; command definitions

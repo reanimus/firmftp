@@ -200,8 +200,12 @@ static void timeout(void *ctx) {
   platform_fault("LOG_IPC_TIMEOUT");
 }
 
+bool log_native_storage_window(void) {
+  return service && !log_native_storage_busy();
+}
+
 bool log_native_storage_available(void) {
-  return configured && service && !log_native_storage_busy();
+  return configured && log_native_storage_window();
 }
 
 bool log_native_storage_busy(void) {
@@ -381,6 +385,10 @@ void log_native_pause(void) {
       if (pump_ui) {
         (void)pump_ui();
       }
+      continue;
+    }
+    if (!configured) {
+      // A screenshot of a configuration error can predate the file logger.
       continue;
     }
     // tick normally may schedule a successor: suppress begin until drained.

@@ -32,6 +32,7 @@ adapters are not used when decoding the saved NAND profiles.
 | Setting | Default / requirement |
 | --- | --- |
 | `brightness` | `0.4`; normalized 0.0–1.0 mapped over the calibrated model range |
+| `new3ds_boost` | `1` (default) selects 804 MHz and L2. `0` selects 268 MHz with L2 off. New 3DS, New 3DS XL and New 2DS XL only. Applies after INI loading and on successful Save, without an FTP restart. Original models preserve the value and ignore it. |
 | `screen_timeout_seconds` | `300` by default. Choose `0` (never), `30`, `60`, `120`, `300` or `600`. |
 | `backlight` | Legacy nits (16–142); used only without `brightness`; migrated on GUI Save |
 | `schema` | Required: `firmftp-v1` |

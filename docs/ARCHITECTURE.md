@@ -185,7 +185,7 @@ protection, no-inline diagnostics and stack-usage output without per-module
 `-Os` overrides. Release retains optimization/LTO.
 
 Startup maps DSP banks before C code, clears AXI BSS, starts the independent
-timer and performs donor core setup, then installs/enables MMU/cache mappings.
+timer and selects the SoC mode before waking core 1 and installing MMU mappings.
 Only then does core 0 set newlib's `fake_heap_start`/`fake_heap_end` to the linker
 reservation and call `__libc_init_array`. Other cores wait with an independent
 two-second deadline and memory barriers for constructor completion before their
@@ -207,7 +207,7 @@ heap. Old constants-only bundles retain their separate validation path.
 MMU setup demotes the enclosing 16 MiB supersection, then installs two coarse
 page tables for the image. Code pages are read-only/executable, constant pages
 read-only/execute-never; unused image tail pages are unmapped. Mapping completes
-before cache enable and the constructor handoff. The next MiB remains reserved
+before L1 data cache enable and the constructor handoff. The next MiB remains reserved
 for the application stack: only 0x27E01000–0x27E11000 is RW/XN; its first page and
 tail remain fault guards. No heap or stack page becomes executable. Core 0
 switches SP after MMU setup returns, with no live C frames to migrate. Other cores
@@ -218,9 +218,76 @@ Ordinary malloc/calloc and aligned_alloc use this heap, including UI image cache
 screen history and NAND buffers. IPC allocations are rounded to complete cache
 lines by their callers; configuration parsing retains its bounds.
 Private NAND buffers use compiler-resistant clearing before standard free.
-The shared upper bound applies on both original and New models: the extra New
-3DS FCRAM remains unused so heap buffers always stay within ARM9's accepted IPC
-range. The allocator does not eagerly touch or clear all 122 MiB.
+The allocator does not eagerly touch or clear all 122 MiB.
+
+### New model startup and cache ownership
+
+Before MCU identification is available, core 0 checks CFG11_SOCINFO for the
+retail LGR2 capability set (7). Original 3DS, 3DS XL, 2DS and unknown capability
+sets skip the New-only registers. New 3DS, New 3DS XL and New 2DS XL select
+804 MHz. The switch uses WFI with the PDN completion interrupt and a two-second
+private timer wakeup. A mode mismatch, timeout or stuck cache operation stops
+startup. Cores 2 and 3 stay parked and DMA routing stays unchanged.
+
+`source/arm11/new3ds.c` checks the PL310 identity and associativity before
+enabling L2. With an inherited active controller, it cleans all ways, waits
+for CACHE_SYNC and disables allocation. Both startup paths invalidate all
+ways (0xFFFF on the 16-way part), wait for way completion and CACHE_SYNC,
+then enable L2. Cold tags are never written back. An unavailable L2 is
+logged as a warning. Code and read-only assets can use L2. Writable baseline
+FCRAM, AXI data, stacks and VRAM use inner write-back with outer non-cacheable
+attributes in New mode. Preserve L1 cache-line ownership and maintenance on
+both CPUs. ARM11 drains controller writes after L1 clean/flush and DSB
+before publishing a PXI buffer or the asynchronous FAT clock word. On
+completion ARM11 synchronizes the controller before L1 invalidation to
+discard speculative fills. These buffers have no L2 lines to maintain.
+Keep them free of outer-cacheable aliases.
+
+If a future change shares outer-cacheable memory with ARM9 or a device,
+CACHE_SYNC alone is insufficient. Clean L1, execute DSB, clean the physical
+range in PL310 and synchronize it before handing off. After the device
+finishes, invalidate the physical range in PL310 and synchronize it before
+invalidating L1. Use separate operations and exclusively owned cache lines.
+
+**Runtime performance switch.** The initial boot runs at 804 MHz with L2.
+After the configuration is loaded, and after ARM9 confirms a changed setting
+was saved, the ARM11 application core applies `new3ds_boost`. Changing this
+setting alone leaves FTP sessions and storage owners intact. Mode 1 selects
+268 MHz and mode 5 selects 804 MHz. Both retain LGR2 and the same MMU
+tables, GPU mode, PL310 register mapping and IPC limits.
+
+Core 1 remains in the donor standby WFI loop. Core 0 masks IRQ dispatch,
+cleans L1, drains L2, then cleans, disables and invalidates L2 before
+downclocking. Going up, it raises the clock before invalidating and enabling
+L2. The PDN interrupt and a private watchdog in one-shot timer mode can wake
+WFI. The free-running timer used for FTP and network deadlines continues
+uninterrupted. Restore the interrupt routing, priority and mask before
+resuming application work. Do not wake core 1 or repurpose the watchdog
+without revisiting this sequence.
+
+Both LGR2 modes expose a private 128 MiB extension at `0x28000000–0x30000000`
+(end exclusive). Only New mode maps it, as RW/XN. It is outside the allocator
+and the ARM9 IPC range. The current workload offers little reason to allocate
+it. Transfers stream through bounded buffers, scrollback tops out at 8 MiB
+and the diagnostic log queue uses 3 MiB. Check runtime heap peaks and
+fragmentation before adding allocator complexity.
+
+If memory pressure warrants it, a custom allocator could check the active
+mode at runtime and pool the existing newlib heap and extension behind one
+allocation API. Treat them as disjoint regions. Extending `fake_heap_end`
+across the intervening code, assets and guarded stack would corrupt them.
+Track each allocation's region for free, realloc, alignment, guards and
+usage reporting. Keep IPC and DMA allocations in the baseline range and
+check their full extent at handoff. On original hardware use newlib alone.
+
+HARDWARE_PENDING for this mode. Cold-launch on a New and an original console,
+check the New-only debug message and compare elapsed time to a wall clock.
+Toggle boost both ways on the New model during byte-verified transfers with
+logging active, confirm the client remains connected, and check that a
+saved Off choice persists across a cold launch. Verify the switch is absent
+on the original model. Exercise both screens and NAND loading. Check clean power-off and normal boot.
+
+### Heap guards and IPC
 
 The donor FCRAM allocator is excluded from the ARM11 source list, removing its
 separate pool and bookkeeping. The graphics-specific VRAM allocator remains,
@@ -254,7 +321,7 @@ hardware coverage of this layout/allocator remains pending. These smoke checks
 do not establish whole-heap or cache/pressure behavior or resolve the separate
 radio-recovery issue.
 
-Donor MMU/cache/interrupt/vector ownership remains intact. PXI passes aligned
+The patched donor retains MMU and interrupt setup. PXI passes aligned
 ARM11-visible RAM buffers with existing clean/flush/invalidate handling. ARM9
 outputs own complete 32-byte cache lines, including the scalar configuration
 and firmware file handles/counts; start alignment alone is insufficient. `volatile` is not used

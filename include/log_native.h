@@ -36,3 +36,5 @@ void log_native_poll(
 // Local settings may share the asynchronous storage phase even while scanning.
 // False during private NAND/configuration ownership and shutdown draining.
 bool log_native_storage_available(void);
+// Screenshots may also use a mounted SD on the configuration error screen.
+bool log_native_storage_window(void);

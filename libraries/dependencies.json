@@ -15,7 +15,8 @@
         "patches/fatfs-incremental-space.patch": "8b5b8200acaaa5befc27fb3f57a7b4faecaa4ee63275e7155b3a8f3279df3782",
         "patches/libn3ds-boot-path.patch": "ac0c638827fd94e298c66f34c663a3e297008ea17f0b34aab45b2134a3c6e006",
         "patches/libn3ds-app-stack.patch": "43dc82187224559cea9a6932baec42fa93ff23624f53f051e2db8a736e0c1461",
-        "patches/libn3ds-fcram-code.patch": "cc705a61c29f92c42434a660d8db2d7b497d91c9d522593f2abe9f9063265811"
+        "patches/libn3ds-fcram-code.patch": "cc705a61c29f92c42434a660d8db2d7b497d91c9d522593f2abe9f9063265811",
+        "patches/libn3ds-new3ds.patch": "e5bfb1dbbc877bb3dd9bca441f49283a00f297d62106c9bf38e69ceec34bdb3a"
       },
       "patched_files": {
         "include/drivers/pxi.h": "dd254abac91ecc71c07817428a5459dce9e347cc4943748b5728e5d7817ae224",
@@ -27,8 +28,8 @@
         "source/arm11/drivers/gfx.c": "e443c639d659bc5b169b52f9cb6a9748527b936c508acfffb8c55c384a3420a8",
         "source/arm11/drivers/i2c.c": "dfdb553ee3fa6051d71329d36390a25b6d83b42886925002bf2679f417c22021",
         "source/arm11/drivers/mcu.c": "5766179008e1ff61bcb5c7c033d9d4adad2ab2c9595ec8a4ebfeb42bcd65c065",
-        "source/arm11/drivers/mmu.c": "e512ffd57248e0f7828be94609a519f481b941113b5f474e9966242f25ed88a5",
-        "source/arm11/drivers/pdn.c": "75b3430a4db6356870c4af6bff5bb913aa9455483626b8736f8ef859ed7650e5",
+        "source/arm11/drivers/mmu.c": "bfff437fc0676f490e327e78af407627dca705453027af5cc46096a27d7adddb",
+        "source/arm11/drivers/pdn.c": "da2b2d9016724950536067672ff08a6152262421b0730a8a2e610ca31bbe6499",
         "source/arm11/drivers/timer.c": "ddd0fd8e7cc6b6197455891430847b2d1bca1e58b18e1eb17a5fc911753a00e1",
         "source/arm11/ipc_handler.c": "3aaa3fde308a307d0b361f3f0b3b2baccf3f6da0c5528d9dafc3c62670912444",
         "source/arm11/start.s": "7c431cada7bee3fb00191d986decebe4af2c784a3dbbfd7af92ad321ee07fc6c",
@@ -41,7 +42,7 @@
         "source/arm9/ipc_handler.c": "9e8d8ad38d1214eb042209f4a5ea82fa29ad58258485da2ad1a94bb3646fc175",
         "source/arm9/system.c": "490654d3536db05b0364cf7678a5b32952acbe938b6cbab3b44546265edbe833",
         "source/drivers/corelink_dma-330.c": "684b49ea3e05d40c6f1a8e2562933dc36b599040a37bcbdcfba449f35b90b00f",
-        "source/drivers/pxi.c": "a8168a07bdcb5bf8bfa9b74dda3d7bf9a230d0b47980345b88bd4d7b9c7f7dfe",
+        "source/drivers/pxi.c": "f444243547177e6e9a012c482696ea8c32981a49fd0e9d01b340da583096bef9",
         "source/drivers/tmio.c": "796514ae90b1a48da0bdac946d65d6c6e29598d94647ef1977e92b33548820e4",
         "libraries/fatfs/source/ff.c": "0ad900c5823a6dcaa04904ff991f6349beb0c6cda6fb0568690e7504f3691111",
         "source/arm11/fs.c": "b33ade33cc6a78b390005d9ee352a5827ba60ebeaff065d144186d0c04982dd9",

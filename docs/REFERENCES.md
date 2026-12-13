@@ -106,6 +106,24 @@ calibration. [Firmware preparation](FIRMWARE.md) records local extraction proven
 - Entropy uses the existing ARM9 PRNG register reader, conditioned through [the PSA backend](CRYPTO.md). Its hardware entropy quality has not been measured. No clock-only seed,
   OTP/fuse programming or network-accessible NAND path is introduced.
 
+### New 3DS clock and cache
+
+The pinned [libn3ds power driver](https://github.com/profi200/libn3ds/blob/ccbb6a94d60bea2e6a1901263251636b192bad3f/source/arm11/drivers/pdn.c)
+supplies the power sequence, interrupt routing, settling delay and GPU flags.
+[CFG11_SOCINFO](https://www.3dbrew.org/wiki/CONFIG11_Registers#CFG11_SOCINFO)
+identifies retail LGR2. [PDN_LGR_SOCMODE](https://www.3dbrew.org/wiki/PDN#PDN_LGR_SOCMODE)
+describes the WFI requirement and mode 5. The [physical map](https://www.3dbrew.org/wiki/Memory_layout#0x17E10000)
+identifies the extra FCRAM and L2C-310 page. The
+[Arm PL310 technical reference](https://documentation-service.arm.com/static/5e8e1bc3fd977155116a451c)
+defines ID, associativity, control, cache sync and way maintenance registers.
+[Arm erratum 588369](https://documentation-service.arm.com/static/5fa3e384b1a7c5445f2916cf#page=16)
+affects r0p0 and r1p0 and was fixed in r2p0. The documented New 3DS
+controller is r3p3. Startup and live changes use separate clean and invalidate commands.
+[KernelSetState type 10](https://www.3dbrew.org/wiki/SVC#KernelSetState)
+documents independent clock and L2 controls. The pinned libn3ds
+`pdn.h`, `timer.c`, `interrupt.c` and `system.c` specify the two LGR2
+frequencies, the banked sleep timer, interrupt routing and core 1 standby.
+
 ## Client metadata, UTF-8 and clock
 
 Protocol behavior follows [RFC 3659](https://www.rfc-editor.org/rfc/rfc3659.html)
@@ -206,6 +224,9 @@ as an interaction reference (word matching, location selection); no GTK or
 GWeather dependency is imported. Map geometry provenance and transformation are
 recorded in [assets/README.md](../assets/README.md). Coordinates come from the
 pinned IANA `zone.tab`; they are representative points, not zone polygons.
+
+Screenshots use LodePNG from the pinned LVGL tree. Its
+[zlib license notice](../licenses/lvgl-lodepng.txt) ships with the project.
 
 The login QR image uses Project Nayuki's QR Code generator from the pinned
 LVGL tree. Its [MIT notice](../licenses/lvgl-qrcode.txt) ships with the project.

@@ -1,0 +1,153 @@
+diff --git a/source/arm11/drivers/pdn.c b/source/arm11/drivers/pdn.c
+--- a/source/arm11/drivers/pdn.c
++++ b/source/arm11/drivers/pdn.c
+@@ -18,6 +18,7 @@
+ 
+ #include "types.h"
+ #include "platform.h"
++#include "new3ds.h"
+ #include "arm11/drivers/pdn.h"
+ #include "arm11/drivers/cfg11.h"
+ #include "arm.h"
+@@ -65,7 +66,7 @@
+ {
+ 	Cfg11 *const cfg11 = getCfg11Regs();
+ 	Gicd *const gicd = getGicdRegs();
+-	if(cfg11->socinfo & SOCINFO_LGR1)
++	if (new3ds_supported(cfg11->socinfo))
+ 	{
+ 		getGiccRegs()->ctrl = BIT(0);
+ 		for(u32 i = 0; i < 4; i++) gicd->enable_clear[i] = 0xFFFFFFFFu; // Disable all interrupts.
+@@ -148,12 +149,9 @@
+ 		IRQ_softInterrupt(2, BIT(2));
+ 		IRQ_softInterrupt(3, BIT(3));
+ #else
+-		// Make sure we are in CTR mode (if not already).
+-		if((pdn->lgr_socmode & SOCMODE_MASK) != SOCMODE_CTR_268MHZ)
+-		{
+-			PDN_setSocmode(SOCMODE_CTR_268MHZ);
+-			gicd->enable_clear[2] = BIT(24); // Clear interrupt ID 88.
+-		}
++        // Select the retail New 3DS mode before waking core 1. Keep the
++        // experimental extra-core startup and DMA rerouting disabled.
++        new3ds_init();
+ #endif
+ 	}
+ 
+diff --git a/source/arm11/drivers/mmu.c b/source/arm11/drivers/mmu.c
+--- a/source/arm11/drivers/mmu.c
++++ b/source/arm11/drivers/mmu.c
+@@ -18,6 +18,7 @@
+ 
+ #include "types.h"
+ #include "platform.h"
++#include "new3ds.h"
+ #include "mem_map.h"
+ #include "fb_assert.h"
+ #include "arm11/drivers/scu.h"
+@@ -183,9 +184,21 @@
+ 		            g_mmuTables->l2PrivReg, false, PERM_PRIV_RW_USR_NA,
+ 		            0, true, L1_TO_L2(ATTR_SHARED_DEVICE));
+ 
++        // Keep all writable memory shared with ARM9 or devices out of
++        // PL310. TEX=100,C:B=01 selects outer non-cacheable and inner
++        // write-back/write-allocate. Existing L1 handoffs remain mandatory.
++        const u32 sharedAttr = new3ds_active()
++                                   ? CUSTOM_ATTR(POLI_NONCACHABLE_UNBUFFERED,
++                                                 POLI_WRITE_BACK_ALLOC_BUFFERED)
++                                   : ATTR_NORM_WRITE_BACK_ALLOC;
++        if (new3ds_l2_enabled()) {
++            mmuMapPages(L2C_BASE, L2C_BASE, 1, g_mmuTables->l2PrivReg, false,
++                        PERM_PRIV_RW_USR_NA, 0, true, L1_TO_L2(ATTR_SHARED_DEVICE));
++        }
++
+ 		// VRAM mapping.
+ 		mmuMapSections(VRAM_BASE, VRAM_BASE, 6, true, PERM_PRIV_RW_USR_NA, 0,
+-		               true, ATTR_NORM_WRITE_BACK_ALLOC);
++		               true, sharedAttr);
+ 
+ 		// DSP RAM mapping minus a guard page for the stacks.
+ 		mmuMapPages(DSP_RAM_BASE, DSP_RAM_BASE, (DSP_RAM_SIZE / 4096) - 1, g_mmuTables->l2DspAxi,
+@@ -193,7 +206,7 @@
+ 
+ 		// AXI RAM core 0/1 stack mapping.
+ 		mmuMapPages(A11_C0_STACK_START, A11_C0_STACK_START, 4, g_mmuTables->l2DspAxi,
+-		            true, PERM_PRIV_RW_USR_NA, 0, true, L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
++		            true, PERM_PRIV_RW_USR_NA, 0, true, L1_TO_L2(sharedAttr));
+ 
+ 		// AXI RAM MMU table mapping.
+ 		const u32 mmuTablesPages = ((sizeof(MmuTables) + 0xFFFu) & ~0xFFFu) / 0x1000;
+@@ -224,17 +237,22 @@
+ 		// AXI data/BSS and reserved high vectors. Newlib heap is in FCRAM.
+ 		mmuMapPages((u32)__data_start__, (u32)__data_start__, dataPages,
+ 		            g_mmuTables->l2DspAxi, true, PERM_PRIV_RW_USR_NA, 0, true,
+-		            L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
+-
+-		// FCRAM with New 3DS extension.
+-		mmuMapSupersections(FCRAM_BASE, FCRAM_BASE, 16, PERM_PRIV_RW_USR_NA, true,
+-		                    ATTR_NORM_WRITE_BACK_ALLOC);
++		            L1_TO_L2(sharedAttr));
++
++        // The entire baseline heap can provide aligned IPC buffers.
++        // Only the private New 3DS extension is outside ARM9's IPC range.
++        mmuMapSupersections(FCRAM_BASE, FCRAM_BASE, 8, PERM_PRIV_RW_USR_NA,
++                            true, sharedAttr);
++        if (new3ds_active()) {
++            mmuMapSupersections(FCRAM_EXT_BASE, FCRAM_EXT_BASE, 8,
++                                PERM_PRIV_RW_USR_NA, true, ATTR_NORM_WRITE_BACK_ALLOC);
++        }
+ 
+         // Replace every entry of the enclosing 16 MiB supersection before
+         // installing a 1 MiB coarse mapping. Mixing supersection descriptors
+         // with a page table inside that supersection is not valid.
+         mmuMapSections(0x27000000, 0x27000000, 16, true,
+-                       PERM_PRIV_RW_USR_NA, 0, true, ATTR_NORM_WRITE_BACK_ALLOC);
++                       PERM_PRIV_RW_USR_NA, 0, true, sharedAttr);
+         // Publish both initially empty tables, including an unused second MiB.
+         // A zero-page call installs only the coarse-table descriptor.
+         for (u32 i = 0; i < 2; ++i) {
+@@ -261,7 +279,7 @@
+         mmuMapPages((u32)__app_stack_start, (u32)__app_stack_start,
+                     ((u32)__app_stack_end - (u32)__app_stack_start) / 4096,
+                     appStackTable, true, PERM_PRIV_RW_USR_NA, 0, true,
+-                    L1_TO_L2(ATTR_NORM_WRITE_BACK_ALLOC));
++                    L1_TO_L2(sharedAttr));
+ 
+ 		// Map libn3ds executable start to boot11 mirror (exception vectors).
+ 		mmuMapPages(BOOT11_HI_MIRROR, (u32)__start__, 1, g_mmuTables->l2Boot11, true,
+diff --git a/source/drivers/pxi.c b/source/drivers/pxi.c
+--- a/source/drivers/pxi.c
++++ b/source/drivers/pxi.c
+@@ -17,6 +17,7 @@
+  */
+ 
+ #include "platform.h"
++#include "new3ds.h"
+ #include "types.h"
+ #include "drivers/pxi.h"
+ #ifdef __ARM9__
+@@ -235,6 +236,12 @@
+ 		if(recvBuf->ptr && recvBuf->size) flushDCacheRange(recvBuf->ptr, recvBuf->size);
+ 	}
+ 
++#ifdef __ARM11__
++  // Finish any buffered outer writes before ARM9 can observe the command.
++  if (sendBufs || recvBufs) {
++    new3ds_outer_sync();
++  }
++#endif
+ 	Pxi *const pxi = getPxiRegs();
+   if (words > 14) {
+     platform_fault("PXI_REQUEST_SIZE");
+@@ -273,6 +280,11 @@
+   *result = g_lastResp[1];
+ 
+ #ifdef __ARM11__
++  // These buffers are outer non-cacheable. Drain the controller
++  // before invalidating speculative L1 fills on the return path.
++  if (recvBufs) {
++    new3ds_outer_sync();
++  }
+ 	// The CPU may do speculative prefetches of data after the first invalidation
+ 	// so we need to do it again.
+ 	for(u32 i = sendBufs; i < sendBufs + recvBufs; i++)

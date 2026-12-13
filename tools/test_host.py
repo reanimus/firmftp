@@ -74,6 +74,10 @@ def host_commands(cc, out):
                   "-Iinclude","-Ibuild/generated",
                   "-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                   "-Ilibraries/libn3ds/source/arm9/fatfs",*crypto_flags]
+    commands.append([cc, '-Itests/host/runtime_native_shims', *native_flags[1:],
+                     '-D__ARM11__', 'tests/host/test_new3ds.c',
+                     '-o', str(out / 'test-new3ds')])
+    commands.append([str(out / 'test-new3ds')])
     commands.append([*native_flags,'-D__ARM9__','-Wno-int-to-pointer-cast','-Wno-unused-parameter',
                     'tests/host/test_ipc_validate.c','source/arm9/ipc_validate.c',
                     '-o',str(out/'test-ipc-validate')])
@@ -81,6 +85,9 @@ def host_commands(cc, out):
     commands.append([*native_flags,'-D__ARM9__','tests/host/test_settings_store.c',
                     'source/settings.c','source/arm9/settings_store.c','-o',str(out/'test-settings-store')])
     commands.append([str(out/'test-settings-store')])
+    commands.append([*native_flags,'-D__ARM9__','tests/host/test_screenshot_store.c',
+                    'source/arm9/screenshot_store.c','-o',str(out/'test-screenshot-store')])
+    commands.append([str(out/'test-screenshot-store')])
     commands.append([*native_flags,'-Itests/host','-D__ARM9__',*digest_sources,'source/update.c','source/arm9/update_store.c','tests/host/test_update_store.c','-o',str(out/'test-update-store')])
     commands.append([str(out/'test-update-store')])
     commands.append([*native_flags, '-D__ARM9__', '-Wno-int-to-pointer-cast',

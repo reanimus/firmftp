@@ -44,14 +44,18 @@ static bool elapsed(Probe *probe, uint32_t start, uint32_t ms) {
   return (uint32_t)(now(probe) - start) >= ms * probe->io->ticks_per_ms;
 }
 
-static SdioError check(Probe *probe) {
-  if (probe->io->service(probe->io->ctx)) {
-    return SDIO_CANCELLED;
-  }
+static SdioError check_deadline(Probe *probe) {
   return probe->limit_ms &&
                  elapsed(probe, probe->deadline_start, probe->limit_ms)
              ? SDIO_PROBE_TIMEOUT
              : SDIO_OK;
+}
+
+static SdioError check(Probe *probe) {
+  if (probe->io->service(probe->io->ctx)) {
+    return SDIO_CANCELLED;
+  }
+  return check_deadline(probe);
 }
 
 static void stage(Probe *probe, SdioStage s) {
@@ -84,7 +88,8 @@ static SdioError wait_status(Probe *probe,
                              SdioError timeout,
                              bool inspect_errors) {
   for (;;) {
-    SdioError error = check(probe);
+    // Only poll the controller and timers while the bus is in use.
+    SdioError error = check_deadline(probe);
     if (error) {
       return error;
     }
@@ -136,8 +141,14 @@ static SdioError transact(Probe *probe,
                           uint8_t *buffer,
                           size_t size) {
   SdioResult *probe_result = probe->result;
+  // The application callback can run a TLS handshake step or render a frame.
+  // Finish it before starting the shared BUSY/response/FIFO/DATA_END budget.
+  SdioError error = check(probe);
+  if (error) {
+    return error;
+  }
   uint32_t start = now(probe);
-  SdioError error = wait_status(
+  error = wait_status(
       probe, start, SDIO_STAT_BUSY, false, SDIO_BUSY_TIMEOUT, false);
   if (error) {
     snapshot(probe);

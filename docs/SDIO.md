@@ -25,7 +25,9 @@ ARM11 core 0 owns TMIO2 at physical `0x10122000`. The native adapter does not
 reinitialize ARM9's SD controllers or call the donor's global `TMIO_init()`.
 The pinned `TMIO_C2_MAP=0` mapping is compile-time checked. Radio IRQs are masked;
 transfers use 16-bit programmed I/O, no DMA, and application-context polling.
-The independent platform timer and local input pump run during hardware waits.
+The application processes local input during setup delays and between commands.
+During a command, polling uses the independent platform timer and controller
+registers alone.
 
 GPIO interface selection and reset use the pinned native aliases. Reset is
 asserted for 100 ms and released for 50 ms before enumeration. `CFG11_WIFI_POWER`
@@ -70,10 +72,13 @@ readback precedes host width change; no CMD53 occurs while the widths differ.
 A partial transition fails through reset cleanup rather than an unverified fallback.
 Controller and card readback are necessary checks, not proof of electrical integrity.
 
-Command busy/response/FIFO/data completion share a 250 ms deadline. OCR and
-function readiness also have bounded polling counts and windows. Continuations
-have explicit bootstrap/service budgets; healthy service itself is unlimited.
-Cancellation cannot silently turn an unfinished transfer into success.
+The 250 ms command deadline starts after the application callback returns and
+covers initial BUSY, response, FIFO, DATA_END and final BUSY. A slow TLS handshake
+step or UI refresh cannot consume that budget. Local cancellation during a
+command waits for completion or timeout. The identification, bootstrap and
+finite service deadlines include application work and remain active during
+controller polling. OCR and function readiness also have bounded polling
+counts and windows. Healthy service itself is unlimited.
 
 ## Source provenance
 
@@ -97,4 +102,6 @@ Host fault injection covers controller errors at the response, FIFO, data-end an
 final BUSY waits for 512-byte reads and writes, including a status containing
 both a completion indication and an error. Error evidence wins; transferred PIO
 bytes remain distinguishable from a completed command, and session teardown
-quiesces the controller. This does not emulate electrical bus faults.
+quiesces the controller. A 128-byte write test pairs a slow application callback
+with delayed DATA_END, then withholds DATA_END to check the command deadline
+across timer wrap. This does not emulate electrical bus faults.
