@@ -49,7 +49,8 @@ class PackageTests(unittest.TestCase):
     def test_current_guides_exclude_historical_run_records(self):
         docs=self.root/'docs'; docs.mkdir()
         evidence=self.root/'tests/hardware'; evidence.mkdir(parents=True)
-        public=[docs/'RELEASE.md',evidence/'result-template.txt']
+        gallery=docs/'screenshots'; gallery.mkdir()
+        public=[docs/'RELEASE.md',gallery/'main-menu.png',evidence/'result-template.txt']
         for p in public: p.write_text('public fixture')
         history=docs/'history'; history.mkdir()
         (history/'old-guide.md').write_text('historical record')

@@ -6,6 +6,34 @@ includes **Original 3DS XL and New 3DS XL**, launched through Luma3DS 13.4, with
 TP-Link Omada EAP660 and controlled Raspberry Pi access points. Coverage differs
 by model, security mode and build; see [support and limits](docs/RELEASE.md).
 
+| Connect | Transfers | Server |
+| :---: | :---: | :---: |
+| ![FTP address, port and Wi-Fi network](docs/screenshots/main-menu.png) | ![Progress and speed for two concurrent downloads](docs/screenshots/transfer-details.png) | ![Server details, diagnostics, time sync, updates and power controls](docs/screenshots/server-screen.png) |
+
+<details>
+<summary>Login details and QR codes</summary>
+
+These examples use the public default login. Use the QR code on your own console to connect.
+
+| Username | Password revealed |
+| :---: | :---: |
+| ![Login details with the password hidden](docs/screenshots/username.png) | ![Default password shown for 30 seconds](docs/screenshots/login-details.png) |
+| **Address only** | **Address and login** |
+| ![QR code for the FTP address and port](docs/screenshots/connect-qr.png) | ![QR code that also includes the default username and password](docs/screenshots/connect-qr-with-login.png) |
+
+</details>
+
+<details>
+<summary>Settings, timezone map and keyboard</summary>
+
+| General | FTP | Files |
+| :---: | :---: | :---: |
+| ![Brightness, timezone, screen timeout and performance boost](docs/screenshots/general-settings.png) | ![Login, discovery name, ports and session limit](docs/screenshots/ftp-settings.png) | ![Write protection and upload mode](docs/screenshots/file-settings.png) |
+| **Logs** | **Timezone picker** | **On-screen keyboard** |
+| ![Display and file log levels, history and rotation](docs/screenshots/log-settings.png) | ![World map with Los Angeles selected](docs/screenshots/timezone-picker.png) | ![Editing the discovery name with the QWERTY keyboard](docs/screenshots/on-screen-keyboard.png) |
+
+</details>
+
 - Optional 804 MHz ARM11 and L2 cache on New 3DS, New 3DS XL and New 2DS XL ([hardware validation pending](docs/ARCHITECTURE.md#new-model-startup-and-cache-ownership)).
 - IPv4 DHCP or manual address settings and passive FTP, with 1–32 configurable sessions (default four).
 - Browse/download, upload/replace, rename/move, delete and create/remove directories; write protection requires a local UI unlock by default.

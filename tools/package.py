@@ -41,6 +41,7 @@ from hardware_request import request
 def documentation_files():
     """Current guides and the reusable schema, never historical run records."""
     paths = sorted((ROOT/'docs').glob('*.md'))
+    paths.extend(sorted((ROOT/'docs/screenshots').glob('*.png')))
     paths.append(ROOT/'tests/hardware/result-template.txt')
     if any(p.is_symlink() or not p.is_file() for p in paths):
         raise ValueError('Documentation/templates must be regular workspace files')
