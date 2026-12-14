@@ -150,6 +150,7 @@ uint32_t firmftp_filesystem_space(StorageSpace *space) {
   uint64_t cluster_bytes = (uint64_t)fs->csize * 512u;
   space->total_bytes = (uint64_t)(fs->n_fatent - 2) * cluster_bytes;
   space->valid = STORAGE_SPACE_TOTAL_VALID;
+  space->dirty_on_mount = fs->dirty_on_mount;
   // FatFs updates this count as clusters are allocated/freed. An invalid
   // FSInfo count stays unknown until the incremental scan completes.
   if (fs->free_clst <= fs->n_fatent - 2) {

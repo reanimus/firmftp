@@ -28,6 +28,11 @@
 #include "fs.h"
 #include "ipc_arguments.h"
 #include "drivers/pxi.h"
+#include "sd_eject.h"
+
+bool sd_eject_received(void) {
+  return getPxiRegs()->sync_recvd == SD_EJECT_SIGNAL;
+}
 
 Result fMount(FsDrive drive) {
   uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_FMOUNT)] = {0};

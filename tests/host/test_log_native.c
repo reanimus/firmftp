@@ -601,6 +601,76 @@ int main(void) {
   assert(poll(NULL, &error, &bytes) && error == -4 && !pending);
   assert(files[31]);
   test_probe_failures();
+  // A forced cutoff leaves the accepted probe intact and gives FTP the
+  // next slot. Only the terminal flush may resume writing the queued log.
+  log_native_apply(LOG_SCROLLBACK_DEFAULT, true, LOG_FILE_MAX_BYTES, 2);
+  log_native_resume();
+  event_log(&runtime_log, LOG_INFO, "test", "before emergency");
+  uint64_t before_emergency = file->queued;
+  log_native_poll();
+  assert(pending && file->pending && file->queued);
+  log_native_emergency();
+  defer_completion = true;
+  log_native_poll();
+  assert(pending && file->pending);
+  for (unsigned i = 0; i < 5; ++i) {
+    log_native_poll();
+  }
+  assert(!pending && !file->pending && !file->cursor);
+  assert(ftp->begin(ftp->fs_ctx, FTP_STAT, "/sample"));
+  assert(ftp->poll(ftp->fs_ctx, &out) && !pending);
+  log_native_flush(false);
+  assert(!pending && !file->cursor && file->queued == before_emergency);
+  // Even a full FIFO can append one warning once the first batch drains.
+  // Disable the synchronous backpressure hook so an early append fails.
+  memset(file->queue + file->queued, 'x', LOG_QUEUE - file->queued);
+  file->queued = LOG_QUEUE;
+  file->io.drain = NULL;
+  event_log_levels(&runtime_log, LOG_ERROR, LOG_WARN);
+  log_native_flush(true);
+  assert(!pending && file->finished && !file->failed);
+  assert(file->cursor == file->queued && file->synced_cursor == file->queued);
+  const char marker[] = "[W] shutdown: Emergency shutdown (POWER held)\n";
+  assert(written < sizeof(batch) && file->queued == LOG_QUEUE + written);
+  batch[written] = '\0';
+  const char *warning = strstr(batch, marker);
+  assert(warning && !warning[sizeof(marker) - 1]);
+  assert(strchr(batch, '\n') == batch + written - 1);
+
+  // With the ordinary INFO threshold, even an otherwise empty file gets
+  // the warning. Repeated calls cannot append a second line.
+  log_native_apply(LOG_SCROLLBACK_DEFAULT, true, rotation_bytes, 2);
+  event_log_level(&runtime_log, LOG_INFO);
+  log_native_flush(true);
+  assert(file->finished && !file->failed && file->synced_cursor == written);
+  assert(written < sizeof(batch) && file->queued == written);
+  batch[written] = '\0';
+  assert(strstr(batch, marker));
+  uint64_t sealed = file->queued;
+  log_native_flush(true);
+  assert(!pending && file->queued == sealed);
+
+  // An ERROR-only file filter must still close without a warning.
+  log_native_apply(LOG_SCROLLBACK_DEFAULT, true, rotation_bytes, 2);
+  event_log_levels(&runtime_log, LOG_DEBUG, LOG_ERROR);
+  log_native_flush(true);
+  assert(file->finished && !file->failed && !file->queued && !pending);
+  // A pending probe normally submits READ or CLOSE as soon as OPEN completes.
+  // After removal only the accepted reply may be collected, even at shutdown.
+  emergency = false;
+  log_native_apply(LOG_SCROLLBACK_DEFAULT, true, rotation_bytes, 2);
+  log_native_resume();
+  log_native_poll();
+  assert(file->pending && pending && probe_state == LOG_PROBE_OPEN_PENDING);
+  defer_completion = true;
+  log_native_sd_removed();
+  log_native_poll();
+  assert(file->pending && pending && !log_native_storage_window());
+  log_native_pause();
+  assert(!file->pending && !pending && file->failed &&
+         probe_state == LOG_PROBE_IDLE);
+  log_native_flush(true);
+  assert(!pending && command == IPC_CMD9_FOPEN);
   puts(
       "Native log: actual shared PXI contention, stable IPC buffers, periodic "
       "progress, reload preservation, screen selection/scroll and close PASS");

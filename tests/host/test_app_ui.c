@@ -1057,9 +1057,40 @@ static void shutdown_confirmation(AppUiSettings *settings) {
   app_ui_confirm_interruption();
   tap_button("Stop transfers and power off");
   assert(app_ui_action() == APP_UI_CONFIRM_INTERRUPTION);
+
+  // The physical button is available away from Server, even when idle.
+  tap(50, 218);
+  app_ui_power_pressed(false);
+  app_ui_power_pressed(false);
+  tick(0);
+  assert(has_label(lv_screen_active(), "Release POWER"));
+  assert(has_label(lv_screen_active(), "Power off?"));
+  assert(app_ui_action() == APP_UI_NONE);
+  tick(1);
+  assert(app_ui_action() == APP_UI_CANCEL_SHUTDOWN);
+  app_ui_power_pressed(false);
+  tick(0);
+  tick(64);
+  tick(1);
+  assert(app_ui_action() == APP_UI_SHUTDOWN);  // Recheck live transfers.
+  app_ui_power_pressed(true);
+  tick(0);
+  assert(has_label(lv_screen_active(), "Release POWER"));
+  assert(has_label(lv_screen_active(), "Stop transfers?"));
+  tick(2);
+  assert(app_ui_action() == APP_UI_CANCEL_SHUTDOWN);
+  app_ui_power_pressed(true);
+  tap_button("Stop transfers and power off");
+  assert(app_ui_action() == APP_UI_CONFIRM_INTERRUPTION);
   settings->dirty = true;
   strcpy(settings->status, "Unsaved changes.\nActive now; save to keep.");
   app_ui_settings_present(settings);
+  app_ui_power_pressed(true);
+  assert(has_label(lv_screen_active(), "Active transfers will be cancelled."));
+  assert(has_label(lv_screen_active(), "Save and power off"));
+  tick(1);
+  assert(app_ui_action() == APP_UI_CANCEL_SHUTDOWN);
+  tap(195, 218);
 }
 
 static void progress_tests(const AppUiSnapshot *original) {
@@ -1954,6 +1985,13 @@ int main(int argc, char **argv) {
       tap(195, 218);
       tap_button("Power off");
     }
+    if (!strcmp(argv[3], "power-press") || !strcmp(argv[3], "power-transfer") ||
+        !strcmp(argv[3], "power-press-dirty")) {
+      settings.dirty = !strcmp(argv[3], "power-press-dirty");
+      settings.saving = false;
+      app_ui_settings_present(&settings);
+      app_ui_power_pressed(strcmp(argv[3], "power-press") != 0);
+    }
     if (!strcmp(argv[3], "keyboard")) {
       tap(270, 218);
       tap_button("FTP");
@@ -2137,6 +2175,33 @@ int main(int argc, char **argv) {
       memset(status.username, 'u', sizeof(status.username) - 1);
       app_ui_present(&status);
     }
+    tick(0);
+  }
+  if (argc == 1 || (argc > 3 && !strcmp(argv[3], "sd-removed"))) {
+    system_status.wifi = APP_UI_WIFI_OFFLINE;
+    system_status.storage_used_valid = system_status.storage_total_valid =
+        false;
+    app_ui_system_present(&system_status);
+    app_ui_password("example-password");
+    assert(!app_ui_screenshot(true));
+    app_ui_sd_removed();
+    tick(0);
+    assert(has_label(lv_screen_active(), "SD card removed"));
+    assert(!has_label(lv_screen_active(), "Save screenshot?"));
+    assert(!app_ui_screenshot(true));
+    for (unsigned button = 2; button <= 512; button *= 2) {
+      tick(button);
+      assert(app_ui_action() == APP_UI_NONE);
+    }
+    tap(80, 220);
+    assert(app_ui_action() == APP_UI_NONE);
+    app_ui_power_pressed(true);
+    app_ui_screen_off();
+    assert(has_label(lv_screen_active(), "SD card removed"));
+    tick(1);
+    assert(app_ui_action() == APP_UI_SHUTDOWN);
+    tap(150, 198);
+    assert(app_ui_action() == APP_UI_SHUTDOWN);
     tick(0);
   }
   if (argc > 1) {

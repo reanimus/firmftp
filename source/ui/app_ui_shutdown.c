@@ -2,38 +2,83 @@
 #include "app_ui_internal.h"
 #include <string.h>
 
-void app_ui_confirm_interruption(void) {
-  if (!ui.initialized || ui.shutdown.interrupting) {
-    return;
-  }
-  // A successful settings save may have brought us here from its own dialog.
-  // Replacing it does not cancel any accepted work.
+static lv_obj_t *shutdown_card(const char *title, bool physical) {
   ui_close_dialog();
-  ui.action = APP_UI_NONE;
-  ui.shutdown = (UiShutdownView){.logs = ui.logs, .interrupting = true};
+  ui.shutdown = (UiShutdownView){.logs = ui.logs};
   ui.logs = false;
   app_ui_log_focus(false);
   ui.dialog = DIALOG_SHUTDOWN;
   ui.overlay = ui_area(ui.screen, 0, 0, 320, 240, false);
   lv_obj_set_style_bg_opa(ui.overlay, LV_OPA_COVER, 0);
   lv_obj_t *card = ui_area(ui.overlay, 8, 8, 304, 224, true);
-  ui_label(card, 12, 12, 280, &lv_font_montserrat_20, "Stop transfers?", false);
-  ui.dialog_body =
-      ui_label(card,
-               12,
-               48,
-               280,
-               &lv_font_montserrat_14,
-               "Powering off will disconnect clients and interrupt active "
-               "transfers.\n\nCancel to let them finish.",
-               true);
-  ui.dialog_buttons[0] = ui_button(card,
-                                   "Stop transfers and power off",
-                                   12,
-                                   136,
-                                   280,
-                                   34,
-                                   APP_UI_CONFIRM_INTERRUPTION);
+  ui_label(
+      card, 12, 10, physical ? 168 : 280, &lv_font_montserrat_20, title, false);
+  if (physical) {
+    lv_obj_t *hint = ui_label(
+        card, 182, 16, 110, &lv_font_montserrat_12, "Release POWER", false);
+    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_RIGHT, 0);
+  }
+  return card;
+}
+
+void app_ui_sd_removed(void) {
+  if (!ui.initialized || ui.dialog == DIALOG_SD_REMOVED) {
+    return;
+  }
+  // Clear any pending touch, credential view or save confirmation before
+  // replacing it. The original controls must never receive a release event.
+  app_ui_screen_off();
+  app_ui_screenshot_notice(NULL);
+  lv_obj_t *card = shutdown_card("SD card removed", false);
+  ui.dialog = DIALOG_SD_REMOVED;
+  ui.action = APP_UI_NONE;
+  ui.page_rebuild_pending = false;
+  ui.settings_edit_ready = false;
+  settings_erase(&ui.keyboard_result, sizeof(ui.keyboard_result));
+  lv_obj_set_hidden(ui.tabview, true);
+  ui.dialog_body = ui_label(card,
+                            12,
+                            48,
+                            280,
+                            &lv_font_montserrat_14,
+                            "The SD card was ejected unsafely.\n"
+                            "FTP and Wi-Fi have stopped.\n\n"
+                            "Recent changes may be lost.\n"
+                            "Power off before reinserting it.",
+                            true);
+  ui.dialog_buttons[0] =
+      ui_button(card, "Power off", 12, 170, 280, 40, APP_UI_SHUTDOWN);
+  ui.dialog_count = 1;
+  ui.dialog_focus = 0;
+  ui_refresh_focus();
+  ui_log_sd_removed();
+}
+
+static void confirm_power_off(bool transferring, bool physical) {
+  lv_obj_t *card =
+      shutdown_card(transferring ? "Stop transfers?" : "Power off?", physical);
+  // Only the explicit transfer warning authorizes interruption. An idle
+  // confirmation goes through the owner's fresh transfer check on acceptance.
+  ui.shutdown.confirmation =
+      transferring ? APP_UI_CONFIRM_INTERRUPTION : APP_UI_SHUTDOWN;
+  ui.dialog_body = ui_label(
+      card,
+      12,
+      48,
+      280,
+      &lv_font_montserrat_14,
+      transferring ? "Active transfers will be cancelled and clients "
+                     "disconnected.\n\nChoose Cancel to let transfers finish."
+                   : "This will stop the FTP server and turn off your console.",
+      true);
+  ui.dialog_buttons[0] =
+      ui_button(card,
+                transferring ? "Stop transfers and power off" : "Power off",
+                12,
+                136,
+                280,
+                34,
+                ui.shutdown.confirmation);
   lv_obj_set_style_text_color(ui.dialog_buttons[0], lv_color_hex(0x9c4545), 0);
   ui.dialog_buttons[1] =
       ui_button(card, "Cancel", 12, 178, 280, 34, CLOSE_DIALOG);
@@ -42,26 +87,41 @@ void app_ui_confirm_interruption(void) {
   ui_refresh_focus();
 }
 
-void ui_shutdown_request(void) {
+void app_ui_confirm_interruption(void) {
+  if (!ui.initialized ||
+      ui.shutdown.confirmation == APP_UI_CONFIRM_INTERRUPTION) {
+    return;
+  }
+  confirm_power_off(true, false);
+  // Replacing the save prompt after a successful save isn't a cancellation.
+  ui.action = APP_UI_NONE;
+}
+
+static void request_power_off(bool physical, bool transferring) {
   if (ui.dialog == DIALOG_SHUTDOWN || ui.action == APP_UI_SHUTDOWN) {
     return;
   }
-  ui_close_dialog();
   if (!ui.settings.dirty && !ui.settings.saving) {
-    ui.action = APP_UI_SHUTDOWN;
+    if (physical) {
+      confirm_power_off(transferring, true);
+    } else {
+      ui_close_dialog();
+      ui.action = APP_UI_SHUTDOWN;
+    }
     return;
   }
-  ui.shutdown = (UiShutdownView){.logs = ui.logs};
-  ui.logs = false;
-  app_ui_log_focus(false);
-  ui.dialog = DIALOG_SHUTDOWN;
-  ui.overlay = ui_area(ui.screen, 0, 0, 320, 240, false);
-  lv_obj_set_style_bg_opa(ui.overlay, LV_OPA_COVER, 0);
-  lv_obj_t *card = ui_area(ui.overlay, 8, 8, 304, 224, true);
-  ui_label(card, 12, 10, 280, &lv_font_montserrat_20, "Power off?", false);
+  lv_obj_t *card = shutdown_card("Power off?", physical);
   ui.dialog_body =
       ui_label(card, 12, 42, 280, &lv_font_montserrat_12, "", true);
-  ui.dialog_viewport = NULL;
+  if (transferring) {
+    ui_label(card,
+             12,
+             78,
+             280,
+             &lv_font_montserrat_12,
+             "Active transfers will be cancelled.",
+             false);
+  }
   ui.dialog_buttons[0] = ui_button(
       card, "Save and power off", 12, 100, 280, 32, APP_UI_SAVE_AND_SHUTDOWN);
   ui.dialog_buttons[1] = ui_button(
@@ -74,8 +134,17 @@ void ui_shutdown_request(void) {
   ui_refresh_focus();
 }
 
+void app_ui_power_pressed(bool transferring) {
+  if (!ui.initialized || ui.dialog == DIALOG_SD_REMOVED) {
+    return;
+  }
+  // A touch that began before the press must not activate a dialog button.
+  lv_indev_reset(NULL, NULL);
+  request_power_off(true, transferring);
+}
+
 void ui_shutdown_present(void) {
-  if (ui.dialog != DIALOG_SHUTDOWN || ui.shutdown.interrupting) {
+  if (ui.dialog != DIALOG_SHUTDOWN || ui.shutdown.confirmation != APP_UI_NONE) {
     return;
   }
   const char *message =
@@ -105,18 +174,19 @@ void ui_shutdown_close(void) {
 }
 
 bool ui_shutdown_action(unsigned action) {
-  if (action == APP_UI_SHUTDOWN) {
-    ui_shutdown_request();
+  if (ui.dialog != DIALOG_SHUTDOWN) {
+    if (action != APP_UI_SHUTDOWN) {
+      return false;
+    }
+    request_power_off(false, false);
     return true;
   }
-  if (ui.dialog != DIALOG_SHUTDOWN) {
-    return false;
-  }
-  if (ui.shutdown.interrupting) {
-    if (action == APP_UI_CONFIRM_INTERRUPTION || action == CLOSE_DIALOG) {
+  AppUiAction confirmation = ui.shutdown.confirmation;
+  if (confirmation != APP_UI_NONE) {
+    if (action == confirmation || action == CLOSE_DIALOG) {
       ui_shutdown_close();
-      if (action == APP_UI_CONFIRM_INTERRUPTION) {
-        ui.action = APP_UI_CONFIRM_INTERRUPTION;
+      if (action == confirmation) {
+        ui.action = confirmation;
       }
     }
     return true;

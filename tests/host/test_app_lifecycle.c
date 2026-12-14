@@ -59,7 +59,8 @@ static TouchSample test_touch;
 
 u32 MCU_getIrqs(u32 mask) {
   assert(mask == (MCU_IRQ_SHELL_CLOSE | MCU_IRQ_SHELL_OPEN) ||
-         mask == (MCU_IRQ_HOME_PRESS | MCU_IRQ_HOME_RELEASE));
+         mask == (MCU_IRQ_HOME_PRESS | MCU_IRQ_HOME_RELEASE |
+                  MCU_IRQ_POWER_PRESS | MCU_IRQ_POWER_HELD));
   uint32_t events = shell_events & mask;
   shell_events &= ~mask;
   return events;
@@ -87,6 +88,21 @@ static FtpIo test_storage;
 static unsigned unlocks, locks, opens, root_loads, saved_loads;
 static AppUiAction test_ui_action;
 static unsigned interruption_prompts;
+static unsigned power_prompts;
+static bool power_prompt_transferring;
+static unsigned emergency_starts, final_flushes, power_cleanups, unmounts;
+static bool eject_signal;
+static unsigned eject_notifications, eject_waits, logger_abandons;
+bool sd_eject_received(void) {
+  return eject_signal;
+}
+void log_native_sd_removed(void) {
+  ++logger_abandons;
+}
+void app_ui_sd_removed(void) {
+  ++eject_notifications;
+  test_ui_action = APP_UI_NONE;
+}
 static unsigned logger_pauses, credential_loads;
 static uint32_t saved_load_error;
 static uint32_t test_clock;
@@ -195,6 +211,12 @@ void cleanDCache(void) {
   cache_cleaned = true;
 }
 void platform_delay_ms(uint32_t ms) {
+  if (eject_notifications) {
+    assert(ms == 5 && !dark && !ui_pressed && ++eject_waits <= 3);
+    // The A press carried in from normal operation must be consumed.
+    test_keys = eject_waits == 1 ? 0 : eject_waits == 2 ? KEY_B : KEY_A;
+    return;
+  }
   assert(testing_startup_failure && ms == 5);
   ++startup_waits;
   // Initial held START must first be released, then pressed again.
@@ -275,6 +297,9 @@ void log_native_input(uint32_t held, uint32_t down) {
 }
 void log_native_poll(void) {
 }
+void log_native_emergency(void) {
+  ++emergency_starts;
+}
 bool log_native_storage_busy(void) {
   return logger_busy;
 }
@@ -284,7 +309,23 @@ void log_native_pause(void) {
 void log_native_resume(void) {
 }
 void log_native_flush(bool finish) {
-  (void)finish;
+  if (finish && mounted) {
+    assert(logger_pauses);
+    ++final_flushes;
+  }
+}
+u32 PXI_sendCmd(u32 command, const u32 *args, u32 words) {
+  assert(command == IPC_CMD9_PREPARE_POWER && !args && !words);
+  assert(emergency_shutdown && mounted &&
+         final_flushes == power_cleanups + unmounts + 1);
+  ++power_cleanups;
+  return RES_OK;
+}
+Result fUnmount(FsDrive drive) {
+  assert(drive == FS_DRIVE_SDMC && mounted && !emergency_shutdown);
+  assert(final_flushes == power_cleanups + unmounts + 1);
+  ++unmounts;
+  return RES_OK;
 }
 bool ftp_native_storage_safe(void) {
   return storage_safe;
@@ -396,7 +437,7 @@ static bool all_zero(const void *data, size_t size) {
 }
 static void reset_input(void) {
   test_keys = previous_keys = last_down = 0;
-  exit_requested = shutdown_notice = false;
+  exit_requested = shutdown_notice = emergency_shutdown = false;
   unlocks = locks = 0;
   native_config.unlocked = false;
   test_ui_action = APP_UI_NONE;
@@ -1596,6 +1637,40 @@ static void power_management(void) {
   assert(!pump() && captures == 2);
   elapsed_ticks += 3000;
   assert(!pump() && notices == 2);
+
+  // A POWER press must not carry touch, A, or HOME into the prompt.
+  test_keys = KEY_A;
+  test_touch = (TouchSample){true, 145, 151};
+  shell_events = MCU_IRQ_POWER_PRESS | MCU_IRQ_HOME_PRESS |
+                 MCU_IRQ_HOME_RELEASE | MCU_IRQ_BATT_CHARGE_START;
+  assert(!pump() && power_prompts == 1 && power_prompt_transferring &&
+         !ui_pressed && !ui_down && !ui_held && captures == 2 &&
+         shell_events == MCU_IRQ_BATT_CHARGE_START);
+  assert(!pump() && !ui_pressed && !ui_held && power_prompts == 1);
+  test_keys = 0;
+  test_touch.pressed = false;
+  test_ui_action = APP_UI_CANCEL_SHUTDOWN;
+  assert(!pump() && !shutdown_after_save);
+  elapsed_ticks += 20000;
+  assert(!pump() && !exit_requested && test_ftp.transferring);
+  lid_closed = true;
+  shell_events = MCU_IRQ_SHELL_CLOSE | MCU_IRQ_POWER_PRESS;
+  assert(!pump() && dark && power_prompts == 1);
+  lid_closed = false;
+  shell_events = MCU_IRQ_SHELL_OPEN;
+  assert(!pump() && !dark);
+  elapsed_ticks += 31000;
+  assert(!pump() && dark);
+  test_ftp.transferring = false;
+  shell_events = MCU_IRQ_POWER_PRESS;
+  assert(!pump() && !dark && power_prompts == 2 && !power_prompt_transferring);
+  // The user saw an idle prompt, but a transfer began before acceptance.
+  unsigned warnings = interruption_prompts;
+  test_ftp.transferring = true;
+  test_ui_action = APP_UI_SHUTDOWN;
+  assert(!pump() && interruption_prompts == warnings + 1);
+  test_ui_action = APP_UI_CANCEL_SHUTDOWN;
+  assert(!pump() && test_ftp.transferring);
   mounted = false;
   assert(!display_power_warning(&display_power, false, 0, false, true));
   assert(!display_power_warning(&display_power, true, 10, false, false));
@@ -1603,6 +1678,80 @@ static void power_management(void) {
   assert(!display_power_warning(&display_power, true, 9, false, true));
   assert(!display_power_warning(&display_power, true, 9, true, true));
   assert(display_power_warning(&display_power, true, 9, false, true));
+}
+
+static void emergency_poweroff(void) {
+  reset_input();
+  diagnostic_reset(LOG_DEBUG, LOG_DEBUG);
+  mounted = true;
+  test_ftp.running = test_ftp.transferring = true;
+  unsigned prompts = power_prompts;
+  unsigned warnings = interruption_prompts;
+  shell_events = MCU_IRQ_POWER_PRESS;
+  assert(!pump() && power_prompts == prompts + 1);
+  test_ui_action = APP_UI_CANCEL_SHUTDOWN;
+  assert(!pump());
+  // Once the MCU's countdown has started even a dismissed prompt, closed
+  // lid or in-flight settings save cannot defer cleanup.
+  lid_closed = true;
+  shutdown_after_save = true;
+  test_ui_action = APP_UI_UNLOCK;
+  shell_events = MCU_IRQ_POWER_HELD | MCU_IRQ_HOME_PRESS;
+  assert(pump() && emergency_shutdown && exit_requested &&
+         !shutdown_after_save);
+  assert(!unlocks && emergency_starts == 1 && !power_cleanups);
+  assert(interruption_prompts == warnings && power_prompts == prompts + 1);
+  test_ui_action = APP_UI_CANCEL_SHUTDOWN;
+  assert(pump() && emergency_starts == 1);
+  test_ftp.transferring = false;
+  uint64_t queued = diagnostic_file.queued;
+  finish_storage();
+  assert(!mounted && power_cleanups == 1 && final_flushes == 1);
+  assert(diagnostic_file.queued == queued);  // No bulky diagnostic dump.
+
+  reset_input();
+  lid_closed = false;
+  shell_events = MCU_IRQ_POWER_PRESS | MCU_IRQ_POWER_HELD;
+  assert(pump() && emergency_shutdown && power_prompts == prompts + 1);
+  finish_storage();  // No SD was mounted.
+  assert(power_cleanups == 1 && !unmounts);
+
+  reset_input();
+  mounted = exit_requested = true;
+  finish_storage();
+  assert(!mounted && unmounts == 1 && diagnostic_file.queued > queued);
+}
+
+static void card_removal(void) {
+  reset_input();
+  diagnostic_reset(LOG_DEBUG, LOG_DEBUG);
+  mounted = ipc_started = true;
+  test_ftp.running = test_ftp.transferring = true;
+  ui_system_status.wifi = APP_UI_WIFI_CONNECTED;
+  ui_system_status.storage_total_valid = true;
+  display_power = (DisplayPower){.off = true};
+  dark = true;
+  lid_closed = false;
+  test_touch.pressed = false;
+  test_keys = KEY_A;
+  shell_events = MCU_IRQ_HOME_PRESS;
+  unsigned screenshots = captures;
+  test_ui_action = APP_UI_UNLOCK;
+  shutdown_after_save = true;
+  eject_signal = true;
+  assert(pump() && exit_requested && sd_removed && !emergency_shutdown);
+  assert(!shutdown_after_save && !unlocks && screenshots == captures);
+  eject_signal = false;
+  assert(pump() && logger_abandons == 1);
+  unsigned flushes = final_flushes, closes = unmounts,
+           cleanups = power_cleanups;
+  finish_storage();
+  assert(!mounted && flushes == final_flushes && closes == unmounts &&
+         cleanups == power_cleanups);
+  wait_for_eject_poweroff();
+  assert(eject_notifications == 1 && eject_waits == 3);
+  assert(presented_system_status.wifi == APP_UI_WIFI_OFFLINE &&
+         !presented_system_status.storage_total_valid);
 }
 
 int main(void) {
@@ -1626,6 +1775,8 @@ int main(void) {
   settings_poweroff();
   monitor_transfers();
   power_management();
+  emergency_poweroff();
+  card_removal();
   puts(
       "Native lifecycle: shutdown priority, reload ownership, evicted-history "
       "totals, saved credential handoff and diagnostic snapshots PASS");
@@ -1652,6 +1803,10 @@ void app_ui_touch(bool pressed, unsigned x, unsigned y) {
 void app_ui_confirm_interruption(void) {
   ++interruption_prompts;
 }
+void app_ui_power_pressed(bool transferring) {
+  ++power_prompts;
+  power_prompt_transferring = transferring;
+}
 void app_ui_screen_off(void) {
   ++cancelled_gestures;
 }
@@ -1675,9 +1830,13 @@ void ui_status_native_sample(uint32_t now,
   status_refresh_storage = refresh_storage;
   memset(out, 0, sizeof(*out));
 }
-void ui_status_native_prepare_space(void) {
+bool ui_status_native_prepare_space(void) {
+  return false;
 }
 void app_ui_poll(uint32_t held, uint32_t down, uint32_t ms) {
+  if (eject_notifications && (down & KEY_A)) {
+    test_ui_action = APP_UI_SHUTDOWN;
+  }
   ui_held = held;
   ui_down = down;
   (void)ms;

@@ -171,6 +171,12 @@ seconds disables file logging visibly while retaining any in-flight owner; it
 does not panic over a valid long FTP operation. `log_file=0` performs no
 file probes, cleanup, rotation or writes.
 
+On a forced POWER hold, firmftp skips exit diagnostics. After FTP cleanup,
+the final flush queues one `[W] shutdown: Emergency shutdown (POWER held)`
+line if the file accepts warnings. A full queue drains enough data first.
+Seeing the line confirms that emergency cleanup reached the log flush.
+Power can still fail before sync, close or unmount completes.
+
 The tests exercise the production state machine, real native PXI binding, stream
 splits, retention/restarts, reduced counts, unknown files, busy storage, short writes
 and injected filesystem errors. Hardware coverage is summarized in

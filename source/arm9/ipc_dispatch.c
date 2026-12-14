@@ -31,12 +31,26 @@
 #include "debug.h"
 #include "nwm_native.h"
 #include "storage_space.h"
+#include "sd_eject.h"
 
 extern u32 firmftp_set_clock(u32 address);
 
 uint32_t firmftp_ipc_dispatch(uint32_t command, const uint32_t *arguments) {
   if (!firmftp_ipc_valid(command, arguments)) {
     return RES_INVALID_ARG;
+  }
+  // Reject new SD work before borrowing any buffers. In particular, never
+  // unmount, sync or retry a close against a card inserted after removal.
+  // Private NAND cleanup and non-filesystem commands remain independent.
+  if (sd_eject_poll() && command != IPC_CMD9_NWM &&
+      command != IPC_CMD9_FCLOCK && command != IPC_CMD9_PRNG_GET_SEED &&
+      command != IPC_CMD9_PRNG_GET_RAND0 &&
+      command != IPC_CMD9_PRNG_GET_RAND1) {
+    if (command == IPC_CMD9_PREPARE_POWER || command == IPC_CMD9_FSIZE ||
+        command == IPC_CMD9_FTELL) {
+      return 0;
+    }
+    return RES_SD_CARD_REMOVED;
   }
   const unsigned send_buffers = IPC_CMD_SEND_BUFS_MASK(command);
   const unsigned receive_buffers = IPC_CMD_RECV_BUFS_MASK(command);

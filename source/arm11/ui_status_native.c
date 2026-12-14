@@ -35,10 +35,11 @@ static void read_cached_space(void) {
   }
 }
 
-void ui_status_native_prepare_space(void) {
+bool ui_status_native_prepare_space(void) {
   // Geometry and any already-known FSInfo count only; ARM9 counts unknown
   // usage incrementally without holding up startup or this IPC transaction.
   read_cached_space();
+  return cached_space.dirty_on_mount != 0;
 }
 
 void ui_status_native_sample(uint32_t now,

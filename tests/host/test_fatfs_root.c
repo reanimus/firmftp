@@ -71,7 +71,9 @@ int main(void) {
   FILINFO info;
   DIR dir;
   FIL file;
+  b[37] = 0x01;  // FAT12 shares the FAT16 boot status byte.
   assert(f_mount(&fs, "sdmc:", 1) == FR_OK);
+  assert(fs.fs_type == FS_FAT12 && fs.dirty_on_mount);
   assert(f_stat("sdmc:/", &info) == FR_OK && (info.fattrib & AM_DIR) &&
          !info.fname[0]);
   assert(f_opendir(&dir, "sdmc:/") == FR_OK);
@@ -91,6 +93,7 @@ int main(void) {
   assert(f_close(&file) == FR_OK);
   assert(f_stat("sdmc:/file.bin", &info) == FR_OK && !(info.fattrib & AM_DIR));
   assert(f_mount(NULL, "sdmc:", 0) == FR_OK);
+  assert(b[37] == 0x01);
   puts(
       "FatFs: SD root stat/list, long-name alias and missing/non-directory "
       "checks PASS");

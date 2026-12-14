@@ -62,7 +62,7 @@ bool PXI_pollCmd(u32 *result) {
   return true;
 }
 int main(void) {
-  ui_status_native_prepare_space();
+  assert(!ui_status_native_prepare_space());
   assert(!busy && space_reads == 1);
   AppUiSystemStatus status;
   ui_status_native_sample(0, -480, false, &status);
@@ -157,6 +157,8 @@ int main(void) {
   assert(status.charging && power_reads == reads + 6);
   assert(battery_reads == previous_battery_reads + 1);
   assert(pending_mcu_events == (MCU_IRQ_HOME_PRESS | MCU_IRQ_LCD_POWER_OFF));
+  reply.dirty_on_mount = 1;
+  assert(ui_status_native_prepare_space());
   puts(
       "UI telemetry: cached SD ownership without scan IPC, clock offsets "
       "and event-driven charging/battery validity PASS");

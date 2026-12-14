@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-#include "app_ui.h"
+#include "app_ui_internal.h"
 #include "ftp_memory.h"
-#include "lvgl.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -365,6 +364,15 @@ void app_ui_log_present(const LogDisplayStatus *status,
     if (strcmp(lv_label_get_text(log_ui.rows[row]), value)) {
       lv_label_set_text(log_ui.rows[row], value);
     }
+  }
+}
+
+void ui_log_sd_removed(void) {
+  if (log_ui.display) {
+    lv_label_set_text(log_ui.controls, "A: Power off");
+    lv_label_set_text(log_ui.mode, "");
+    lv_label_set_text(log_ui.status, "SD card removed");
+    lv_obj_set_style_text_color(log_ui.status, lv_color_hex(0xb3261e), 0);
   }
 }
 

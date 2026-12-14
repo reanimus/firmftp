@@ -1,0 +1,388 @@
+--- a/libraries/fatfs/source/ff.c
++++ b/libraries/fatfs/source/ff.c
+@@ -1116,6 +1116,81 @@
+ 
+ 
+ 
++/* firmftp: ARM9 serializes all access. Drive 0 is the SD card. Track
++ * FAT[1] separately so a boot-only warning never leaves a new dirty FAT. */
++enum {
++  SD_TRACKED = 1,
++  SD_MARKED = 2,
++  SD_IO_ERROR = 4,
++  SD_FAT_WAS_DIRTY = 8
++};
++
++static DRESULT volume_read(FATFS *fs, BYTE drive, BYTE *data, LBA_t sector, UINT count) {
++  DRESULT result = disk_read(drive, data, sector, count);
++  if (result != RES_OK && (fs->volume_state & SD_MARKED)) {
++    fs->volume_state |= SD_IO_ERROR;
++  }
++  return result;
++}
++
++#if !FF_FS_READONLY
++/* Do not borrow win[] here. It can already contain a modified FAT sector,
++ * whose other changes must not reach the card ahead of the dirty marker. */
++static _Alignas(32) BYTE status_sector[FF_MAX_SS];
++
++enum status_action { CHECK_STATUS, MARK_DIRTY, MARK_CLEAN };
++
++static DRESULT sd_status(FATFS *fs, BYTE type, enum status_action action) {
++  /* FAT[1] bit 15 (FAT16) or 27 (FAT32), little endian. Leave hard-error
++   * and reserved bits alone. Publish a clean primary only after its mirror. */
++  const UINT offset = type == FS_FAT16 ? 3 : 7;
++  const BYTE mask = type == FS_FAT16 ? 0x80 : 0x08;
++  for (UINT i = 0; i < fs->n_fats; ++i) {
++    UINT copy = action == MARK_CLEAN ? fs->n_fats - 1 - i : i;
++    LBA_t sector = fs->fatbase + copy * fs->fsize;
++    if (disk_read(fs->pdrv, status_sector, sector, 1) != RES_OK) {
++      return RES_ERROR;
++    }
++    int clean = (status_sector[offset] & mask) != 0;
++    if (action == CHECK_STATUS) {
++      if (!clean) {
++        fs->dirty_on_mount = 1;
++        fs->volume_state |= SD_FAT_WAS_DIRTY;
++      }
++      continue;
++    }
++    if (clean != (action == MARK_CLEAN)) {
++      status_sector[offset] ^= mask;
++      if (disk_write(fs->pdrv, status_sector, sector, 1) != RES_OK) {
++        return RES_ERROR;
++      }
++    }
++    /* A later window flush must not restore the original clean bit. */
++    if (action == MARK_DIRTY && fs->winsect == sector) {
++      fs->win[offset] &= (BYTE)~mask;
++    }
++  }
++  return action == CHECK_STATUS ? RES_OK : disk_ioctl(fs->pdrv, CTRL_SYNC, 0);
++}
++
++/* Cover direct file data, directory clearing and metadata writeback alike.
++ * Never issue the requested write until all copies have been marked dirty. */
++static DRESULT volume_write(FATFS *fs, const BYTE *data, LBA_t sector, UINT count) {
++  if ((fs->volume_state & (SD_TRACKED | SD_MARKED)) == SD_TRACKED) {
++    if (sd_status(fs, fs->fs_type, MARK_DIRTY) != RES_OK) {
++      fs->volume_state |= SD_IO_ERROR;
++      return RES_ERROR;
++    }
++    fs->volume_state |= SD_MARKED;
++  }
++  DRESULT result = disk_write(fs->pdrv, data, sector, count);
++  if (result != RES_OK) {
++    fs->volume_state |= SD_IO_ERROR;
++  }
++  return result;
++}
++#endif
++
+ /*-----------------------------------------------------------------------*/
+ /* Move/Flush disk access window in the filesystem object                */
+ /*-----------------------------------------------------------------------*/
+@@ -1128,11 +1203,12 @@
+ 
+ 
+ 	if (fs->wflag) {	/* Is the disk access window dirty? */
+-		if (disk_write(fs->pdrv, fs->win, fs->winsect, 1) == RES_OK) {	/* Write it back into the volume */
+-			fs->wflag = 0;	/* Clear window dirty flag */
+-			if (fs->winsect - fs->fatbase < fs->fsize) {	/* Is it in the 1st FAT? */
+-				if (fs->n_fats == 2) disk_write(fs->pdrv, fs->win, fs->winsect + fs->fsize, 1);	/* Reflect it to 2nd FAT if needed */
+-			}
++		if (volume_write(fs, fs->win, fs->winsect, 1) == RES_OK) {	/* Write it back into the volume */
++      if (fs->n_fats == 2 && fs->winsect - fs->fatbase < fs->fsize &&
++          volume_write(fs, fs->win, fs->winsect + fs->fsize, 1) != RES_OK) {
++        return FR_DISK_ERR; /* Keep the window dirty for retry. */
++      }
++      fs->wflag = 0;
+ 		} else {
+ 			res = FR_DISK_ERR;
+ 		}
+@@ -1156,9 +1232,9 @@
+ #endif
+ 		if (res == FR_OK) {			/* Fill sector window with new data */
+ #if FF_WF_MARK_WINDOW_READS
+-			if (disk_read(0x80 | fs->pdrv, fs->win, sect, 1) != RES_OK) {
++			if (volume_read(fs, 0x80 | fs->pdrv, fs->win, sect, 1) != RES_OK) {
+ #else
+-			if (disk_read(fs->pdrv, fs->win, sect, 1) != RES_OK) {
++			if (volume_read(fs, fs->pdrv, fs->win, sect, 1) != RES_OK) {
+ #endif
+ 				sect = (LBA_t)0 - 1;	/* Invalidate window if read data is not valid */
+ 				res = FR_DISK_ERR;
+@@ -1196,26 +1272,65 @@
+ 				sta_32(fs->win + FSI_Free_Count, fs->free_clst);	/* Number of free clusters */
+ 				sta_32(fs->win + FSI_Nxt_Free, fs->last_clst);	/* Last allocated culuster */
+ 				sta_32(fs->win + FSI_TrailSig, 0xAA550000);		/* Trailing signature */
+-				disk_write(fs->pdrv, fs->win, fs->winsect = fs->volbase + 1, 1);	/* Write it into the FSInfo sector (Next to VBR) */
++        fs->winsect = fs->volbase + 1;
++        if (volume_write(fs, fs->win, fs->winsect, 1) != RES_OK) {
++          fs->fsi_flag = 1;
++          res = FR_DISK_ERR;
++        }
+ 			}
+ #if FF_FS_EXFAT
+ 			else if (fs->fs_type == FS_EXFAT) {	/* exFAT: Update PercInUse field in BPB */
+-				if (disk_read(fs->pdrv, fs->win, fs->winsect = fs->volbase, 1) == RES_OK) {	/* Load VBR */
++				if (volume_read(fs, fs->pdrv, fs->win, fs->winsect = fs->volbase, 1) == RES_OK) {	/* Load VBR */
+ 					BYTE perc_inuse = (fs->free_clst <= fs->n_fatent - 2) ? (BYTE)((QWORD)(fs->n_fatent - 2 - fs->free_clst) * 100 / (fs->n_fatent - 2)) : 0xFF;	/* Precent in use 0-100 or 0xFF(unknown) */
+ 
+ 					if (fs->win[BPB_PercInUseEx] != perc_inuse) {	/* Write it back into VBR if needed */
+ 						fs->win[BPB_PercInUseEx] = perc_inuse;
+-						disk_write(fs->pdrv, fs->win, fs->winsect, 1);
++						volume_write(fs, fs->win, fs->winsect, 1);
+ 					}
+ 				}
+ 			}
+ #endif
+ 		}
+ 		/* Make sure that no pending write process in the lower layer */
+-		if (disk_ioctl(fs->pdrv, CTRL_SYNC, 0) != RES_OK) res = FR_DISK_ERR;
++    if (disk_ioctl(fs->pdrv, CTRL_SYNC, 0) != RES_OK) {
++      fs->volume_state |= SD_IO_ERROR;
++      res = FR_DISK_ERR;
++    }
+ 	}
+ 
+ 	return res;
++}
++
++/* Only explicit unmount can certify a clean shutdown. A remount, a prior
++ * dirty bit or an earlier I/O error must never be treated as a repair. */
++static FRESULT finish_sd_volume(FATFS *fs) {
++  if (!(fs->volume_state & SD_TRACKED)) {
++    return FR_OK;
++  }
++#if FF_FS_LOCK
++  for (UINT i = 0; i < FF_FS_LOCK; ++i) {
++    if (Files[i].fs == fs) {
++      return FR_LOCKED;
++    }
++  }
++#endif
++  /* A background free-space count alone may set fsi_flag. Avoid writing
++   * FSInfo on an otherwise untouched card, including write-protected SD. */
++  if (!(fs->volume_state & SD_MARKED) && !fs->wflag) {
++    return FR_OK;
++  }
++  FRESULT result = sync_fs(fs);
++  if (result != FR_OK || (fs->volume_state & (SD_FAT_WAS_DIRTY | SD_IO_ERROR))) {
++    return result;
++  }
++  if (sd_status(fs, fs->fs_type, MARK_CLEAN) != RES_OK) {
++    /* A failed rollback leaves the marker uncertain. Require another
++     * first-write barrier if the caller keeps using this volume. */
++    fs->volume_state = SD_TRACKED | SD_IO_ERROR;
++    (void)sd_status(fs, fs->fs_type, MARK_DIRTY);
++    return FR_DISK_ERR;
++  }
++  return FR_OK;
+ }
+ 
+ #endif
+@@ -1790,13 +1905,13 @@
+ 	if (szb > SS(fs)) {		/* Buffer allocated? */
+ 		memset(ibuf, 0, szb);
+ 		szb /= SS(fs);		/* Bytes -> Sectors */
+-		for (n = 0; n < fs->csize && disk_write(fs->pdrv, ibuf, sect + n, szb) == RES_OK; n += szb) ;	/* Fill the cluster with 0 */
++		for (n = 0; n < fs->csize && volume_write(fs, ibuf, sect + n, szb) == RES_OK; n += szb) ;	/* Fill the cluster with 0 */
+ 		ff_memfree(ibuf);
+ 	} else
+ #endif
+ 	{
+ 		ibuf = fs->win; szb = 1;	/* Use window buffer (many single-sector writes may take a time) */
+-		for (n = 0; n < fs->csize && disk_write(fs->pdrv, ibuf, sect + n, szb) == RES_OK; n += szb) ;	/* Fill the cluster with 0 */
++		for (n = 0; n < fs->csize && volume_write(fs, ibuf, sect + n, szb) == RES_OK; n += szb) ;	/* Fill the cluster with 0 */
+ 	}
+ 	return (n == fs->csize) ? FR_OK : FR_DISK_ERR;
+ }
+@@ -3612,6 +3727,8 @@
+ 	/* Following code attempts to mount the volume. (find an FAT volume, analyze the BPB and initialize the filesystem object) */
+ 
+ 	fs->fs_type = 0;					/* Invalidate the filesystem object */
++  fs->dirty_on_mount = 0;
++  fs->volume_state = 0;
+ #if !FF_FS_READONLY
+   fs->space_scan_next = 0;
+   fs->space_scan_free = 0;
+@@ -3772,6 +3889,14 @@
+ 		if (fs->fsize < (szbfat + (SS(fs) - 1)) / SS(fs)) return FR_NO_FILESYSTEM;	/* (BPB_FATSz must not be less than the size needed) */
+ 
+ #if !FF_FS_READONLY
++    /* Linux uses bit 0 of the extended BPB state byte, including FAT12.
++     * Read the volume boot record before FSInfo replaces it in win[].
++     * This marker belongs to the mounting OS. Never rewrite it here. */
++    if (fs->pdrv == 0) {
++      UINT state_offset = fmt == FS_FAT32 ? BS_NTres32 : BS_NTres;
++      fs->dirty_on_mount = fs->win[state_offset] & 0x01;
++    }
++
+ 		/* Get FSInfo if available */
+ 		fs->last_clst = fs->free_clst = 0xFFFFFFFF;		/* Invalidate cluster allocation information */
+ 		fs->fsi_flag = 0x80;	/* Disable FSInfo by default */
+@@ -3795,6 +3920,18 @@
+ #endif	/* !FF_FS_READONLY */
+ 	}
+ 
++#if !FF_FS_READONLY
++  if (fs->pdrv == 0 && (fmt == FS_FAT16 || fmt == FS_FAT32)) {
++    if (sd_status(fs, (BYTE)fmt, CHECK_STATUS) != RES_OK) {
++      return FR_DISK_ERR;
++    }
++    if (fs->dirty_on_mount) {
++      /* A previous interrupted update can leave stale FAT32 FSInfo hints. */
++      fs->last_clst = fs->free_clst = 0xFFFFFFFF;
++    }
++    fs->volume_state |= SD_TRACKED;
++  }
++#endif
+ 	fs->fs_type = (BYTE)fmt;/* FAT sub-type (the filesystem object gets valid) */
+ 	fs->id = ++Fsid;		/* Volume mount ID */
+ 
+@@ -3888,6 +4025,14 @@
+ 
+ 	cfs = FatFs[vol];			/* Pointer to the filesystem object of the volume */
+ 	if (cfs) {					/* Unregister current filesystem object */
++#if !FF_FS_READONLY
++    if (!fs && cfs->fs_type) {
++      res = finish_sd_volume(cfs);
++      if (res != FR_OK) {
++        return res;
++      }
++    }
++#endif
+ 		FatFs[vol] = 0;
+ #if FF_FS_LOCK					/* Clear file lock semaphores correspond to this volume */
+ 		clear_share(cfs);
+@@ -4101,7 +4246,7 @@
+ 					} else {
+ 						fp->sect = sec + (DWORD)(ofs / SS(fs));
+ #if !FF_FS_TINY
+-						if (disk_read(fs->pdrv, fp->buf, fp->sect, 1) != RES_OK) res = FR_DISK_ERR;
++						if (volume_read(fs, fs->pdrv, fp->buf, fp->sect, 1) != RES_OK) res = FR_DISK_ERR;
+ #endif
+ 					}
+ 				}
+@@ -4204,7 +4349,7 @@
+ 					cc = fs->csize - csect;
+ 				}
+ #endif
+-				if (disk_read(fs->pdrv, rbuff, sect, cc) != RES_OK) ABORT(fs, FR_DISK_ERR);
++				if (volume_read(fs, fs->pdrv, rbuff, sect, cc) != RES_OK) ABORT(fs, FR_DISK_ERR);
+ #if !FF_FS_READONLY && FF_FS_MINIMIZE <= 2		/* Replace one of the read sectors with cached data if it contains a dirty sector */
+ #if FF_FS_TINY
+ 				if (fs->wflag && fs->winsect - sect < cc) {
+@@ -4223,11 +4368,11 @@
+ 			if (fp->sect != sect) {			/* Load data sector if not in cache */
+ #if !FF_FS_READONLY
+ 				if (fp->flag & FA_DIRTY) {		/* Write-back dirty sector cache */
+-					if (disk_write(fs->pdrv, fp->buf, fp->sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
++					if (volume_write(fs, fp->buf, fp->sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
+ 					fp->flag &= (BYTE)~FA_DIRTY;
+ 				}
+ #endif
+-				if (disk_read(fs->pdrv, fp->buf, sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);	/* Fill sector cache */
++				if (volume_read(fs, fs->pdrv, fp->buf, sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);	/* Fill sector cache */
+ 			}
+ #endif
+ 			fp->sect = sect;
+@@ -4311,7 +4456,7 @@
+ 			if (fs->winsect == fp->sect && sync_window(fs) != FR_OK) ABORT(fs, FR_DISK_ERR);	/* Write-back sector cache */
+ #else
+ 			if (fp->flag & FA_DIRTY) {		/* Write-back sector cache */
+-				if (disk_write(fs->pdrv, fp->buf, fp->sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
++				if (volume_write(fs, fp->buf, fp->sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
+ 				fp->flag &= (BYTE)~FA_DIRTY;
+ 			}
+ #endif
+@@ -4345,7 +4490,7 @@
+ 					cc = fs->csize - csect;
+ 				}
+ #endif
+-				if (disk_write(fs->pdrv, wbuff, sect, cc) != RES_OK) ABORT(fs, FR_DISK_ERR);
++				if (volume_write(fs, wbuff, sect, cc) != RES_OK) ABORT(fs, FR_DISK_ERR);
+ #if FF_FS_MINIMIZE <= 2
+ #if FF_FS_TINY
+ 				if (fs->winsect - sect < cc) {	/* Refill sector cache if it gets invalidated by the direct write */
+@@ -4370,7 +4515,7 @@
+ #else
+ 			if (fp->sect != sect && 		/* Fill sector cache with file data */
+ 				fp->fptr < fp->obj.objsize &&
+-				disk_read(fs->pdrv, fp->buf, sect, 1) != RES_OK) {
++				volume_read(fs, fs->pdrv, fp->buf, sect, 1) != RES_OK) {
+ 					ABORT(fs, FR_DISK_ERR);
+ 			}
+ #endif
+@@ -4413,7 +4558,7 @@
+ 		if (fp->flag & FA_MODIFIED) {	/* Is there any change to the file? */
+ #if !FF_FS_TINY
+ 			if (fp->flag & FA_DIRTY) {	/* Write-back cached data if needed */
+-				if (disk_write(fs->pdrv, fp->buf, fp->sect, 1) != RES_OK) LEAVE_FF(fs, FR_DISK_ERR);
++				if (volume_write(fs, fp->buf, fp->sect, 1) != RES_OK) LEAVE_FF(fs, FR_DISK_ERR);
+ 				fp->flag &= (BYTE)~FA_DIRTY;
+ 			}
+ #endif
+@@ -4801,11 +4946,11 @@
+ #if !FF_FS_TINY
+ #if !FF_FS_READONLY
+ 					if (fp->flag & FA_DIRTY) {		/* Write-back dirty sector cache */
+-						if (disk_write(fs->pdrv, fp->buf, fp->sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
++						if (volume_write(fs, fp->buf, fp->sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
+ 						fp->flag &= (BYTE)~FA_DIRTY;
+ 					}
+ #endif
+-					if (disk_read(fs->pdrv, fp->buf, dsc, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);	/* Load current sector */
++					if (volume_read(fs, fs->pdrv, fp->buf, dsc, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);	/* Load current sector */
+ #endif
+ 					fp->sect = dsc;
+ 				}
+@@ -4881,11 +5026,11 @@
+ #if !FF_FS_TINY
+ #if !FF_FS_READONLY
+ 			if (fp->flag & FA_DIRTY) {			/* Write-back dirty sector cache */
+-				if (disk_write(fs->pdrv, fp->buf, fp->sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
++				if (volume_write(fs, fp->buf, fp->sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
+ 				fp->flag &= (BYTE)~FA_DIRTY;
+ 			}
+ #endif
+-			if (disk_read(fs->pdrv, fp->buf, nsect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);	/* Fill sector cache */
++			if (volume_read(fs, fs->pdrv, fp->buf, nsect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);	/* Fill sector cache */
+ #endif
+ 			fp->sect = nsect;
+ 		}
+@@ -5324,7 +5469,7 @@
+ 		fp->flag |= FA_MODIFIED;
+ #if !FF_FS_TINY
+ 		if (res == FR_OK && (fp->flag & FA_DIRTY)) {
+-			if (disk_write(fs->pdrv, fp->buf, fp->sect, 1) != RES_OK) {
++			if (volume_write(fs, fp->buf, fp->sect, 1) != RES_OK) {
+ 				res = FR_DISK_ERR;
+ 			} else {
+ 				fp->flag &= (BYTE)~FA_DIRTY;
+@@ -6126,11 +6271,11 @@
+ 		if (fp->sect != sect) {		/* Fill sector cache with file data */
+ #if !FF_FS_READONLY
+ 			if (fp->flag & FA_DIRTY) {		/* Write-back dirty sector cache */
+-				if (disk_write(fs->pdrv, fp->buf, fp->sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
++				if (volume_write(fs, fp->buf, fp->sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
+ 				fp->flag &= (BYTE)~FA_DIRTY;
+ 			}
+ #endif
+-			if (disk_read(fs->pdrv, fp->buf, sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
++			if (volume_read(fs, fs->pdrv, fp->buf, sect, 1) != RES_OK) ABORT(fs, FR_DISK_ERR);
+ 		}
+ 		dbuf = fp->buf;
+ #endif
+--- a/libraries/fatfs/source/ff.h
++++ b/libraries/fatfs/source/ff.h
+@@ -154,6 +154,8 @@
+ 	BYTE	n_fats;		/* Number of FATs (1 or 2) */
+ 	BYTE	wflag;		/* win[] status (b0:dirty) */
+ 	BYTE	fsi_flag;	/* Allocation information control (b7:disabled, b0:dirty) */
++  BYTE dirty_on_mount; /* SD boot sector or any FAT copy indicated dirty. */
++  BYTE volume_state;   /* First-write barrier and sticky I/O error flags. */
+ 	WORD	id;			/* Volume mount ID */
+ 	WORD	n_rootdir;	/* Number of root directory entries (FAT12/16) */
+ 	WORD	csize;		/* Cluster size [sectors] */

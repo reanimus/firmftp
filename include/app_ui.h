@@ -110,6 +110,11 @@ AppUiAction app_ui_action(void);
 void app_ui_password(const char *password);
 // Cancel a pending pointer gesture and conceal any revealed login on blanking.
 void app_ui_screen_off(void);
+// A physical POWER press always needs a fresh choice, even when FTP is idle.
+void app_ui_power_pressed(bool transferring);
+// Terminal screen after FTP and the radio have stopped. Only power off is
+// accepted, even if the user puts the SD card back.
+void app_ui_sd_removed(void);
 // Called after the owner checks for live work at the final power-off boundary.
 void app_ui_confirm_interruption(void);
 // Release coordinates are ignored; LVGL retains the last pressed position.

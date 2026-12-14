@@ -363,6 +363,53 @@ notices, application context, close-failure lock retention and serialized mutati
 rules. The existing fake-backend and real-FatFs RAM-disk tests compile the owned
 implementation directly.
 
+#### SD clean shutdown
+
+ARM9 checks two independent indicators when mounting the SD card.
+
+- Bit 0 of the volume boot sector's state byte is set on a dirty volume
+  (byte 37 on FAT12/16, byte 65 on FAT32). This follows the
+  [Linux FAT driver](https://github.com/torvalds/linux/blob/master/fs/fat/inode.c).
+  ARM9 reads the cached boot sector before loading FSInfo and never rewrites
+  the state byte.
+- The FAT[1] clean shutdown bit is clear on a dirty volume (FAT16 bit 15,
+  FAT32 bit 27). ARM9 checks every FAT copy.
+
+Either indication triggers one startup warning and invalidates cached
+free-space hints. The incremental count can rebuild those hints. The private
+NAND volume skips both checks.
+
+On FAT16/32 the first SD write clears the clean bit in each FAT and requests
+`CTRL_SYNC` before writing file data or metadata. A separate sector buffer keeps pending edits
+out of this first write. Read-only sessions, including free-space scans,
+do not change the marker. Explicit unmount requires closed handles and a
+successful filesystem sync. If every FAT copy was initially clean and no I/O
+failure was recorded, ARM9 restores the clean bits, mirror first and primary
+last. A dirty boot sector alone therefore leaves no new dirty FAT marker.
+
+Failure during restoration returns an error and attempts to mark both dirty
+again. The SD driver uses synchronous writes. Its `CTRL_SYNC` adds no further
+hardware flush. A forced power cut can interrupt any sector write, so this
+marker cannot guarantee consistency or replace safe shutdown.
+
+#### SD removal
+
+ARM9 arms removal detection when the SD slot first reports a card during
+initialization. The TMIO interrupt latches removal before acknowledging the
+edge. A foreground presence check also catches a missing card. ARM9 publishes
+the event in the outgoing PXI SYNC byte independently of the command FIFO.
+The latch lasts until power off, even if a different card appears immediately.
+SD command waits abort, the free-space scanner stops and new SD operations
+fail. Neither the private NAND controller nor Wi-Fi SDIO signals this event.
+
+ARM11 samples the latch during normal polling and shutdown. The session owner
+cancels transfers, closes sockets and quiesces the radio. Outstanding IPC
+buffers remain owned until their replies arrive. File logging stops without
+flushing and ARM11 skips clean unmount. After teardown, the warning replaces
+ordinary controls and only power off remains available.
+
+#### IPC validation
+
 ARM9 validates the complete IPC command code (including descriptor/scalar counts)
 before cache maintenance. Descriptor ranges must stay within ARM11 AXI RAM
 `0x1ff80000–0x20000000` or baseline FCRAM `0x20000000–0x28000000`, with no endpoint
@@ -545,6 +592,21 @@ obtains fresh on-device entropy and relocks writes. Recent diagnostics use a
 FTP service/transfers have no total time cap; idle/progress deadlines still apply.
 The Power off UI action drains FTP and log work, unmounts and powers off. The Server-tab Diagnostics
 action appends best-effort diagnostics; there is no separate Stop action.
+
+The ARM11 pump uses the debounced MCU POWER_PRESS interrupt for the UI.
+POWER_HELD takes priority even if both events arrive together or the lid is
+closed. The [MCU power events](https://www.3dbrew.org/wiki/I2C_Registers)
+distinguish the cancellable press from a hardware cutoff that can outlive
+button release. Leave the hardware watchdog unchanged.
+
+Emergency shutdown latches cancellation. The session owner stops FTP and
+drains accepted storage work. The logger collects outstanding replies while
+deferring new writes so closing FTP files can use the shared PXI channel.
+Skip the SD root recheck and exit diagnostic dump. Flush, sync and close
+queued log output, then send the existing ARM9 PREPARE_POWER request to
+retry remaining handles and unmount. This is best effort. A slow card or a
+blocked operation can outlast the hardware deadline.
+
 Settings previews display/file thresholds immediately. The logger reserves a
 replacement ring before a resize is submitted, discards it on failure and
 migrates history only on successful Save. Disabling drains the existing writer.
@@ -631,11 +693,12 @@ RNTO is authorized independently. Shutdown retains precedence over UI actions.
 ## UI storage telemetry
 
 The UI's separate `IPC_CMD9_FSPACE` (`0x4010`) accepts one exactly 32-byte aligned
-output and returns only SD cached cluster capacity/free-space data. ARM9 reads
+output and returns cached SD capacity, free space and the dirty state at mount.
+ARM9 reads
 the existing FatFs owner in application context; normal PXI output cache handoff
-publishes the snapshot. ARM11 requests it synchronously only during serving when
-FTP and log storage are idle. It performs no disk work and retains no buffers
-after completion. Startup uses this same cached snapshot rather than `FGETFREE`.
+publishes the snapshot. ARM11 requests it once at startup and refreshes it
+during service when FTP and log storage are idle. The request performs no
+disk work and retains no buffers after completion.
 The ARM9 main loop runs one optional FAT16/32 scan step after each dispatcher
 pass. It uses the existing single filesystem owner with IRQs enabled; pending
 commands wait at most the current step (one FAT-sector read plus any dirty-window
@@ -643,7 +706,8 @@ flush, under existing disk deadlines). There is no recursive IPC servicing,
 second thread, retained IPC buffer or NAND scan. Unmount stops scanning; an I/O
 error disables it until remount. FatFs updates the counted prefix through
 `put_fat`, accounting for allocations/deletions between steps, and publishes
-`free_clst` only on completion. Its normal sync path persists FSInfo afterward.
+`free_clst` only on completion. A subsequent normal write sync can persist
+the count in FSInfo.
 See [UI status](INTERFACE.md).
 
 ## Private read-only NAND firmware loader

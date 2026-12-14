@@ -26,6 +26,8 @@ static unsigned visible_rows = LOG_ROWS;
 static LogDisplayStatus last_status;
 static bool configured;
 static bool service;
+static bool emergency;
+static bool media_lost;
 static bool (*pump_ui)(void);
 static uint32_t previous;
 static uint32_t redraw;
@@ -73,6 +75,11 @@ static uint32_t ms(void) {
 static bool begin(
     void *ctx, LogOp op, unsigned slot, const char *data, size_t n) {
   (void)ctx;
+  // Allow only the final blocking flush to start new work after POWER_HELD.
+  // The foreground FTP cleanup needs the shared storage channel first.
+  if (media_lost || (emergency && service)) {
+    return false;
+  }
   // FOPEN/FWRITE have the largest argument layout used here. PXI copies these
   // words; the separate aligned path/batch/output buffers live until poll.
   uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_FWRITE)] = {0};
@@ -201,7 +208,7 @@ static void timeout(void *ctx) {
 }
 
 bool log_native_storage_window(void) {
-  return service && !log_native_storage_busy();
+  return service && !media_lost && !log_native_storage_busy();
 }
 
 bool log_native_storage_available(void) {
@@ -352,12 +359,33 @@ void log_native_apply(size_t bytes, bool enabled, size_t limit, unsigned keep) {
   }
 }
 
+void log_native_emergency(void) {
+  emergency = true;
+}
+
+void log_native_sd_removed(void) {
+  media_lost = true;
+  if (configured) {
+    file->failed = true;
+  }
+}
+
 void log_native_poll(void) {
   settings_poll_native();
   if (settings_busy_native()) {
     return;
   }
-  if (configured && service) {
+  if (media_lost) {
+    // A log probe normally chains OPEN -> READ -> CLOSE in poll(). Discard
+    // only the outstanding result, after PXI returns its buffer ownership.
+    uint32_t result;
+    if (configured && file->pending && PXI_pollCmd(&result)) {
+      file->pending = false;
+      probe_state = LOG_PROBE_IDLE;
+    }
+    return;
+  }
+  if (configured && service && (!emergency || file->pending)) {
     log_file_tick(file, ms(), false);
   }
 }
@@ -395,6 +423,10 @@ void log_native_pause(void) {
     if (pump_ui) {
       (void)pump_ui();
     }
+    if (media_lost) {
+      log_native_poll();
+      continue;
+    }
     uint32_t now = ms();
     // log_file_tick enforces the outstanding operation's response budget.
     // The engine's begin hook is temporarily withheld below.
@@ -406,10 +438,11 @@ void log_native_pause(void) {
 
 void log_native_flush(bool finish) {
   log_native_pause();
-  if (!configured || !file->enabled || file->finished) {
+  if (media_lost || !configured || !file->enabled || file->finished ||
+      (emergency && !finish)) {
     return;
   }
-  if (finish) {
+  if (finish && !emergency) {
     log_file_finish(file);
   }
   uint32_t start = ms();
@@ -420,7 +453,22 @@ void log_native_flush(bool finish) {
     if (pump_ui) {
       (void)pump_ui();
     }
+    if (media_lost || (emergency && !finish)) {
+      log_native_pause();
+      return;
+    }
     uint32_t now = ms();
+    // FTP has drained. Let the normal flush free a batch if necessary so
+    // this final line never invokes the logger's blocking backpressure path.
+    // Closing seals the queue and prevents another marker on later polls.
+    if (finish && emergency && !file->closing &&
+        file->queued - file->cursor <= LOG_QUEUE - LOG_BATCH) {
+      event_log(&runtime_log,
+                LOG_WARN,
+                "shutdown",
+                "Emergency shutdown (POWER held)");
+      log_file_finish(file);
+    }
     // Rotation deletion has its own ten-minute ceiling. Keep the ordinary
     // flush/close budgets without charging this legitimate chain traversal.
     if (file->pending && file->op == LOG_REMOVE) {
@@ -474,6 +522,9 @@ void log_native_input(uint32_t held, uint32_t down) {
 }
 
 void log_native_tick(uint32_t keys) {
+  if (emergency) {
+    return;
+  }
   uint32_t now = ms();
   bool input = keys & (KEY_DUP | KEY_DDOWN | KEY_DLEFT | KEY_DRIGHT);
   if (!input && (uint32_t)(now - redraw) < 250) {

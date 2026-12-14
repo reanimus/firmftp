@@ -117,10 +117,15 @@ shared styling over parallel hand-rolled controls.
   B backspaces at the cursor, SELECT cancels. Elsewhere B closes dialogs and START
   has no action. Power off and Diagnostics are UI actions; no X unlock, B stop,
   START shutdown or L+R diagnostic shortcut. There is no separate Stop server.
+- POWER_PRESS opens a confirmation even when idle. Recheck active transfers
+  before normal shutdown. POWER_HELD signals an impending hardware cutoff.
+  Prioritize storage cleanup without waiting for confirmation or dumping diagnostics.
 - HOME saves a two-screen PNG. Preserve per-shot confirmation for password
   views, the password editor and the private QR, and consume wake presses.
   See [screenshots](docs/INTERFACE.md#screenshots).
 - Server → Power off confirms unsaved edits, then drains work and shuts down.
+  SD removal is terminal. Preserve the ARM9 removal latch, radio teardown
+  and power-off-only warning. Never flush stale handles to reinserted media.
   Login details initially shows the username, with explicit password reveal.
   The address QR omits credentials. The private QR needs a separate action
   after reveal and shares its expiry. Confirm disconnect by session ID and slot.

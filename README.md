@@ -140,6 +140,7 @@ completion and cancellation.
 | Control | Action |
 | --- | --- |
 | Power off (Server tab) | Drain storage, close logs, unmount and power off |
+| Press and release POWER | Open shutdown confirmation. Active transfers trigger a cancellation warning. Press B to keep serving. |
 | B | Backspace in keyboard editors; otherwise close a dialog or go back one submenu |
 | Allow changes / Protect files (Connect tab) | Unlock or re-lock configured writes; accepted operations finish safely; reconnect relocks writes when protection is on |
 | L / R | Previous / next tab; simultaneous L+R does nothing |
@@ -150,6 +151,14 @@ completion and cancellation.
 | A, with dashboard focus | Activate the selected control; touch also works |
 | Up/Down, with log focus | Scroll one display row; hold to repeat |
 | Left / Right, with log focus | Page backward / return to live log |
+
+**Release POWER promptly.** Holding it for about three seconds starts a forced
+shutdown that Cancel cannot stop. firmftp tries to flush and close files before
+power is cut. Use **Server → Power off** for a normal shutdown.
+
+**Leave the SD card inserted until the console is off.** Removing it stops
+FTP and Wi-Fi. The warning only offers **Power off**. Recent writes may be
+incomplete. Check the card for errors on a computer before using it again.
 
 Screenshots are readable over FTP even with writes locked. HOME asks before
 saving a revealed password, login QR code or password editor. See

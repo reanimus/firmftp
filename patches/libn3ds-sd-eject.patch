@@ -1,0 +1,180 @@
+--- a/source/drivers/tmio.c
++++ b/source/drivers/tmio.c
+@@ -21,6 +21,7 @@
+ #include "drivers/tmio.h"
+ #include "drivers/tmio_config.h"
+ #ifdef __ARM9__
++#include "sd_eject.h"
+ #include "util.h" // wait_cycles()
+ #elif __ARM11__
+ #include "arm11/drivers/timer.h"
+@@ -55,10 +56,31 @@
+ 	const u8 controller = (id == TMIO_IRQ_ID_CONTROLLER1 ? 0 : 1);
+ 	Tmio *const regs = getTmioRegs(controller);
+ 
+-	SET_STATUS(&g_status[controller], GET_STATUS(&g_status[controller]) | regs->sd_status);
+-	regs->sd_status = STATUS_CMD_BUSY; // Never acknowledge STATUS_CMD_BUSY.
+-
+-	// TODO: Some kind of event to notify the main loop for remove/insert.
++  const u32 status = regs->sd_status;
++#ifdef __ARM9__
++  // Capture the physical slot edge before acknowledging it. The SDIO
++  // radio and private eMMC controller must never signal SD removal.
++  if (controller == port2Controller(TMIO_CARD_PORT) && (status & STATUS_REMOVE)) {
++    sd_eject_irq();
++  }
++#endif
++  SET_STATUS(&g_status[controller], GET_STATUS(&g_status[controller]) | status);
++  regs->sd_status = STATUS_CMD_BUSY; // Never acknowledge STATUS_CMD_BUSY.
++}
++
++static bool cardRemoved(Tmio *regs) {
++#ifdef __ARM9__
++  if (regs == getTmioRegs(port2Controller(TMIO_CARD_PORT)) && sd_eject_poll()) {
++    // A transfer can lose the card before it drains the FIFO. Silence
++    // its ready interrupt before returning the outstanding command.
++    regs->sd_fifo32_cnt = 0;
++    return true;
++  }
++  return false;
++#else
++  (void)regs;
++  return false;
++#endif
+ }
+ 
+ void TMIO_init(void)
+@@ -197,6 +219,9 @@
+ 	{
+ 		while((GET_STATUS(statusPtr) & STATUS_MASK_ERR) == 0 && blockCount > 0)
+ 		{
++      if (cardRemoved(regs)) {
++        return;
++      }
+ 			if(regs->sd_fifo32_cnt & FIFO32_FULL) // RX ready.
+ 			{
+ 				const u8 *const blockEnd = buf + blockLen;
+@@ -235,6 +260,9 @@
+ 		// gbatek Command/Param/Response/Data at bottom of page.
+ 		while((GET_STATUS(statusPtr) & STATUS_MASK_ERR) == 0 && blockCount > 0)
+ 		{
++      if (cardRemoved(regs)) {
++        return;
++      }
+ 			if(!(regs->sd_fifo32_cnt & FIFO32_NOT_EMPTY)) // TX request.
+ 			{
+ 				const u8 *const blockEnd = buf + blockLen;
+@@ -289,15 +317,21 @@
+ 	u16 f32Cnt = FIFO32_CLEAR | FIFO32_EN;
+ 	if(buf != NULL) f32Cnt |= (cmd & CMD_DATA_R ? FIFO32_FULL_IE : FIFO32_NOT_EMPTY_IE);
+ 	regs->sd_fifo32_cnt = f32Cnt;
++  if (cardRemoved(regs)) {
++    return STATUS_ERR_DATA_TIMEOUT;
++  }
+ 	regs->sd_cmd        = (blocks > 1 ? CMD_MULTI_DATA | cmd : cmd); // Start.
+ 
+ 	// TODO: Benchmark if this order is ideal?
+ 	// Response end comes immediately after the
+ 	// command so we need to check before __wfi().
+ 	// On error response end still fires.
+-        PLATFORM_WAIT_WHILE((GET_STATUS(statusPtr) & STATUS_RESP_END) == 0,
+-                            2000,
+-                            "TMIO_RESPONSE");
++  PLATFORM_WAIT_WHILE((GET_STATUS(statusPtr) & STATUS_RESP_END) == 0 &&
++                          !cardRemoved(regs),
++                      2000, "TMIO_RESPONSE");
++  if (cardRemoved(regs)) {
++    return STATUS_ERR_DATA_TIMEOUT;
++  }
+ 	getResponse(regs, port, cmd);
+ 
+ 	if((cmd & CMD_DATA_EN) != 0)
+@@ -307,10 +341,12 @@
+ 
+ 		// Wait for data end if needed.
+ 		// On error data end still fires.
+-                PLATFORM_WAIT_WHILE(
+-                    (GET_STATUS(statusPtr) & STATUS_DATA_END) == 0,
+-                    2000,
+-                    "TMIO_DATA");
++    PLATFORM_WAIT_WHILE((GET_STATUS(statusPtr) & STATUS_DATA_END) == 0 &&
++                            !cardRemoved(regs),
++                        2000, "TMIO_DATA");
++    if (cardRemoved(regs)) {
++      return STATUS_ERR_DATA_TIMEOUT;
++    }
+ 	}
+ 
+ 	// STATUS_CMD_BUSY is no longer set at this point.
+--- a/source/arm9/fatfs/diskio.c
++++ b/source/arm9/fatfs/diskio.c
+@@ -16,6 +16,7 @@
+ #include "drivers/cache.h"
+ #include "arm9/drivers/timer.h"
+ #include "nwm_native.h"
++#include "sd_eject.h"
+ 
+ 
+ 
+@@ -36,6 +37,9 @@
+     return STA_NODISK | STA_NOINIT;
+   }
+ 
++  if (sd_eject_poll()) {
++    return STA_NODISK | STA_NOINIT;
++  }
+ 	return SDMMC_getDiskStatus(SDMMC_DEV_CARD);
+ }
+ 
+@@ -56,6 +60,9 @@
+     return STA_NODISK | STA_NOINIT;
+   }
+ 
++  if (sd_eject_poll()) {
++    return STA_NODISK | STA_NOINIT;
++  }
+ 	// Workaround for card detect time.
+ 	unsigned timeout = 5;
+ 	while(!TMIO_cardDetected() && timeout > 0)
+@@ -67,6 +74,11 @@
+ 	if(timeout == 0)
+ 		return STA_NODISK | STA_NOINIT;
+ 
++  // An empty slot at launch is a mount failure, not a removal event.
++  sd_eject_watch();
++  if (sd_eject_poll()) {
++    return STA_NODISK | STA_NOINIT;
++  }
+ 	return (SDMMC_init(SDMMC_DEV_CARD) == SDMMC_ERR_NONE ? 0 : STA_NOINIT);
+ }
+ 
+@@ -90,6 +102,9 @@
+     return RES_PARERR;
+   }
+ 
++  if (sd_eject_poll()) {
++    return RES_NOTRDY;
++  }
+ 	DRESULT res = RES_OK;
+         if (false)  // Native runtime: conservative programmed I/O, no SD DMA.
+ 	{
+@@ -163,6 +178,9 @@
+     return RES_PARERR;
+   }
+ 
++  if (sd_eject_poll()) {
++    return RES_NOTRDY;
++  }
+ 	DRESULT res = RES_OK;
+         if (false)  // Native runtime: conservative programmed I/O, no SD DMA.
+ 	{
+@@ -253,6 +271,9 @@
+     return RES_PARERR;
+   }
+ 
++  if (sd_eject_poll()) {
++    return RES_NOTRDY;
++  }
+ 	DRESULT res = RES_OK;
+ 	switch(cmd)
+ 	{

@@ -64,6 +64,9 @@ static void clear_notice(void) {
 
 void app_ui_screenshot_notice(const char *message) {
   clear_notice();
+  if (!message) {
+    return;
+  }
   notice = ui_label(
       lv_layer_top(), 8, 8, 304, &lv_font_montserrat_14, message, true);
   lv_obj_set_style_text_align(notice, LV_TEXT_ALIGN_CENTER, 0);
@@ -93,7 +96,7 @@ bool ui_screenshot_input(uint32_t down) {
 }
 
 bool app_ui_screenshot(bool pressed) {
-  if (!ui.initialized) {
+  if (!ui.initialized || ui.dialog == DIALOG_SD_REMOVED) {
     return false;
   }
   if (shield) {

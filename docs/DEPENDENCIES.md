@@ -42,21 +42,27 @@ Its nested ML-DSA submodule is not compiled. The selected primitive adapters,
 CPU configurations, RNG/key lifetimes and regeneration procedure are described
 in [Cryptography](CRYPTO.md). TinyCrypt is no longer selected or linked.
 
-The nested wf-fatfs pin remains unchanged. Its generated `ff.c` receives the
+The nested wf-fatfs pin includes the [R0.16 errata](https://elm-chan.org/fsw/ff/patches.html)
+through patch 1, including the updated Unicode conversion tables and routines.
+The DBCS table optimization does not affect our single-byte code page 437.
+Its generated `ff.c` receives the
 [official R0.16 patch 2](https://elm-chan.org/fsw/ff/patch/ff16p2.diff), adapted
 only for the fork's source path and load-helper context. A separate local patch
 validates cluster size before the fork calculates its cached shift, avoiding
 `__builtin_clz(0)` on malformed volumes. Contiguous I/O and other enabled fork
 optimizations remain intact. exFAT stays disabled; including the full upstream
 patch does not enable it. The original inventory hashes remain upstream hashes;
-patch and final-file hashes are recorded in the preparation recipe.
+patch and final-file hashes are recorded in the preparation recipe. The local
+[SD clean shutdown protocol](ARCHITECTURE.md#sd-clean-shutdown) is separate
+from those upstream patches.
 
 ## Clean upstream trees and local patches
 
 Submodules stay at upstream commits. Local platform/security changes remain in
 `patches/libn3ds-platform.patch`, `patches/libn3ds-app-stack.patch`,
-`patches/fatfs-r016-patch2.patch`,
-`patches/fatfs-cluster-validation.patch`, `patches/fatfs-incremental-space.patch`, `patches/lwip-mdns.patch`,
+`patches/libn3ds-sd-eject.patch`, `patches/fatfs-r016-patch2.patch`,
+`patches/fatfs-cluster-validation.patch`, `patches/fatfs-incremental-space.patch`,
+`patches/fatfs-volume-state.patch`, `patches/lwip-mdns.patch`,
 `patches/lwip-ip4-stats.patch`, `patches/lwip-sntp-validation.patch` and
 `patches/wpa_supplicant-native-includes.patch` in the
 main repository. `libraries/dependencies.json` records their hashes and expected

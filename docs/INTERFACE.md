@@ -123,7 +123,26 @@ Snapshots preserve the highlight while a dropdown is open. All settings controls
 including inline count buttons, are disabled during a save.
 Actions such as **Save settings** remain ordinary buttons.
 
-**Power off** prompts when settings are unsaved or a save is in flight.
+**Press and release POWER briefly** with the lid open. The MCU reports a
+press after about 200 ms. This wakes the screens and opens a power-off
+confirmation from any tab, even when idle. Release promptly, even if the
+screen takes a moment to respond.
+If transfers are active, the prompt warns that powering off will cancel them.
+**Cancel** is selected by default. Press B to keep serving.
+
+**Do not hold POWER for three seconds.** At that point the MCU can cut
+power even after you release the button. Cancel cannot stop that countdown.
+firmftp immediately starts [emergency cleanup](ARCHITECTURE.md#persistent-lifecycle)
+without waiting for confirmation. Unsaved settings and incomplete transfers
+may be lost.
+
+If the SD card is removed, firmftp stops FTP and Wi-Fi and replaces any
+open dialog with **SD card removed**. Tap **Power off** or press A.
+Reinserting the card cannot resume service. Unsaved settings, buffered logs
+and files being written may be lost.
+
+Both the physical button and **Server → Power off** prompt when settings
+are unsaved or a save is in flight.
 **Save and power off** starts safe shutdown only after a successful save;
 validation errors, busy storage and save failures keep the console running.
 **Discard and power off** drops unsaved drafts and uses the usual safe drain.
@@ -134,8 +153,8 @@ ones that began during a settings save. **Stop transfers and power off** confirm
 interruption and starts the normal safe drain. **Cancel** or B keeps serving.
 A completed settings save stays on SD. If applying a saved endpoint would
 disconnect clients, Save again to apply it after cancelling shutdown. Idle
-connections alone do not prompt. Power off is direct when there are no unsaved
-edits, pending saves or active transfers.
+connections alone do not trigger a transfer warning. **Server → Power off**
+is direct when there are no unsaved edits, pending saves or active transfers.
 
 START has no action during normal operation. If either LVGL screen cannot
 initialize, startup stops before mounting the SD or starting Wi-Fi. A minimal
@@ -237,7 +256,8 @@ The public address QR needs no confirmation. Review both screens before
 sharing images, including any filenames or network details in the log.
 Authenticated FTP clients can read screenshots even while writes are locked.
 
-ARM11 consumes only the MCU HOME events. After LVGL dispatch, it repaints
+ARM11 handles MCU HOME events separately from POWER, lid and charger events.
+After LVGL dispatch, it repaints
 both screens and converts the native framebuffers to RGB. The bundled
 LodePNG encoder uses stored DEFLATE blocks for predictable work (about
 563 KiB per capture). ARM9 serializes the save with other SD operations,
@@ -345,10 +365,12 @@ See [target statistics](WEP-NATIVE-ORDER.md#optional-target-statistics) for the
 validated layout and DEBUG snapshot fields used to diagnose unavailable samples.
 
 SD capacity is the mounted filesystem's usable cluster capacity, excluding its
-reserved metadata area. Startup reads only cached geometry and any valid FSInfo
-count. When usage is unknown, ARM9 counts one FAT sector between filesystem
-requests, so startup and network service do not wait for a full scan. Used space
-shows `--` until counting finishes. The FAT16/32 scan adjusts its counted prefix
+reserved metadata area. Startup uses cached geometry and any trusted FSInfo
+count. If the volume boot sector or any FAT copy indicates a dirty mount,
+firmftp warns the user and ignores the saved count. It preserves the dirty
+marker for a filesystem checker. When usage is unknown, ARM9 counts one FAT
+sector between filesystem requests. Startup and network service can proceed
+while used space shows `--`. The FAT16/32 scan adjusts its counted prefix
 when normal file operations allocate or free clusters; remount resets progress.
 A scan I/O error disables optional counting until remount, leaving usage unknown.
 Each step can read one sector and flush the existing dirty FAT window; native

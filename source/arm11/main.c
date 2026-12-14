@@ -13,6 +13,7 @@
 #include <string.h>
 #include "types.h"
 #include "fs.h"
+#include "ipc_handler.h"
 #include "drivers/gfx.h"
 #include "drivers/pxi.h"
 #include "drivers/cache.h"
@@ -24,6 +25,7 @@
 #include "arm11/drivers/mcu_regmap.h"
 #include "legacy_config.h"
 #include "log_native.h"
+#include "sd_eject.h"
 #include "platform.h"
 #include "new3ds.h"
 #include "sdio.h"
@@ -73,6 +75,7 @@ static FTP_WORK WifiAuth authentication;
 static uint32_t firmware_io;
 static uint8_t failed_blob;
 static bool mounted;
+static bool ipc_started, sd_removed;
 static uint32_t ui_stage_result;
 static FTP_WORK AppUiSnapshot ui_snapshot;
 static FTP_WORK TransferMonitor transfer_monitor;
@@ -90,6 +93,7 @@ static bool config_read_ok;
 static ConfigIssue config_issue;
 static bool storage_ready;
 static bool exit_requested;
+static bool emergency_shutdown;
 static uint32_t boot_ticks;
 static uint32_t last_ticks;
 static uint32_t refresh;
@@ -873,16 +877,19 @@ static void update_controls(AppUiAction action) {
   }
 }
 
-// HOME is a separate MCU interrupt, not a bit in the digital pad register.
-// Consume only these two edges so the charger and lid owners see their events.
-static bool home_pressed(void) {
-  static bool held;
-  uint32_t events = MCU_getIrqs(MCU_IRQ_HOME_PRESS | MCU_IRQ_HOME_RELEASE);
-  bool pressed = (events & MCU_IRQ_HOME_PRESS) && !held;
-  if (events) {
-    held = !(events & MCU_IRQ_HOME_RELEASE);
+// POWER_PRESS (~200 ms) is the cancellable UI gesture. By POWER_HELD (~3 s)
+// the MCU can cut power even after release. Never wait for user input then.
+static uint32_t button_events(void) {
+  static bool home_held;
+  uint32_t events = MCU_getIrqs(MCU_IRQ_HOME_PRESS | MCU_IRQ_HOME_RELEASE |
+                                MCU_IRQ_POWER_PRESS | MCU_IRQ_POWER_HELD);
+  if (home_held) {
+    events &= ~MCU_IRQ_HOME_PRESS;
   }
-  return pressed;
+  if (events & (MCU_IRQ_HOME_PRESS | MCU_IRQ_HOME_RELEASE)) {
+    home_held = !(events & MCU_IRQ_HOME_RELEASE);
+  }
+  return events;
 }
 
 static void screenshot_controls(bool home, bool interactive, uint32_t now) {
@@ -927,6 +934,36 @@ static void screenshot_controls(bool home, bool interactive, uint32_t now) {
   }
 }
 
+// The hardware deadline runs independently of ARM11. Return cancellation to
+// the current owner immediately, including during recovery or a normal exit.
+// Keep polling accepted SD work while FTP closes its handles. Never start a
+// second storage request from here or call back into the FTP tick.
+static void emergency_poll(uint32_t ms) {
+  if (!emergency_shutdown) {
+    emergency_shutdown = exit_requested = true;
+    shutdown_after_save = false;
+    settings_erase(&pending_login, sizeof(pending_login));
+    log_native_emergency();
+    net_time_cancel();
+  }
+  log_native_poll();
+  app_update_poll(ms, false, true, 0);
+  screenshot_controls(false, false, ms);
+}
+
+// Sampling the PXI status byte never takes the command channel. Return
+// cancellation to the active owner instead of stopping FTP inside a callback.
+static bool check_sd_removed(void) {
+  if (!sd_removed && ipc_started && sd_eject_received()) {
+    sd_removed = exit_requested = true;
+    shutdown_after_save = false;
+    settings_erase(&pending_login, sizeof(pending_login));
+    log_native_sd_removed();
+    net_time_cancel();
+  }
+  return sd_removed;
+}
+
 static bool pump(void) {
   uint32_t now = platform_ticks();
 #ifdef FIRMFTP_RUNTIME_STATS
@@ -935,20 +972,39 @@ static bool pump(void) {
   elapsed_ticks += (uint32_t)(now - last_ticks);
   last_ticks = now;
   uint32_t ms = ui_milliseconds();
+  uint32_t buttons = emergency_shutdown ? 0 : button_events();
+  if (check_sd_removed()) {
+    emergency_shutdown |= (buttons & MCU_IRQ_POWER_HELD) != 0;
+    log_native_poll();
+    app_update_poll(ms, false, true, 0);
+    screenshot_controls(false, false, ms);
+    return true;
+  }
+  if (emergency_shutdown || (buttons & MCU_IRQ_POWER_HELD)) {
+    emergency_poll(ms);
+    return true;
+  }
   uint32_t keys = REG_HID_PAD & 0xfffu;
   clock_native_poll(ms);
   TouchSample touch = touch_native_poll(ms);
-  bool home = home_pressed();
+  bool home = buttons & MCU_IRQ_HOME_PRESS;
+  bool power_pressed = buttons & MCU_IRQ_POWER_PRESS;
   bool interactive = display_power_poll(
       &display_power,
       ms,
-      keys || touch.pressed || home,
+      keys || touch.pressed || home || power_pressed,
       preferences_initialized ? ui_settings.values.screen_timeout_seconds : 0,
       preferences_initialized
           ? brightness_luminance(ui_settings.values.brightness,
                                  ui_settings.brightness)
           : 64,
       ui_settings.brightness.minimum);
+  if (power_pressed && !display_power.closed && !exit_requested) {
+    // Wake directly into confirmation. Require fresh input for the choice.
+    display_power.wait_release = true;
+    interactive = false;
+    app_ui_power_pressed(ftp_server_result()->transferring);
+  }
   if (!interactive) {
     keys = 0;
     touch.pressed = false;
@@ -1119,6 +1175,9 @@ static bool record_attempt(void) {
       .storage_safe = ftp_native_storage_safe(),
   };
   const AppAttemptRecord *record = app_lifecycle_record(&lifecycle, &outcome);
+  if (emergency_shutdown || check_sd_removed()) {
+    return record->clean;
+  }
   event_log(&runtime_log,
             LOG_DEBUG,
             "recovery",
@@ -1343,6 +1402,7 @@ static void initialize_preferences(void) {
 static bool storage_before(void) {
   stage("PXI", 0);
   PXI_init();
+  ipc_started = true;
   stage("SD MOUNT", 0);
   uint32_t mount_started = platform_ticks();
   Result res = fMount(FS_DRIVE_SDMC);
@@ -1353,7 +1413,7 @@ static bool storage_before(void) {
   mounted = true;
   uint32_t mount_finished = platform_ticks();
   stage("SD SPACE", 0);
-  ui_status_native_prepare_space();
+  bool dirty_on_mount = ui_status_native_prepare_space();
   if (exit_requested) {
     return false;
   }
@@ -1397,6 +1457,12 @@ static bool storage_before(void) {
                        network.settings.log_file_max_bytes,
                        network.settings.log_keep_files);
   uint32_t logging_finished = platform_ticks();
+  if (dirty_on_mount) {
+    event_log(&runtime_log,
+              LOG_WARN,
+              "storage",
+              "SD card marked dirty. Check it for errors on a computer.");
+  }
   initialize_preferences();
   if (configuration_defaulted) {
     event_log(
@@ -1438,6 +1504,10 @@ static void run_application(void) {
   wifi_secret_clear(&network.settings.ftp, sizeof(network.settings.ftp));
   if (ready) {
     log_native_flush(false);
+    if (emergency_shutdown || check_sd_removed()) {
+      wifi_secret_clear(&network.material, sizeof(network.material));
+      return;
+    }
     event_log(&runtime_log, LOG_INFO, "network", "Starting Wi-Fi");
     stage("FW SOURCE", 0);
     firmware_io = radio_load_native(&firmware,
@@ -1486,7 +1556,7 @@ static void run_application(void) {
     }
     RecoveryAction launch_kind = RECOVERY_STOP;
     uint32_t wait_ms = 0;
-    while (!firmware_io) {
+    while (!firmware_io && !check_sd_removed()) {
       app_lifecycle_begin(&lifecycle,
                           elapsed_ticks / platform_ticks_per_ms(),
                           launch_kind,
@@ -1521,6 +1591,9 @@ static void run_application(void) {
   wifi_secret_clear(&network.material, sizeof(network.material));
   app_network_forget_saved(&network);
   wifi_auth_clear(&authentication);
+  if (emergency_shutdown || check_sd_removed()) {
+    return;
+  }
   // Probe always quiesces its own controller before ARM9 storage is touched.
   stage("SD ROOT STATUS", 0);
   Result res = 0;
@@ -1639,6 +1712,86 @@ static void log_ftp_events(void) {
   dropped = lost;
 }
 
+// Called only after the session owner has drained FTP. A forced cutoff can
+// interrupt even a normal shutdown, so check again after each pumping wait.
+static void finish_storage(void) {
+  (void)check_sd_removed();
+  log_native_pause();
+  if (check_sd_removed()) {
+    // FTP has drained and the logger has collected its last reply. Neither
+    // a file close nor a clean-volume marker is safe on replacement media.
+    app_update_poll(ui_milliseconds(), false, true, 0);
+    screenshot_controls(false, false, ui_milliseconds());
+    mounted = false;
+    return;
+  }
+  if (!emergency_shutdown) {
+    for (unsigned i = 0; i < FTP_EVENT_CAPACITY / 8; ++i) {
+      log_ftp_events();
+    }
+    log_diagnostics("exit", false);
+    event_log(&runtime_log, LOG_INFO, "shutdown", "Shutting down");
+  }
+  log_native_flush(true);
+  if (!mounted || check_sd_removed()) {
+    mounted = false;
+    return;
+  }
+  platform_stage = "UNMOUNT";
+  // ARM9's terminal cleanup retries all remaining handles (FatFs close
+  // syncs dirty files) before unmounting. Never race an outstanding job.
+  Result res = emergency_shutdown ? PXI_sendCmd(IPC_CMD9_PREPARE_POWER, NULL, 0)
+                                  : fUnmount(FS_DRIVE_SDMC);
+  if (!check_sd_removed() && res) {
+    platform_fault("SD_UNMOUNT");
+  }
+  mounted = false;
+}
+
+// Called only after the network owner has closed sockets, reset the radio
+// and released all borrowed buffers. Do not re-enter the normal UI pump.
+static void wait_for_eject_poweroff(void) {
+  platform_stage = "SD REMOVED";
+  event_log(&runtime_log, LOG_ERROR, "storage", "SD card ejected unsafely");
+  log_native_input(0, KEY_DRIGHT);
+  ui_system_status.wifi = APP_UI_WIFI_OFFLINE;
+  ui_system_status.storage_total_valid = false;
+  ui_system_status.storage_used_valid = false;
+  app_ui_system_present(&ui_system_status);
+  app_ui_sd_removed();
+  display_power.wait_release = true;
+  for (;;) {
+    uint32_t now = platform_ticks();
+    elapsed_ticks += (uint32_t)(now - last_ticks);
+    last_ticks = now;
+    uint32_t ms = ui_milliseconds();
+    uint32_t buttons = button_events();
+    if (buttons & MCU_IRQ_POWER_HELD) {
+      return;
+    }
+    uint32_t keys = REG_HID_PAD & 0xfffu;
+    TouchSample touch = touch_native_poll(ms);
+    bool interactive = display_power_poll(
+        &display_power,
+        ms,
+        keys || touch.pressed || buttons,
+        0,
+        preferences_initialized
+            ? brightness_luminance(ui_settings.values.brightness,
+                                   ui_settings.brightness)
+            : 64,
+        ui_settings.brightness.minimum);
+    app_ui_touch(interactive && touch.pressed, touch.x, touch.y);
+    app_ui_poll(0, interactive ? keys & ~previous_keys & KEY_A : 0, ms);
+    previous_keys = keys;
+    if (app_ui_action() == APP_UI_SHUTDOWN ||
+        (interactive && (buttons & MCU_IRQ_POWER_PRESS))) {
+      return;
+    }
+    platform_delay_ms(5);
+  }
+}
+
 // Terminal boundary: callers have either drained storage or never started it.
 static __attribute__((noreturn)) void power_off(void) {
   cleanDCache();
@@ -1689,7 +1842,10 @@ int main(void) {
             model_name());
   boot_ticks = last_ticks = refresh = platform_ticks();
   previous_keys = REG_HID_PAD;
-  (void)home_pressed();  // Discard any HOME edge left over from launch.
+  // Discard stale UI presses, but a latched cutoff still applies at launch.
+  if (button_events() & MCU_IRQ_POWER_HELD) {
+    power_off();  // SD has not been mounted.
+  }
   if (!app_ui_init(ui_flush, ui_milliseconds) ||
       !app_ui_log_init(ui_log_flush, consoleGetDefault()->font.gfx)) {
     display_startup_failed();
@@ -1701,27 +1857,19 @@ int main(void) {
   wifi_secret_clear(&network.settings, sizeof(network.settings));
   app_network_forget_saved(&network);
   ftp_native_clear_credentials();
-  log_native_flush(false);
-  log_native_resume();
-  while (!exit_requested) {
-    (void)pump();
-    platform_delay_ms(5);
-  }
-  log_native_pause();
-  for (unsigned i = 0; i < FTP_EVENT_CAPACITY / 8; ++i) {
-    log_ftp_events();
-  }
-  log_diagnostics("exit", false);
-  event_log(&runtime_log, LOG_INFO, "shutdown", "Shutting down");
-  log_native_flush(true);
-  stage("UNMOUNT", 0);
-  if (mounted) {
-    Result res = fUnmount(FS_DRIVE_SDMC);
-    if (res) {
-      platform_fault("SD_UNMOUNT");
+  if (!check_sd_removed() && !exit_requested) {
+    log_native_flush(false);
+    log_native_resume();
+    while (!exit_requested) {
+      (void)pump();
+      platform_delay_ms(5);
     }
   }
-  stage("POWER OFF", 0);
+  finish_storage();
+  if (sd_removed && !emergency_shutdown) {
+    wait_for_eject_poweroff();
+  }
+  platform_stage = "POWER OFF";
   // All sessions, hash operations and diagnostics have finished. Release the
   // CPU-owned generator and volatile key store only at this terminal boundary.
   mbedtls_psa_crypto_free();

@@ -18,6 +18,10 @@ uint32_t settings_save_native(const SettingsRequest *values) {
 #include <string.h>
 
 static unsigned storage_calls, invalidations, flushes, random_calls;
+static bool removed;
+bool sd_eject_poll(void) {
+  return removed;
+}
 static bool trace_enabled;
 static char cache_order[16];
 static unsigned cache_steps;
@@ -447,6 +451,13 @@ int main(void) {
   ++args[3];
   rejected(IPC_CMD9_NWM, args);
   assert(IPC_handleCmd(IPC_CMD9_PREPARE_POWER, NULL) == RES_OK);
+  removed = true;
+  unsigned before_ejection = storage_calls;
+  memset(args, 0, sizeof(args));
+  assert(IPC_handleCmd(IPC_CMD9_FCLOSE, args) == RES_SD_CARD_REMOVED);
+  assert(IPC_handleCmd(IPC_CMD9_FUNMOUNT, args) == RES_SD_CARD_REMOVED);
+  assert(IPC_handleCmd(IPC_CMD9_PREPARE_POWER, NULL) == RES_OK);
+  assert(storage_calls == before_ejection);
   // The post-invalidate bounded string check never scans beyond its descriptor.
   const char path[] = "sdmc:/ftp";
   assert(firmftp_ipc_string_valid(path, sizeof(path)));

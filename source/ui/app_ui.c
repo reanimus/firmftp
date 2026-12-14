@@ -312,6 +312,12 @@ static void build_page(void) {
 }
 void ui_clicked(lv_event_t *event) {
   lv_obj_t *target = lv_event_get_target_obj(event);
+  if (ui.dialog == DIALOG_SD_REMOVED) {
+    if (target == ui.dialog_buttons[0]) {
+      ui.action = APP_UI_SHUTDOWN;
+    }
+    return;
+  }
   if (ui_screenshot_click(target) ||
       lv_obj_has_state(target, LV_STATE_DISABLED) ||
       ui.action == APP_UI_SHUTDOWN ||
@@ -539,7 +545,7 @@ bool app_ui_init(AppUiFlush flush, uint32_t (*milliseconds)(void)) {
   return true;
 }
 void app_ui_present(const AppUiSnapshot *snapshot) {
-  if (!ui.initialized || !snapshot) {
+  if (!ui.initialized || !snapshot || ui.dialog == DIALOG_SD_REMOVED) {
     return;
   }
   if ((ui.dialog == DIALOG_PASSWORD || ui.dialog == DIALOG_QR) &&
@@ -726,7 +732,11 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
     return;
   }
   ui.now = milliseconds;
-  if (!ui_screenshot_input(down)) {
+  if (ui.dialog == DIALOG_SD_REMOVED) {
+    if (down & KEY_CONFIRM) {
+      ui.action = APP_UI_SHUTDOWN;
+    }
+  } else if (!ui_screenshot_input(down)) {
     controller_input(held, down, milliseconds);
   }
   if ((ui.dialog == DIALOG_PASSWORD || ui.qr_private) &&
@@ -806,7 +816,7 @@ void app_ui_touch(bool pressed, unsigned x, unsigned y) {
 }
 
 void app_ui_settings_present(const AppUiSettings *settings) {
-  if (!ui.initialized || !settings) {
+  if (!ui.initialized || !settings || ui.dialog == DIALOG_SD_REMOVED) {
     return;
   }
   if (ui.page == PAGE_SETTINGS && ui.settings_page == 0 &&

@@ -66,7 +66,7 @@ The level expression is shown exactly where a template has conditional severity.
 | ID | Level | Component | Exact template or alternatives | Trigger / source |
 | --- | --- | --- | --- | --- |
 | E01 | `level` | state | `%s (result %lu)` | Explicit level: progress DEBUG, failure ERROR. See state table. No substring classification. [source](../source/arm11/main.c) |
-| E02 | `INFO` | service | `Stopping service` | Once on B/START request. [source](../source/arm11/main.c) |
+| E02 | `INFO` | service | `Stopping service` | Once when normal shutdown is accepted. [source](../source/arm11/main.c) |
 | E03 | `unlocked?INFO:WARN` | FTP | `Local write unlock %s (%s uploads)` | Allow changes UI action while the FTP server is running and no shutdown is latched; INFO on accepted unlock, WARN on refusal. [source](../source/arm11/main.c) |
 | E03a | INFO | FTP | `File changes locked; active operations may finish` | Protect files UI action while serving and unlocked; new mutations are refused immediately. [source](../source/arm11/main.c) |
 | E04 | `INFO` | network | `Scanning for Wi-Fi networks` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
@@ -82,6 +82,9 @@ The level expression is shown exactly where a template has conditional severity.
 | E14 | `INFO` | boot | `firmftp %s; console %s` | Once per boot. [source](../source/arm11/main.c) |
 | E14a | `DEBUG` / `WARN` | system | `New 3DS: %u MHz, L2 %s (boost requested: %s)` | New models only, after configuration and changed saves. WARN if the requested mode is unavailable. [source](../source/arm11/main.c) |
 | E15 | `INFO` | shutdown | `Shutting down` | Once on graceful shutdown. [source](../source/arm11/main.c) |
+| E15a | `WARN` | shutdown | `Emergency shutdown (POWER held)` | Once during the emergency log flush, subject to the file threshold. [source](../source/arm11/log_native.c) |
+| E15b | `WARN` | storage | `SD card marked dirty. Check it for errors on a computer.` | Once after log configuration if the SD volume boot sector or any FAT copy indicated an unclean volume at mount. [source](../source/arm11/main.c) |
+| E15c | `ERROR` | storage | `SD card ejected unsafely` | On-screen only, after service teardown. [source](../source/arm11/main.c) |
 | E16 | `INFO` | FTP | `Client %llu connected from %u.%u.%u.%u; awaiting login` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |
 | E17 | `INFO` | FTP | `Client %llu login successful` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |
 | E18 | `WARN` | FTP | `Client %llu login failed` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |

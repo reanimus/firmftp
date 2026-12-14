@@ -36,6 +36,7 @@ typedef enum {
   DIALOG_ZONE,
   DIALOG_UPDATE,
   DIALOG_SHUTDOWN,
+  DIALOG_SD_REMOVED,
   DIALOG_DISCONNECT,
   DIALOG_QR,
   DIALOG_FTP_RESTART
@@ -81,7 +82,8 @@ enum {
 
 // Modal poweroff state; main owns the save and subsequent drain.
 typedef struct {
-  bool logs, attempted, interrupting;
+  bool logs, attempted;
+  AppUiAction confirmation;
 } UiShutdownView;
 
 typedef struct {
@@ -148,6 +150,7 @@ extern UiContext ui;
 
 // Core owns close/secret erasure, global focus and event-to-action routing.
 void ui_close_dialog(void);
+void ui_log_sd_removed(void);
 void ui_screenshot_cancel(void);
 bool ui_screenshot_click(lv_obj_t *target);
 bool ui_screenshot_input(uint32_t down);
@@ -196,7 +199,6 @@ void ui_count_create(int x, int y, bool sessions);
 void ui_settings_controls_refresh(void);
 void ui_settings_close_choices(void);
 bool ui_settings_controls_poll(uint32_t down, uint32_t direction);
-void ui_shutdown_request(void);
 void ui_shutdown_present(void);
 void ui_shutdown_close(void);
 bool ui_shutdown_action(unsigned action);
