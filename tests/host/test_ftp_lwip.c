@@ -246,6 +246,12 @@ static unsigned epsv(unsigned i) {
   peers[i].n = 0;
   command(i, "EPSV\r\n");
   const char *p = strstr((char *)peers[i].data, "(|||");
+  if (!p) {
+    fprintf(stderr,
+            "EPSV after %u transfers: %s",
+            (unsigned)ftp_server_result()->transfers,
+            peers[i].data);
+  }
   assert(p);
   unsigned port = 0;
   assert(sscanf(p, "(|||%u|)", &port) == 1);
@@ -424,6 +430,107 @@ static void idle_timeout_reply(void) {
   assert(peers[0].fin && !peers[0].reset);
 }
 
+static bool in_time_wait(const Peer *peer) {
+  for (const struct tcp_pcb *pcb = tcp_tw_pcbs; pcb; pcb = pcb->next) {
+    if (pcb->local_port == peer->local && pcb->remote_port == peer->remote) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Let the server send FIN first, then close the client side. Each completed
+// download must leave a real TIME_WAIT tuple behind before the next EPSV.
+static void passive_churn(const FtpConfig *cfg) {
+  for (unsigned done = 0; done < 2000;) {
+    if (done == 0 || done == 1000) {
+      unsigned i = done == 0 ? 0 : 1;
+      connect_peer(i, cfg->port);
+      command(i, "USER user\r\nPASS password\r\nTYPE I\r\n");
+      assert(strstr((char *)peers[i].data, "230"));
+    }
+    // Refresh the synthetic peer's ARP entry during the long run.
+    if (done % 100 == 0) {
+      uint8_t arp[60];
+      net_ip_input(arp, ipt_arp(arp, mac, false));
+      drain();
+    }
+    if (done == 1) {
+      // Replace three unused listeners to wrap the cursor. Only the first
+      // port has a TIME_WAIT connection, so the next EPSV must skip it.
+      for (unsigned offset = 1; offset < 4; ++offset) {
+        assert(epsv(0) == (unsigned)cfg->first + offset);
+      }
+    }
+    unsigned count = done < 1000 ? 1 : 2;
+    for (unsigned i = 0; i < count; ++i) {
+      unsigned port = epsv(i);
+      assert(port == cfg->first + (done + i) % 4);
+      if (done == 4) {
+        // Rebinding the listener must leave the first tuple intact.
+        assert(in_time_wait(&(Peer){.local = cfg->first, .remote = 30000}));
+      }
+      Peer *data = &peers[3 + i];
+      *data = (Peer){.local = (uint16_t)port,
+                     .remote = (uint16_t)(30000 + done + i),
+                     .seq = 1000};
+      send_packet(data, TCP_SYN, NULL, 0);
+      drain();
+      tick(2);
+      assert(peer_pcb(3 + i) && !data->reset);
+    }
+    for (unsigned i = 0; i < count; ++i) {
+      peers[i].n = 0;
+      const char request[] = "RETR /small\r\n";
+      send_packet(&peers[i], TCP_ACK | TCP_PSH, request, sizeof(request) - 1);
+    }
+    tick(40);
+    for (unsigned i = 0; i < count; ++i) {
+      Peer *data = &peers[3 + i];
+      assert(data->fin && !data->reset && data->n == 17);
+      for (size_t j = 0; j < data->n; ++j) {
+        assert(data->data[j] == 42);
+      }
+      assert(strstr((char *)peers[i].data, "226 Transfer complete"));
+      send_packet(data, TCP_FIN | TCP_ACK, NULL, 0);
+      drain();
+      assert(in_time_wait(data));
+    }
+    done += count;
+    assert(ftp_server_result()->transfers == done);
+  }
+  // Three reusable bound sockets plus a fourth listener (then live data
+  // connection) leave no safe port. Check both cases on the fallback pass.
+  struct tcp_pcb *reserved[3];
+  for (unsigned i = 0; i < 3; ++i) {
+    reserved[i] = tcp_new();
+    assert(reserved[i]);
+    ip_set_option(reserved[i], SOF_REUSEADDR);
+    assert(tcp_bind(reserved[i], IP_ANY_TYPE, cfg->first + i) == ERR_OK);
+  }
+  assert(epsv(0) == cfg->last);
+  for (unsigned i = 0; i < 2; ++i) {
+    if (i) {
+      connect_peer(3, cfg->last);
+      assert(peer_pcb(3));
+    }
+    peers[1].n = 0;
+    command(1, "EPSV\r\n");
+    assert(strstr((char *)peers[1].data, "425 No passive port available"));
+  }
+  for (unsigned i = 0; i < 3; ++i) {
+    tcp_abort(reserved[i]);
+  }
+  assert(epsv(1) == cfg->first);
+  ftp_server_stop();
+  tick(10);
+  assert(ftp_server_drained());
+  net_ip_stop();
+  puts(
+      "Four passive ports: 1000 sequential and 1000 concurrent downloads "
+      "passed");
+}
+
 int main(int argc, char **argv) {
   bool manual = argc == 2 && !strcmp(argv[1], "--static");
   NetIpConfig ip_config = {.manual = true,
@@ -460,6 +567,13 @@ int main(int argc, char **argv) {
   FtpIo io[2] = {
       {.fs_ctx = &disks[0], .begin = begin, .poll = poll, .upload = upload},
       {.fs_ctx = &disks[1], .begin = begin, .poll = poll, .upload = upload}};
+  if (argc == 2 && !strcmp(argv[1], "--passive-churn")) {
+    cfg.first = UINT16_MAX - 3;
+    cfg.last = UINT16_MAX;
+    assert(ftp_server_start(now, &cfg, io));
+    passive_churn(&cfg);
+    return 0;
+  }
   assert(ftp_server_start(now, &cfg, io));
   handshake_sequence_validation();
   unsigned handshake_connections = connections;

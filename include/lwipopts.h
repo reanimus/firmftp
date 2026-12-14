@@ -12,6 +12,8 @@
 #define LWIP_ICMP 1
 #define LWIP_UDP 1
 #define LWIP_TCP 1
+// Only FTP passive data listeners opt in, after checking live bindings.
+#define SO_REUSE 1
 #define TCP_MSS 1024
 #define TCP_WND 4096
 #define TCP_SND_BUF 8192

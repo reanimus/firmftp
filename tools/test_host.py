@@ -167,6 +167,7 @@ def host_commands(cc, out):
         commands.append([*common,*security,*sources,'tests/host/test_'+layer+'.c','-o',str(out/('test-'+layer))])
         commands.append([str(out/('test-'+layer))])
     commands.append([str(out/'test-ftp_lwip'),'--static'])
+    commands.append([str(out/'test-ftp_lwip'),'--passive-churn'])
     commands.append([
         *common, "source/arm11/app_lifecycle.c", "source/network/recovery.c",
         "tests/host/test_app_attempts.c", "-o", str(out/'test-app-attempts')])

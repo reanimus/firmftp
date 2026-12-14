@@ -93,8 +93,17 @@ host test exhausts the actual PCB pool and verifies subsequent connections work.
 Passive data must originate from the control peer's IPv4 address. Keep the host
 network interface unchanged during a transfer; moving from Wi-Fi to Ethernet can
 change that address. Listeners are authenticated, single-use, expire when unused,
-and exclude active/bound/TIME_WAIT tuples. Old sessions/listeners are closed on
-link/IP loss before service reopens with a valid interface.
+and close on link/IP loss before service reopens with a valid interface.
+
+PASV and EPSV share a round-robin cursor across sessions. The first pass
+prefers unused ports. If none are free, a passive data listener may reuse
+a local port whose only connections are in `TIME_WAIT`. lwIP still matches
+delayed packets against the old address and port pairs before consulting
+listeners. Clients should use a fresh source port for each data connection.
+The server never reuses a listening, bound, active or still-closing port.
+It replies `425 No passive port available` if it cannot open a listener.
+TCP timers and lwIP's normal reclamation of old connections under memory
+pressure remain unchanged.
 
 ## Decision: parallel sessions, no general command pipelining
 

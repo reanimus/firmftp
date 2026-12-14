@@ -26,6 +26,7 @@ static struct tcp_pcb *listener;
 static const FtpConfig *config;
 static FtpResult total, restart_totals;
 static unsigned turn;
+static uint16_t next_passive_port;
 static bool active;
 static bool stopping;
 static void detach(struct tcp_pcb *pcb) {
@@ -198,17 +199,13 @@ static err_t data_accept(void *ctx, struct tcp_pcb *pcb, err_t err) {
   return ERR_OK;
 }
 
-static bool port_used(uint16_t port) {
-  // Include closing/TIME_WAIT connections, not only live listener pointers.
-  for (unsigned i = 0; i < config->sessions; ++i) {
-    if (clients[i].passive && clients[i].port == port) {
-      return true;
-    }
-  }
-  struct tcp_pcb *const lists[] = {
-      tcp_active_pcbs, tcp_tw_pcbs, tcp_bound_pcbs};
-  for (unsigned i = 0; i < 3; ++i) {
-    for (const struct tcp_pcb *pcb = lists[i]; pcb; pcb = pcb->next) {
+static bool port_used(uint16_t port, bool allow_time_wait) {
+  // lwIP can allow two live bindings when both opt in to reuse. Always
+  // exclude its listener, bound and active lists, including closing sockets.
+  unsigned lists =
+      allow_time_wait ? NUM_TCP_PCB_LISTS_NO_TIME_WAIT : NUM_TCP_PCB_LISTS;
+  for (unsigned i = 0; i < lists; ++i) {
+    for (const struct tcp_pcb *pcb = *tcp_pcb_lists[i]; pcb; pcb = pcb->next) {
       if (pcb->local_port == port) {
         return true;
       }
@@ -219,15 +216,28 @@ static bool port_used(uint16_t port) {
 
 static uint16_t passive(void *ctx, uint16_t first, uint16_t last) {
   Client *client = ctx;
-  for (uint32_t port = first; port <= last; ++port) {
-    if (port_used((uint16_t)port)) {
+  if (!first || last < first) {
+    return 0;
+  }
+  // Share the cursor across sessions. Prefer unused ports so clients which
+  // repeat a source port are less likely to hit an old TIME_WAIT tuple.
+  uint32_t count = (uint32_t)last - first + 1;
+  uint16_t port = next_passive_port;
+  if (port < first || port > last) {
+    port = first;
+  }
+  for (uint32_t attempt = 0; attempt < 2 * count; ++attempt) {
+    uint16_t candidate = port;
+    port = port == last ? first : port + 1;
+    if (port_used(candidate, attempt >= count)) {
       continue;
     }
     struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_V4);
     if (!pcb) {
       return 0;
     }
-    if (tcp_bind(pcb, IP_ANY_TYPE, (u16_t)port) != ERR_OK) {
+    ip_set_option(pcb, SOF_REUSEADDR);
+    if (tcp_bind(pcb, IP_ANY_TYPE, candidate) != ERR_OK) {
       tcp_abort(pcb);
       continue;
     }
@@ -237,11 +247,12 @@ static uint16_t passive(void *ctx, uint16_t first, uint16_t last) {
       return 0;
     }
     client->passive = l;
-    client->port = (uint16_t)port;
+    client->port = candidate;
+    next_passive_port = port;
     tcp_arg(l, client);
     tcp_accept(l, data_accept);
-    ftp_event_socket(&client->ftp, FTP_SOCKET_LISTEN, 0, (uint16_t)port);
-    return (uint16_t)port;
+    ftp_event_socket(&client->ftp, FTP_SOCKET_LISTEN, 0, candidate);
+    return candidate;
   }
   return 0;
 }
@@ -364,6 +375,7 @@ bool ftp_server_start(uint32_t now,
     return false;
   }
   config = session_config;
+  next_passive_port = session_config->first;
   memset(clients, 0, sizeof(clients));
   memset(&total, 0, sizeof(total));
   memset(&restart_totals, 0, sizeof(restart_totals));

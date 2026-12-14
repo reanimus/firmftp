@@ -34,7 +34,7 @@ class HostInventoryTests(unittest.TestCase):
     def test_current_plan_and_variants(self):
         entries = self.validate()
         targets = {entry['target']: entry for entry in entries}
-        self.assertEqual(targets['test-ftp_lwip']['runs'], [[], ['--static']])
+        self.assertEqual(targets['test-ftp_lwip']['runs'], [[], ['--static'], ['--passive-churn']])
         for target in ('test-radio', 'test-radio-trace', 'test-event-log',
                        'test-event-log-short-enums', 'test-log-native',
                        'test-log-native-short-enums', 'test-log-native-debug'):
