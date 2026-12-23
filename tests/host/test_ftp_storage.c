@@ -323,6 +323,34 @@ int main(void) {
              ->unlocked);  // Recovery policy when protection is off.
   ftp_native_set_policy(true, true);
   assert(!ftp_native_config()->unlocked);
+  // Low-battery lock: refuses new mutations under either protection setting
+  // and declines a local unlock, without revoking an accepted operation. It
+  // survives policy saves and reloads. Release re-allows writes only when
+  // protection is off; otherwise a fresh local unlock is required.
+  assert(!ftp_native_battery_locked() && ftp_upload_native_unlock());
+  io->write_authorization(s, true);
+  ftp_native_battery_lock(true);
+  assert(ftp_native_battery_locked() && !ftp_native_config()->unlocked &&
+         s->write_authorized);
+  assert(!ftp_upload_native_unlock() && !ftp_native_config()->unlocked);
+  io->write_authorization(s, false);
+  ftp_native_set_policy(false, true);
+  assert(ftp_native_config()->always_writable &&
+         !ftp_native_config()->unlocked);
+  ftp_native_lock_writes();
+  assert(!ftp_native_config()->unlocked);
+  FtpConfig writable = c;
+  writable.writes = writable.always_writable = true;
+  assert(ftp_native_load(&writable, NULL) && !ftp_native_config()->unlocked &&
+         ftp_native_battery_locked());
+  ftp_native_battery_lock(false);
+  assert(!ftp_native_battery_locked() && ftp_native_config()->unlocked);
+  ftp_native_battery_lock(true);
+  ftp_native_set_policy(true, true);
+  ftp_native_battery_lock(false);
+  assert(!ftp_native_config()->unlocked && ftp_upload_native_unlock());
+  ftp_native_lock_writes();
+  assert(ftp_native_load(&c, NULL) && !ftp_native_config()->unlocked);
   strcpy(c.root, "sd:/3ds/firmftp/");
   assert(ftp_native_load(&c, NULL));
   // A pending ARM9 request must be refused before any buffer is altered.

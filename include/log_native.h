@@ -29,7 +29,9 @@ void log_native_input(uint32_t held, uint32_t down);
 void log_native_resume(void);
 void log_native_pause(void);
 // Permanently defer new background writes until the final sync and close.
-void log_native_emergency(void);
+// `reason` is a static literal recorded in the final marker, such as
+// "POWER held"; the logger keeps the pointer, not a copy.
+void log_native_emergency(const char *reason);
 // Terminal media loss. Collect an accepted PXI reply without chaining another
 // operation or attempting to sync, close or rotate files on missing media.
 void log_native_sd_removed(void);

@@ -22,6 +22,16 @@ size_t net_https_size(void);
 // Body bytes received so far; excludes headers and redirect responses.
 size_t net_https_received(void);
 const char *net_https_error(void);
+// Protocol version and cipher suite of the most recent verified connection,
+// such as "TLSv1.3 TLS1-3-CHACHA20-POLY1305-SHA256". Each new connection,
+// redirects included, clears it until that server's certificate has been
+// verified. Public parameters only: no host, key or certificate data.
+const char *net_https_negotiated(void);
+// Earliest UTC clock accepted for certificate checks: one day before this
+// build's FIRMFTP_RELEASE_DATE. A clock older than the running software is
+// wrong, and accepting it would let certificates that expired or were revoked
+// since then validate. Each release therefore narrows that window.
+int64_t update_clock_floor(void);
 // X.509 time hook: transaction-owned UTC, never a hardware operation.
 #include <time.h>
 time_t update_tls_time(time_t *output);

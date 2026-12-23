@@ -70,6 +70,8 @@ bool firmftp_config_diagnose(const uint8_t *data,
                           .brightness = 0.4f,
                           .screen_timeout_seconds = SCREEN_TIMEOUT_DEFAULT,
                           .new3ds_boost = 1,
+                          .low_battery_lock = 1,
+                          .critical_battery_drain = 1,
                           .log_scrollback_bytes = LOG_SCROLLBACK_DEFAULT,
                           .log_file_max_bytes = LOG_FILE_DEFAULT_BYTES,
                           .log_keep_files = LOG_FILE_DEFAULT_COUNT};
@@ -90,6 +92,7 @@ bool firmftp_config_diagnose(const uint8_t *data,
   bool ip_valid = true;
   bool valid = false;
   bool timeout_seen = false, boost_seen = false;
+  bool battery_lock_seen = false, battery_drain_seen = false;
   bool backlight_seen = false, brightness_seen = false;
   bool level_seen = false;
   bool display_level_seen = false;
@@ -347,6 +350,19 @@ bool firmftp_config_diagnose(const uint8_t *data,
       }
       boost_seen = true;
       parsed.new3ds_boost = value_bytes[0] - '0';
+    } else if (IS("low_battery_lock") || IS("critical_battery_drain")) {
+      bool drain = IS("critical_battery_drain");
+      bool *seen = drain ? &battery_drain_seen : &battery_lock_seen;
+      if (*seen || value_length != 1 ||
+          (value_bytes[0] != '0' && value_bytes[0] != '1')) {
+        goto done;
+      }
+      *seen = true;
+      if (drain) {
+        parsed.critical_battery_drain = value_bytes[0] - '0';
+      } else {
+        parsed.low_battery_lock = value_bytes[0] - '0';
+      }
     } else if (IS("screen_timeout_seconds")) {
       char seconds[4] = {0};
       if (timeout_seen || !value_length || value_length >= sizeof(seconds)) {

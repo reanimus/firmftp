@@ -165,7 +165,10 @@ static uint32_t milliseconds(void) {
   return now.tv_sec * 1000u + now.tv_nsec / 1000000;
 }
 int main(int argc, char **argv) {
-  assert(argc == 5);
+  // An optional fifth argument is the protocol and cipher suite the verified
+  // connection must report, such as "TLSv1.3 TLS1-3-AES-128-GCM-SHA256".
+  assert(argc == 5 || argc == 6);
+  const char *expected_negotiation = argc == 6 ? argv[5] : NULL;
   port = strtoul(argv[1], NULL, 10);
   FILE *file = fopen(argv[2], "rb");
   assert(file);
@@ -175,7 +178,11 @@ int main(int argc, char **argv) {
   roots[bytes] = 0;
   int64_t utc = strtoll(argv[3], NULL, 10);
   bool large = !strcmp(argv[4], "large");
-  bool expect_success = large || !strcmp(argv[4], "success");
+  // "progress" is "success" that also reports each increase in received body
+  // bytes, so a test can time its server's next step against the download.
+  bool progress = !strcmp(argv[4], "progress");
+  bool expect_success = large || progress || !strcmp(argv[4], "success");
+  size_t reported = 0;
   uint8_t output[8193];
   uint32_t now = milliseconds();
   // Retired DNS callbacks cannot create a socket or access a freed TLS owner.
@@ -190,11 +197,18 @@ int main(int argc, char **argv) {
   deferred_dns = false;
   assert(net_https_start(
       "https://github.com/test", output, sizeof(output), now, utc));
+  // Nothing is reported as negotiated before a handshake has been verified.
+  assert(!net_https_negotiated()[0]);
   while (net_https_state() == HTTPS_RUNNING &&
          (uint32_t)(milliseconds() - now) < 15000) {
     input();
     net_https_poll(milliseconds(), utc);
     assert(net_https_received() <= sizeof(output));
+    if (progress && net_https_received() > reported) {
+      reported = net_https_received();
+      printf("received %zu\n", reported);
+      fflush(stdout);
+    }
     struct timespec wait = {0, 1000000};
     nanosleep(&wait, NULL);
   }
@@ -204,6 +218,14 @@ int main(int argc, char **argv) {
     }
     assert(net_https_state() == HTTPS_DONE);
     assert(net_https_received() == net_https_size());
+    if (expected_negotiation &&
+        strcmp(net_https_negotiated(), expected_negotiation)) {
+      fprintf(stderr,
+              "Negotiated %s, expected %s\n",
+              net_https_negotiated(),
+              expected_negotiation);
+      return 1;
+    }
     if (large) {
       assert(net_https_size() == sizeof(output));
       for (size_t i = 0; i < sizeof(output); ++i) {

@@ -43,7 +43,10 @@ stage and numeric result alongside this guidance. These dashboard messages do
 not add entries to the activity log or change retry/storage behavior.
 
 Allow changes is directly accessible on Connect and shows Read only or Changes
-allowed when appropriate. Transfers shows a summary of active transfers and connections above a scrollable
+allowed when appropriate. While the [low-battery lock](CONFIGURATION.md#battery-protection)
+is in force the button reads **Charge to unlock** and is unavailable under
+either protection setting, and Server shows **Battery low: files locked until
+charging**. Transfers shows a summary of active transfers and connections above a scrollable
 card list. Active cards come first, with the filename, direction, byte count,
 client address and connection number. Listings, upload finalization and cleanup
 have separate labels. Idle connections use compact Ready/Signing in rows.
@@ -104,7 +107,10 @@ backlight, not screen-off. The calibrated model range bounds both LCDs. FTP edit
 listening port and maximum sessions. **Login** groups username/password edits,
 showing only the username. **Data ports** contains only the passive endpoints.
 B returns from either submenu to FTP settings. Files selects write protection and upload
-mode; the whole SD is always shared. Logs groups the display threshold and
+mode; the whole SD is always shared. Below them, **Lock at 5%** and **Power off
+at 0%** are switches for the two battery options, grouped under a caption that
+says they apply on low battery when not charging. Both are staged like other
+settings and take effect on Save. Logs groups the display threshold and
 screen history under **On screen**, followed by **On SD card** controls for
 file logging on/off, threshold, size per file and retained file count. **File size** limits each SD log
 file before rotation; **Screen log** sets the in-memory scrollback capacity
@@ -283,7 +289,10 @@ settings saves continue. Network activity never resets the idle timer.
 At 10% battery or below while not charging, the dashboard shows **Low battery**.
 An active transfer also produces a single warning subject to log filtering.
 Charging or a reading above 12% rearms the warning. It does not interrupt
-transfers or wake the screens.
+transfers or wake the screens. The 5% and 0% alarms can do more: see
+[battery protection](CONFIGURATION.md#battery-protection). Neither shows a
+dialog; the write lock is visible on Connect and Server, and the critical
+shutdown starts at once like a held POWER button.
 
 ARM11 checks the MCU shell events in application context, separately from
 charging and LCD events. A status read at startup and on transitions resolves
@@ -350,8 +359,11 @@ The donor ISR only marks work pending; the shared MCU dispatcher performs the
 read in application context and preserves other event bits. firmftp reads pad
 and touch directly rather than calling `hidScanInput()`, so telemetry owns the
 two charging bits that the unused donor HID scanner would otherwise consume.
-Coalesced transitions are resolved by reading current status. No IRQ mask or
-handler changes are needed. Register provenance: [GBATEK MCU Power Status Flags](https://problemkaputt.de/gbatek.htm#3dsi2cmcu02h08h0fh27h58h59hstatus).
+Coalesced transitions are resolved by reading current status. No handler
+changes are needed. The same sampler also takes the low-battery interrupt,
+which the donor leaves masked: startup clears only that bit of the donor's
+default mask, and each alarm forces an immediate checked read of the level
+and charging state before the battery policy sees it. Register provenance: [GBATEK MCU Power Status Flags](https://problemkaputt.de/gbatek.htm#3dsi2cmcu02h08h0fh27h58h59hstatus).
 An unavailable clock shows `--:--`.
 Wi-Fi bars use validated average beacon RSSI from the existing bounded five-second
 NWM statistics request, with valid receive-packet RSSI also accepted. This works

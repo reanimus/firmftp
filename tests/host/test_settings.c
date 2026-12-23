@@ -323,6 +323,16 @@ int main(void) {
   values.new3ds_boost = 2;
   assert(!settings_values_valid(&values));
   values.new3ds_boost = 1;
+  values.low_battery_lock = 2;
+  assert(!settings_values_valid(&values));
+  values.low_battery_lock = 1;
+  values.critical_battery_drain = 2;
+  assert(!settings_values_valid(&values));
+  values.critical_battery_drain = 0;
+  assert(settings_values_valid(&values));
+  values.reserved[5] = 1;  // Padding stays zero for whole-struct comparison.
+  assert(!settings_values_valid(&values));
+  values.reserved[5] = 0;
   values.file_level = 4;
   assert(!settings_values_valid(&values));
   const char *valid_fractions[] = {"0", "1", "0.0", "1.000000", "0.123456"};

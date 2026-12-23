@@ -50,10 +50,11 @@ static bool unsigned_number(const char *text, unsigned base, size_t *value) {
   }
   *value = 0;
   for (; *text; ++text) {
-    unsigned digit = *text >= '0' && *text <= '9'   ? *text - '0'
-                     : *text >= 'a' && *text <= 'f' ? *text - 'a' + 10
-                     : *text >= 'A' && *text <= 'F' ? *text - 'A' + 10
-                                                    : base;
+    unsigned digit =
+        *text >= '0' && *text <= '9'   ? (unsigned)(*text - '0')
+        : *text >= 'a' && *text <= 'f' ? (unsigned)(*text - 'a') + 10
+        : *text >= 'A' && *text <= 'F' ? (unsigned)(*text - 'A') + 10
+                                       : base;
     if (digit >= base || *value > (SIZE_MAX - digit) / base) {
       return false;
     }

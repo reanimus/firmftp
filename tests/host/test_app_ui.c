@@ -654,6 +654,16 @@ static void extra_settings_tests(void) {
   assert(app_ui_action() == APP_UI_WRITE_PROTECT);
   tap_button("Upload: Staged");
   assert(app_ui_action() == APP_UI_UPLOAD_MODE);
+  // Each battery option stages its own boolean and leaves the other alone.
+  // The presented settings have both enabled.
+  tap_button("Lock at 5%");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && !edited.low_battery_lock &&
+         edited.critical_battery_drain == 1);
+  tap_button("Power off at 0%");
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  assert(app_ui_take_settings(&edited) && !edited.critical_battery_drain &&
+         edited.low_battery_lock == 1);
 }
 
 static void stepper_bounds(void) {
@@ -1545,8 +1555,32 @@ int main(int argc, char **argv) {
   status.always_writable = false;
   status.writes_allowed = false;
   app_ui_present(&status);
+  // The low-battery lock replaces the unlock action under either protection
+  // setting; charging, not a tap, releases it.
+  for (unsigned always = 0; always < 2; ++always) {
+    status.always_writable = always;
+    status.battery_locked = true;
+    app_ui_present(&status);
+    assert(has_label(lv_screen_active(), "Charge to unlock"));
+    tap_button("Charge to unlock");
+    assert(app_ui_action() == APP_UI_NONE);
+    tap(240, 181);
+    assert(app_ui_action() == APP_UI_NONE);
+    status.battery_locked = false;
+    app_ui_present(&status);
+    assert(!has_label(lv_screen_active(), "Charge to unlock"));
+  }
+  status.always_writable = false;
+  app_ui_present(&status);
   /* Tab activation is immediate and each page remembers its action focus. */
   tap(195, 218);
+  status.battery_locked = true;
+  app_ui_present(&status);
+  assert(has_label(lv_screen_active(),
+                   "Battery low: files locked until charging"));
+  status.battery_locked = false;
+  app_ui_present(&status);
+  assert(has_label(lv_screen_active(), "Files protected until unlocked"));
   tap_button("Diagnostics");
   assert(app_ui_action() == APP_UI_DIAGNOSTICS);
   // D-pad follows control positions; edges do not wrap. Both shoulders are
@@ -1743,7 +1777,9 @@ int main(int argc, char **argv) {
                  .log_keep_files = 8,
                  .write_protect = 1,
                  .max_sessions = 4,
-                 .scrollback_bytes = 196608},
+                 .scrollback_bytes = 196608,
+                 .low_battery_lock = 1,
+                 .critical_battery_drain = 1},
       .brightness = {16, 142, true},
       .available = true,
   };

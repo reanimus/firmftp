@@ -21,8 +21,9 @@ typedef struct {
   UpdateHttp response;
   char host[64], path[UPDATE_URL_MAX], request[UPDATE_URL_MAX + 256];
   uint8_t received[HTTPS_RX_SIZE];
-  // Poll calls TLS on the application's 8 KiB stack. Keep both HTTP scratch
-  // buffers in this transaction's heap owner, including during the handshake.
+  // Poll calls TLS on the application's guarded 64 KiB stack, beneath the
+  // network poll chain. Keep both HTTP scratch buffers in this transaction's
+  // heap owner, including during the handshake.
   uint8_t plaintext[2048];
   char redirect_url[UPDATE_URL_MAX];
   size_t read_at, received_size, request_size, request_sent;
@@ -35,6 +36,30 @@ static HttpsState state;
 static const char *error;
 static uintptr_t generation;
 static size_t completed_size;
+static char negotiated[72];
+
+// Offered in this order; the server makes the final choice. Every suite is
+// ephemeral (EC)DHE with an AEAD cipher. ChaCha20-Poly1305 leads because this
+// CPU has no AES instructions: AES here is table-driven, so its timing varies
+// with the key and data, while ChaCha20 is only additions, rotations and XOR.
+// The first three are TLS 1.3, the rest TLS 1.2 for servers without it.
+static const int cipher_suites[] = {
+    MBEDTLS_TLS1_3_CHACHA20_POLY1305_SHA256,
+    MBEDTLS_TLS1_3_AES_128_GCM_SHA256,
+    MBEDTLS_TLS1_3_AES_256_GCM_SHA384,
+    MBEDTLS_TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+    MBEDTLS_TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+    MBEDTLS_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+    MBEDTLS_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+    MBEDTLS_TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+    MBEDTLS_TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+    0};
+// Key-exchange groups, most preferred first. TLS 1.3 sends a key share for
+// the first one and repeats the hello if the server insists on another.
+static const uint16_t key_groups[] = {MBEDTLS_SSL_IANA_TLS_GROUP_X25519,
+                                      MBEDTLS_SSL_IANA_TLS_GROUP_SECP256R1,
+                                      MBEDTLS_SSL_IANA_TLS_GROUP_SECP384R1,
+                                      MBEDTLS_SSL_IANA_TLS_GROUP_NONE};
 static void socket_close(void) {
   if (client->tcp) {
     tcp_arg(client->tcp, NULL);
@@ -209,6 +234,7 @@ static bool start_request(const char *url, uint32_t now) {
   client->request_sent = client->read_at = client->received_size = 0;
   client->connected = client->closed = client->socket_error = false;
   client->phase = 0;
+  negotiated[0] = 0;
   client->progressed = now;
   ++generation;
   ip_addr_t address;
@@ -223,8 +249,8 @@ static bool start_request(const char *url, uint32_t now) {
 }
 bool net_https_start(
     const char *url, void *output, size_t capacity, uint32_t now, int64_t utc) {
-  if (state == HTTPS_RUNNING || !output || !capacity || utc < 1767225600 ||
-      utc >= 4102444800LL) {
+  if (state == HTTPS_RUNNING || !output || !capacity ||
+      utc < update_clock_floor() || utc >= 4102444800LL) {
     return false;
   }
   net_https_cancel();
@@ -242,9 +268,6 @@ bool net_https_start(
   state = HTTPS_RUNNING;
   client->started = now;
   update_http_init(&client->response, output, capacity);
-  static const int ciphers[] = {MBEDTLS_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
-                                MBEDTLS_TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
-                                0};
   size_t update_ca_size;
   const char *update_ca_pem = update_ca_data(&update_ca_size);
   if (psa_crypto_init() != PSA_SUCCESS ||
@@ -260,7 +283,10 @@ bool net_https_start(
   }
   mbedtls_ssl_conf_authmode(&client->config, MBEDTLS_SSL_VERIFY_REQUIRED);
   mbedtls_ssl_conf_ca_chain(&client->config, &client->roots, NULL);
-  mbedtls_ssl_conf_ciphersuites(&client->config, ciphers);
+  mbedtls_ssl_conf_min_tls_version(&client->config, MBEDTLS_SSL_VERSION_TLS1_2);
+  mbedtls_ssl_conf_max_tls_version(&client->config, MBEDTLS_SSL_VERSION_TLS1_3);
+  mbedtls_ssl_conf_ciphersuites(&client->config, cipher_suites);
+  mbedtls_ssl_conf_groups(&client->config, key_groups);
   if (mbedtls_ssl_setup(&client->ssl, &client->config)) {
     fail("HTTPS setup failed");
     return false;
@@ -303,6 +329,12 @@ void net_https_poll(uint32_t now, int64_t utc) {
     }
     if (mbedtls_ssl_is_handshake_over(&client->ssl)) {
       client->phase = 1;
+      const char *suite = mbedtls_ssl_get_ciphersuite(&client->ssl);
+      snprintf(negotiated,
+               sizeof(negotiated),
+               "%s %s",
+               mbedtls_ssl_get_version(&client->ssl),
+               suite ? suite : "unknown");
     }
     return;
   }
@@ -372,4 +404,7 @@ size_t net_https_size(void) {
 }
 const char *net_https_error(void) {
   return error ? error : "Update failed";
+}
+const char *net_https_negotiated(void) {
+  return negotiated;
 }

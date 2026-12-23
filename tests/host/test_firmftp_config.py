@@ -55,6 +55,20 @@ class UnifiedConfig(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cfg.parse(data)
 
+    def test_battery_protection(self):
+        for name in (b'low_battery_lock', b'critical_battery_drain'):
+            base = cfg.DEFAULTS.encode().replace(name + b'=1\n', b'')
+            self.assertTrue(self.target(base))
+            for value in (b'0', b'1'):
+                data = base + name + b'=' + value + b'\n'
+                self.assertTrue(self.target(data))
+                self.assertEqual(cfg.parse(data)[name], value)
+            for value in (b'', b'01', b'2', b'true', b'0\n' + name + b'=1'):
+                data = base + name + b'=' + value + b'\n'
+                self.assertFalse(self.target(data))
+                with self.assertRaises(ValueError):
+                    cfg.parse(data)
+
     def test_screen_timeout(self):
         template = cfg.DEFAULTS.encode()
         key = b'screen_timeout_seconds='

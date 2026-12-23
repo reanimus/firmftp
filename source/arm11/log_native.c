@@ -27,6 +27,8 @@ static LogDisplayStatus last_status;
 static bool configured;
 static bool service;
 static bool emergency;
+// Borrowed literal naming what forced the cutoff, for the final marker.
+static const char *emergency_reason;
 static bool media_lost;
 static bool (*pump_ui)(void);
 static uint32_t previous;
@@ -359,8 +361,9 @@ void log_native_apply(size_t bytes, bool enabled, size_t limit, unsigned keep) {
   }
 }
 
-void log_native_emergency(void) {
+void log_native_emergency(const char *reason) {
   emergency = true;
+  emergency_reason = reason;
 }
 
 void log_native_sd_removed(void) {
@@ -466,7 +469,8 @@ void log_native_flush(bool finish) {
       event_log(&runtime_log,
                 LOG_WARN,
                 "shutdown",
-                "Emergency shutdown (POWER held)");
+                "Emergency shutdown (%s)",
+                emergency_reason ? emergency_reason : "unknown cause");
       log_file_finish(file);
     }
     // Rotation deletion has its own ten-minute ceiling. Keep the ordinary

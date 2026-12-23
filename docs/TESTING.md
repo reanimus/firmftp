@@ -233,6 +233,7 @@ keep test files within the unique directory created by the tool.
 | `tools/ftp_read_client.py` | Read-only fixture workflow; prepare the matching manifest first |
 | `tools/ftp_client.py` | Older comprehensive staged-upload/interruption checks; do not use its write workflow with direct mode |
 | `tools/memory_client.py` | Separate finite in-memory TCP diagnostic; requires `mode=memory`, not FTP mode |
+| `tools/throughput_client.py` | Upload, server-hash and download rates with SHA-256 verification; unlock first, or use `--remote-file` to read one existing file without writing |
 
 FTP client entry points share hidden terminal prompts and exclusive report
 creation. Use a new report path without symlinks: the file is reserved with private
@@ -242,6 +243,43 @@ leave an empty or partial report; retain it and choose a new path for a retry.
 Reports omit credentials and raw server/exception text. Each client retains its
 own disposable-file, upload-mode and unlock/recovery rules. The shared helper is
 included in standalone bundles.
+
+### Throughput baseline
+
+`tools/throughput_client.py` measures how fast the console moves data, so a
+change to TCP windows, chunk sizes or the SD path can be compared with a
+recorded baseline instead of an impression. Run it before and after such a
+change with the same parameters, network position and card:
+
+```sh
+python3 tools/throughput_client.py --report local/throughput-baseline.json --label "staged, boost on"
+```
+
+By default it uploads one 8 MiB file of generated data three times, and for
+each round reports three rates:
+
+- **upload**: first byte sent until the 226 reply, so it includes the sync,
+  close and publication. `sent_seconds` in the report is the network part.
+- **hash**: the server's own `XSHA256` of that file. No file data crosses the
+  network, so this isolates SD reads and the ARM9 round trip. It is paced to
+  stay behind other work and is a lower bound on read speed, not a maximum.
+- **download**: RETR until the 226 reply, with time to first byte recorded.
+
+Every transfer is verified with SHA-256 and a mismatch fails the run. The
+tool creates `firmftp-bench-<id>` at the SD root, deletes only its own files
+and removes the directory; a failure names any leftover. `--mib`, `--rounds`
+and `--streams` (up to four parallel connections) change the load, bounded to
+64 MiB per file and 128 MiB per round. `--mode download --remote-file /path`
+reads an existing file repeatedly and writes nothing, so it needs no unlock.
+`--label` is stored in the report to tell runs apart. Reports keep every
+sample plus the minimum, median and maximum; they omit the address and
+credentials.
+
+Rates describe one client, access point, distance and card. Wi-Fi conditions
+vary between runs, so compare medians of several rounds and repeat a
+surprising result before acting on it. The host suite runs the same tool
+against the real FTP core over loopback; that checks the tool and protocol,
+not radio or SD speed.
 
 For the older staged client, prepare fresh SD/host fixtures before running. This
 example uses the fixed full-SD export:
@@ -309,6 +347,19 @@ Host tests cover version/manifest/FIRM validation, fragmented HTTP, verified TLS
 and certificate failures, explicit consent, cancellation, IPC bounds and
 per-step native storage failures. The TLS test helper uses loopback sockets and
 OpenSSL-generated test certificates; it does not contact release servers.
+Certificate and transport cases run under TLS 1.3 and TLS 1.2 against Python's
+`ssl` server. The per-suite and per-group cases need a server pinned to one
+choice, which that module cannot express, so they start `openssl s_server`
+from the same command-line tool that makes the certificates.
+
+Key-update cases use that server interactively: its `k` and `K` commands send
+a TLS 1.3 KeyUpdate. Its output goes to a pseudo-terminal, because it
+acknowledges those commands through buffered C stdio. `build/host/tls-key-update`
+links the TLS library alone with the updater's configuration; after a real
+handshake it plays the server itself for the cases a real one will not
+produce. Downgrade cases need no extra tool: a small proxy rewrites the
+client's hello on its way to Python's `ssl` server, and a bare socket answers
+with hand-built hellos.
 
 For hardware, use the exact active `TEST_REQUEST.md`. First check cold startup,
 normal FTP service and the update dialog/loader path without installing. A real

@@ -154,7 +154,8 @@ void ui_setting_button(const char *text, int x, int y, unsigned action) {
   lv_obj_t *button = ui.buttons[ui.button_count - 1];
   lv_obj_set_style_text_font(button, &lv_font_montserrat_12, 0);
   if (action == APP_UI_FILE_TOGGLE || action == APP_UI_WRITE_PROTECT ||
-      action == SETTINGS_PERFORMANCE) {
+      action == SETTINGS_PERFORMANCE || action == SETTINGS_BATTERY_LOCK ||
+      action == SETTINGS_BATTERY_DRAIN) {
     lv_obj_t *track = lv_switch_create(button);
     // The entire row is the touch target and owns the application action.
     lv_obj_set_clickable(track, false);

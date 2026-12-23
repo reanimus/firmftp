@@ -111,7 +111,14 @@ bool settings_values_valid(const SettingsValues *values) {
       (values->mdns_hostname[0] && !hostname_valid(values->mdns_hostname))) {
     return false;
   }
-  return values->new3ds_boost <= 1 &&
+  for (size_t i = 0; i < sizeof(values->reserved) / sizeof(values->reserved[0]);
+       ++i) {
+    if (values->reserved[i]) {
+      return false;
+    }
+  }
+  return values->new3ds_boost <= 1 && values->low_battery_lock <= 1 &&
+         values->critical_battery_drain <= 1 &&
          settings_timeout_valid(values->screen_timeout_seconds);
 }
 
@@ -183,6 +190,8 @@ bool settings_ftp_restart_required(const SettingsValues *values,
 bool settings_apply_on_save(const SettingsValues *values,
                             const SettingsValues *boot) {
   return values->new3ds_boost != boot->new3ds_boost ||
+         values->low_battery_lock != boot->low_battery_lock ||
+         values->critical_battery_drain != boot->critical_battery_drain ||
          values->scrollback_bytes != boot->scrollback_bytes ||
          (!values->timezone[0] && !boot->timezone[0] &&
           values->timezone_offset_minutes != boot->timezone_offset_minutes) ||
@@ -194,7 +203,7 @@ bool settings_apply_on_save(const SettingsValues *values,
 
 // Keep these indices aligned with the serialized replacement keys below.
 enum {
-  kPreferenceKeys = 18,
+  kPreferenceKeys = 20,
   kUsernameKey = kPreferenceKeys,
   kPasswordKey,
   kSettingKeys
@@ -275,6 +284,8 @@ bool settings_rewrite_login(const uint8_t *input,
                                      "timezone",
                                      "screen_timeout_seconds",
                                      "new3ds_boost",
+                                     "low_battery_lock",
+                                     "critical_battery_drain",
                                      "username",
                                      "password"};
   static const char *const levels[] = {"error", "warn", "info", "debug"};
@@ -359,6 +370,14 @@ bool settings_rewrite_login(const uint8_t *input,
            sizeof(replacements[17]),
            "new3ds_boost=%lu\n",
            (unsigned long)values->new3ds_boost);
+  snprintf(replacements[18],
+           sizeof(replacements[18]),
+           "low_battery_lock=%lu\n",
+           (unsigned long)values->low_battery_lock);
+  snprintf(replacements[19],
+           sizeof(replacements[19]),
+           "critical_battery_drain=%lu\n",
+           (unsigned long)values->critical_battery_drain);
   bool seen[kSettingKeys] = {false}, schema = false;
   size_t used = 0;
   for (size_t start = 0; start < size;) {

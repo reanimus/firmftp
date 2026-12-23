@@ -609,7 +609,7 @@ int main(void) {
   uint64_t before_emergency = file->queued;
   log_native_poll();
   assert(pending && file->pending && file->queued);
-  log_native_emergency();
+  log_native_emergency("POWER held");
   defer_completion = true;
   log_native_poll();
   assert(pending && file->pending);

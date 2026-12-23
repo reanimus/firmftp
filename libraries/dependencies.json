@@ -108,8 +108,16 @@
       "upstream": "upstream/mbedtls",
       "dependency": "mbedtls",
       "inventory": "libraries/mbedtls.upstream.json",
-      "patches": {},
-      "patched_files": {}
+      "patches": {
+        "patches/mbedtls-tls13-key-update.patch": "0ee51cff506f758c158f38dff86ada17ff3c9b78c85301843a14f348f6435947"
+      },
+      "patched_files": {
+        "include/mbedtls/ssl.h": "7486792e9000b488f05e620d51c6b79da105d3fb3869fc11d8e0c59d4b90c4ce",
+        "library/ssl_msg.c": "33017a8df6c281c0f8edf38fd382653729c09db553ff5fc1b9a89cf6852e176e",
+        "library/ssl_tls.c": "6d8a83cb6878521dfe62374e970c4272120e72f907efb01932d9768b6b9eef5a",
+        "library/ssl_tls13_keys.c": "e6efee803d5fa6e14a72274d3e168a5db59f3c83ef642f439f0af4ee082ebeb4",
+        "library/ssl_tls13_keys.h": "0920198a2a077e754f6f2a31aa81191f22816ca7583afb1a23d526bcd55eedb2"
+      }
     }
   ]
 }

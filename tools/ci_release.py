@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reuse exact-commit CI builds for tag publication; never select PR artifacts."""
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -19,6 +20,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def stale_release_date(date, today=None, limit_days=30):
+    """Describe a release date that was not refreshed for this tag, or None.
+
+    An old date only weakens the updater's clock floor, so publication
+    continues with a visible warning rather than failing a pushed tag.
+    """
+    today = today or datetime.datetime.now(datetime.timezone.utc).date()
+    age = (today - date).days
+    if age <= limit_days:
+        return None
+    return ('FIRMFTP_RELEASE_DATE is %d days old; set it with the version so '
+            'the updater rejects older clocks' % age)
 
 
 def stage(root, destination):
@@ -166,10 +181,13 @@ def main():
     else:
         if not args.commit or not re.fullmatch('[0-9a-f]{40}', args.commit):
             parser.error('A full commit SHA is required')
-        from update_manifest import release_version
+        from update_manifest import release_date, release_version
         version = release_version(ROOT)
         if not args.tag or not re.fullmatch('v' + re.escape(version) + r'(-[A-Za-z0-9][A-Za-z0-9.-]*)?', args.tag):
             parser.error('Tag must match the checked-out release version')
+        warning = stale_release_date(release_date(ROOT))
+        if warning:
+            print('::warning file=include/release_version.h::' + warning)
         if args.command == 'prepare':
             prepare(args.candidate, args.output, args.commit, args.tag, version)
         else:

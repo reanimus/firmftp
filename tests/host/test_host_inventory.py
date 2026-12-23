@@ -40,7 +40,7 @@ class HostInventoryTests(unittest.TestCase):
                        'test-log-native-short-enums', 'test-log-native-debug'):
             self.assertEqual(targets[target]['runs'], [[]])
         helpers = {entry['target'] for entry in entries if entry['python_driven']}
-        self.assertEqual(helpers, {'ftp-posix', 'stream-adapter', 'https-transport'})
+        self.assertEqual(helpers, {'ftp-posix', 'stream-adapter', 'https-transport', 'tls-key-update'})
 
     def test_new_and_unclassified_sources_fail(self):
         for name, message in (('nested/test_forgotten.c', 'Unbuilt C tests'),

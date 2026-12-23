@@ -2,10 +2,35 @@
 #include "update.h"
 #include "update_http.h"
 #include "digest.h"
+#include "net_https.h"
+#include "release_version.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+// Independent day count for the compiled release date.
+static void clock_floor_test(void) {
+  static const unsigned month_days[] = {
+      31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  unsigned year, month, day;
+  assert(sscanf(FIRMFTP_RELEASE_DATE, "%4u-%2u-%2u", &year, &month, &day) == 3);
+  int64_t days = 0;
+  for (unsigned y = 1970; y < year; ++y) {
+    days += (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) ? 366 : 365;
+  }
+  bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+  for (unsigned m = 1; m < month; ++m) {
+    days += month_days[m - 1] + (m == 2 && leap ? 1 : 0);
+  }
+  days += day - 1;
+  int64_t floor = update_clock_floor();
+  assert(floor == (days - 1) * 86400);
+  // Never weaker than the fixed 2026-01-01 floor that preceded it, and a
+  // floor in the future would refuse every correct clock.
+  assert(floor >= 1767225600 && floor < (int64_t)time(NULL));
+}
 
 static void word(uint8_t *out, uint32_t value) {
   for (unsigned i = 0; i < 4; ++i) {
@@ -261,6 +286,7 @@ static void http_test(void) {
   free(r);
 }
 int main(int argc, char **argv) {
+  clock_floor_test();
   // Optional post-build check of the actual packaged layout with the same
   // validator used on both CPUs; normal host regressions need no native image.
   for (int index = 1; index < argc; ++index) {

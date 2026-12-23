@@ -10,6 +10,8 @@ powering off and launching again; it does not execute the downloaded image.
 
 This uses the existing Internet route and DNS resolver, not a LAN update server.
 The RTC must have a plausible, correct UTC date for certificate verification.
+A clock more than a day older than the running version's release date is
+refused before any connection; see [the clock floor](#clock-floor).
 Use **Sync time** if the clock is wrong. A network/verification failure leaves the
 running service usable and does not silently disable certificate checks.
 
@@ -68,8 +70,10 @@ filename; normal replacement retains the running-build identity guard.
 
 `source/network/net_https.c` runs one nonblocking raw-lwIP request in application
 context. Mbed TLS 4.3.0 (`eafb4a72592addfd5ba1326caad2f3e9adef49ad`) uses the existing
-TF-PSA-Crypto 1.3.0 pin. TLS 1.2 enables ECDHE-RSA/ECDHE-ECDSA with AES-128-GCM;
-certificate chain, DNS hostname and validity dates are required. Public roots
+TF-PSA-Crypto 1.3.0 pin, with one checked-in patch for
+[TLS 1.3 key updates](#key-updates). The client offers TLS 1.3 and TLS 1.2 with the
+[suites below](#protocol-and-cipher-suites); certificate chain, DNS hostname
+and validity dates are required in both. Public roots
 are selected from the pinned Mozilla/Certifi input in `config/update-ca.json`;
 `config/update-ca.pem` and its MPL-2.0 notice are shipped as source. Normal builds
 verify the selected hash and generate the embedded header offline. SD settings
@@ -93,6 +97,90 @@ The CA-authenticated manifest authenticates the expected digest. A digest from a
 unauthenticated source would not be sufficient. There is no independent release
 signing key or automatic downgrade/replay installation: semantic stable versions
 must be strictly newer than `include/release_version.h`.
+
+## Protocol and cipher suites
+
+The client offers TLS 1.3 first and TLS 1.2 for servers without it. Every
+choice combines an ephemeral key exchange with an authenticated (AEAD) cipher.
+`net_https.c` lists them in this order of preference; the server makes the
+final choice.
+
+| Protocol | Ciphers, most preferred first | Key exchange | Server certificate |
+| --- | --- | --- | --- |
+| TLS 1.3 | ChaCha20-Poly1305, AES-128-GCM, AES-256-GCM | X25519, P-256, P-384 | ECDSA (P-256, P-384) or RSA |
+| TLS 1.2 | ChaCha20-Poly1305, AES-128-GCM, AES-256-GCM | ECDHE over the same groups | ECDSA (P-256, P-384) or RSA |
+
+ChaCha20-Poly1305 leads because the ARM11 has no AES instructions: its AES is
+table-driven, so timing varies with the key and data. CBC suites, static RSA
+key exchange and finite-field DHE are not compiled in.
+
+TLS 1.3 authenticates the server by certificate only. Pre-shared keys, session
+tickets, resumption and early data are not compiled in, since every request
+opens one fresh connection; a ticket the server sends is read and discarded.
+TLS 1.2 has no renegotiation.
+
+### Key updates
+
+A TLS 1.3 server may replace its traffic keys at any point after the
+handshake. Mbed TLS 4.3.0 rejects that message, so
+`patches/mbedtls-tls13-key-update.patch` adds it. When the server's KeyUpdate
+arrives, the client derives the next receive keys and the download continues
+under them; any number may arrive. A KeyUpdate that is malformed, or that does
+not end its record, ends the connection with the alert RFC 8446 names for it.
+
+If the server also asks the client to update, the client's own KeyUpdate goes
+out ahead of the next data it sends, and that data uses its next keys. RFC 8446
+section 4.6.3 requires the reply only before further application data. The
+updater sends nothing after its one request, so on a console the reply is
+never due and the download simply continues. The client never starts a key
+update itself: a download is capped at 4 MiB, far below the amount of data any
+of these ciphers may protect under one key.
+
+### Downgrade protection
+
+Someone on the path between the console and the server cannot make the two
+settle for less than both support:
+
+- **Protocol version.** A server that supports TLS 1.3 but answers in TLS 1.2
+  marks its hello, as RFC 8446 section 4.1.3 requires. The client checks for
+  that mark and stops with an `illegal_parameter` alert before any key
+  exchange. Nothing older than TLS 1.2 is compiled in, and a failed connection
+  is never retried at a lower version.
+- **Cipher suite, group and signature.** Each side ties the handshake to the
+  hello messages it saw, so a rewritten offer cannot complete in either
+  version. Handshake and certificate signatures need SHA-256 or stronger.
+- **Transport.** A redirect to plain HTTP, or to a host outside the three
+  above, is refused.
+- **Software version.** Only a strictly newer stable release is offered.
+
+TLS 1.2 therefore serves only a server that has no TLS 1.3; it cannot be
+forced on one that does.
+
+With either log level at DEBUG, each verified connection, redirects included,
+records what was agreed, for example
+`Secured with TLSv1.3 TLS1-3-CHACHA20-POLY1305-SHA256`. The line names public
+parameters only. Use it to confirm on a console which protocol was negotiated.
+
+## Clock floor
+
+Certificate validity is checked against the console's clock, which comes from
+the RTC or from one unauthenticated NTP reply. A clock set too far back would
+accept certificates that have since expired or been replaced. The updater
+therefore refuses any clock earlier than one day before
+`FIRMFTP_RELEASE_DATE` in `include/release_version.h`: software cannot be
+running before it was released, so that date is a safe lower bound. Each
+release moves it forward, which narrows the window with every update instead
+of leaving a fixed date in old builds. The upper bound (year 2100) is
+unchanged.
+
+The one-day margin covers a console whose RTC holds local time and a release
+cut early on its recorded date. A clock below the floor fails as **Could not
+start HTTPS; sync the clock and retry**; it does not weaken or skip
+verification. `tools/update_manifest.py` rejects a malformed or future date,
+since a future floor would refuse every correct clock until it arrived, and
+the host suite checks the checked-in value. A date that was not refreshed for
+a release only weakens the floor, so the tag workflow reports it as a warning
+rather than failing publication.
 
 ## Release publication
 
@@ -124,11 +212,34 @@ Host regressions exercise the production manifest/HTTP/FIRM validators, the
 controller's consent/cancellation/buffer lifetime, native store failures and
 readback, and real Mbed TLS over a loopback TCP/DNS shim. TLS cases include
 verified redirects and fragmented/chunked data, wrong hostname, untrusted,
-expired/future certificates, HTTP downgrade and truncated downloads. Existing
+expired/future certificates, HTTP downgrade and truncated downloads, each under
+TLS 1.3 and again under TLS 1.2. A second group completes a verified download
+with every offered cipher suite and every key-exchange group one at a time,
+including the repeated hello a TLS 1.3 server forces by requiring another
+group, and checks that a server limited to a CBC suite, static RSA key
+exchange, SHA-1 signatures or an unoffered group is refused.
+
+Key-update cases download through the production client while an OpenSSL
+server changes its keys mid-body, once and several times, for each TLS 1.3
+suite. `tests/host/tls_key_update.c` then plays the server itself, with its
+own key derivation, and opens what the client sends: it covers record
+numbering, the client's reply and its timing, stalled writes, retired keys and
+each malformed message, and an exchange in both directions with OpenSSL.
+Downgrade cases put a proxy that rewrites the client's hello in front of a
+real server, and answer the hello directly with the downgrade mark or an older
+protocol version. Existing
 raw-lwIP tests retain their actual TCP/IP coverage; the TLS transport shim is not
 radio hardware. The operator reports successful upgrades as well as update checking
 (HARDWARE_PASS for normal upgrade use). This does not establish every fallback
 path, injected failure, power-loss outcome or model/version combination.
+
+That hardware confirmation used TLS 1.2 with AES-128-GCM over P-256, the only
+choice offered at the time. TLS 1.3, ChaCha20-Poly1305, AES-256-GCM and X25519
+are HOST_TESTED and BUILD_VERIFIED; a console has not yet negotiated them
+(HARDWARE_PENDING). One update check with the DEBUG line above settles it.
+Key updates and the downgrade refusals have the same host and build evidence.
+A console cannot provoke either, so they stay host evidence unless a release
+server happens to send a key update during a download.
 
 Version 1.3.0 introduces a code/assets FCRAM image at
 0x27C00000–0x27E00000. Its validator accepts both this and the older constants-only

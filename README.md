@@ -36,7 +36,9 @@ These examples use the public default login. Use the QR code on your own console
 
 - Optional 804 MHz ARM11 and L2 cache on New 3DS, New 3DS XL and New 2DS XL ([tested on New 3DS XL](docs/RELEASE.md#supported-configurations)).
 - IPv4 DHCP or manual address settings and passive FTP, with 1–32 configurable sessions (default four).
-- Browse/download, upload/replace, rename/move, delete and create/remove directories; write protection requires a local UI unlock by default.
+- Browse/download, upload/replace/append, rename/move, delete and create/remove directories; write protection requires a local UI unlock by default.
+- Server-side SHA-256 (`HASH` / `XSHA256`) to verify a file without downloading it again.
+- Battery protection, on by default: new file changes lock at the 5% alarm until charging, and at 0% files are closed before the console powers off.
 - Whole-SD file management; FTP `/` is always `sd:/`.
 - Persistent scanning/reconnection and responsive local shutdown.
 - Matching LVGL screens: connection dashboard below, chronological logs above.
@@ -44,7 +46,9 @@ These examples use the public default login. Use the QR code on your own console
 - Live transfer speeds, progress and time estimates for binary downloads, and the four most recent file outcomes.
 - Independently filtered display and optional bounded rotating SD logs.
 
-This is a trusted-LAN tool: FTP passwords and data travel unencrypted. It never
+This is a trusted-LAN tool: FTP passwords and data travel unencrypted, and the
+default login is public. Use it only on a private network you control; do not
+expose it to the Internet or run it on public Wi-Fi. It never
 writes NAND or changes the bootloader. Manual software updates replace only the
 verified SD payload from which firmftp was launched.
 Uploads stage new contents before publication by default; optional direct mode
@@ -53,7 +57,7 @@ removing a directory requires it to be empty. The focused file-management check 
 
 The **Settings** tab groups General, FTP, Files and Logs controls: brightness, log
 levels, login details, discovery name, FTP control/passive ports, file logging on/off, size per log
-file and retained-file count, write protection, upload mode, session limit, IANA timezone and log history size. Brightness/log levels preview immediately; keyboard
+file and retained-file count, write protection, upload mode, the two battery options, session limit, IANA timezone and log history size. Brightness/log levels preview immediately; keyboard
 edits are staged until **Save settings**. Saved credentials apply to new logins.
 Saving FTP endpoint/session changes restarts only FTP after confirmation; connected
 clients are disconnected. Protection, upload mode, timezone, file logging, rotation

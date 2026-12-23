@@ -29,7 +29,7 @@ enum {
 
 static FTP_WORK FtpEvent events[FTP_EVENT_CAPACITY];
 // Serialized event-loop polling, never recursively entered. Keep the enlarged
-// directory/result scratch off the 8 KiB ARM11 application stack.
+// directory/result scratch off the 64 KiB ARM11 application stack.
 static FTP_WORK FtpFsResult poll_result;
 static unsigned event_head;
 static unsigned event_count;
@@ -339,7 +339,8 @@ static bool dispatch_public_command(FtpSession *session,
     queue_reply(
         session,
         "211-Features\r\n EPSV\r\n PASV\r\n SIZE\r\n REST STREAM\r\n MDTM\r\n "
-        "MFMT\r\n UTF8\r\n MLST Type%s;Size%s;Modify%s;Perm%s;\r\n211 End\r\n",
+        "MFMT\r\n UTF8\r\n HASH SHA-256*;\r\n XSHA256\r\n MLST "
+        "Type%s;Size%s;Modify%s;Perm%s;\r\n211 End\r\n",
         session->facts & kFactType ? "*" : "",
         session->facts & kFactSize ? "*" : "",
         session->facts & kFactModify ? "*" : "",
@@ -435,6 +436,17 @@ static void command_set_options(FtpSession *session, char *argument) {
                 facts & kFactSize ? "Size;" : "",
                 facts & kFactModify ? "Modify;" : "",
                 facts & kFactPerm ? "Perm;" : "");
+    return;
+  }
+  if (!strncasecmp(argument, "HASH", 4) &&
+      (!argument[4] || argument[4] == ' ')) {
+    // SHA-256 is the only algorithm; a query and its selection both name it.
+    if (!argument[4] || !strcasecmp(argument + 5, "SHA-256")) {
+      queue_reply(session, "200 SHA-256\r\n");
+    } else {
+      queue_reply(session,
+                  "501 Unknown algorithm, current selection not changed\r\n");
+    }
     return;
   }
   queue_reply(session, "501 Unsupported option\r\n");
@@ -549,7 +561,13 @@ static void dispatch_path_command(FtpSession *session,
                                   const char *command,
                                   char *argument,
                                   uint64_t restart) {
-  bool upload = !strcmp(command, "STOR");
+  // APPE is STOR at the destination's current size: it creates a missing file
+  // and ignores REST, which was already consumed for this command.
+  bool append = !strcmp(command, "APPE");
+  bool upload = !strcmp(command, "STOR") || append;
+  if (append) {
+    restart = 0;
+  }
   if (upload &&
       (!session->config->writes || !session->config->unlocked ||
        !session->io.upload ||
@@ -567,8 +585,10 @@ static void dispatch_path_command(FtpSession *session,
                  !strcmp(command, "MLSD");
   bool query_modified_time = !strcmp(command, "MDTM");
   bool query_facts = !strcmp(command, "MLST");
+  bool draft_hash = !strcmp(command, "HASH");
+  bool query_hash = draft_hash || !strcmp(command, "XSHA256");
   if (!change_directory && !query_size && !download && !listing && !upload &&
-      !query_modified_time && !query_facts) {
+      !query_modified_time && !query_facts && !query_hash) {
     queue_reply(session, "502 Unsupported command\r\n");
     return;
   }
@@ -612,6 +632,11 @@ static void dispatch_path_command(FtpSession *session,
     session->state = FTP_MDTM_STAT;
   } else if (query_facts) {
     session->state = FTP_MLST_STAT;
+  } else if (query_hash) {
+    // The digest covers the stored bytes, as a TYPE I download would deliver
+    // them, whatever representation type is selected. No data connection.
+    session->hash_draft_reply = draft_hash;
+    session->state = FTP_HASH_STAT;
   } else {
     if (!session->passive_port) {
       queue_reply(session, "425 Use PASV or EPSV first\r\n");
@@ -623,6 +648,7 @@ static void dispatch_path_command(FtpSession *session,
     session->offset = (uint32_t)restart;
     session->machine_listing = !strcmp(command, "MLSD");
     session->direct_upload = upload && session->config->direct_uploads;
+    session->append = append;
     if (upload) {
       write_authorization(session, true);
     }
@@ -638,9 +664,11 @@ static void dispatch_path_command(FtpSession *session,
     session->temp_attempts = 0;
     session->temporary[0] = 0;
     session->listing_single = false;
-    session->state = upload ? (session->direct_upload ? FTP_DIRECT_CREATING
-                                                      : FTP_UPLOAD_CHECK)
-                            : (download ? FTP_RETR_STAT : FTP_LIST_STAT);
+    // A direct append needs the current size before its exclusive open.
+    session->state =
+        upload ? (session->direct_upload && !append ? FTP_DIRECT_CREATING
+                                                    : FTP_UPLOAD_CHECK)
+               : (download ? FTP_RETR_STAT : FTP_LIST_STAT);
     session->listing_names = !strcmp(command, "NLST");
     session->result.transferring = true;
     session->transfer_queued = session->transfer_acked = 0;
@@ -665,7 +693,10 @@ static void dispatch_command(FtpSession *session) {
     if (*cursor >= 'a' && *cursor <= 'z') {
       *cursor = (char)(*cursor - 'a' + 'A');
     }
-    if (*cursor < 'A' || *cursor > 'Z') {
+    // Letters only, except that digits may follow the first character:
+    // XSHA256 is a de facto command name rather than an RFC 959 one.
+    bool digit = *cursor >= '0' && *cursor <= '9' && cursor != session->line;
+    if ((*cursor < 'A' || *cursor > 'Z') && !digit) {
       queue_reply(session, "500 Invalid command\r\n");
       return;
     }
@@ -999,7 +1030,8 @@ static const char *permission_fact(const FtpSession *session,
   if (!writable) {
     return "r";
   }
-  return storage_result->read_only ? "fr" : "dfrw";
+  // "a": APPE may extend the file. FAT read-only files refuse every write.
+  return storage_result->read_only ? "fr" : "adfrw";
 }
 
 static int facts_line(FtpSession *session,
@@ -1239,8 +1271,17 @@ static bool complete_upload_job(FtpSession *session,
     case FTP_UPLOAD_CHECK:
       if (storage_result->directory) {
         begin_transfer_cleanup(session, 550);
-      } else if (session->offset > storage_result->size) {
+        break;
+      }
+      if (session->append) {
+        session->offset = storage_result->size;
+      }
+      if (session->offset > storage_result->size) {
         begin_transfer_cleanup(session, 554);
+      } else if (session->direct_upload) {
+        // Only APPE checks first in direct mode. The exclusive open below
+        // revalidates this offset while it holds the file's lock.
+        session->state = FTP_DIRECT_CREATING;
       } else {
         session->state =
             session->offset ? FTP_PREFIX_OPEN : FTP_UPLOAD_CREATING;
@@ -1279,8 +1320,11 @@ static bool complete_upload_job(FtpSession *session,
           session->prefix_remaining ? FTP_PREFIX_READ : FTP_PREFIX_CLOSE;
       break;
     case FTP_PREFIX_CLOSE:
+      // REST requires TYPE I, but APPE may add text to the copied prefix.
       enqueue_event(session, FTP_EVENT_UPLOAD_START, 0);
-      queue_reply(session, "150 Opening binary upload connection\r\n");
+      queue_reply(session,
+                  "150 Opening %s upload connection\r\n",
+                  session->binary ? "binary" : "ASCII");
       session->state = FTP_UPLOAD_RECEIVING;
       break;
     case FTP_DIRECT_CREATING:
@@ -1514,6 +1558,79 @@ static bool complete_read_job(FtpSession *session,
   return true;
 }
 
+// Feed each read into the session's digest. The reply waits for the handle to
+// close, so a failed close never reports a digest. Return true only for a
+// state owned by this handler; false leaves it untouched.
+static bool complete_hash_job(FtpSession *session,
+                              const FtpFsResult *storage_result) {
+  switch (session->state) {
+    case FTP_HASH_STAT:
+      if (storage_result->directory) {
+        queue_reply(session, "550 Not a file\r\n");
+        session->state = FTP_IDLE;
+      } else if (!sha256_start(&session->hash)) {
+        begin_transfer_cleanup(session, 451);
+      } else {
+        session->hash_bytes = 0;
+        session->hash_yield = false;
+        session->state = FTP_HASH_OPEN;
+      }
+      break;
+    case FTP_HASH_OPEN:
+      session->state = FTP_HASH_READ;
+      break;
+    case FTP_HASH_READ:
+      if (storage_result->bytes > FTP_CHUNK ||
+          session->hash_bytes + storage_result->bytes > FTP_UPLOAD_MAX_FILE ||
+          !sha256_update(
+              &session->hash, storage_result->data, storage_result->bytes)) {
+        begin_transfer_cleanup(session, 451);
+        break;
+      }
+      session->hash_bytes += storage_result->bytes;
+      session->result.file_read += storage_result->bytes;
+      // Progress is activity: a long digest must not reach the idle timeout.
+      session->last = session->now;
+      if (storage_result->bytes < FTP_CHUNK) {
+        // A short read is end of file; the open handle excludes writers.
+        session->state = FTP_HASH_CLOSE;
+      } else {
+        session->hash_yield = true;
+      }
+      break;
+    case FTP_HASH_CLOSE: {
+      uint8_t digest[32];
+      char text[65];
+      if (!sha256_finish(digest, &session->hash)) {
+        begin_transfer_cleanup(session, 451);
+        break;
+      }
+      for (unsigned i = 0; i < sizeof(digest); ++i) {
+        snprintf(text + 2 * i, 3, "%02x", digest[i]);
+      }
+      if (session->hash_draft_reply) {
+        // draft-bryan-ftpext-hash: inclusive byte range, then the digest.
+        // An empty file has no last byte; the range stays 0-0.
+        queue_reply(
+            session,
+            "213 SHA-256 0-%llu %s %s\r\n",
+            (unsigned long long)(session->hash_bytes ? session->hash_bytes - 1
+                                                     : 0),
+            text,
+            session->path);
+      } else {
+        queue_reply(session, "250 %s\r\n", text);
+      }
+      session->last = session->now;
+      session->state = FTP_IDLE;
+      break;
+    }
+    default:
+      return false;
+  }
+  return true;
+}
+
 // Retire the accepted job once, then account ownership/bytes before looking at
 // the current state: cancellation may have changed it while storage was busy.
 static void complete_storage_job(FtpSession *session,
@@ -1528,7 +1645,8 @@ static void complete_storage_job(FtpSession *session,
   account_storage_completion(session, storage_result, operation, elapsed_ms);
   if (session->state == FTP_UPLOAD_CHECK && !session->offset &&
       storage_result->error == FTP_UPLOAD_MISSING) {
-    session->state = FTP_UPLOAD_CREATING;
+    session->state =
+        session->direct_upload ? FTP_DIRECT_CREATING : FTP_UPLOAD_CREATING;
     return;
   }
   if (session->state == FTP_UPLOAD_CREATING &&
@@ -1555,7 +1673,8 @@ static void complete_storage_job(FtpSession *session,
     return;
   }
   if (complete_upload_job(session, storage_result) ||
-      complete_metadata_job(session, storage_result)) {
+      complete_metadata_job(session, storage_result) ||
+      complete_hash_job(session, storage_result)) {
     return;
   }
   complete_read_job(session, storage_result);
@@ -1619,6 +1738,10 @@ static bool advance_cleanup(FtpSession *session) {
   session->credit = 0;
   session->chunk_receive_credit = 0;
   session->ascii_cr = false;
+  // A cancelled or failed digest leaves no partial state for the next command.
+  sha256_clear(&session->hash);
+  session->hash_bytes = 0;
+  session->hash_yield = false;
   return true;
 }
 
@@ -1731,6 +1854,7 @@ static bool advance_metadata(FtpSession *session) {
     case FTP_SIZE_STAT:
     case FTP_RETR_STAT:
     case FTP_LIST_STAT:
+    case FTP_HASH_STAT:
       start_storage_job(session, FTP_STAT);
       break;
     default:
@@ -1803,6 +1927,32 @@ static bool advance_download(FtpSession *session) {
         session->state = FTP_IDLE;
         queue_reply(session, "226 Transfer complete\r\n");
       }
+      break;
+    default:
+      return false;
+  }
+  return true;
+}
+
+// A digest reads the whole file with no network backpressure. Starting each
+// read one tick after the previous completion offers the single storage slot
+// to every other session and the logger in between. Another session therefore
+// waits for at most one such read, and a digest otherwise runs in storage time
+// they leave idle; continuous transfers can slow it considerably.
+static bool advance_hash(FtpSession *session) {
+  switch (session->state) {
+    case FTP_HASH_OPEN:
+      start_storage_job(session, FTP_OPEN);
+      break;
+    case FTP_HASH_READ:
+      if (session->hash_yield) {
+        session->hash_yield = false;
+        break;
+      }
+      start_storage_job(session, FTP_READ);
+      break;
+    case FTP_HASH_CLOSE:
+      start_storage_job(session, FTP_CLOSE);
       break;
     default:
       return false;
@@ -1896,7 +2046,8 @@ void ftp_tick(FtpSession *session, uint32_t now) {
   }
   // A handler reports whether it recognized the original state, even if it
   // could not progress. Never advance a second state in the same tick.
-  if (advance_upload(session, now) || advance_metadata(session)) {
+  if (advance_upload(session, now) || advance_metadata(session) ||
+      advance_hash(session)) {
     return;
   }
   advance_download(session);

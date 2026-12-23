@@ -13,7 +13,12 @@
 #define LODEPNG_NO_COMPILE_DISK
 #define LODEPNG_NO_COMPILE_ALLOCATORS
 #define LODEPNG_NO_COMPILE_ERROR_TEXT
+// The imported encoder range-checks an unsigned enum against zero. Relax only
+// that diagnostic, and only for the included source, instead of patching it.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wtype-limits"
 #include "src/libs/lodepng/lodepng.c"
+#pragma GCC diagnostic pop
 
 void *lodepng_malloc(size_t size) {
   return malloc(size);

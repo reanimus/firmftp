@@ -118,12 +118,14 @@ def host_commands(cc, out):
         commands.append([cc,*shim_flags,*native_flags[1:],'-D'+cpu,*sources,'-o',str(out/('test-'+name))])
         commands.append([str(out/('test-'+name))])
 
-    commands.append([*c11_flags,"-Iinclude","source/firmftp_config.c","source/network/net_config.c","source/nwm_keys.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c",
+    commands.append([*c11_flags,"-Iinclude",*crypto_flags,"source/firmftp_config.c","source/network/net_config.c","source/nwm_keys.c","source/radio/wifi_config.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c",
                     "source/settings.c","tests/host/test_firmftp_config.c","-o",str(out/'test-firmftp-config')])
     commands.append([str(out/'test-firmftp-config')])
     commands.append([*c11_flags,"-Iinclude","source/settings.c","source/brightness.c",
                     "tests/host/test_settings.c","-o",str(out/'test-settings')])
     commands.append([str(out/'test-settings')])
+    commands.append([*c11_flags,"-Iinclude","source/battery_guard.c","tests/host/test_battery_guard.c","-o",str(out/'test-battery-guard')])
+    commands.append([str(out/'test-battery-guard')])
     commands.append([*c11_flags,"-Iinclude","tests/host/test_event_log.c","-o",str(out/'test-event-log')])
     commands.append([str(out/'test-event-log')])
     commands.append([*c11_flags,"-fshort-enums","-DLOG_TEST_SHORT_ENUMS","-Iinclude","tests/host/test_event_log.c",
@@ -149,6 +151,11 @@ def host_commands(cc, out):
                      *[str(p) for p in sorted((ROOT/'libraries/mbedtls/library').glob('*.c'))],
                      'source/network/net_https.c','source/update_http.c','tests/host/https_transport.c',
                      '-o',str(out/'https-transport')])
+    # The TLS library alone, with the updater's configuration: a Python test
+    # pairs it with an OpenSSL server to exercise TLS 1.3 key updates.
+    commands.append([*common,'-D_POSIX_C_SOURCE=200809L',*digest_sources,
+                     *[str(p) for p in sorted((ROOT/'libraries/mbedtls/library').glob('*.c'))],
+                     'tests/host/tls_key_update.c','-o',str(out/'tls-key-update')])
     for layer, sources in (
         ('ftp_time',['source/ftp/ftp_time.c']),
         ('timezone',['source/ftp/ftp_time.c']),
@@ -208,7 +215,7 @@ def host_commands(cc, out):
     app_sources = list(dict.fromkeys([
         *security, *network, "source/firmftp_config.c", "source/nwm_keys.c",
         "source/event_log.c", "source/service_log.c", "source/sdio/sdio.c", "source/brightness.c", "source/settings.c",
-        "source/arm11/runtime_stats.c", "source/arm11/app_diagnostics.c", "source/arm11/app_lifecycle.c", "source/arm11/display_power.c", "source/arm11/transfer_monitor.c",
+        "source/arm11/runtime_stats.c", "source/arm11/app_diagnostics.c", "source/arm11/app_lifecycle.c", "source/arm11/display_power.c", "source/battery_guard.c", "source/arm11/transfer_monitor.c",
         "source/arm11/app_network.c", "source/arm11/app_radio.c", "source/arm11/app_update.c", "source/update.c",
         *[str(p) for p in sorted(Path("source/radio").glob("*.c"))],
         *[str(p) for p in sorted(Path("source/security").glob("*.c"))],
@@ -226,37 +233,37 @@ def host_commands(cc, out):
 
     commands.append([*common,'source/event_log.c','tests/host/test_log_rotation.c','-o',str(out/'test-log-rotation')])
     commands.append([str(out/'test-log-rotation')])
-    commands.append([*common,'source/ftp/ftp.c','source/ftp/ftp_failure.c','source/ftp/ftp_config.c','source/ftp/ftp_time.c',
+    commands.append([*common,*digest_sources,'source/ftp/ftp.c','source/ftp/ftp_failure.c','source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                     'tests/host/test_ftp.c','-o',str(out/'test-ftp')])
     commands.append([str(out/'test-ftp')])
-    commands.append([*common,'source/ftp/ftp.c','source/ftp/ftp_failure.c','source/ftp/ftp_config.c','source/ftp/ftp_time.c',
+    commands.append([*common,*digest_sources,'source/ftp/ftp.c','source/ftp/ftp_failure.c','source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                     'tests/host/test_upload.c','-o',str(out/'test-upload')])
     commands.append([str(out/'test-upload')])
     commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
-                    "-D__ARM11__",
+                    "-D__ARM11__",*crypto_flags,
                     "-Iinclude","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_ftp_storage.c","source/settings.c",
                     "source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-ftp-storage')])
     commands.append([str(out/'test-ftp-storage')])
     commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
                     "-D__ARM11__",
-                    "-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
+                    *crypto_flags,"-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
                     "source/settings.c","source/arm11/settings_native.c","source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native')])
     commands.append([str(out/'test-log-native')])
     commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
                     "-fshort-enums","-D__ARM11__",
-                    "-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
+                    *crypto_flags,"-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
                     "source/settings.c","source/arm11/settings_native.c","source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-short-enums')])
     commands.append([str(out/'test-log-native-short-enums')])
     commands.append([*c2x_flags,"-Wno-pointer-to-int-cast",
                     "-DFIRMFTP_RADIO_TRACE=1","-D__ARM11__",
-                    "-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
+                    *crypto_flags,"-Iinclude","-Itests/host","-Ibuild/generated","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "-Ilibraries/libn3ds/source/arm9/fatfs","tests/host/test_log_native.c",
                     "source/settings.c","source/arm11/settings_native.c","source/event_log.c","source/arm11/ftp_storage.c","source/ftp/ftp_config.c","source/ftp/ftp_time.c","-o",str(out/'test-log-native-debug')])
     commands.append([str(out/'test-log-native-debug')])
-    commands.append([*common,'source/ftp/ftp.c','source/ftp/ftp_failure.c' ,'source/ftp/ftp_config.c','source/ftp/ftp_time.c',
+    commands.append([*common,*digest_sources,'source/ftp/ftp.c','source/ftp/ftp_failure.c' ,'source/ftp/ftp_config.c','source/ftp/ftp_time.c',
                     'tests/host/ftp_posix.c','-o',str(out/'ftp-posix')])
     commands.append([*c2x_flags,"-D__ARM9__","-Iinclude","-Ilibraries/libn3ds/source/arm9/fatfs","-Ilibraries/libn3ds/include","-Ilibraries/libn3ds/libraries",
                     "tests/host/test_fs_handles.c","-o",str(out/'test-fs-handles')])

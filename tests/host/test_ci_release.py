@@ -80,6 +80,17 @@ class ReuseTests(unittest.TestCase):
             self.assertEqual(posts, [{'ref': 'v1.3.1'}])
 
 
+class ReleaseDateTests(unittest.TestCase):
+    def test_tag_run_warns_only_for_a_stale_date(self):
+        import datetime
+        today = datetime.date(2026, 12, 22)
+        for days in (0, 1, 30):
+            self.assertIsNone(ci_release.stale_release_date(
+                today - datetime.timedelta(days=days), today))
+        warning = ci_release.stale_release_date(today - datetime.timedelta(days=31), today)
+        self.assertIn('31 days old', warning)
+
+
 class StageTests(unittest.TestCase):
     def test_verified_bundles_round_trip_and_reject_stale_inputs(self):
         # Native validation has its own tests. Exercise the bridge from its
@@ -87,7 +98,8 @@ class StageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'include').mkdir()
-            (root / 'include/release_version.h').write_text('#define FIRMFTP_VERSION "1.3.1"\n')
+            (root / 'include/release_version.h').write_text(
+                '#define FIRMFTP_VERSION "1.3.1"\n#define FIRMFTP_RELEASE_DATE "2026-01-02"\n')
             (root / 'docs').mkdir()
             (root / 'docs/RELEASE-NOTES.md').write_text('Release notes')
             (root / 'dist').mkdir()

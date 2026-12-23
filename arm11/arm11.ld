@@ -21,6 +21,7 @@ SECTIONS
         /* Application-only helpers run after MMU/heap initialization. */
         *runtime_stats.o(.text .text.*)
         *app_diagnostics.o(.text .text.*)
+        *battery_guard.o(.text .text.*)
         *event_log.o(.text .text.*)
         *service_log.o(.text .text.*)
         *settings.o(.text .text.*)
@@ -88,6 +89,16 @@ SECTIONS
         *ecp*.o(.text .text.*)
         *rsa*.o(.text .text.*)
         *psa_crypto.o(.text .text.*)
+        /* AEAD ciphers, SHA-384/512, ECDSA and DER parsing serve only the
+           updater. Keep them with the rest of its code and out of AXI. */
+        *psa_crypto_aead.o(.text .text.*)
+        *chacha20.o(.text .text.*)
+        *poly1305.o(.text .text.*)
+        *chachapoly.o(.text .text.*)
+        *gcm.o(.text .text.*)
+        *sha512.o(.text .text.*)
+        *ecdsa.o(.text .text.*)
+        *asn1parse.o(.text .text.*)
         *net_https.o(.text .text.*)
         *update.o(.text .text.*)
         *update_http.o(.text .text.*)

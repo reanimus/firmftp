@@ -34,6 +34,8 @@ adapters are not used when decoding the saved NAND profiles.
 | `brightness` | `0.4`; normalized 0.0–1.0 mapped over the calibrated model range |
 | `new3ds_boost` | `1` (default) selects 804 MHz and L2. `0` selects 268 MHz with L2 off. New 3DS, New 3DS XL and New 2DS XL only. Applies after INI loading and on successful Save, without an FTP restart. Original models preserve the value and ignore it. |
 | `screen_timeout_seconds` | `300` by default. Choose `0` (never), `30`, `60`, `120`, `300` or `600`. |
+| `low_battery_lock` | `1` (default): at the console's 5% battery alarm, refuse new FTP file changes until charging starts. `0` disables it. Applies on Save. See [battery protection](#battery-protection). |
+| `critical_battery_drain` | `1` (default): at the 0% battery alarm, stop serving, close and sync accepted storage work, then power off. `0` disables it. Applies on Save. |
 | `backlight` | Legacy nits (16–142); used only without `brightness`; migrated on GUI Save |
 | `schema` | Required: `firmftp-v1` |
 | `export_root` | Obsolete; ignored. FTP always exposes `sd:/` |
@@ -220,6 +222,45 @@ configuration initially selects protection on. Saving protection off immediately
 allows new writes; saving a change to protection on locks them. Saving unrelated
 settings preserves the current local unlock. Accepted operations retain their
 authorization through completion or cleanup.
+
+## Battery protection
+
+FAT updates are not power-loss atomic, so two options, both on by default,
+stop work before the battery is exhausted. They act only while the console
+is not charging and follow the MCU's low-battery interrupt, which fires as
+the level falls through about 10, 5 and 0 percent. The level read after an
+interrupt selects the nearest threshold: pinned libn3ds documents 10/5/0
+and GBATEK 11/6/1, so no exact value is required. The 10% alarm only shows
+the existing **Low battery** warning.
+
+`low_battery_lock=1` refuses new uploads, deletes, renames, directory changes
+and timestamp edits from the 5% alarm onward, under either `write_protect`
+setting. Operations that were already accepted keep their authorization and
+finish normally; downloads, listings and hashes are unaffected. **Allow
+changes** shows **Charge to unlock** and is unavailable. The lock also applies
+when discharging starts at 5% or below, at launch or when the charger is
+removed, because no interrupt reports a threshold that was already crossed.
+Charging releases the lock: with `write_protect=0` writes resume at once, and
+with `write_protect=1` choose **Allow changes** again, as after network
+recovery. The lock covers FTP changes only; Settings Save, screenshots, file
+logging and software updates keep their own rules.
+
+`critical_battery_drain=1` treats the 0% alarm like a held POWER button.
+firmftp stops accepting work, closes sockets, lets the one accepted SD
+operation finish, closes and syncs open files and the log, and powers off
+without a prompt or a diagnostic dump. Interrupted transfers are cleaned up
+exactly as after a held POWER button; see
+[emergency cleanup](ARCHITECTURE.md#persistent-lifecycle). Only the interrupt
+triggers this; a polled level never powers the
+console off, and an alarm whose level cannot be read locks writes but does
+not shut down.
+
+Both options are in **Settings → Files** as **Lock at 5%** and **Power off at
+0%** and apply on Save. If the interrupt cannot be enabled at startup, a
+warning is logged; the lock can then still apply when discharging begins at
+5% or below, but no alarm arrives, so nothing powers the console off. These
+paths have host coverage; the interrupt and its thresholds have not yet been
+observed on hardware.
 
 ## Reload and compatibility
 

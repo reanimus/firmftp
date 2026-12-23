@@ -19,9 +19,15 @@ cross IPC, enter a file or move between CPUs.
   seeds its internal HMAC_DRBG with SHA-256; no AES cipher is selected there.
 - ARM11 additionally exposes SHA-1 and AES-128 ECB for the supplicant, with the
   internal CTR_DRBG supplying cryptographic random bytes. TLS additionally uses
-  ECDH/ECDSA P-256/P-384, RSA signature verification, SHA-384/512, HMAC/PRF and GCM.
+  ECDH over X25519/P-256/P-384, ECDSA P-256/P-384 and RSA signature
+  verification, SHA-384/512, HMAC, the TLS 1.2 PRF, HKDF extract/expand for
+  TLS 1.3, AES-GCM with 128- and 256-bit keys, and ChaCha20-Poly1305.
 - ARM9 retains four fixed volatile key slots with 16-byte static buffers. ARM11
   has sixteen fixed slots with 1024-byte buffers for bounded TLS/PSA key imports.
+  An updater connection holds at most five at once, under either TLS version:
+  the host TLS suite passes with the count lowered to five and fails at four.
+  A TLS 1.3 key update stays within that, because it takes the next key before
+  releasing the one it replaces and changes one direction at a time.
   ARM9 does not import keys. ARM11 adapters own each imported AES handle until
   deinitialization, including error paths. Exhaustion fails the operation;
   storage never grows dynamically or spills onto SD/NAND.
@@ -115,4 +121,9 @@ hardware results do not establish additional coverage for this provider.
 resource limits and failure behavior. TLS shares the application-owned PSA
 instance with Wi-Fi; its ephemeral keys are released on completion/cancellation.
 The expanded configuration and DSP code placement require a hardware smoke;
-prior Wi-Fi results do not establish updater hardware coverage.
+prior Wi-Fi results do not establish updater hardware coverage. The updater's
+own ciphers and hashes (AES-GCM, ChaCha20-Poly1305, SHA-384/512, ECDSA and DER
+parsing) run from that DSP mapping too. Primitives shared with Wi-Fi, such as
+AES, SHA-1/256, HMAC and the random generator, stay in AXI. TLS 1.3 and the
+ciphers added with it have host and build coverage only; see the
+[validation boundary](UPDATES.md#validation-boundary).

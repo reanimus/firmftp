@@ -52,9 +52,11 @@ These are existing behavior to preserve, not restrictions against requested exte
   do not substitute handwritten handshakes or silently downgrade security.
   AP absence/loss retries indefinitely until recovery or local shutdown;
   individual operations retain deadlines. Unsafe teardown stops visibly.
-- **FTP:** passive FTP, 1–32 sessions, binary/ASCII, resume, UTF-8 names,
-  timestamps/MLST/MLSD and full file management. One outstanding operation per
+- **FTP:** passive FTP, 1–32 sessions, binary/ASCII, resume, append, UTF-8 names,
+  timestamps/MLST/MLSD, server-side SHA-256 (HASH/XSHA256) and full file
+  management. One outstanding operation per
   session; general ordered pipelining is not promised. Keep ABOR/QUIT semantics.
+  A hash yields the shared SD slot between reads; keep it behind other work.
   FTP always exposes `sd:/`; obsolete `export_root` is ignored and removed on Save.
   Keep native FAT alias/path checks and file/ancestor locks.
 - **Writes:** `write_protect=1` requires local Allow changes; Protect files relocks,
@@ -62,6 +64,11 @@ These are existing behavior to preserve, not restrictions against requested exte
   allowed. Legacy `allow_writes` is only a fallback. Accepted mutations keep their
   authorization through completion. Staged uploads are the default; direct mode
   deliberately retains partial destination files for resume, including after reboot.
+- **Battery:** `low_battery_lock` and `critical_battery_drain` default on and act
+  on the MCU low-battery interrupt while discharging. The 5% alarm refuses new
+  FTP mutations until charging (then protection still needs Allow changes); the
+  0% alarm takes the POWER_HELD emergency path. Policy is `source/battery_guard.c`.
+  Only the interrupt may power off; never act on a polled level alone.
 - **Settings:** brightness and display/file log levels preview immediately.
   Save persists edits; credentials apply to new logins. Protection/upload-mode
   changes apply live, with accepted uploads retaining their starting mode.
@@ -92,6 +99,7 @@ These are existing behavior to preserve, not restrictions against requested exte
 | Text editing / timezone picker | `source/ui/app_ui_keyboard.c`, `source/ui/app_ui_zone_map.c`, `source/ui/app_ui_timezone.c`; `assets/timezone-world.svg`, `tools/timezone_data.py` |
 | Settings persistence / brightness | `include/settings.h`, `source/settings.c`, `source/arm11/settings_native.c`, `source/arm9/settings_store.c`; `source/brightness.c` and CPU-specific brightness adapter |
 | Status, RTC, NTP, timezone | `source/arm11/ui_status_native.c`, CPU-specific `clock_native.c`, `source/network/net_time.c`, `source/timezone.c`, `source/ftp/ftp_time.c` |
+| Battery protection | `include/battery_guard.h`, `source/battery_guard.c`, alarm sampling in `source/arm11/ui_status_native.c`, `battery_controls` in `source/arm11/main.c`, lock in `source/arm11/ftp_storage.c`; [configuration](docs/CONFIGURATION.md#battery-protection) |
 | Manual updater | `include/update.h`, `source/update.c`, `source/update_http.c`, `source/arm11/app_update.c`, `source/network/net_https.c`, `source/arm9/update_store.c` |
 | Config / NAND inputs | `source/firmftp_config.c`, `source/arm11/app_network.c`, `source/arm9/nwm_native.c`, `source/security/saved_networks.c`; [firmware](docs/FIRMWARE.md), [saved networks](docs/SYSTEM-NETWORKS.md) |
 | FTP protocol / adapters | `source/ftp/ftp.c`, `include/ftp.h`, `source/ftp/ftp_lwip.c`, `source/arm11/ftp_storage.c`; [FTP](docs/FTP.md) |
@@ -205,6 +213,7 @@ Preserve licenses/notices. See [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 | `make package` / `make package-release` | Build/test/package shortcuts |
 | `python3 tools/package.py --mode debug` (or `release`) | Package matching verified artifacts without repeating the completed build/test sequence |
 | `python3 tools/memory_report.py` | Regional budgets from available verified builds |
+| `python3 tools/throughput_client.py --report local/<name>.json` | Upload, download and server-hash rates against a running console; see [testing](docs/TESTING.md#throughput-baseline) |
 | `python3 tools/dependencies.py --verify-source` | Reconstruct and verify sources against pinned upstream plus patches |
 
 Python tooling supports 3.9+. Local builds use devkitARM or the existing,
@@ -219,7 +228,11 @@ support tools; its environment is distinct from the Mac/container setup.
 
 For focused logic/UI changes, run meaningful tests of production code. Cross-layer
 changes require the full host suite. Native code, headers, dependency patches and
-layout changes require affected native variants. Tests must be registered and
+layout changes require affected native variants. Native builds treat warnings
+as errors and limit every stack frame to 4 KiB, including at the release link;
+fix the code or move the buffer rather than widening the documented exceptions
+in `arm11/lvgl.mk`. ARM11 AXI has about 12 KiB free in debug: check
+`tools/memory_report.py` when adding code that is not placed in FCRAM or DSP. Tests must be registered and
 executed in `tools/test_host.py`; UI tests also link the real ThorVG C++ objects.
 `tests/host/ftp_posix.c` adapts the actual FTP core, not a substitute server.
 
@@ -282,7 +295,11 @@ no redistributed firmware packs, NAND exposure over FTP or NAND writes.
 
 The updater is a manual Server action with explicit installation confirmation;
 it does not check automatically. TLS validation and manifest/section hashes stay
-mandatory. It replaces the checked loader-provided SD path, or offers a separate
+mandatory. The client offers TLS 1.3 then 1.2, AEAD suites with ephemeral key
+exchange only; `net_https.c` lists them and the host suite proves each one, so
+change both together. TLS 1.3 key updates come from
+`patches/mbedtls-tls13-key-update.patch`: a new Mbed TLS pin must carry it
+forward or replace it with upstream support, keeping its tests. It replaces the checked loader-provided SD path, or offers a separate
 confirmed fixed fallback when that path is missing/invalid. ARM9 owns publication,
 backup/rollback and storage arbitration. See [docs/UPDATES.md](docs/UPDATES.md).
 
@@ -299,7 +316,8 @@ Keep two different validators distinct:
 
 When the user requests publication:
 
-1. Choose an unused version, update `include/release_version.h` and
+1. Choose an unused version, update `include/release_version.h` (version and
+   `FIRMFTP_RELEASE_DATE`, today's UTC date, never a future one) and
    `docs/RELEASE-NOTES.md`, record any migration constraints and validate changes.
 2. Commit intended files, push the branch and an annotated matching `vX.Y.Z` tag.
    Never move a published tag or silently replace release assets.

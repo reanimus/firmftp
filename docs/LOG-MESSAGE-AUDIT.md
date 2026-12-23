@@ -69,6 +69,7 @@ The level expression is shown exactly where a template has conditional severity.
 | E02 | `INFO` | service | `Stopping service` | Once when normal shutdown is accepted. [source](../source/arm11/main.c) |
 | E03 | `unlocked?INFO:WARN` | FTP | `Local write unlock %s (%s uploads)` | Allow changes UI action while the FTP server is running and no shutdown is latched; INFO on accepted unlock, WARN on refusal. [source](../source/arm11/main.c) |
 | E03a | INFO | FTP | `File changes locked; active operations may finish` | Protect files UI action while serving and unlocked; new mutations are refused immediately. [source](../source/arm11/main.c) |
+| E03b | WARN | FTP | `File changes stay locked while the battery is low; connect the charger` | Allow changes UI action while the low-battery lock is in force. The UI disables the button, so this covers a tap queued before the lock. [source](../source/arm11/main.c) |
 | E04 | `INFO` | network | `Scanning for Wi-Fi networks` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E05 | `INFO` | network | `Connected; FTP service ready at %u.%u.%u.%u:%u` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
 | E06 | `INFO` | network | `Connecting to configured network` | On a real connection/attempt outcome. Scanning is per scan; connecting is per association attempt; ready only once per serving attempt, not after a rekey. [source](../source/arm11/main.c) |
@@ -82,7 +83,7 @@ The level expression is shown exactly where a template has conditional severity.
 | E14 | `INFO` | boot | `firmftp %s; console %s` | Once per boot. [source](../source/arm11/main.c) |
 | E14a | `DEBUG` / `WARN` | system | `New 3DS: %u MHz, L2 %s (boost requested: %s)` | New models only, after configuration and changed saves. WARN if the requested mode is unavailable. [source](../source/arm11/main.c) |
 | E15 | `INFO` | shutdown | `Shutting down` | Once on graceful shutdown. [source](../source/arm11/main.c) |
-| E15a | `WARN` | shutdown | `Emergency shutdown (POWER held)` | Once during the emergency log flush, subject to the file threshold. [source](../source/arm11/log_native.c) |
+| E15a | `WARN` | shutdown | `Emergency shutdown (%s)` | Once during the emergency log flush, subject to the file threshold. The cause is `POWER held` or `battery critical`. [source](../source/arm11/log_native.c) |
 | E15b | `WARN` | storage | `SD card marked dirty. Check it for errors on a computer.` | Once after log configuration if the SD volume boot sector or any FAT copy indicated an unclean volume at mount. [source](../source/arm11/main.c) |
 | E15c | `ERROR` | storage | `SD card ejected unsafely` | On-screen only, after service teardown. [source](../source/arm11/main.c) |
 | E16 | `INFO` | FTP | `Client %llu connected from %u.%u.%u.%u; awaiting login` | Session/file lifecycle event or explicit/exit totals; no packet/chunk/command tracing. [source](../source/service_log.c) |
@@ -536,6 +537,10 @@ incremental ARM9 FAT scan. No routine INFO message is added.
 | --- | --- | --- |
 | WARN | `display` | `LCD calibration unavailable; brightness limited to 20-64` when neither NAND copy is usable |
 | WARN | `power` | `Low battery during transfer. Connect the charger.` once during a transfer at 10% or below while not charging. Charging or a reading above 12% rearms it. |
+| WARN | `power` | `Low-battery alarm unavailable; battery protection is limited` once at startup if the MCU interrupt mask could not be written. Only the check made when discharging begins can then lock writes. |
+| WARN | `power` | `Battery low. File changes are locked until charging; active operations may finish` when the low-battery lock is applied (5% alarm, or discharging begins at 5% or below) |
+| INFO | `power` | `Battery lock released; file changes are allowed` or `Battery lock released; choose Allow changes to resume` when charging starts or the option is saved off; the wording follows the protection setting |
+| WARN | `power` | `Battery critical. Closing files and powering off` once at the 0% alarm, immediately before emergency cleanup; the final marker is E15a |
 | INFO | `settings` | `Settings saved` after checked publication succeeds |
 | ERROR | `settings` | `Save failed (result %lu)` after an accepted save fails |
 
@@ -574,13 +579,15 @@ are logged. NTP never changes monotonic log timestamps.
 
 ## Manual software updates
 
-Source `update`; only state changes are emitted, with existing sink filters.
+Source `update`; only state changes are emitted, with existing sink filters,
+plus one DEBUG line per verified HTTPS connection.
 
 | Level | Messages |
 | --- | --- |
 | INFO | `Checking for updates...`; `You have the latest version.`; `Version %s is available. Install this update?`; `Version %s is available. Loader SD path unavailable; install manually.`; `Downloading %s...`; `Installing update. Keep power connected.`; `Update installed. Power off, then launch firmftp again.`; `Update check cancelled`; `Update cancelled` |
 | WARN | `Could not install (storage %lu). Keep any .update-tmp/.update-bak files for recovery.`; `Could not start HTTPS; sync the clock and retry`; `Storage is busy; try again when transfers finish`; `Could not start update download`; `Storage is busy; finish transfers and retry`; `Invalid update manifest`; `Downloaded FIRM failed verification` |
 | WARN | HTTPS failures: `Update connection failed`; `Update request timed out`; `HTTPS verification failed; check clock`; `Update request failed`; `Update download was interrupted`; `No update manifest published yet`; `Invalid update server response`; `Too many update redirects`; `Update redirect refused` |
+| DEBUG | `Secured with %s`: protocol version and cipher suite of each verified HTTPS connection, redirects included, such as `TLSv1.3 TLS1-3-CHACHA20-POLY1305-SHA256`. Public parameters only. |
 
 `Verified update; waiting for storage...` is UI-only. HTTPS startup/allocation
 failures are summarized by the controller's start-failure messages. No redirect

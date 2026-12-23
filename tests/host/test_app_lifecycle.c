@@ -84,6 +84,9 @@ static FtpConfig native_config;
 static bool storage_safe = true, logger_busy;
 static bool status_refresh_storage;
 static AppUiSystemStatus presented_system_status;
+// Battery telemetry supplied to the application by the native sampler.
+static AppUiSystemStatus test_system_status;
+static bool test_battery_alarm, test_battery_locked;
 static FtpIo test_storage;
 static unsigned unlocks, locks, opens, root_loads, saved_loads;
 static AppUiAction test_ui_action;
@@ -297,7 +300,9 @@ void log_native_input(uint32_t held, uint32_t down) {
 }
 void log_native_poll(void) {
 }
-void log_native_emergency(void) {
+static const char *emergency_cause;
+void log_native_emergency(const char *reason) {
+  emergency_cause = reason;
   ++emergency_starts;
 }
 bool log_native_storage_busy(void) {
@@ -348,6 +353,21 @@ bool ftp_upload_native_unlock(void) {
 void ftp_native_lock_writes(void) {
   ++locks;
   native_config.unlocked = false;
+}
+void ftp_native_battery_lock(bool locked) {
+  test_battery_locked = locked;
+  native_config.unlocked = native_config.always_writable && !locked;
+}
+bool ftp_native_battery_locked(void) {
+  return test_battery_locked;
+}
+bool ui_status_native_enable_battery_alarm(void) {
+  return true;
+}
+bool ui_status_native_take_battery_alarm(void) {
+  bool alarm = test_battery_alarm;
+  test_battery_alarm = false;
+  return alarm;
 }
 bool ftp_native_load(const FtpConfig *config, bool (*cancel)(void)) {
   ++root_loads;
@@ -1700,6 +1720,7 @@ static void emergency_poweroff(void) {
   assert(pump() && emergency_shutdown && exit_requested &&
          !shutdown_after_save);
   assert(!unlocks && emergency_starts == 1 && !power_cleanups);
+  assert(!strcmp(emergency_cause, "POWER held"));
   assert(interruption_prompts == warnings && power_prompts == prompts + 1);
   test_ui_action = APP_UI_CANCEL_SHUTDOWN;
   assert(pump() && emergency_starts == 1);
@@ -1720,6 +1741,107 @@ static void emergency_poweroff(void) {
   mounted = exit_requested = true;
   finish_storage();
   assert(!mounted && unmounts == 1 && diagnostic_file.queued > queued);
+}
+
+// The saved options decide how the application reacts to the MCU's alarm:
+// a write lock that only charging releases, and the same emergency cleanup
+// as a held POWER button.
+static void battery_protection(void) {
+  reset_input();
+  diagnostic_reset(LOG_DEBUG, LOG_DEBUG);
+  battery_guard = (BatteryGuard){0};
+  battery_emergency = test_battery_locked = false;
+  test_ftp.running = true;
+  native_config.writes = true;
+  native_config.always_writable = false;
+  test_system_status =
+      (AppUiSystemStatus){.battery_valid = true, .battery_percent = 4};
+  // Nothing is decided before the configuration supplies the options; the
+  // alarm stays latched for the first later reading.
+  preferences_initialized = false;
+  test_battery_alarm = true;
+  ui_update();
+  assert(test_battery_alarm && !test_battery_locked && !battery_emergency);
+  preferences_initialized = true;
+  saved_preferences.low_battery_lock = 0;
+  saved_preferences.critical_battery_drain = 0;
+  ui_update();
+  assert(!test_battery_alarm && !test_battery_locked && !battery_emergency);
+
+  // 10% alarm: the existing warning only.
+  saved_preferences.low_battery_lock = 1;
+  saved_preferences.critical_battery_drain = 1;
+  battery_guard = (BatteryGuard){.discharging = true};
+  test_system_status.battery_percent = 10;
+  test_battery_alarm = true;
+  native_config.unlocked = true;
+  ui_update();
+  assert(!test_battery_locked && native_config.unlocked &&
+         !ui_snapshot.battery_locked);
+  // 5% alarm: new writes are refused and a local unlock cannot override it.
+  test_system_status.battery_percent = 5;
+  test_battery_alarm = true;
+  ui_update();
+  assert(test_battery_locked && !native_config.unlocked &&
+         ui_snapshot.battery_locked && !ui_snapshot.writes_allowed);
+  test_ui_action = APP_UI_UNLOCK;
+  assert(!pump() && !unlocks && !native_config.unlocked);
+  test_ui_action = APP_UI_NONE;
+  // Charging releases it; protection still needs the local unlock.
+  test_system_status.charging = true;
+  ui_update();
+  assert(!test_battery_locked && !native_config.unlocked &&
+         !ui_snapshot.battery_locked);
+  test_ui_action = APP_UI_UNLOCK;
+  assert(!pump() && unlocks == 1 && native_config.unlocked);
+  test_ui_action = APP_UI_NONE;
+  // With protection off, writes resume as soon as the lock is released.
+  native_config.always_writable = true;
+  test_system_status.charging = false;
+  test_system_status.battery_percent = 6;
+  test_battery_alarm = true;
+  ui_update();
+  assert(test_battery_locked && !native_config.unlocked);
+  test_system_status.charging = true;
+  ui_update();
+  assert(!test_battery_locked && native_config.unlocked);
+  // Saving the option off releases a held lock on the next sample.
+  test_system_status.charging = false;
+  test_system_status.battery_percent = 5;
+  test_battery_alarm = true;
+  ui_update();
+  assert(test_battery_locked);
+  saved_preferences.low_battery_lock = 0;
+  ui_update();
+  assert(!test_battery_locked);
+
+  // 0% alarm with the drain disabled: nothing interrupts service.
+  saved_preferences.critical_battery_drain = 0;
+  test_system_status.battery_percent = 0;
+  test_battery_alarm = true;
+  ui_update();
+  assert(!battery_emergency && !test_battery_locked);
+  assert(!pump() && !emergency_shutdown);
+  // Enabled: the next pump starts emergency cleanup, exactly once, with no
+  // prompt, and storage is prepared for power loss instead of a full unmount.
+  saved_preferences.critical_battery_drain = 1;
+  mounted = true;
+  unsigned starts = emergency_starts, cleanups = power_cleanups;
+  unsigned prompts = power_prompts, flushes = final_flushes;
+  test_battery_alarm = true;
+  ui_update();
+  assert(battery_emergency && !emergency_shutdown && !exit_requested);
+  assert(pump() && emergency_shutdown && exit_requested &&
+         emergency_starts == starts + 1 && power_prompts == prompts);
+  assert(!strcmp(emergency_cause, "battery critical"));
+  assert(pump() && emergency_starts == starts + 1);
+  finish_storage();
+  assert(!mounted && power_cleanups == cleanups + 1 &&
+         final_flushes == flushes + 1);
+  battery_emergency = false;
+  battery_guard = (BatteryGuard){0};
+  test_system_status = (AppUiSystemStatus){0};
+  native_config.always_writable = false;
 }
 
 static void card_removal(void) {
@@ -1776,6 +1898,7 @@ int main(void) {
   monitor_transfers();
   power_management();
   emergency_poweroff();
+  battery_protection();
   card_removal();
   puts(
       "Native lifecycle: shutdown priority, reload ownership, evicted-history "
@@ -1828,7 +1951,7 @@ void ui_status_native_sample(uint32_t now,
   (void)now;
   (void)timezone_minutes;
   status_refresh_storage = refresh_storage;
-  memset(out, 0, sizeof(*out));
+  *out = test_system_status;
 }
 bool ui_status_native_prepare_space(void) {
   return false;

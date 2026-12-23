@@ -63,13 +63,14 @@ Submodules stay at upstream commits. Local platform/security changes remain in
 `patches/libn3ds-sd-eject.patch`, `patches/fatfs-r016-patch2.patch`,
 `patches/fatfs-cluster-validation.patch`, `patches/fatfs-incremental-space.patch`,
 `patches/fatfs-volume-state.patch`, `patches/lwip-mdns.patch`,
-`patches/lwip-ip4-stats.patch`, `patches/lwip-sntp-validation.patch` and
-`patches/wpa_supplicant-native-includes.patch` in the
+`patches/lwip-ip4-stats.patch`, `patches/lwip-sntp-validation.patch`,
+`patches/wpa_supplicant-native-includes.patch` and
+`patches/mbedtls-tls13-key-update.patch` in the
 main repository. `libraries/dependencies.json` records their hashes and expected
 patched-file hashes; `libraries/*.upstream.json` records original selected files.
 
 `tools/dependencies.py` copies only those selected files into ignored
-`libraries/libn3ds`, `libraries/lwip`,
+`libraries/libn3ds`, `libraries/lwip`, `libraries/mbedtls`,
 `libraries/tf-psa-crypto` and `libraries/wpa_supplicant`, then applies the patches.
 All generated files must match the recorded hashes before compilation. The
 selected inventory and CPU configuration determine compiled algorithms; checking
@@ -156,6 +157,15 @@ regenerate after a reviewed upgrade, initialize that submodule's pinned framewor
 and crypto dependencies, run `python3 scripts/generate_config_checks.py` inside
 `upstream/mbedtls`, then copy `library/mbedtls_config_check_*.h` and update the
 inventory. No generators or network fetches run implicitly in normal preparation.
+
+`patches/mbedtls-tls13-key-update.patch` adds what Mbed TLS 4.3.0 lacks for a
+TLS 1.3 KeyUpdate: accepting one from the peer, and sending the reply RFC 8446
+requires before further application data. It changes `include/mbedtls/ssl.h`,
+`library/ssl_msg.c`, `library/ssl_tls.c` and `library/ssl_tls13_keys.[ch]`,
+and reuses the library's own key-derivation and record functions. When a
+later pin brings upstream support, drop the patch;
+`tests/host/tls_key_update.c` states the required behavior independently of
+either implementation. See [key updates](UPDATES.md#key-updates).
 The eight public CA roots, source pin and license are recorded in
 `config/update-ca.*` and `licenses/update-ca.txt`; `tools/update_ca.py` verifies
 and embeds them offline. Do not replace these with a host's private trust store.

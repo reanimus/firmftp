@@ -23,7 +23,7 @@ relaxes layout validation to Luma's load rules. See [updates](UPDATES.md).
 | Performance boost | On New 3DS XL at 804 MHz with L2 enabled, the debug build completed five update checks during two concurrent downloads and shut down cleanly. | Shutdown interrupted both downloads before hash verification. Boost off, live switching and other New models remain unverified. |
 | Tabview UI and application stack | Operator confirmed that Settings > Files remained open through connection completion without crashing with the guarded 64 KiB FCRAM stack | Scoped regression pass; not exhaustive settings navigation, stack stress, or separately confirmed cold-launch/shutdown coverage. |
 | Settings and graphical interface | Operator confirmation of brightness/log settings, missing-INI startup/Save persistence, navigation and scrolling, login details, QWERTY keyboard and timezone map/search interaction | Not exhaustive coverage of every editor, model, telemetry reading or failure path; no measured rendering-latency guarantee. |
-| Manual software updates | Operator independently verified successful upgrades, in addition to earlier release-check coverage (HARDWARE_PASS for normal upgrade use) | No claim of every fallback destination, injected failure, power-loss outcome or model/version permutation. |
+| Manual software updates | Operator independently verified successful upgrades, in addition to earlier release-check coverage (HARDWARE_PASS for normal upgrade use) | No claim of every fallback destination, injected failure, power-loss outcome or model/version permutation. Those upgrades used TLS 1.2 with AES-128-GCM; TLS 1.3, its key updates, ChaCha20-Poly1305, AES-256-GCM and X25519 are host-tested only. |
 | Clock synchronization | Operator confirmed manual NIST synchronization on the release variant | No separate hardware claim for every network-failure path or RTC persistence scenario. |
 | Runtime and dependencies | Pre-dashboard selected dependencies and extracted application/IPC/filesystem/FTP owners have scoped New 3DS XL debug/release cold-launch, NAND startup, transfer, diagnostics and shutdown coverage | Not a whole-heap/stack stress test, complete security audit or original-model retest. See [dependency assessment](DEPENDENCY-ASSESSMENT.md) and [architecture](ARCHITECTURE.md). |
 | Main network | TP-Link Omada EAP660, 2.4 GHz WPA2-CCMP on a WPA2/3 mixed SSID; DHCP, sustained transfers and AP-loss recovery | This is WPA2, not WPA3; no throughput or reconnect-time guarantee. |
@@ -123,7 +123,11 @@ protected; the public template uses the same values. See [setup](../README.md), 
 ## Tagged GitHub releases
 
 Set `include/release_version.h` to the intended stable version before building,
-then push an annotated matching `vMAJOR.MINOR.PATCH` tag on the commit to release,
+and set `FIRMFTP_RELEASE_DATE` in the same file to the current UTC date. That
+date becomes the updater's [clock floor](UPDATES.md#clock-floor): it must not
+be in the future, and the build and tag tooling reject it if it is. A date
+left over from an earlier release only draws a warning on the tag run. Then
+push an annotated matching `vMAJOR.MINOR.PATCH` tag on the commit to release,
 for example (only if that tag is unused):
 
 ```sh
@@ -176,7 +180,10 @@ The operator has independently verified successful upgrades (HARDWARE_PASS for
 normal installation use), in addition to release-check coverage. Host tests cover
 validation, storage failure/rollback and transport paths; native debug/release
 builds pass. Do not extend the operator's confirmation to every fallback path,
-power-loss case or model/version combination.
+power-loss case or model/version combination. It also predates TLS 1.3 and the
+added cipher suites and key-exchange group; see the
+[validation boundary](UPDATES.md#validation-boundary) for how one update check
+confirms them on a console.
 
 The v1.0.0 release has no updater manifest. Stable releases starting with v1.1.0
 publish one through the tagged-release workflow.

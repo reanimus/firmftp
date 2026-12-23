@@ -23,9 +23,18 @@ bool MCU_readRegArray(McuReg reg, void *out, u32 bytes) {
   ++battery_reads;
   return read_ok;
 }
+static u32 irq_mask = DEFAULT_MCU_IRQ_MASK;
+static bool mask_ok = true;
+bool MCU_setIrqMask(u32 mask) {
+  if (mask_ok) {
+    irq_mask = mask;
+  }
+  return mask_ok;
+}
 u32 MCU_getIrqs(u32 mask) {
-  assert(mask == (MCU_IRQ_BATT_CHARGE_START | MCU_IRQ_BATT_CHARGE_STOP));
-  assert(!(DEFAULT_MCU_IRQ_MASK & mask));  // Already enabled by the donor.
+  const u32 charge = MCU_IRQ_BATT_CHARGE_START | MCU_IRQ_BATT_CHARGE_STOP;
+  assert(mask == (charge | MCU_IRQ_LOW_BATT));
+  assert(!(DEFAULT_MCU_IRQ_MASK & charge));  // Already enabled by the donor.
   u32 result = pending_mcu_events & mask;
   pending_mcu_events &= ~mask;
   return result;
@@ -61,6 +70,43 @@ bool PXI_pollCmd(u32 *result) {
   busy = false;
   return true;
 }
+// The donor masks the low-battery interrupt. Enabling it changes that one bit;
+// each alarm refreshes level and charging state at once and is reported once.
+static void battery_alarm_tests(void) {
+  AppUiSystemStatus status;
+  assert(DEFAULT_MCU_IRQ_MASK & MCU_IRQ_LOW_BATT);
+  mask_ok = false;
+  assert(!ui_status_native_enable_battery_alarm() &&
+         irq_mask == DEFAULT_MCU_IRQ_MASK);
+  mask_ok = true;
+  assert(ui_status_native_enable_battery_alarm() &&
+         irq_mask == (DEFAULT_MCU_IRQ_MASK & ~MCU_IRQ_LOW_BATT));
+  percent = 5;
+  power_status = 0;
+  pending_mcu_events = MCU_IRQ_BATT_CHARGE_STOP;
+  ui_status_native_sample(20000, 0, false, &status);
+  assert(!status.charging && !ui_status_native_take_battery_alarm());
+  unsigned levels = battery_reads, powers = power_reads;
+  percent = 4;
+  pending_mcu_events = MCU_IRQ_LOW_BATT | MCU_IRQ_POWER_PRESS;
+  ui_status_native_sample(20250, 0, false, &status);
+  assert(battery_reads == levels + 1 && power_reads == powers + 1);
+  assert(status.battery_valid && status.battery_percent == 4 &&
+         !status.charging && pending_mcu_events == MCU_IRQ_POWER_PRESS);
+  assert(ui_status_native_take_battery_alarm() &&
+         !ui_status_native_take_battery_alarm());
+  // The forced read restarts the five-second level timer.
+  ui_status_native_sample(25249, 0, false, &status);
+  assert(battery_reads == levels + 1 && !ui_status_native_take_battery_alarm());
+  // A failed level read still reports the alarm; policy sees it as invalid.
+  read_ok = false;
+  pending_mcu_events = MCU_IRQ_LOW_BATT | MCU_IRQ_POWER_PRESS;
+  ui_status_native_sample(25300, 0, false, &status);
+  assert(!status.battery_valid && ui_status_native_take_battery_alarm());
+  read_ok = true;
+  pending_mcu_events = 0;
+}
+
 int main(void) {
   assert(!ui_status_native_prepare_space());
   assert(!busy && space_reads == 1);
@@ -157,6 +203,7 @@ int main(void) {
   assert(status.charging && power_reads == reads + 6);
   assert(battery_reads == previous_battery_reads + 1);
   assert(pending_mcu_events == (MCU_IRQ_HOME_PRESS | MCU_IRQ_LCD_POWER_OFF));
+  battery_alarm_tests();
   reply.dirty_on_mount = 1;
   assert(ui_status_native_prepare_space());
   puts(

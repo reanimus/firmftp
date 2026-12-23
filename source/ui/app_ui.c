@@ -392,6 +392,17 @@ void ui_clicked(lv_event_t *event) {
     ui.settings_edit.new3ds_boost = !ui.settings.values.new3ds_boost;
     ui.settings_edit_ready = true;
     ui.action = APP_UI_EDIT_SETTINGS;
+  } else if (action == SETTINGS_BATTERY_LOCK ||
+             action == SETTINGS_BATTERY_DRAIN) {
+    ui.settings_edit = ui.settings.values;
+    if (action == SETTINGS_BATTERY_LOCK) {
+      ui.settings_edit.low_battery_lock = !ui.settings.values.low_battery_lock;
+    } else {
+      ui.settings_edit.critical_battery_drain =
+          !ui.settings.values.critical_battery_drain;
+    }
+    ui.settings_edit_ready = true;
+    ui.action = APP_UI_EDIT_SETTINGS;
   } else if (action == SETTINGS_SCREEN_TIMEOUT) {
     ui.settings_edit = ui.settings.values;
     ui.settings_edit.screen_timeout_seconds =
@@ -464,13 +475,14 @@ static void present_page(void) {
              ui.snapshot.network[0] ? ui.snapshot.network : "Not selected");
     ui_set_text(ui.network, text);
     ui_button_text(ui.buttons[1],
-                   ui.snapshot.always_writable     ? "Writes allowed"
+                   ui.snapshot.battery_locked      ? "Charge to unlock"
+                   : ui.snapshot.always_writable   ? "Writes allowed"
                    : ui.snapshot.writes_allowed    ? "Protect files"
                    : ui.snapshot.writes_configured ? "Allow changes"
                                                    : "Read only");
     ui_enabled(ui.buttons[1],
                ui.snapshot.ready && ui.snapshot.writes_configured &&
-                   !ui.snapshot.always_writable);
+                   !ui.snapshot.always_writable && !ui.snapshot.battery_locked);
   } else if (ui.page == PAGE_TRANSFERS) {
     ui_transfers_refresh();
   } else if (ui.page == PAGE_SETTINGS) {
@@ -485,11 +497,12 @@ static void present_page(void) {
                 ui.snapshot.time_sync_status[0] ? ui.snapshot.time_sync_status
                                                 : "Sync UTC clock using NIST");
     ui_set_text(ui.status, ui.snapshot.status);
-    ui_set_text(ui.permissions,
-                ui.snapshot.writes_allowed ? "File changes are allowed"
-                : ui.snapshot.writes_configured
-                    ? "Files protected until unlocked"
-                    : "Read-only access");
+    ui_set_text(
+        ui.permissions,
+        ui.snapshot.battery_locked ? "Battery low: files locked until charging"
+        : ui.snapshot.writes_allowed    ? "File changes are allowed"
+        : ui.snapshot.writes_configured ? "Files protected until unlocked"
+                                        : "Read-only access");
   }
 }
 bool app_ui_init(AppUiFlush flush, uint32_t (*milliseconds)(void)) {
@@ -754,7 +767,7 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
 #endif
   }
   // Input callbacks run inside LVGL's timer/event/layout stack. Constructing a
-  // nested tabview there adds layout recursion to the native 8 KiB stack.
+  // nested tabview there adds layout recursion to the application stack.
   // Rebuild only after LVGL and controller callbacks unwind; never delete the
   // tab button while its event is still being dispatched.
   if (ui.page_rebuild_pending) {

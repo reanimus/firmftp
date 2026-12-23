@@ -50,6 +50,23 @@ int main(int argc, char **argv) {
   assert(!settings_default_config(NULL, sizeof(defaults)));
   assert(firmftp_config((void *)base, strlen(base), &c));
   assert(c.new3ds_boost == 1);
+  // Battery protection defaults on, including for an absent INI.
+  assert(c.low_battery_lock == 1 && c.critical_battery_drain == 1);
+  for (unsigned drain = 0; drain < 2; ++drain) {
+    const char *key = drain ? "critical_battery_drain" : "low_battery_lock";
+    char text[1024];
+    snprintf(text, sizeof(text), "%s%s=0\n", base, key);
+    assert(firmftp_config((void *)text, strlen(text), &c));
+    assert(c.low_battery_lock == drain && c.critical_battery_drain == !drain);
+    const char *const invalid[] = {"", "2", "01", "on"};
+    for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+      snprintf(text, sizeof(text), "%s%s=%s\n", base, key, invalid[i]);
+      assert(!firmftp_config((void *)text, strlen(text), &c));
+    }
+    snprintf(text, sizeof(text), "%s%s=0\n%s=1\n", base, key, key);
+    assert(!firmftp_config((void *)text, strlen(text), &c));
+  }
+  assert(firmftp_config((void *)base, strlen(base), &c));
   assert(c.brightness == 0.4f && c.screen_timeout_seconds == 300);
   assert(!strcmp(c.nand_keys_path, NWM_KEYS_DEFAULT));
   assert(!strcmp(c.ftp.mdns_hostname, "firmftp"));
@@ -165,6 +182,8 @@ int main(int argc, char **argv) {
   preferences.passive_first = 51000;
   preferences.passive_last = 51031;
   preferences.new3ds_boost = 0;
+  preferences.low_battery_lock = 0;
+  preferences.critical_battery_drain = 1;
   preferences.screen_timeout_seconds = 120;
   preferences.brightness = 0.123456f;
   preferences.write_protect = 0;
@@ -180,6 +199,7 @@ int main(int argc, char **argv) {
                           &rewritten_size));
   assert(firmftp_config(rewritten, rewritten_size, &c));
   assert(c.new3ds_boost == 0);
+  assert(c.low_battery_lock == 0 && c.critical_battery_drain == 1);
   assert(c.screen_timeout_seconds == 120);
   assert(c.brightness == preferences.brightness && c.ftp.first == 51000 &&
          c.ftp.last == 51031);

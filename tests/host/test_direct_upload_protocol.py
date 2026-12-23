@@ -45,6 +45,18 @@ class DirectUploadTests(unittest.TestCase):
         result=check('127.0.0.1',self.port,'tester','test-only-password')
         self.assertEqual(result['result'],'PASS',result)
         self.assertFalse((self.root/result['directory']).exists())
+    def test_direct_append(self):
+        # Direct mode checks the size, then opens for writing at that offset.
+        f=self.connect();f.voidcmd('TYPE I')
+        first=bytes(range(256))*9;second=b'appended'*300
+        self.assertTrue(f.storbinary('APPE direct é.bin',io.BytesIO(first)).startswith('226'))
+        self.assertTrue(f.storbinary('APPE direct é.bin',io.BytesIO(second)).startswith('226'))
+        self.assertEqual((self.root/'direct é.bin').read_bytes(),first+second)
+        self.assertEqual(self.retrieve(f,'direct é.bin'),first+second)
+        import hashlib
+        self.assertEqual(f.sendcmd('XSHA256 direct é.bin'),'250 '+hashlib.sha256(first+second).hexdigest())
+        (self.root/'folder').mkdir()
+        with self.assertRaises(ftplib.error_perm):f.storbinary('APPE folder',io.BytesIO(b'bad'))
     def partial(self,f,name,payload):
         f.voidcmd('TYPE I');d=f.transfercmd('STOR '+name);d.sendall(payload)
         deadline=time.monotonic()+5

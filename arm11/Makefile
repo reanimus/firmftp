@@ -36,16 +36,25 @@ endif
 #---------------------------------------------------------------------------------
 ARCH	:=	-march=armv6k+vfpv2 -mtune=mpcore -mfloat-abi=hard -mtp=soft -marm -mthumb-interwork -masm-syntax-unified
 
+# Every C and C++ object, owned or imported, builds without warnings and
+# without a stack frame above 4 KiB: the application stack is 64 KiB and
+# large scratch belongs in owned heap or workspace storage. Exceptions are
+# per object, beside the code that needs them (see lvgl.mk); stricter
+# per-object limits follow the same pattern (net_https.o below).
+WARNINGS	:=	-Wall -Wextra -Werror -Wframe-larger-than=4096
+
 CFLAGS	:=	$(ARCH) -std=c23 -O2 -gdwarf-4 -flto -mword-relocations -ffile-prefix-map=$(PROJECT_ROOT)=. \
-			-ffunction-sections -fno-math-errno -Wall -Wextra
+			-ffunction-sections -fno-math-errno $(WARNINGS)
 CFLAGS	+=	$(INCLUDE) $(DEFINES)
 
 CXXFLAGS	:=	$(ARCH) -std=c++23 -O2 -gdwarf-4 -flto -fno-rtti -fno-exceptions \
-				-mword-relocations -ffile-prefix-map=$(PROJECT_ROOT)=. -ffunction-sections -fno-math-errno -Wall -Wextra
+				-mword-relocations -ffile-prefix-map=$(PROJECT_ROOT)=. -ffunction-sections -fno-math-errno $(WARNINGS)
 CXXFLAGS	+=	$(INCLUDE) $(DEFINES)
 
 ASFLAGS	:=	$(ARCH) -gdwarf-4 -flto $(INCLUDE) $(DEFINES)
-LDFLAGS	=	$(ARCH) -gdwarf-4 -flto -specs=../arm11.specs -Wl,-Map,$(TARGET)11.map -nostartfiles
+# Release code is generated at link time, after inlining has merged frames.
+# Apply the same frame limit there; debug builds check each function alone.
+LDFLAGS	=	$(ARCH) -gdwarf-4 -flto -Wframe-larger-than=4096 -Werror -specs=../arm11.specs -Wl,-Map,$(TARGET)11.map -nostartfiles
 
 ifeq ($(strip $(NO_DEBUG)),)
 	CFLAGS	:=	$(subst -flto,,$(CFLAGS)) -fstack-protector-strong -fno-inline -fstack-usage
@@ -165,11 +174,12 @@ include ../lvgl.mk
 # Retain section-selection identity under release LTO. These objects share the
 # existing executable DSP / non-executable FCRAM mappings; do not inline them
 # back into AXI or collect their constant tables into a different load section.
-$(filter ssl_%.o x509%.o pk%.o bignum%.o ecp%.o rsa%.o psa_crypto.o net_https.o update.o update_http.o app_update.o update_ca.o aes.o,$(OFILES_SOURCES)): CFLAGS += -fno-lto
+$(filter ssl_%.o x509%.o pk%.o bignum%.o ecp%.o rsa%.o psa_crypto.o psa_crypto_ecp.o psa_crypto_rsa.o psa_crypto_aead.o chacha20.o poly1305.o chachapoly.o gcm.o sha512.o ecdsa.o asn1parse.o net_https.o update.o update_http.o app_update.o update_ca.o aes.o,$(OFILES_SOURCES)): CFLAGS += -fno-lto
 
 # TLS calls are nested under the network/application poll chain. Keep the
 # adapter's own frames small in both modes; large scratch belongs to its heap.
-net_https.o: CFLAGS += -Wframe-larger-than=512 -Werror -fstack-usage
+# The later option replaces the general limit in WARNINGS.
+net_https.o: CFLAGS += -Wframe-larger-than=512 -fstack-usage
 
 $(OUTPUT)11.elf	:	$(OFILES) libfirmftp_lvgl.a
 

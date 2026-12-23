@@ -215,6 +215,9 @@ and the boot9strap-style `argc`, `argv`, `0xBEEF` handoff. It copies argv[0]
 before donor TCM/runtime setup; a missing SD path disables installation.
 The selected Mbed TLS client and X.509 parser provide TLS/certificate processing;
 project code supplies bounded raw-lwIP I/O and the HTTP/manifest parsers.
+`patches/mbedtls-tls13-key-update.patch` is project-written from
+[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446) sections 4.6.3, 5.1 and 7.2
+on top of the library's own functions, and carries the library's license choice.
 CA input hashes, selected subjects and generation provenance are recorded in
 `config/update-ca.json`. See [updates](UPDATES.md) for trust and validation limits.
 

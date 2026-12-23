@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #pragma once
+#include "digest.h"
 #include "settings.h"
 #include "timezone.h"
 #include <stdbool.h>
@@ -201,7 +202,11 @@ typedef enum {
   FTP_MFMT,
   FTP_DIRECT_CREATING,
   FTP_UPLOAD_TRUNCATING,
-  FTP_UPLOAD_CHECKPOINT
+  FTP_UPLOAD_CHECKPOINT,
+  FTP_HASH_STAT,
+  FTP_HASH_OPEN,
+  FTP_HASH_READ,
+  FTP_HASH_CLOSE
 } FtpState;
 
 // Bounded application event queue. Producers only copy metadata; consumers may
@@ -304,6 +309,7 @@ typedef struct {
   bool uploading;
   bool
       direct_upload;  // Captured at STOR acceptance through completion/cleanup.
+  bool append;  // APPE: the checked file size becomes this upload's offset.
   bool temp_owned;
   bool upload_eof;
   bool ascii_cr;
@@ -339,6 +345,12 @@ typedef struct {
   bool storage_pending;
   bool storage_waiting;
   bool quit_pending;
+  // HASH/XSHA256: running digest of the bytes read so far from the open file.
+  // Erased on completion, failure and cancellation; never logged.
+  Sha256Context hash;
+  uint64_t hash_bytes;
+  bool hash_draft_reply;  // HASH reply format; false selects XSHA256's.
+  bool hash_yield;        // Leave the shared storage slot free for one tick.
 } FtpSession;
 
 /** Validate a DNS hostname label (1..63 ASCII letters/digits/hyphens). */
@@ -370,6 +382,13 @@ bool ftp_upload_native_unlock(void);
 /** Reject new mutations without revoking accepted operations or their buffers.
  */
 void ftp_native_lock_writes(void);
+/** Low-battery write lock, applied by the application owner on the MCU's
+ * alarm. While set, new mutations are refused under either protection
+ * setting and a local unlock is declined. Clearing it re-allows writes only
+ * when protection is off; otherwise a new local unlock is needed. Accepted
+ * operations are never revoked. Survives reconnects and settings reloads. */
+void ftp_native_battery_lock(bool locked);
+bool ftp_native_battery_locked(void);
 bool ftp_upload_unlock(FtpConfig *session_config);
 void ftp_init(FtpSession *session,
               const FtpConfig *session_config,

@@ -5,6 +5,7 @@
 #include "touch_native.h"
 #include "ui_status_native.h"
 #include "display_power.h"
+#include "battery_guard.h"
 #include "transfer_monitor.h"
 
 /* SPDX-License-Identifier: GPL-3.0-only */
@@ -41,6 +42,7 @@
 #include "clock_native.h"
 #include "net_time.h"
 #include "app_update.h"
+#include "net_https.h"
 #include "recovery.h"
 #include "service_log.h"
 #include "storage_timeout.h"
@@ -94,6 +96,10 @@ static ConfigIssue config_issue;
 static bool storage_ready;
 static bool exit_requested;
 static bool emergency_shutdown;
+// Low-battery policy state. The emergency flag is consumed by the next pump,
+// which then follows the same path as a held POWER button.
+static BatteryGuard battery_guard;
+static bool battery_emergency;
 static uint32_t boot_ticks;
 static uint32_t last_ticks;
 static uint32_t refresh;
@@ -251,6 +257,53 @@ static void ui_describe_status(bool failed) {
   snprintf(ui_snapshot.guidance, sizeof(ui_snapshot.guidance), "%s", guidance);
 }
 
+// Apply the saved battery options to the reading just sampled. Until the
+// configuration has loaded there is no policy to apply; the alarm stays
+// latched in the sampler and is evaluated with the first later reading.
+static void battery_controls(void) {
+  if (!preferences_initialized || emergency_shutdown) {
+    return;
+  }
+  const BatteryReading reading = {
+      .valid = ui_system_status.battery_valid,
+      .percent = ui_system_status.battery_percent,
+      .charging = ui_system_status.charging,
+      .alarm = ui_status_native_take_battery_alarm(),
+  };
+  const BatteryPolicy policy = {
+      .lock_enabled = saved_preferences.low_battery_lock != 0,
+      .drain_enabled = saved_preferences.critical_battery_drain != 0,
+  };
+  switch (battery_guard_update(&battery_guard, &reading, &policy)) {
+    case BATTERY_GUARD_LOCK:
+      ftp_native_battery_lock(true);
+      event_log(&runtime_log,
+                LOG_WARN,
+                "power",
+                "Battery low. File changes are locked until charging; active "
+                "operations may finish");
+      break;
+    case BATTERY_GUARD_UNLOCK:
+      ftp_native_battery_lock(false);
+      event_log(&runtime_log,
+                LOG_INFO,
+                "power",
+                ftp_native_config()->always_writable
+                    ? "Battery lock released; file changes are allowed"
+                    : "Battery lock released; choose Allow changes to resume");
+      break;
+    case BATTERY_GUARD_CRITICAL:
+      event_log(&runtime_log,
+                LOG_WARN,
+                "power",
+                "Battery critical. Closing files and powering off");
+      battery_emergency = true;
+      break;
+    default:
+      break;
+  }
+}
+
 static void ui_update(void) {
   const FtpConfig *config = ftp_native_config();
   const FtpResult *ftp = ftp_server_result();
@@ -271,6 +324,7 @@ static void ui_update(void) {
                               ftp_native_storage_safe() &&
                               !log_native_storage_busy(),
                           &ui_system_status);
+  battery_controls();
   if (!exit_requested && !strstr(platform_stage, "FAIL") &&
       !strstr(platform_stage, "SAFE STOP")) {
     if (connection.link && connection.result.error == WIFI_OK &&
@@ -293,6 +347,7 @@ static void ui_update(void) {
   ui_snapshot.low_battery = ui_system_status.battery_valid &&
                             ui_system_status.battery_percent <= 10 &&
                             !ui_system_status.charging;
+  ui_snapshot.battery_locked = ftp_native_battery_locked();
   if (display_power_warning(&display_power,
                             ui_system_status.battery_valid,
                             ui_system_status.battery_percent,
@@ -875,6 +930,17 @@ static void update_controls(AppUiAction action) {
     }
     reported = update->state;
   }
+  // One line per verified connection, redirects included, so a saved log
+  // shows which protocol and cipher the update server agreed to. The text
+  // holds public parameters only.
+  static char secured[72];
+  const char *negotiated = net_https_negotiated();
+  if (strcmp(secured, negotiated)) {
+    snprintf(secured, sizeof(secured), "%s", negotiated);
+    if (secured[0]) {
+      event_log(&runtime_log, LOG_DEBUG, "update", "Secured with %s", secured);
+    }
+  }
 }
 
 // POWER_PRESS (~200 ms) is the cancellable UI gesture. By POWER_HELD (~3 s)
@@ -943,7 +1009,7 @@ static void emergency_poll(uint32_t ms) {
     emergency_shutdown = exit_requested = true;
     shutdown_after_save = false;
     settings_erase(&pending_login, sizeof(pending_login));
-    log_native_emergency();
+    log_native_emergency(battery_emergency ? "battery critical" : "POWER held");
     net_time_cancel();
   }
   log_native_poll();
@@ -980,7 +1046,9 @@ static bool pump(void) {
     screenshot_controls(false, false, ms);
     return true;
   }
-  if (emergency_shutdown || (buttons & MCU_IRQ_POWER_HELD)) {
+  // The MCU's 0% alarm leaves as little time as a held POWER button.
+  if (emergency_shutdown || battery_emergency ||
+      (buttons & MCU_IRQ_POWER_HELD)) {
     emergency_poll(ms);
     return true;
   }
@@ -1068,13 +1136,21 @@ static bool pump(void) {
   }
   if (!exit_requested && ui_action == APP_UI_UNLOCK &&
       ftp_server_result()->running) {
-    bool unlocked = ftp_upload_native_unlock();
-    event_log(&runtime_log,
-              unlocked ? LOG_INFO : LOG_WARN,
-              "FTP",
-              "Local write unlock %s (%s uploads)",
-              unlocked ? "accepted" : "refused",
-              ftp_native_config()->direct_uploads ? "direct" : "staged");
+    if (ftp_native_battery_locked()) {
+      event_log(&runtime_log,
+                LOG_WARN,
+                "FTP",
+                "File changes stay locked while the battery is low; connect "
+                "the charger");
+    } else {
+      bool unlocked = ftp_upload_native_unlock();
+      event_log(&runtime_log,
+                unlocked ? LOG_INFO : LOG_WARN,
+                "FTP",
+                "Local write unlock %s (%s uploads)",
+                unlocked ? "accepted" : "refused",
+                ftp_native_config()->direct_uploads ? "direct" : "staged");
+    }
   }
   if (platform_expired(now, refresh, 250u * platform_ticks_per_ms())) {
     refresh = now;
@@ -1347,6 +1423,8 @@ static void initialize_preferences(void) {
   ui_settings.values = (SettingsValues){
       .screen_timeout_seconds = network.settings.screen_timeout_seconds,
       .new3ds_boost = network.settings.new3ds_boost,
+      .low_battery_lock = network.settings.low_battery_lock,
+      .critical_battery_drain = network.settings.critical_battery_drain,
       .brightness = network.settings.legacy_backlight
                         ? brightness_fraction(network.settings.legacy_backlight,
                                               ui_settings.brightness)
@@ -1842,6 +1920,12 @@ int main(void) {
             model_name());
   boot_ticks = last_ticks = refresh = platform_ticks();
   previous_keys = REG_HID_PAD;
+  if (!ui_status_native_enable_battery_alarm()) {
+    event_log(&runtime_log,
+              LOG_WARN,
+              "power",
+              "Low-battery alarm unavailable; battery protection is limited");
+  }
   // Discard stale UI presses, but a latched cutoff still applies at launch.
   if (button_events() & MCU_IRQ_POWER_HELD) {
     power_off();  // SD has not been mounted.

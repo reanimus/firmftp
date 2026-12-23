@@ -607,6 +607,18 @@ queued log output, then send the existing ARM9 PREPARE_POWER request to
 retry remaining handles and unmount. This is best effort. A slow card or a
 blocked operation can outlast the hardware deadline.
 
+The same latch serves the [battery options](CONFIGURATION.md#battery-protection).
+`source/battery_guard.c` is pure policy: each 250 ms status sample passes it
+the checked battery level, the charging state and whether the MCU's
+low-battery interrupt arrived, together with the two saved options, and it
+returns at most one action. A lock or release only changes the native storage
+policy (`ftp_native_battery_lock`), which refuses new mutations without
+revoking accepted ones and survives reconnects and reloads. A critical
+request sets a flag that the next pump treats exactly like POWER_HELD, so
+there is one emergency path to maintain. Nothing is evaluated before the
+configuration has supplied the options; an alarm that arrives earlier stays
+latched in the sampler. Only an interrupt can request the critical action.
+
 Settings previews display/file thresholds immediately. The logger reserves a
 replacement ring before a resize is submitted, discards it on failure and
 migrates history only on successful Save. Disabling drains the existing writer.
@@ -875,8 +887,23 @@ stages, synchronizes, rereads and publishes through the shared filesystem locks.
 The buffer is then released and the running program continues until safe shutdown.
 
 TLS/X.509, selected PSA/math and updater text use the existing executable DSP
-mapping. Constant strings, widget descriptors, UI/timezone tables, TLS/X.509
+mapping, as do the primitives only the updater calls: AES-GCM,
+ChaCha20-Poly1305, SHA-384/512, ECDSA and DER parsing. Constant strings, widget descriptors, UI/timezone tables, TLS/X.509
 metadata, CA roots, AES and curve tables share the existing
 512 KiB FCRAM constants reservation; heap, workspace, entries and four FIRM
 load addresses are unchanged. Release disables LTO for those explicitly placed
 objects so they cannot move back into AXI. Both variants retain map/FIRM guards.
+
+Both CPUs compile every C and C++ object, owned or imported, with warnings as
+errors and a 4 KiB limit on any single stack frame (`WARNINGS` in each
+Makefile). Debug builds check each function on its own; release also applies
+the limit at the LTO link, where inlining has produced the frames that run.
+`net_https.o` keeps its stricter 512-byte limit. The exceptions are listed
+beside the code in `arm11/lvgl.mk`: two imported ThorVG files with larger
+frames (an LZW coder that is never linked, and the outline rasterizer, about
+18 KiB per map redraw on the 64 KiB application stack), and three narrowly
+scoped diagnostics in imported ThorVG, LodePNG and QR code. A new large local
+buffer therefore fails the build; move it to owned heap or workspace storage
+rather than raising the limit. The limit bounds one frame, not call depth:
+use the [runtime stack measurement](LOGGING.md#runtime-measurements) for the
+total.

@@ -16,6 +16,20 @@ static uint32_t battery_sample_ms, space_sample_ms;
 static bool battery_sampled, space_sampled, battery_valid;
 static uint8_t battery_percent;
 static bool charging, charging_sampled;
+static bool battery_alarm;
+
+bool ui_status_native_enable_battery_alarm(void) {
+  // libn3ds leaves the low-battery interrupt masked. Clear only that bit of
+  // its default mask, so every interrupt the donor already delivers stays
+  // enabled and no other source is added.
+  return MCU_setIrqMask(DEFAULT_MCU_IRQ_MASK & ~MCU_IRQ_LOW_BATT);
+}
+
+bool ui_status_native_take_battery_alarm(void) {
+  bool alarm = battery_alarm;
+  battery_alarm = false;
+  return alarm;
+}
 
 static void read_cached_space(void) {
   uint32_t arguments[FIRMFTP_IPC_WORDS(IPC_CMD9_FSPACE)] = {0};
@@ -54,8 +68,18 @@ void ui_status_native_sample(uint32_t now,
   // and touch directly, without hidScanInput(), so this module owns those two
   // events. The dispatcher retains all other HID/LCD bits. Coalesced charge
   // transitions prompt a status read, not an inferred state.
+  uint32_t events = MCU_getIrqs(MCU_IRQ_BATT_CHARGE_START |
+                                MCU_IRQ_BATT_CHARGE_STOP | MCU_IRQ_LOW_BATT);
   uint32_t charge_events =
-      MCU_getIrqs(MCU_IRQ_BATT_CHARGE_START | MCU_IRQ_BATT_CHARGE_STOP);
+      events & (MCU_IRQ_BATT_CHARGE_START | MCU_IRQ_BATT_CHARGE_STOP);
+  if (events & MCU_IRQ_LOW_BATT) {
+    // The MCU raises one interrupt for all three low-battery thresholds. Its
+    // meaning depends on the level and charging state now, so read both
+    // below instead of classifying a sample up to five seconds old.
+    battery_alarm = true;
+    battery_sampled = false;
+    charging_sampled = false;
+  }
   if (!battery_sampled || (uint32_t)(now - battery_sample_ms) >= 5000) {
     battery_sampled = true;
     battery_sample_ms = now;

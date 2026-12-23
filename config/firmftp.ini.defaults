@@ -59,6 +59,15 @@
 # New 3DS, New 3DS XL and New 2DS XL only. Applies on Save.
 # 0 = 268 MHz with L2 off, 1 = 804 MHz with L2 on (default).
 # new3ds_boost=1
+
+# Battery protection while not charging. Both default to 1 and apply on Save.
+# low_battery_lock: at the console's 5% battery alarm, refuse new file changes
+# until charging starts. Accepted uploads and operations still finish. With
+# write_protect=1, choose Allow changes again afterwards.
+# critical_battery_drain: at the 0% alarm, stop serving, close and sync
+# accepted storage work, then power off before the console cuts power.
+# low_battery_lock=1
+# critical_battery_drain=1
 # Legacy: backlight=16..142 integer nits, used only if brightness is absent.
 # GUI Save converts it to brightness and removes the old key.
 

@@ -22,8 +22,12 @@ typedef struct {
   uint32_t screen_timeout_seconds;  // Zero disables the idle timer.
   uint32_t new3ds_boost;  // Clock and L2 switch, retained on all consoles.
   char timezone[64];      // IANA name; empty preserves the legacy fixed offset.
+  // Battery protection while discharging; both default on. See battery_guard.h.
+  uint32_t low_battery_lock;        // Refuse new writes from the 5% alarm.
+  uint32_t critical_battery_drain;  // Close storage, power off at the 0% alarm.
+  uint32_t reserved[6];             // Zero; completes the final cache line.
 } SettingsValues;
-_Static_assert(sizeof(SettingsValues) == 192,
+_Static_assert(sizeof(SettingsValues) == 224,
                "Settings owns complete cache lines");
 enum {
   SETTINGS_USERNAME = 1u,
@@ -41,7 +45,7 @@ typedef struct {
   SettingsLogin login;
 } SettingsRequest;
 _Static_assert(sizeof(SettingsLogin) == 128, "Login owns complete cache lines");
-_Static_assert(sizeof(SettingsRequest) == 320,
+_Static_assert(sizeof(SettingsRequest) == 352,
                "Request owns complete cache lines");
 // Complete startup INI for an absent file, also used as the first-save base.
 // Copies no terminator; returns bytes written, or zero if capacity is too

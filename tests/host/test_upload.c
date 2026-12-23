@@ -21,6 +21,7 @@ typedef struct {
   bool owned;
   bool open;
   bool fail_commit_after;
+  bool directory;
   bool source;
   size_t source_pos;
   uint8_t pending[FTP_CHUNK], temp[4096], final[4096];
@@ -151,6 +152,7 @@ static bool poll(void *v, FtpFsResult *r) {
     case FTP_STAT:
       r->error = s->exists ? 0 : FTP_UPLOAD_MISSING;
       r->size = (uint32_t)s->final_n;
+      r->directory = s->directory;
       break;
     case FTP_SOURCE_OPEN:
       s->source = true;
@@ -472,6 +474,115 @@ static void direct_tests(void) {
   }
 }
 
+// APPE is an upload whose offset is the destination's current size.
+static void append_tests(void) {
+  Fake s;
+  uint8_t previous[1500], added[17];
+  for (unsigned i = 0; i < sizeof(previous); ++i) {
+    previous[i] = (uint8_t)(i * 29 + 3);
+  }
+  for (unsigned i = 0; i < sizeof(added); ++i) {
+    added[i] = (uint8_t)(200 + i);
+  }
+  for (unsigned direct = 0; direct < 2; ++direct) {
+    // Existing file: the new bytes follow all previous contents. A REST
+    // token before APPE is consumed and has no effect.
+    init(&s, true, true);
+    s.c.direct_uploads = direct;
+    s.f.io.open_upload = open_upload;
+    s.exists = true;
+    s.final_n = sizeof(previous);
+    memcpy(s.final, previous, sizeof(previous));
+    ftp_connected(&s.f);
+    line(&s, "REST 5\r\nAPPE /existing.bin\r\n");
+    tick(&s, 60);
+    assert(strstr(s.wire, "150 Opening binary upload connection") &&
+           s.f.offset == sizeof(previous) && s.write_authorized);
+    feed(&s, added, sizeof(added));
+    ftp_upload_eof(&s.f);
+    tick(&s, 80);
+    assert(strstr(s.wire, "226 Transfer complete") &&
+           s.final_n == sizeof(previous) + sizeof(added) &&
+           !memcmp(s.final, previous, sizeof(previous)) &&
+           !memcmp(s.final + sizeof(previous), added, sizeof(added)));
+    assert(s.f.result.uploads == 1 && s.f.result.written == sizeof(added) &&
+           !s.open && !s.source && !s.owned && !s.f.storage_pending);
+    assert(direct ? !s.creates && !s.publishes
+                  : s.creates == 1 && s.publishes == 1 &&
+                        s.f.result.prefix_copied == sizeof(previous));
+    // A missing destination is created, as STOR would.
+    init(&s, true, true);
+    s.c.direct_uploads = direct;
+    s.f.io.open_upload = open_upload;
+    ftp_connected(&s.f);
+    line(&s, "appe new file.bin\r\n");
+    tick(&s, 40);
+    feed(&s, added, sizeof(added));
+    ftp_upload_eof(&s.f);
+    tick(&s, 80);
+    assert(strstr(s.wire, "226 Transfer complete") &&
+           s.final_n == sizeof(added) &&
+           !memcmp(s.final, added, sizeof(added)) && s.exists &&
+           s.f.result.uploads == 1 && !s.f.result.prefix_copied);
+    // Text appended in TYPE A is converted; the existing bytes are not.
+    init(&s, true, true);
+    s.c.direct_uploads = direct;
+    s.f.io.open_upload = open_upload;
+    s.exists = true;
+    s.final_n = 4;
+    memcpy(s.final, "a\r\nb", 4);
+    line(&s, "TYPE A\r\n");
+    ftp_connected(&s.f);
+    line(&s, "APPE /text.txt\r\n");
+    tick(&s, 60);
+    assert(strstr(s.wire, "150 Opening ASCII upload connection"));
+    feed(&s, (const uint8_t *)"c\r\nd", 4);
+    ftp_upload_eof(&s.f);
+    tick(&s, 80);
+    assert(s.final_n == 7 && !memcmp(s.final, "a\r\nbc\nd", 7));
+    // Directories, the root and a local lock refuse before any mutation.
+    init(&s, true, true);
+    s.c.direct_uploads = direct;
+    s.f.io.open_upload = open_upload;
+    s.exists = s.directory = true;
+    ftp_connected(&s.f);
+    line(&s, "APPE /folder\r\n");
+    tick(&s, 40);
+    assert(!strncmp(s.wire, "550 ", 4) && s.f.state == FTP_IDLE);
+    s.wire_n = 0;
+    s.wire[0] = 0;
+    line(&s, "APPE /\r\n");
+    tick(&s, 10);
+    assert(!strncmp(s.wire, "550 ", 4) && !s.creates && !s.open &&
+           !s.f.result.uploads && !s.f.result.transferring);
+    init(&s, true, false);
+    s.c.direct_uploads = direct;
+    s.f.io.open_upload = open_upload;
+    line(&s, "APPE /locked.bin\r\n");
+    assert(strstr(s.wire, "550 Writes disabled or locally locked") &&
+           !s.write_authorized && !s.op);
+  }
+  // Cancelling during the size check leaves the destination untouched.
+  for (unsigned direct = 0; direct < 2; ++direct) {
+    init(&s, true, true);
+    s.c.direct_uploads = direct;
+    s.f.io.open_upload = open_upload;
+    s.exists = true;
+    s.final_n = sizeof(previous);
+    memcpy(s.final, previous, sizeof(previous));
+    ftp_connected(&s.f);
+    line(&s, "APPE /existing.bin\r\n");
+    while (s.op != FTP_STAT) {
+      tick(&s, 1);
+    }
+    ftp_control_lost(&s.f);
+    tick(&s, 60);
+    assert(!s.open && !s.owned && !s.source && !s.f.storage_pending &&
+           s.final_n == sizeof(previous) &&
+           !memcmp(s.final, previous, sizeof(previous)) && !s.f.result.uploads);
+  }
+}
+
 static void ascii_uploads(void) {
   const uint8_t wire[] =
       "first\r\nsecond\r\0third\n\rX\r\r\n\0\xff\xc3\xa9tail\r";
@@ -683,6 +794,7 @@ static void relock_tests(void) {
   }
 }
 int main(void) {
+  append_tests();
   relock_tests();
   lost_upload_completion_reply();
   upload_abort_close_failure();

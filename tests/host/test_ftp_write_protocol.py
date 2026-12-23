@@ -72,6 +72,78 @@ class UploadProtocol(unittest.TestCase):
         with f.transfercmd('STOR ascii') as d: d.sendall(b'text\r\n')
         self.assertTrue(f.voidresp().startswith('226'))
         self.assertEqual((self.root/'ascii').read_bytes(),b'text\n')
+    def test_append_and_server_hash(self):
+        f=self.connect();f.voidcmd('TYPE I')
+        first=bytes((i*7+1)&255 for i in range(3000));second=bytes((i*13+5)&255 for i in range(2049))
+        # APPE creates a missing file, then adds after all existing bytes. A
+        # preceding REST token is consumed without moving the append point.
+        self.assertTrue(f.storbinary('APPE appended.bin',io.BytesIO(first)).startswith('226'))
+        self.assertTrue(f.sendcmd('REST 5').startswith('350'))
+        self.assertTrue(f.storbinary('APPE appended.bin',io.BytesIO(second)).startswith('226'))
+        self.assertEqual((self.root/'appended.bin').read_bytes(),first+second)
+        self.assertEqual(list(self.root.glob('F*.TMP')),[self.root/'F0000001.TMP'])
+        digest=hashlib.sha256(first+second).hexdigest()
+        self.assertEqual(f.sendcmd('XSHA256 appended.bin'),'250 '+digest)
+        self.assertEqual(f.sendcmd('HASH appended.bin'),'213 SHA-256 0-%d %s /appended.bin'%(len(first+second)-1,digest))
+        # The digest describes stored bytes whatever TYPE is selected.
+        f.voidcmd('TYPE A');self.assertEqual(f.sendcmd('xsha256 /appended.bin'),'250 '+digest)
+        with f.transfercmd('APPE appended.bin') as d: d.sendall(b'tail\r\n')
+        self.assertTrue(f.voidresp().startswith('226'))
+        self.assertEqual((self.root/'appended.bin').read_bytes(),first+second+b'tail\n')
+        (self.root/'empty.bin').write_bytes(b'')
+        self.assertEqual(f.sendcmd('HASH empty.bin'),'213 SHA-256 0-0 '+hashlib.sha256(b'').hexdigest()+' /empty.bin')
+        for name in ('missing.bin','folder with spaces','../outside','F0000001.TMP'):
+            with self.subTest(name=name),self.assertRaises(ftplib.error_perm):f.sendcmd('HASH '+name)
+        with self.assertRaises(ftplib.error_perm):f.storbinary('APPE folder with spaces',io.BytesIO(b'bad'))
+        features=f.sendcmd('FEAT')
+        self.assertIn('\n HASH SHA-256*;',features);self.assertIn('\n XSHA256',features)
+        self.assertEqual(f.sendcmd('OPTS HASH'),'200 SHA-256')
+        with self.assertRaises(ftplib.error_perm):f.sendcmd('OPTS HASH MD5')
+        # Hashing a megabyte shares storage with a concurrent download.
+        large=bytes((i*31+7)&255 for i in range(1024*1024+3));(self.root/'large.bin').write_bytes(large)
+        g=self.connect();out=bytearray()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            hashing=pool.submit(f.sendcmd,'XSHA256 large.bin')
+            g.retrbinary('RETR large.bin',out.extend)
+            self.assertEqual(hashing.result(timeout=60),'250 '+hashlib.sha256(large).hexdigest())
+        self.assertEqual(bytes(out),large)
+    def test_throughput_client(self):
+        from throughput_client import run
+        result=run('127.0.0.1',self.port,'tester','test-only-password',size=96*1024,rounds=2,streams=2,label='host loopback')
+        self.assertEqual(result['result'],'PASS',result)
+        self.assertEqual(result['cleanup'],'complete')
+        self.assertTrue(result['server_hash'])
+        self.assertFalse((self.root/result['directory']).exists())
+        self.assertEqual(sorted(result['summary']),['download','hash','upload'])
+        for phase in ('upload','hash','download'):
+            self.assertEqual(result['summary'][phase]['samples'],2)
+            self.assertGreater(result['summary'][phase]['median_bytes_per_second'],0)
+            for entry in result['rounds']:
+                self.assertEqual(len(entry[phase]['streams']),2)
+                self.assertEqual(sum(s['bytes'] for s in entry[phase]['streams']),2*96*1024)
+        serialized=str(result)
+        for private in ('127.0.0.1','test-only-password','tester'):self.assertNotIn(private,serialized)
+        # Read-only mode measures an existing file and writes nothing.
+        existing=bytes((i*11+3)&255 for i in range(70000));(self.root/'existing.bin').write_bytes(existing)
+        before=sorted(p.name for p in self.root.iterdir())
+        result=run('127.0.0.1',self.port,'tester','test-only-password',rounds=2,mode='download',remote_file='/existing.bin')
+        self.assertEqual(result['result'],'PASS',result)
+        self.assertEqual(result['parameters']['bytes'],len(existing))
+        self.assertEqual(sorted(result['summary']),['download','hash'])
+        self.assertNotIn('directory',result)
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()),before)
+        # A failure names its stage, keeps private text out and still cleans up.
+        result=run('127.0.0.1',self.port,'tester','wrong-password',size=96*1024,rounds=1)
+        self.assertEqual((result['result'],result['failed_stage']),('FAIL','connect'))
+        self.assertNotIn('wrong-password',str(result))
+        result=run('127.0.0.1',self.port,'tester','test-only-password',rounds=1,mode='download',remote_file='/missing.bin')
+        self.assertEqual((result['result'],result['cleanup']),('FAIL','complete'))
+        for arguments in (dict(size=1),dict(size=65*1024*1024),dict(streams=5),dict(rounds=0),
+                          dict(size=64*1024*1024,streams=4),dict(mode='sideways'),
+                          dict(remote_file='/existing.bin'),dict(mode='download',remote_file='relative.bin'),
+                          dict(mode='download',remote_file='/a/../b'),dict(label='line\nbreak')):
+            with self.subTest(arguments=arguments),self.assertRaises(ValueError):
+                run('127.0.0.1',self.port,'tester','test-only-password',**arguments)
     def test_same_destination_race(self):
         f=self.connect();g=self.connect();f.voidcmd('TYPE I');g.voidcmd('TYPE I')
         a=f.transfercmd('STOR race.bin');b=g.transfercmd('STOR race.bin')

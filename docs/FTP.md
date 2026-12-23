@@ -9,14 +9,16 @@ transfer, directory handle and up to two file handles for staged upload resume. 
 ## Supported protocol
 
 `USER PASS QUIT NOOP SYST FEAT PWD CWD CDUP TYPE MODE STRU PASV EPSV LIST NLST RETR
-SIZE STOR ABOR MKD RMD DELE RNFR RNTO REST MLSD MLST MDTM MFMT OPTS ALLO` are implemented.
+SIZE STOR APPE ABOR MKD RMD DELE RNFR RNTO REST MLSD MLST MDTM MFMT OPTS ALLO HASH
+XSHA256` are implemented.
 XCWD/XPWD/XCUP/XMKD/XRMD are directory-command aliases. Files support binary
 `TYPE I`/`L 8` and text `TYPE A`/`A N` (the initial default). TYPE/MODE/STRU parameter
 keywords are case-insensitive; filenames/passwords are not case-folded by the
 parser. Only `MODE S` and `STRU F` are accepted. ALLO returns 202 because
 preallocation is unnecessary; it does not reserve space. EPSV is IPv4, including
 EPSV 1. Unsupported features return negative replies, including active PORT/EPRT,
-TLS, APPE and SITE. No complete FTP
+TLS and SITE. Command names are letters; digits may follow the first character
+(XSHA256). No complete FTP
 conformance claim is made. LIST dates use actual FAT local dates; unknown dates
 are shown as `??? ?? ????`. MDTM is query-only.
 ABOR accepts ordinary commands and Telnet IP/DM framing. A bounded incremental
@@ -262,6 +264,17 @@ uses the existing synchronized replacement commit. Missing nonzero-offset source
 are refused. The old destination survives cancellation and pre-commit failures.
 An offset inside a file replaces its entire suffix; REST 0 is an ordinary upload.
 
+`APPE <path>` is STOR at the destination's current size. It creates a missing
+file, refuses directories and the root, and needs the same write authorization
+as STOR. A preceding REST is consumed and ignored. Unlike REST, APPE also works
+in `TYPE A`: the existing bytes are kept as stored and only the new data is
+converted. The server reads the size and then opens the file, so a client
+appending to a file that another session is changing should expect the same
+outcome as SIZE followed by REST/STOR. In staged mode the whole existing file
+is first copied into the staging file, with the cost described below; in
+direct mode the file is opened for writing at its end, and that open rechecks
+the offset while holding the writer lock.
+
 In staged mode, incomplete staging files are still removed on cancellation. REST resumes from an
 existing, published file; it does not recover hidden temporary files or preserve
 newly received partial uploads across disconnects. Clients must ensure the stored
@@ -270,8 +283,8 @@ can require increasing the client's timeout before new network data flows.
 `received`, `written`, and `synced` count incoming payload; `prefix_copied` separately
 counts filesystem-written resume-prefix bytes, including partial failed writes.
 
-FEAT advertises EPSV, PASV, SIZE, REST STREAM, MDTM, MFMT, UTF8 and MLST with
-Type/Size/Modify/Perm facts, all enabled by default.
+FEAT advertises EPSV, PASV, SIZE, REST STREAM, MDTM, MFMT, UTF8, `HASH SHA-256*;`,
+XSHA256 and MLST with Type/Size/Modify/Perm facts, all enabled by default.
 MLSD lists a directory; MLST describes one path (default current directory).
 `OPTS MLST Type;Size;Modify;Perm;` selects facts per session; unknown facts are ignored,
 empty selection is allowed, malformed selection leaves previous settings intact.
@@ -280,12 +293,12 @@ there is no valid timestamp. `OPTS UTF8 ON` succeeds; UTF8 OFF is unsupported.
 
 `Perm` describes the current user's access for new commands. With writes locked
 or disabled, files report `r` (retrieve), directories `el` (enter/list). When
-unlocked, regular files report `dfrw` (delete/rename/retrieve/store), directories
+unlocked, regular files report `adfrw` (append/delete/rename/retrieve/store), directories
 `cdeflmp` (create files/delete self/enter/rename/list/create directories/delete
 children). The export root reports `celmp`, never deletion or rename of itself.
-FAT read-only files report `fr` when unlocked: rename remains allowed, but delete
-and overwrite do not. Read-only directories omit `d` while retaining access to
-their children. Unsupported append is never advertised.
+FAT read-only files report `fr` when unlocked: rename remains allowed, but append,
+delete and overwrite do not. Read-only directories omit `d` while retaining access
+to their children.
 
 These [RFC 3659 permissions](https://www.rfc-editor.org/rfc/rfc3659.html#section-7.5.5)
 are advisory. Directory emptiness, active locks, available space and storage errors
@@ -313,6 +326,41 @@ stored value as `213 Modify=YYYYMMDDhhmmss; /path`. Invalid dates return 501;
 unrepresentable dates, missing/invalid targets and locked writes are refused.
 The export root cannot be retimestamped. File and ancestor locks are checked
 explicitly because FatFs `f_utime` itself does not enforce sharing locks.
+
+## Server-side SHA-256
+
+`HASH <path>` and `XSHA256 <path>` return the SHA-256 of a stored file without
+a data connection, so a client can verify an upload without downloading it
+again. Both need a login but no write authorization, and both always hash the
+stored bytes, as a `TYPE I` download would deliver them, whichever TYPE is
+selected.
+
+- `HASH` follows [draft-bryan-ftpext-hash-02](https://datatracker.ietf.org/doc/html/draft-bryan-ftpext-hash-02):
+  `213 SHA-256 0-<last byte> <64 lowercase hex digits> <canonical path>`. The
+  range is inclusive; an empty file reports `0-0`. SHA-256 is the only
+  algorithm: `OPTS HASH` and `OPTS HASH SHA-256` reply `200 SHA-256`, and any
+  other name replies 501 without changing anything. Byte ranges (`RANG`) are
+  not implemented.
+- `XSHA256` is the common non-standard form: `250 <64 lowercase hex digits>`.
+
+Directories reply `550 Not a file`; missing paths, locked files and storage
+errors use the ordinary filesystem replies. The file stays open for reading
+until the digest is complete, so writers are refused meanwhile and the result
+describes one consistent version.
+
+The server reads the file in the same 1 KiB storage requests as a download and
+starts each one a tick after the previous completed. Other sessions and the
+log writer get the next turn at the single SD slot after every read, so a
+transfer waits for at most one such read and a digest otherwise uses storage
+time they leave idle. Busy transfers can slow a digest considerably, and a
+multi-gigabyte file can take many minutes even on an idle server; no
+intermediate `213-` lines are sent, so set the client's control timeout
+accordingly. The session's idle timer does not run while a
+digest progresses. Other commands on that connection reply 450 until it
+finishes; ABOR cancels it (`426` then `226`), QUIT waits for the reply, and a
+lost control connection closes the file. Use another connection for
+transfers meanwhile. A digest is not shown on the Transfers tab and does not
+make Power off ask for confirmation.
 
 ## File management and locking
 

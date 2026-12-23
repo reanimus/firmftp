@@ -22,6 +22,7 @@ BUNDLE_TOOLS = (
     'ftp_ascii_client.py', 'reliability_client.py', 'ftp_capture.py',
     'export_root.py', 'firmftp_config.py', 'prepare_sd.py', 'setup_auth.py',
     'wifi_config.py', 'memory_client.py', 'firmware.py', 'timezone_data.py',
+    'throughput_client.py',
 )
 
 def checked_manifest(mode):

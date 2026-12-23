@@ -56,6 +56,9 @@ static bool storage_busy(void *ctx) {
 static FTP_WORK char canonical[FTP_PATH];
 static FTP_WORK FtpConfig config;
 static bool workspace_initialized;
+// Low-battery policy, independent of the saved protection setting. It persists
+// across reconnects and reloads until the application owner releases it.
+static bool battery_locked;
 static void write_authorization(void *ctx, bool authorized) {
   Storage *storage_slot = ctx;
   if (authorized && (!config.writes || !config.unlocked)) {
@@ -482,7 +485,7 @@ bool ftp_native_load(const FtpConfig *settings, bool (*cancel)(void)) {
   }
   config = *settings;
   strcpy(config.root, "sd:/");
-  config.unlocked = config.writes && config.always_writable;
+  config.unlocked = config.writes && config.always_writable && !battery_locked;
   for (unsigned i = 0; i < FTP_MAX_SESSIONS; ++i) {
     ios[i].fs_ctx = &storage[i];
     ios[i].begin = begin;
@@ -516,11 +519,25 @@ void ftp_native_clear_credentials(void) {
 }
 
 bool ftp_upload_native_unlock(void) {
-  return ftp_upload_unlock(&config);
+  // Charging, not a local confirmation, releases the low-battery lock.
+  return !battery_locked && ftp_upload_unlock(&config);
 }
 
 void ftp_native_lock_writes(void) {
-  config.unlocked = config.writes && config.always_writable;
+  config.unlocked = config.writes && config.always_writable && !battery_locked;
+}
+
+void ftp_native_battery_lock(bool locked) {
+  battery_locked = locked;
+  // Locking blocks new commands at once; accepted operations keep the
+  // per-slot authorization they captured. Releasing restores only the
+  // always-writable policy: with protection on, a fresh local unlock is
+  // required, as after network recovery.
+  ftp_native_lock_writes();
+}
+
+bool ftp_native_battery_locked(void) {
+  return battery_locked;
 }
 
 bool ftp_native_storage_safe(void) {
@@ -555,7 +572,7 @@ void ftp_native_set_policy(bool write_protect, bool direct_uploads) {
     // on always requires a fresh local unlock; unrelated saves do not relock.
     config.writes = true;
     config.always_writable = always_writable;
-    config.unlocked = always_writable;
+    config.unlocked = always_writable && !battery_locked;
   }
   config.direct_uploads = direct_uploads;
 }

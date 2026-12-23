@@ -11,6 +11,21 @@ work. See [support and limits](RELEASE.md) for scoped hardware coverage and
   transfers, map zooming and HTTPS work. Static memory budgets do not establish
   runtime headroom; optimize demonstrated bottlenecks rather than moving code
   or expanding buffers speculatively.
+- No transfer rates are recorded yet. [`tools/throughput_client.py`](TESTING.md#throughput-baseline)
+  measures upload, server-hash and download rates with integrity checks; take
+  a baseline on hardware before changing anything below. Candidates to measure
+  one at a time, each a hypothesis until then: the 1 KiB storage request
+  (`FTP_CHUNK`, one ARM9 round trip per KiB), the 4 KiB TCP receive window and
+  1024-byte MSS in `include/lwipopts.h`, `TCP_QUEUE_OOSEQ 0` (a lost frame
+  discards everything behind it), and the polled 16-bit SDIO path. The hash
+  rate separates storage from network cost.
+- ARM11 AXI has about 12 KiB free in the debug variant and 20 KiB in release,
+  after the updater's own ciphers and hashes moved to DSP. New code that only
+  runs after MMU and heap setup can be placed by object name in the FCRAM text
+  section or, for updater code, in DSP (`arm11/arm11.ld`, with `-fno-lto` in
+  `arm11/lvgl.mk` or `arm11/Makefile`), as the UI and battery policy are.
+  Startup-only parsers such as `firmftp_config.o` and `system_save.o` are
+  candidates if more headroom is needed.
 - SD free-space scans are incremental, but other FatFs operations remain
   synchronous. Unusual allocation/directory scans and NAND OPEN latency are
   not fully characterized. The [storage budgets](STORAGE-TIMEOUTS.md) cover

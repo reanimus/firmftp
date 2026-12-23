@@ -28,7 +28,7 @@ void ui_settings_build(void) {
   static const char *const sections[] = {"General", "FTP", "Files", "Logs"};
   // Keep the section tabview beside the main tabview, not nested inside its
   // page. LVGL redraw recurses through every container; nesting both views
-  // consumes the native 8 KiB stack before drawing the deepest controls.
+  // once exhausted the application stack before drawing the deepest controls.
   lv_obj_t *view = ui_tabview_create(ui.screen, false);
   ui.settings_tabview = view;
   lv_obj_set_y(view, 28);
@@ -137,21 +137,33 @@ void ui_settings_build(void) {
   } else if (ui.settings_page == 2) {
     ui_label(ui.content,
              12,
-             38,
-             296,
-             &lv_font_montserrat_14,
-             "The whole SD card is shared.",
-             false);
-    ui_setting_button("", 8, 66, APP_UI_WRITE_PROTECT);
-    ui_setting_button("", 164, 66, APP_UI_UPLOAD_MODE);
-    ui_label(ui.content,
-             12,
-             101,
+             28,
              296,
              &lv_font_montserrat_10,
-             "Protection off: writes are always allowed.\nSave to apply; "
-             "active uploads keep their mode.",
+             "Shares the whole SD card. Protection off allows writes.",
+             false);
+    ui_setting_button("", 8, 41, APP_UI_WRITE_PROTECT);
+    ui_setting_button("", 164, 41, APP_UI_UPLOAD_MODE);
+    ui_label(ui.content,
+             12,
+             70,
+             296,
+             &lv_font_montserrat_10,
+             "On low battery, when not charging",
+             false);
+    ui_setting_button("Lock at 5%", 8, 83, SETTINGS_BATTERY_LOCK);
+    ui_setting_button("Power off at 0%", 164, 83, SETTINGS_BATTERY_DRAIN);
+    ui_label(ui.content,
+             12,
+             113,
+             296,
+             &lv_font_montserrat_10,
+             "5%: new changes wait for the charger.\n0%: files are closed "
+             "before power-off.",
              true);
+    for (unsigned i = 4; i < ui.button_count; ++i) {
+      lv_obj_set_height(ui.buttons[i], 28);
+    }
   } else {
     ui_label(
         ui.content, 12, 28, 296, &lv_font_montserrat_10, "On screen", false);
@@ -264,6 +276,9 @@ void ui_settings_refresh(void) {
     ui_setting_text(ui.buttons[5],
                     ui.settings.values.direct_uploads ? "Upload: Direct"
                                                       : "Upload: Staged");
+    ui_setting_checked(ui.buttons[6], ui.settings.values.low_battery_lock);
+    ui_setting_checked(ui.buttons[7],
+                       ui.settings.values.critical_battery_drain);
   } else {
     ui_setting_checked(ui.buttons[6], ui.settings.values.log_file);
     ui_setting_text(

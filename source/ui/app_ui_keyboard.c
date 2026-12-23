@@ -466,7 +466,12 @@ void ui_keyboard_input(unsigned key) {
   }
   if (key == 44) {
     if (ui.editor == EDIT_ZONE_SEARCH) {
-      snprintf(ui.zone_query, sizeof(ui.zone_query), "%s", ui.keyboard_text);
+      // The editor buffer is one byte larger than a query; bound the copy.
+      snprintf(ui.zone_query,
+               sizeof(ui.zone_query),
+               "%.*s",
+               (int)sizeof(ui.zone_query) - 1,
+               ui.keyboard_text);
       ui_zone_map_open(true);
       return;
     }

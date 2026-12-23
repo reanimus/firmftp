@@ -177,13 +177,27 @@ libfirmftp_lvgl.a: $(LVGL_OBJECTS) $(THORVG_OBJECTS)
 	@rm -f $@
 	$(AR) rcs $@ $^
 
+# The imported QR generator asserts that an unsigned enum is not negative.
+# Relax that one diagnostic for that one object; nothing else is exempt.
+lvgl/libs/qrcode/qrcodegen.o: CFLAGS += -Wno-type-limits
+
 lvgl/%.o: ../../libraries/lvgl/src/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -fno-lto -D_POSIX_C_SOURCE=200809L -DLV_CONF_INCLUDE_SIMPLE -I../../libraries/lvgl -I../../libraries/lvgl/include -I../../libraries/lvgl/src -c $< -o $@
 
 # Preserve object identity for the DSP section selectors under release LTO.
-$(filter app_ui%.o app_diagnostics.o event_log.o service_log.o settings.o timezone.o,$(OFILES_SOURCES)): CFLAGS += -fno-lto
+$(filter app_ui%.o app_diagnostics.o battery_guard.o event_log.o service_log.o settings.o timezone.o,$(OFILES_SOURCES)): CFLAGS += -fno-lto
 
+# ThorVG exceptions to the general 4 KiB frame limit, at their measured sizes
+# so growth is still reported. The LZW coder's 32 KiB tables belong to a
+# loader this image never links. The outline rasterizer's 18 KiB cell buffer
+# runs once per map redraw on the 64 KiB application stack.
+lvgl/libs/thorvg/tvgCompressor.o: CXXFLAGS += -Wframe-larger-than=40960
+lvgl/libs/thorvg/tvgSwRle.o: CXXFLAGS += -Wframe-larger-than=18432
+
+# Imported ThorVG keeps parameter names on interface stubs and disabled
+# backends. Only that diagnostic is relaxed, as in the host suite; the
+# rendering sources are not patched and every other warning stays an error.
 lvgl/%.o: ../../libraries/lvgl/src/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(filter-out -I%/libn3ds/include,$(CXXFLAGS)) -fno-lto -DLV_CONF_INCLUDE_SIMPLE -I../../libraries/lvgl -I../../libraries/lvgl/include -I../../libraries/lvgl/src -c $< -o $@
+	$(CXX) $(filter-out -I%/libn3ds/include,$(CXXFLAGS)) -Wno-unused-parameter -fno-lto -DLV_CONF_INCLUDE_SIMPLE -I../../libraries/lvgl -I../../libraries/lvgl/include -I../../libraries/lvgl/src -c $< -o $@

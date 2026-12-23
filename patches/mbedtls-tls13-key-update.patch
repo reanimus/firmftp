@@ -1,0 +1,385 @@
+diff --git a/include/mbedtls/ssl.h b/include/mbedtls/ssl.h
+index ee8a164..e445a66 100644
+--- a/include/mbedtls/ssl.h
++++ b/include/mbedtls/ssl.h
+@@ -576,6 +576,7 @@
+ #define MBEDTLS_SSL_HS_CERTIFICATE_VERIFY      15
+ #define MBEDTLS_SSL_HS_CLIENT_KEY_EXCHANGE     16
+ #define MBEDTLS_SSL_HS_FINISHED                20
++#define MBEDTLS_SSL_HS_KEY_UPDATE              24
+ #define MBEDTLS_SSL_HS_MESSAGE_HASH           254
+ 
+ /*
+@@ -1703,6 +1704,11 @@ struct mbedtls_ssl_context {
+     /*! The application data transform in TLS 1.3.
+      *  This pointer owns the transform it references. */
+     mbedtls_ssl_transform *MBEDTLS_PRIVATE(transform_application);
++
++    /*! Whether a KeyUpdate that the peer asked for is still to be written,
++     *  or written but not yet fully sent: one of the
++     *  SSL_TLS13_KEY_UPDATE_REPLY_xxx values in ssl_msg.c. */
++    uint8_t MBEDTLS_PRIVATE(tls13_key_update_reply);
+ #endif /* MBEDTLS_SSL_PROTO_TLS1_3 */
+ 
+     /*
+diff --git a/library/ssl_msg.c b/library/ssl_msg.c
+index 87d6478..a977b4c 100644
+--- a/library/ssl_msg.c
++++ b/library/ssl_msg.c
+@@ -33,6 +33,10 @@
+ #include "mbedtls/oid.h"
+ #endif
+ 
++#if defined(MBEDTLS_SSL_PROTO_TLS1_3)
++#include "ssl_tls13_keys.h"
++#endif
++
+ /* Define a local translating function to save code size by not using too many
+  * arguments in each translating place. */
+ static int local_err_translation(psa_status_t status)
+@@ -5441,6 +5445,146 @@ static int ssl_check_ctr_renegotiate(mbedtls_ssl_context *ssl)
+ 
+ #if defined(MBEDTLS_SSL_PROTO_TLS1_3)
+ 
++/* RFC 8446, section 4.6.3:
++ *
++ * enum {
++ *     update_not_requested(0), update_requested(1), (255)
++ * } KeyUpdateRequest;
++ *
++ * struct {
++ *     KeyUpdateRequest request_update;
++ * } KeyUpdate;
++ */
++#define SSL_TLS13_KEY_UPDATE_NOT_REQUESTED 0
++#define SSL_TLS13_KEY_UPDATE_REQUESTED     1
++
++/* Values of mbedtls_ssl_context::tls13_key_update_reply. */
++#define SSL_TLS13_KEY_UPDATE_REPLY_NONE    0
++/* The peer asked for a KeyUpdate and none has been written since. */
++#define SSL_TLS13_KEY_UPDATE_REPLY_OWED    1
++/* The KeyUpdate is in the output buffer and the sending keys have moved on,
++ * but the transport has not taken all of it yet. */
++#define SSL_TLS13_KEY_UPDATE_REPLY_QUEUED  2
++
++/* Take a KeyUpdate from the peer: from the next record on, it sends under
++ * new keys. This has been exercised as a client only. */
++MBEDTLS_CHECK_RETURN_CRITICAL
++static int ssl_tls13_process_key_update(mbedtls_ssl_context *ssl)
++{
++    int ret = MBEDTLS_ERR_ERROR_CORRUPTION_DETECTED;
++    const size_t hs_hdr_len = mbedtls_ssl_hs_hdr_len(ssl);
++    unsigned char request_update;
++    unsigned char alert;
++
++    MBEDTLS_SSL_DEBUG_MSG(3, ("KeyUpdate received"));
++
++    if (ssl->in_hslen != hs_hdr_len + 1) {
++        MBEDTLS_SSL_DEBUG_MSG(1, ("bad KeyUpdate length"));
++        alert = MBEDTLS_SSL_ALERT_MSG_DECODE_ERROR;
++        ret = MBEDTLS_ERR_SSL_DECODE_ERROR;
++        goto fail;
++    }
++
++    request_update = ssl->in_msg[hs_hdr_len];
++    if (request_update != SSL_TLS13_KEY_UPDATE_NOT_REQUESTED &&
++        request_update != SSL_TLS13_KEY_UPDATE_REQUESTED) {
++        MBEDTLS_SSL_DEBUG_MSG(1, ("bad KeyUpdate request_update"));
++        alert = MBEDTLS_SSL_ALERT_MSG_ILLEGAL_PARAMETER;
++        ret = MBEDTLS_ERR_SSL_ILLEGAL_PARAMETER;
++        goto fail;
++    }
++
++    /* Whatever follows this message is under the next keys, so the message
++     * has to be the last thing in its record (RFC 8446, section 5.1). */
++    if (ssl->in_msglen != ssl->in_hslen) {
++        MBEDTLS_SSL_DEBUG_MSG(1, ("KeyUpdate end not aligned with a record boundary"));
++        alert = MBEDTLS_SSL_ALERT_MSG_UNEXPECTED_MESSAGE;
++        ret = MBEDTLS_ERR_SSL_UNEXPECTED_MESSAGE;
++        goto fail;
++    }
++
++    ret = mbedtls_ssl_tls13_update_application_traffic_keys(ssl, 1);
++    if (ret != 0) {
++        MBEDTLS_SSL_DEBUG_RET(1, "mbedtls_ssl_tls13_update_application_traffic_keys", ret);
++        alert = MBEDTLS_SSL_ALERT_MSG_INTERNAL_ERROR;
++        goto fail;
++    }
++
++    /* A requested KeyUpdate of our own is due before the next application
++     * data we send, so ssl_write_real() writes it. One reply answers every
++     * request that arrives while this side is silent, and a reply that is
++     * still leaving already precedes any later application data. */
++    if (request_update == SSL_TLS13_KEY_UPDATE_REQUESTED &&
++        ssl->tls13_key_update_reply == SSL_TLS13_KEY_UPDATE_REPLY_NONE) {
++        ssl->tls13_key_update_reply = SSL_TLS13_KEY_UPDATE_REPLY_OWED;
++    }
++
++    return 0;
++
++fail:
++    /* Best effort: the connection is over whether or not the alert leaves. */
++    (void) mbedtls_ssl_send_alert_message(ssl, MBEDTLS_SSL_ALERT_LEVEL_FATAL,
++                                          alert);
++    return ret;
++}
++
++/* Send the KeyUpdate that the peer asked for, if any, ahead of new
++ * application data. On return of 0 the output buffer holds nothing of ours;
++ * it may still hold a record of the caller's, see below. */
++MBEDTLS_CHECK_RETURN_CRITICAL
++static int ssl_tls13_write_key_update_reply(mbedtls_ssl_context *ssl)
++{
++    int ret = MBEDTLS_ERR_ERROR_CORRUPTION_DETECTED;
++    const size_t hs_hdr_len = mbedtls_ssl_hs_hdr_len(ssl);
++
++    if (ssl->tls13_key_update_reply == SSL_TLS13_KEY_UPDATE_REPLY_OWED) {
++        if (ssl->out_left != 0) {
++            /* An application data record from before the request is still
++             * leaving, and this call only completes it. The reply goes ahead
++             * of the next new record instead. */
++            return 0;
++        }
++
++        ssl->out_msgtype = MBEDTLS_SSL_MSG_HANDSHAKE;
++        ssl->out_msglen = hs_hdr_len + 1;
++        ssl->out_msg[0] = MBEDTLS_SSL_HS_KEY_UPDATE;
++        MBEDTLS_PUT_UINT24_BE(1, ssl->out_msg, 1);
++        ssl->out_msg[hs_hdr_len] = SSL_TLS13_KEY_UPDATE_NOT_REQUESTED;
++
++        /* Protect the record without sending it, so that the keys change at
++         * exactly this point even when the transport cannot take it yet. */
++        ret = mbedtls_ssl_write_record(ssl, SSL_DONT_FORCE_FLUSH);
++        if (ret != 0) {
++            MBEDTLS_SSL_DEBUG_RET(1, "mbedtls_ssl_write_record", ret);
++            return ret;
++        }
++
++        ret = mbedtls_ssl_tls13_update_application_traffic_keys(ssl, 0);
++        if (ret != 0) {
++            MBEDTLS_SSL_DEBUG_RET(1, "mbedtls_ssl_tls13_update_application_traffic_keys", ret);
++            return ret;
++        }
++
++        ssl->tls13_key_update_reply = SSL_TLS13_KEY_UPDATE_REPLY_QUEUED;
++    }
++
++    if (ssl->tls13_key_update_reply == SSL_TLS13_KEY_UPDATE_REPLY_QUEUED) {
++        /* Only the KeyUpdate is in the output buffer: it was written into an
++         * empty one, and nothing is added to a buffer that is not empty. */
++        ret = mbedtls_ssl_flush_output(ssl);
++        if (ret != 0) {
++            return ret;
++        }
++        if (ssl->out_left != 0) {
++            return MBEDTLS_ERR_SSL_WANT_WRITE;
++        }
++
++        ssl->tls13_key_update_reply = SSL_TLS13_KEY_UPDATE_REPLY_NONE;
++    }
++
++    return 0;
++}
++
+ #if defined(MBEDTLS_SSL_CLI_C)
+ MBEDTLS_CHECK_RETURN_CRITICAL
+ static int ssl_tls13_is_new_session_ticket(mbedtls_ssl_context *ssl)
+@@ -5481,6 +5625,10 @@ static int ssl_tls13_handle_hs_message_post_handshake(mbedtls_ssl_context *ssl)
+     (void) ssl;
+ #endif /* MBEDTLS_SSL_CLI_C */
+ 
++    if (ssl->in_msg[0] == MBEDTLS_SSL_HS_KEY_UPDATE) {
++        return ssl_tls13_process_key_update(ssl);
++    }
++
+     /* Fail in all other cases. */
+     return MBEDTLS_ERR_SSL_UNEXPECTED_MESSAGE;
+ }
+@@ -5883,6 +6031,16 @@ static int ssl_write_real(mbedtls_ssl_context *ssl,
+         len = max_len;
+     }
+ 
++#if defined(MBEDTLS_SSL_PROTO_TLS1_3)
++    if (ssl->tls_version == MBEDTLS_SSL_VERSION_TLS1_3) {
++        ret = ssl_tls13_write_key_update_reply(ssl);
++        if (ret != 0) {
++            MBEDTLS_SSL_DEBUG_RET(1, "ssl_tls13_write_key_update_reply", ret);
++            return ret;
++        }
++    }
++#endif /* MBEDTLS_SSL_PROTO_TLS1_3 */
++
+     if (ssl->out_left != 0) {
+         /*
+          * The user has previously tried to send the data and
+diff --git a/library/ssl_tls.c b/library/ssl_tls.c
+index 1a687e4..251c54d 100644
+--- a/library/ssl_tls.c
++++ b/library/ssl_tls.c
+@@ -1350,6 +1350,7 @@ void mbedtls_ssl_session_reset_msg_layer(mbedtls_ssl_context *ssl,
+     mbedtls_ssl_transform_free(ssl->transform_application);
+     mbedtls_free(ssl->transform_application);
+     ssl->transform_application = NULL;
++    ssl->tls13_key_update_reply = 0;
+ 
+     if (ssl->handshake != NULL) {
+ #if defined(MBEDTLS_SSL_EARLY_DATA)
+diff --git a/library/ssl_tls13_keys.c b/library/ssl_tls13_keys.c
+index ec15788..c66c528 100644
+--- a/library/ssl_tls13_keys.c
++++ b/library/ssl_tls13_keys.c
+@@ -1883,6 +1883,115 @@ cleanup:
+     return ret;
+ }
+ 
++int mbedtls_ssl_tls13_update_application_traffic_keys(mbedtls_ssl_context *ssl,
++                                                      int inbound)
++{
++    int ret = MBEDTLS_ERR_ERROR_CORRUPTION_DETECTED;
++    psa_status_t status = PSA_ERROR_CORRUPTION_DETECTED;
++    const mbedtls_ssl_ciphersuite_t *ciphersuite_info;
++    mbedtls_ssl_transform *transform = ssl->transform_application;
++    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
++    mbedtls_svc_key_id_t next_key = MBEDTLS_SVC_KEY_ID_INIT;
++    mbedtls_svc_key_id_t previous_key;
++    unsigned char next_secret[MBEDTLS_TLS1_3_MD_MAX_SIZE];
++    unsigned char key[MBEDTLS_SSL_MAX_KEY_LENGTH];
++    unsigned char iv[MBEDTLS_SSL_MAX_IV_LENGTH];
++    unsigned char *secret;
++    psa_algorithm_t hash_alg;
++    psa_algorithm_t alg;
++    psa_key_type_t key_type;
++    size_t hash_len;
++    size_t key_bits;
++    size_t key_len;
++    int client_sends;
++
++    /* After the handshake, both directions use the application transform. */
++    if (ssl->session == NULL || transform == NULL ||
++        ssl->transform_in != transform || ssl->transform_out != transform) {
++        return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
++    }
++
++    ciphersuite_info = mbedtls_ssl_ciphersuite_from_id(ssl->session->ciphersuite);
++    if (ciphersuite_info == NULL) {
++        return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
++    }
++
++    status = mbedtls_ssl_cipher_to_psa((mbedtls_cipher_type_t) ciphersuite_info->cipher,
++                                       transform->taglen,
++                                       &alg, &key_type, &key_bits);
++    if (status != PSA_SUCCESS) {
++        MBEDTLS_SSL_DEBUG_RET(1, "mbedtls_ssl_cipher_to_psa", PSA_TO_MBEDTLS_ERR(status));
++        return PSA_TO_MBEDTLS_ERR(status);
++    }
++    key_len = PSA_BITS_TO_BYTES(key_bits);
++    if (key_len > sizeof(key) || transform->ivlen > sizeof(iv)) {
++        return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
++    }
++
++    hash_alg = mbedtls_md_psa_alg_from_type((mbedtls_md_type_t) ciphersuite_info->mac);
++    hash_len = PSA_HASH_LENGTH(hash_alg);
++
++    /* Each side sends under its own secret and receives under the peer's. */
++    client_sends = (ssl->conf->endpoint == MBEDTLS_SSL_IS_CLIENT) ? !inbound : inbound;
++    secret = client_sends ?
++             ssl->session->app_secrets.client_application_traffic_secret_N :
++             ssl->session->app_secrets.server_application_traffic_secret_N;
++
++    ret = mbedtls_ssl_tls13_hkdf_expand_label(
++        hash_alg,
++        secret, hash_len,
++        MBEDTLS_SSL_TLS1_3_LBL_WITH_LEN(traffic_upd),
++        NULL, 0,
++        next_secret, hash_len);
++    if (ret != 0) {
++        MBEDTLS_SSL_DEBUG_RET(1, "mbedtls_ssl_tls13_hkdf_expand_label", ret);
++        goto cleanup;
++    }
++
++    ret = ssl_tls13_make_traffic_key(hash_alg, next_secret, hash_len,
++                                     key, key_len, iv, transform->ivlen);
++    if (ret != 0) {
++        MBEDTLS_SSL_DEBUG_RET(1, "ssl_tls13_make_traffic_key", ret);
++        goto cleanup;
++    }
++
++    /* Hold the next key before letting go of the current one, so that a
++     * failure leaves the connection as it was. */
++    psa_set_key_usage_flags(&attributes,
++                            inbound ? PSA_KEY_USAGE_DECRYPT : PSA_KEY_USAGE_ENCRYPT);
++    psa_set_key_algorithm(&attributes, alg);
++    psa_set_key_type(&attributes, key_type);
++    status = psa_import_key(&attributes, key, key_len, &next_key);
++    if (status != PSA_SUCCESS) {
++        ret = PSA_TO_MBEDTLS_ERR(status);
++        MBEDTLS_SSL_DEBUG_RET(1, "psa_import_key", ret);
++        goto cleanup;
++    }
++
++    /* Nothing can fail from here on. The setters restart that direction's
++     * record sequence number; the other direction is not touched. */
++    if (inbound) {
++        previous_key = transform->psa_key_dec;
++        transform->psa_key_dec = next_key;
++        memcpy(transform->iv_dec, iv, transform->ivlen);
++        mbedtls_ssl_set_inbound_transform(ssl, transform);
++    } else {
++        previous_key = transform->psa_key_enc;
++        transform->psa_key_enc = next_key;
++        memcpy(transform->iv_enc, iv, transform->ivlen);
++        mbedtls_ssl_set_outbound_transform(ssl, transform);
++    }
++    psa_destroy_key(previous_key);
++    memcpy(secret, next_secret, hash_len);
++    ret = 0;
++
++cleanup:
++    mbedtls_platform_zeroize(next_secret, sizeof(next_secret));
++    mbedtls_platform_zeroize(key, sizeof(key));
++    mbedtls_platform_zeroize(iv, sizeof(iv));
++    return ret;
++}
++
+ #if defined(MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_SOME_PSK_ENABLED)
+ int mbedtls_ssl_tls13_export_handshake_psk(mbedtls_ssl_context *ssl,
+                                            unsigned char **psk,
+diff --git a/library/ssl_tls13_keys.h b/library/ssl_tls13_keys.h
+index 21ac078..4d10185 100644
+--- a/library/ssl_tls13_keys.h
++++ b/library/ssl_tls13_keys.h
+@@ -639,6 +639,34 @@ int mbedtls_ssl_tls13_compute_handshake_transform(mbedtls_ssl_context *ssl);
+ MBEDTLS_CHECK_RETURN_CRITICAL
+ int mbedtls_ssl_tls13_compute_application_transform(mbedtls_ssl_context *ssl);
+ 
++/**
++ * \brief Move one direction of the TLS 1.3 application traffic keys on to
++ *        their next generation, as a KeyUpdate requires.
++ *
++ * From RFC 8446, section 7.2:
++ *
++ * <tt>
++ *   application_traffic_secret_N+1 =
++ *       HKDF-Expand-Label(application_traffic_secret_N,
++ *                         "traffic upd", "", Hash.length)
++ * </tt>
++ *
++ * The key and IV of that direction are replaced inside the application
++ * transform, and its record sequence number restarts at zero. The other
++ * direction keeps its key, IV and sequence number. On failure nothing has
++ * changed.
++ *
++ * \param ssl      The SSL context to operate on. The handshake must be over.
++ * \param inbound  Nonzero to replace the keys that protect received records,
++ *                 zero to replace those that protect sent records.
++ *
++ * \returns    \c 0 on success.
++ * \returns    A negative error code on failure.
++ */
++MBEDTLS_CHECK_RETURN_CRITICAL
++int mbedtls_ssl_tls13_update_application_traffic_keys(mbedtls_ssl_context *ssl,
++                                                      int inbound);
++
+ #if defined(MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_SOME_PSK_ENABLED)
+ /**
+  * \brief Export TLS 1.3 PSK from handshake context

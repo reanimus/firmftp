@@ -39,6 +39,8 @@ typedef struct {
   uint32_t read_position;
   uint32_t seek_offset;
   unsigned seeks;
+  bool empty_file;
+  unsigned hash_idle_ticks;
 } Fake;
 
 static void authorize(void *ctx, bool allowed) {
@@ -161,6 +163,7 @@ static bool poll(void *v, FtpFsResult *r) {
         break;
       case FTP_OPEN:
         ++s->opened;
+        s->read_position = 0;
         break;
       case FTP_SEEK:
         s->read_position = s->seek_offset;
@@ -175,6 +178,13 @@ static bool poll(void *v, FtpFsResult *r) {
                 : (s->size ? (s->f.remaining > FTP_CHUNK ? FTP_CHUNK
                                                          : s->f.remaining)
                            : 17);
+        if (s->f.state == FTP_HASH_READ) {
+          // A digest reads to end of file instead of a stat-derived count.
+          uint32_t length = s->empty_file ? 0 : s->size ? s->size : 17;
+          uint32_t left =
+              s->read_position < length ? length - s->read_position : 0;
+          r->bytes = s->short_read ? 0 : left > FTP_CHUNK ? FTP_CHUNK : left;
+        }
         memset(r->data, s->read_byte ? s->read_byte : 0x5a, r->bytes);
         if (s->patterned_read) {
           for (uint32_t index = 0; index < r->bytes; ++index) {
@@ -199,6 +209,9 @@ static bool poll(void *v, FtpFsResult *r) {
 static void ticks(Fake *s, unsigned n) {
   while (n--) {
     ftp_tick(&s->f, s->f.now + 1);
+    if (s->f.state == FTP_HASH_READ && !s->f.storage_pending) {
+      ++s->hash_idle_ticks;
+    }
   }
 }
 
@@ -727,7 +740,7 @@ static void permission_fact_tests(void) {
     bool directory;
     bool read_only;
     const char *unlocked;
-  } cases[] = {{false, false, "dfrw"},
+  } cases[] = {{false, false, "adfrw"},
                {false, true, "fr"},
                {true, false, "cdeflmp"},
                {true, true, "ceflmp"}};
@@ -787,8 +800,9 @@ static void permission_fact_tests(void) {
   ftp_connected(&fake.f);
   line(&fake, "MLSD /\r\n");
   ticks(&fake, 30);
-  assert(strstr(fake.data,
-                "type=file;size=4294967295;modify=20240229235958;perm=dfrw; "));
+  assert(
+      strstr(fake.data,
+             "type=file;size=4294967295;modify=20240229235958;perm=adfrw; "));
   assert(strstr(fake.data, fake.entry.name));
   assert(!strcmp(fake.data + fake.data_n - 2, "\r\n"));
   ftp_acked(&fake.f, fake.data_n);
@@ -1378,7 +1392,183 @@ static void metadata_relock_tests(void) {
   assert(strstr(s.wire, "550 Writes disabled"));
 }
 
+// Expected digest of the fake's patterned file contents.
+static void pattern_digest(uint32_t length, char text[65]) {
+  static uint8_t contents[8 * FTP_CHUNK];
+  uint8_t digest[32];
+  assert(length <= sizeof(contents));
+  for (uint32_t index = 0; index < length; ++index) {
+    contents[index] = (uint8_t)(index % 251);
+  }
+  assert(sha256_hash(contents, length, digest));
+  for (unsigned i = 0; i < 32; ++i) {
+    snprintf(text + 2 * i, 3, "%02x", digest[i]);
+  }
+}
+
+static void hash_run(Fake *s, const char *command) {
+  s->n = 0;
+  s->wire[0] = 0;
+  line(s, command);
+  for (unsigned bound = 0; s->f.state != FTP_IDLE || s->f.reply_length;
+       ++bound) {
+    assert(bound < 400);
+    ticks(s, 1);
+  }
+  ticks(s, 2);
+}
+
+static void hash_tests(void) {
+  char digest[65], expected[256];
+  Fake s;
+  // Whole-file digests need no data connection and ignore TYPE. Sizes cover
+  // a short final chunk, an exact chunk multiple and an empty file.
+  const uint32_t sizes[] = {17, FTP_CHUNK, 2 * FTP_CHUNK + 17, 0};
+  for (unsigned i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
+    for (unsigned ascii = 0; ascii < 2; ++ascii) {
+      init(&s);
+      s.patterned_read = true;
+      s.size = sizes[i];
+      s.empty_file = !sizes[i];
+      if (ascii) {
+        line(&s, "TYPE A\r\n");
+      }
+      pattern_digest(sizes[i], digest);
+      hash_run(&s, "HASH /folder/file.bin\r\n");
+      snprintf(expected,
+               sizeof(expected),
+               "213 SHA-256 0-%lu %s /folder/file.bin\r\n",
+               (unsigned long)(sizes[i] ? sizes[i] - 1 : 0),
+               digest);
+      assert(!strcmp(s.wire, expected));
+      assert(s.opened == 1 && s.closed == 1 && !s.f.file);
+      assert(s.f.result.file_read == sizes[i] && !s.f.result.transferring &&
+             !s.f.result.transfers && !s.f.hash.active);
+      // Every full chunk is followed by a tick that leaves storage free.
+      assert(s.hash_idle_ticks >= sizes[i] / FTP_CHUNK);
+      hash_run(&s, "xsha256 folder/file.bin\r\n");
+      snprintf(expected, sizeof(expected), "250 %s\r\n", digest);
+      assert(!strcmp(s.wire, expected) && s.opened == 2 && s.closed == 2);
+    }
+  }
+  // Discovery and the single-algorithm option.
+  init(&s);
+  line(&s, "FEAT\r\n");
+  assert(strstr(s.wire, "\r\n HASH SHA-256*;\r\n") &&
+         strstr(s.wire, "\r\n XSHA256\r\n"));
+  s.n = 0;
+  line(&s, "OPTS HASH\r\nOPTS hash sha-256\r\nOPTS HASH MD5\r\n");
+  assert(!strcmp(s.wire,
+                 "200 SHA-256\r\n200 SHA-256\r\n501 Unknown algorithm, "
+                 "current selection not changed\r\n"));
+  s.n = 0;
+  s.wire[0] = 0;
+  line(&s, "HASH\r\n");
+  line(&s, "HASH ../outside\r\n");
+  assert(!strncmp(s.wire, "550 ", 4) && strstr(s.wire + 4, "\r\n550 ") &&
+         !s.jobs_started && !s.f.hash.active);
+  // A login is required; no storage job starts without one.
+  Fake anonymous;
+  memset(&anonymous, 0, sizeof(anonymous));
+  anonymous.c = s.c;
+  FtpIo io = s.f.io;
+  io.ctx = io.fs_ctx = &anonymous;
+  ftp_init(&anonymous.f, &anonymous.c, &io);
+  assert(ftp_accept(&anonymous.f, 0));
+  ticks(&anonymous, 1);
+  anonymous.n = 0;
+  line(&anonymous, "HASH /file\r\n");
+  assert(!strncmp(anonymous.wire, "530 ", 4) && !anonymous.jobs_started);
+  // Directories and missing files are refused before anything is opened;
+  // open and read failures report an error and release the handle.
+  init(&s);
+  s.directory = true;
+  hash_run(&s, "HASH /folder\r\n");
+  assert(!strcmp(s.wire, "550 Not a file\r\n") && !s.opened &&
+         !s.f.hash.active);
+  s.directory = false;
+  s.fail = FTP_STAT;
+  s.fail_result = FTP_UPLOAD_MISSING;
+  hash_run(&s, "XSHA256 /missing\r\n");
+  assert(!strncmp(s.wire, "550 ", 4) && !s.opened && !s.f.hash.active &&
+         !s.f.result.io_errors);
+  init(&s);
+  s.fail = FTP_OPEN;
+  s.fail_result = FTP_FS_BUSY;
+  hash_run(&s, "HASH /locked\r\n");
+  assert(!strncmp(s.wire, "450 ", 4) && !s.opened && !s.f.file &&
+         !s.f.hash.active);
+  // A leading digit is still not a command name.
+  hash_run(&s, "256SHA /file\r\n");
+  assert(!strcmp(s.wire, "500 Invalid command\r\n"));
+  init(&s);
+  s.size = 3 * FTP_CHUNK;
+  s.fail = FTP_READ;
+  hash_run(&s, "XSHA256 /file\r\n");
+  assert(!strncmp(s.wire, "451 ", 4) && s.opened == 1 && s.closed == 1 &&
+         !s.f.hash.active && s.f.result.io_errors == 1);
+  s.fail = FTP_CLOSE;
+  hash_run(&s, "XSHA256 /file\r\n");
+  assert(!strncmp(s.wire, "451 ", 4) && !strstr(s.wire, "250 "));
+  // Other commands wait; ABOR and control loss close the file, and the next
+  // digest starts from a clean state.
+  init(&s);
+  s.patterned_read = true;
+  s.size = 4 * FTP_CHUNK;
+  line(&s, "HASH /file\r\n");
+  while (s.f.hash_bytes < 2 * FTP_CHUNK) {
+    ticks(&s, 1);
+  }
+  s.n = 0;
+  s.wire[0] = 0;
+  line(&s, "SIZE /file\r\n");
+  assert(!strcmp(s.wire, "450 Operation in progress\r\n"));
+  s.n = 0;
+  s.wire[0] = 0;
+  line(&s, "ABOR\r\n");
+  ticks(&s, 20);
+  assert(!strcmp(s.wire, "426 Transfer aborted\r\n226 Abort complete\r\n") &&
+         s.opened == s.closed && s.f.state == FTP_IDLE && !s.f.hash.active &&
+         !s.f.hash_bytes);
+  pattern_digest(s.size, digest);
+  hash_run(&s, "XSHA256 /file\r\n");
+  snprintf(expected, sizeof(expected), "250 %s\r\n", digest);
+  assert(!strcmp(s.wire, expected));
+  line(&s, "HASH /file\r\n");
+  while (s.f.hash_bytes < FTP_CHUNK) {
+    ticks(&s, 1);
+  }
+  ftp_control_lost(&s.f);
+  ticks(&s, 20);
+  assert(s.opened == s.closed && ftp_session_done(&s.f) && !s.f.hash.active);
+  // Slow storage is not client inactivity: neither long reads nor a busy
+  // shared owner end the session, and QUIT waits for the reply.
+  init(&s);
+  s.patterned_read = true;
+  s.size = 6 * FTP_CHUNK;
+  line(&s, "HASH /file\r\n");
+  line(&s, "QUIT\r\n");
+  s.shared_storage_busy = true;
+  for (unsigned i = 0; i < 4; ++i) {
+    ftp_tick(&s.f, s.f.now + 200000);
+  }
+  s.shared_storage_busy = false;
+  for (unsigned bound = 0; !ftp_session_done(&s.f); ++bound) {
+    assert(bound < 400);
+    ftp_tick(&s.f, s.f.now + 100000);
+  }
+  pattern_digest(s.size, digest);
+  snprintf(expected,
+           sizeof(expected),
+           "213 SHA-256 0-%lu %s /file\r\n221 Goodbye\r\n",
+           (unsigned long)(s.size - 1),
+           digest);
+  assert(strstr(s.wire, expected) && !strstr(s.wire, "421") &&
+         s.opened == s.closed);
+}
+
 int main(int argc, char **argv) {
+  hash_tests();
   metadata_relock_tests();
   permission_fact_tests();
   if (argc == 2 && !strcmp(argv[1], "--parse-public-fixture")) {

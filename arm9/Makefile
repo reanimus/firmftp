@@ -33,16 +33,21 @@ endif
 #---------------------------------------------------------------------------------
 ARCH	:=	-march=armv5te -mtune=arm946e-s -mfloat-abi=soft -mtp=soft -marm -mthumb-interwork -masm-syntax-unified
 
+# As on ARM11: no warnings and no stack frame above 4 KiB in any object.
+WARNINGS	:=	-Wall -Wextra -Werror -Wframe-larger-than=4096
+
 CFLAGS	:=	$(ARCH) -std=c23 -O2 -gdwarf-4 -flto -mword-relocations -ffile-prefix-map=$(PROJECT_ROOT)=. \
-			-ffunction-sections -Wall -Wextra
+			-ffunction-sections $(WARNINGS)
 CFLAGS	+=	$(INCLUDE) $(DEFINES)
 
 CXXFLAGS	:=	$(ARCH) -std=c++23 -O2 -gdwarf-4 -flto -fno-rtti -fno-exceptions \
-				-mword-relocations -ffile-prefix-map=$(PROJECT_ROOT)=. -ffunction-sections -Wall -Wextra
+				-mword-relocations -ffile-prefix-map=$(PROJECT_ROOT)=. -ffunction-sections $(WARNINGS)
 CXXFLAGS	+=	$(INCLUDE) $(DEFINES)
 
 ASFLAGS	:=	$(ARCH) -gdwarf-4 -flto $(INCLUDE) $(DEFINES)
-LDFLAGS	=	$(ARCH) -gdwarf-4 -flto -specs=../arm9.specs -Wl,-Map,$(TARGET)9.map -nostartfiles
+# Release code is generated at link time, after inlining has merged frames.
+# Apply the same frame limit there; debug builds check each function alone.
+LDFLAGS	=	$(ARCH) -gdwarf-4 -flto -Wframe-larger-than=4096 -Werror -specs=../arm9.specs -Wl,-Map,$(TARGET)9.map -nostartfiles
 
 ifeq ($(strip $(NO_DEBUG)),)
 	CFLAGS	:=	$(subst -flto,,$(CFLAGS)) -fstack-protector-strong -fno-inline -fstack-usage

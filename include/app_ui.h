@@ -33,6 +33,9 @@ typedef struct {
  * may be retained by the renderer. Strings are copied during presentation. */
 typedef struct {
   bool low_battery;
+  // Low-battery write lock: new changes are refused until charging starts,
+  // under either protection setting, and a local unlock is unavailable.
+  bool battery_locked;
   bool ready, writes_allowed, writes_configured, always_writable;
   bool time_sync_available, time_sync_busy;
   bool update_busy;

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Create the stable-release updater manifest from verified build artifacts."""
 import argparse
+import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -16,9 +17,30 @@ def release_version(root):
     return match[1]
 
 
+def release_date(root, today=None):
+    """Return the header's release date; reject malformed or future dates.
+
+    The updater refuses clocks earlier than this date (less one day), so a
+    future value would disable updates for every console until it arrived.
+    """
+    text = (Path(root) / 'include/release_version.h').read_text()
+    match = re.search(r'^#define FIRMFTP_RELEASE_DATE "([0-9]{4}-[0-9]{2}-[0-9]{2})"$', text, re.M)
+    if not match:
+        raise ValueError('Invalid release date')
+    try:
+        date = datetime.date.fromisoformat(match[1])
+    except ValueError:
+        raise ValueError('Invalid release date') from None
+    today = today or datetime.datetime.now(datetime.timezone.utc).date()
+    if date > today:
+        raise ValueError('Release date is in the future')
+    return date
+
+
 def generate(root, tag, destination):
     root = Path(root)
     version = release_version(root)
+    release_date(root)
     if tag != 'v' + version:
         raise ValueError('Stable release tag must match FIRMFTP_VERSION')
     build = root / 'build/release'
