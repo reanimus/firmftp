@@ -29,6 +29,33 @@ typedef struct {
   char filename[96], reason[64];
 } AppUiFileResult;
 
+// Where a manual update stands; chooses the heading and icon of its dialog.
+typedef enum {
+  APP_UI_UPDATE_IDLE,
+  APP_UI_UPDATE_CHECKING,
+  APP_UI_UPDATE_AVAILABLE,
+  APP_UI_UPDATE_CURRENT,
+  APP_UI_UPDATE_DOWNLOADING,
+  APP_UI_UPDATE_INSTALLING,
+  APP_UI_UPDATE_INSTALLED,
+  APP_UI_UPDATE_FAILED,
+  APP_UI_UPDATE_CANCELLED
+} AppUiUpdatePhase;
+
+#define APP_UI_TIME_SOURCES 2u
+// A time service the operator may choose. Unavailable while offline, during
+// a request, or while that service's pause is running.
+typedef struct {
+  char name[16], host[24];
+  bool available;
+} AppUiTimeSource;
+typedef enum {
+  APP_UI_TIME_IDLE,
+  APP_UI_TIME_BUSY,
+  APP_UI_TIME_SYNCED,
+  APP_UI_TIME_FAILED
+} AppUiTimePhase;
+
 /* Application-owned values only. No configuration, credential or socket owner
  * may be retained by the renderer. Strings are copied during presentation. */
 typedef struct {
@@ -36,16 +63,24 @@ typedef struct {
   // Low-battery write lock: new changes are refused until charging starts,
   // under either protection setting, and a local unlock is unavailable.
   bool battery_locked;
-  bool ready, writes_allowed, writes_configured, always_writable;
-  bool time_sync_available, time_sync_busy;
+  // Failed means the service stopped and will not retry without a relaunch.
+  bool ready, failed, writes_allowed, writes_configured, always_writable;
+  bool time_sync_busy;
+  AppUiTimePhase time_phase;
+  uint8_t time_source;  // Service of the latest request; valid unless IDLE.
+  AppUiTimeSource time_sources[APP_UI_TIME_SOURCES];
   bool update_busy;
+  AppUiUpdatePhase update_phase;
   uint32_t update_received_bytes, update_total_bytes;
   bool update_check_available, update_install_available;
   char update_status[160], update_version[32], update_path[256];
   char time_sync_status[80];
   char network[129], address[16], hostname[70], username[33], root[112];
   // Short state heading plus two lines of user guidance; no secrets.
-  char status[80], guidance[160], details[256];
+  char status[80], guidance[160];
+  // Build identity and the latest connection step, for Server details.
+  char build[48], stage[48], radio[32], last_step[32];
+  uint32_t stage_result;
   unsigned client_count;
   AppUiTransfer clients[APP_UI_MAX_CLIENTS];
   unsigned recent_count;
@@ -88,7 +123,7 @@ typedef enum {
   APP_UI_FILE_TOGGLE,
   APP_UI_WRITE_PROTECT,
   APP_UI_UPLOAD_MODE,
-  APP_UI_SYNC_TIME,
+  APP_UI_SYNC_TIME,  // With app_ui_time_source() naming the chosen service.
   APP_UI_CHECK_UPDATE,
   APP_UI_INSTALL_UPDATE,
   APP_UI_CANCEL_UPDATE,
@@ -108,6 +143,8 @@ bool app_ui_screenshot(bool pressed);
 void app_ui_screenshot_notice(const char *message);
 bool app_ui_logs_focused(void);
 uint64_t app_ui_disconnect_target(unsigned *slot);
+// Index into time_sources chosen with the latest APP_UI_SYNC_TIME.
+unsigned app_ui_time_source(void);
 AppUiAction app_ui_action(void);
 /* Only call in response to REVEAL; copied into a private, erased buffer. */
 void app_ui_password(const char *password);

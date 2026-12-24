@@ -22,6 +22,8 @@ SECTIONS
         *runtime_stats.o(.text .text.*)
         *app_diagnostics.o(.text .text.*)
         *battery_guard.o(.text .text.*)
+        /* Manual time sync runs only once the network is up. */
+        *net_time.o(.text .text.*)
         *event_log.o(.text .text.*)
         *service_log.o(.text .text.*)
         *settings.o(.text .text.*)

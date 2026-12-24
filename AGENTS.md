@@ -78,7 +78,8 @@ These are existing behavior to preserve, not restrictions against requested exte
   on Save. Drain queued file output before closing and switch rotation limits
   only between rotation chains. Network credentials are not GUI
   settings. See [configuration](docs/CONFIGURATION.md) for validation and aliases.
-- **Time:** raw RTC is UTC. Server → Sync time is a manual NIST NTP request.
+- **Time:** raw RTC is UTC. Server → Sync time is a manual NTP request to the
+  service chosen in its dialog (Cloudflare or the NTP Pool; `net_time.c`).
   Embedded, checksum-pinned IANA TZif supplies local display/FAT time and DST;
   a legacy fixed offset remains supported. Timezone selection offers map/search,
   zoom/pan and the complete region/city list. Search matches IANA names, not every
@@ -95,7 +96,7 @@ These are existing behavior to preserve, not restrictions against requested exte
 | Task | Entry points and ownership |
 | --- | --- |
 | Main loop / connection attempts | `source/arm11/main.c`; `app_lifecycle.c`, `app_radio.c`, `app_network.c`, `app_diagnostics.c` in the same directory and their `include/` headers |
-| UI lifetime / actions | `include/app_ui.h`, `source/ui/app_ui.c`, `source/ui/app_ui_internal.h`; private `app_ui_*.c` modules for settings, transfers, shutdown, FTP restart, widgets and logs |
+| UI lifetime / actions | `include/app_ui.h`, `source/ui/app_ui.c`, `source/ui/app_ui_internal.h`; private `app_ui_*.c` modules for settings, transfers, detail dialogs (login, server, update, time), shutdown, FTP restart, widgets and logs |
 | Text editing / timezone picker | `source/ui/app_ui_keyboard.c`, `source/ui/app_ui_zone_map.c`, `source/ui/app_ui_timezone.c`; `assets/timezone-world.svg`, `tools/timezone_data.py` |
 | Settings persistence / brightness | `include/settings.h`, `source/settings.c`, `source/arm11/settings_native.c`, `source/arm9/settings_store.c`; `source/brightness.c` and CPU-specific brightness adapter |
 | Status, RTC, NTP, timezone | `source/arm11/ui_status_native.c`, CPU-specific `clock_native.c`, `source/network/net_time.c`, `source/timezone.c`, `source/ftp/ftp_time.c` |
@@ -138,6 +139,11 @@ shared styling over parallel hand-rolled controls.
   The address QR omits credentials. The private QR needs a separate action
   after reveal and shares its expiry. Confirm disconnect by session ID and slot.
   Password editors start blank and masked; never prefill or log the current secret.
+- Login details, Server details, Software update and Sync time are tile
+  dialogs in `app_ui_details.c`: fixed cards that never scroll, with Server
+  details split into Status/Network/About pages. A new value must fit a tile at
+  some font size; the host test checks every label stays inside its tile. The
+  update dialog deliberately omits the install path.
 - The QWERTY editor uses `lv_keyboard`/buttonmatrix maps plus `lv_textarea`;
   numbers/symbols have a separate page and numeric settings have their own maps.
   Preserve validation, cursor behavior, touch hit testing and controller navigation.

@@ -213,7 +213,8 @@ been confirmed on hardware.
 
 ## Manual NTP clock sync
 
-**Server → Sync time** starts one bounded asynchronous operation using the pinned
+**Server → Sync time** opens a chooser; picking a time service starts one bounded
+asynchronous operation using the pinned
 lwIP SNTP client. `source/network/net_time.c` owns DNS lookup, request matching,
 result capture and cancellation. Main applies a successful UTC result through
 `clock_native_set_utc()` only after callbacks return, verifies the hardware
@@ -221,8 +222,9 @@ readback, then immediately refreshes the shared FAT clock. No RTC write occurs i
 an IRQ, DNS or UDP callback. Monotonic deadlines, uptime and log timestamps do not
 change. Nintendo's saved OS clock offset is neither read nor modified.
 
-The client uses NIST's recommended load-balanced hostname, `time.nist.gov`,
-resolved through lwIP's TTL-aware DNS cache; it never pins an individual server IP. DHCP-provided DNS
+Two services are offered: Cloudflare (`time.cloudflare.com`) and the NTP Pool
+(`firmftp.pool.ntp.org`, this project's registered vendor zone). Each is one load-balanced hostname,
+resolved through lwIP's TTL-aware DNS cache; the client never pins an individual server IP. DHCP-provided DNS
 servers replace the initial Cloudflare resolver fallback (`1.1.1.1`, `1.0.0.1`).
 Static-IP configurations and DHCP offers without DNS retain that fallback.
 Saved Nintendo DNS/proxy settings remain unused. Internet access and outbound
@@ -230,8 +232,10 @@ DNS/UDP 123 are needed; failure leaves FTP serving normally.
 
 No synchronization runs automatically at boot, reconnect or in the background.
 Each action has a 20-second monotonic deadline covering DNS and NTP, with no
-automatic NTP retransmission. Attempts are at least one minute apart. A matching
-Kiss-of-Death reply stops the transaction and blocks new attempts for an hour.
+automatic NTP retransmission. Attempts are at least one minute apart, whichever
+service is asked. A matching
+Kiss-of-Death reply stops the transaction and blocks that service for an hour;
+the other remains usable after the ordinary minute.
 Shutdown/address loss cancels even a received-but-unapplied result. Uncancellable
 DNS callbacks carry generation tokens; stale callbacks cannot restart SNTP or
 set the clock. The DNS resolver can finish a bounded outstanding lookup after
@@ -251,14 +255,27 @@ this is occasional clock setting, not a precision clock-discipline service.
 Transport latency still limits accuracy. NTP is unauthenticated; there is no NTS.
 
 Host tests use the real DNS, UDP and SNTP implementations with synthetic packets,
-including invalid/stale replies, KoD, resource pressure, late lookup cancellation,
+including each service's name in the DNS query, invalid/stale replies, KoD and
+its per-service pause, resource pressure, late lookup cancellation,
 link loss before application, era rollover and monotonic wrap. Native RTC tests
 cover BCD encoding, readback, failure and immediate FAT cache publication.
-Manual NIST sync is HARDWARE_PASS based on operator feedback on the release
-variant. Reboot persistence and network-failure behavior remain separately
-unconfirmed on hardware.
+Manual sync was HARDWARE_PASS on the release variant, based on operator
+feedback, when NIST (`time.nist.gov`) was the only source. Both current
+sources are HARDWARE_PASS on an Original 3DS XL debug build: its log shows the
+clock synced from Cloudflare and, a minute later, from the vendor zone, each
+within about a tenth of a second, with the time-sync code running from the
+FCRAM image. The release variant has not been rerun with them. Reboot
+persistence and network-failure behavior remain separately unconfirmed on
+hardware.
 
 Sources: [SNTP protocol and client behavior](https://www.rfc-editor.org/rfc/rfc4330),
-[NIST Internet Time Service guidance](https://www.nist.gov/pml/time-and-frequency-division/time-distribution/internet-time-service-its).
-NIST requests no more than one query every four seconds; the manual one-minute
-cooldown is more conservative.
+[Cloudflare time service usage](https://developers.cloudflare.com/time-services/ntp/usage/),
+[NTP Pool guidance for vendors](https://www.ntppool.org/en/vendors.html).
+The pool asks clients to handle KoD and to query rarely; one manual request
+with a one-minute pause is far below its suggested ceiling of a few an hour.
+It also asks software, open-source projects included, to use a registered
+vendor zone instead of the general `pool.ntp.org` names. This project's
+approved zone is `firmftp.pool.ntp.org`: use only that name. It resolves as a
+single hostname; the numbered `0`–`3` hosts some vendor zones have do not exist
+for it. The pool is run by volunteers, and anyone with a suitable server can
+[join it](https://www.ntppool.org/en/join.html).

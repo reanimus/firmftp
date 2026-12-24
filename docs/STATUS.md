@@ -3,7 +3,7 @@
 firmftp is a released standalone 3DS FTP server, with native Wi-Fi, saved NAND
 network/firmware loading, full-SD file management, resume, ASCII/binary transfers,
 mDNS and persistent recovery. Its two-screen LVGL interface includes settings,
-logging, an offline timezone map/search picker, manual NIST time sync and manual
+logging, an offline timezone map/search picker, manual NTP time sync and manual
 HTTPS software updates. The keyboard/timezone picker and successful upgrades
 have operator confirmation; they are not outstanding implementation tasks.
 

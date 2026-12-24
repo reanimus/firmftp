@@ -54,7 +54,7 @@ static bool encode(QrImage *image, bool login) {
   if (login) {
     n += escape(uri + n, ui.snapshot.username);
     uri[n++] = ':';
-    n += escape(uri + n, ui.secret + ui.password_offset);
+    n += escape(uri + n, ui.secret);
     uri[n++] = '@';
   }
   int tail = snprintf((char *)uri + n,
@@ -91,7 +91,7 @@ void ui_qr_show(void) {
   bool login = ui.dialog == DIALOG_PASSWORD;
   if (!ui.snapshot.ready || (!login && ui.dialog != DIALOG_LOGIN) ||
       (login &&
-       (!ui.password_offset || (uint32_t)(ui.now - ui.revealed) >= 30000))) {
+       (!ui.secret_shown || (uint32_t)(ui.now - ui.revealed) >= 30000))) {
     return;
   }
   // Encode directly with LVGL's bundled encoder. No widget owns a second

@@ -17,8 +17,18 @@ the section page. This avoids four redundant container levels in LVGL's recursiv
 renderer; the host UI tests bound widget-tree depth across the exercised screens. Touch
 swiping between tabs is disabled so drags belong to sliders and scrollable lists.
 The bottom tab bar stays in one place: Connect, Transfers, Server and Settings. Long values are abbreviated
-on the card. Login details initially shows only the FTP username. Show password
-reveals the password alongside the username in the same titled dialog; the password
+on the card. Login details, Server details, Software update and Sync time are
+detail dialogs: labelled tiles on one fixed card that never scroll. A value steps
+down through the font sizes until it fits its tile; only text too long for the
+smallest size ends in an ellipsis.
+
+Login details shows a Username tile, with the account's initial on a disc, and a
+Password tile. Initially the password is a fixed eight-dot mask marked Hidden, so
+only the FTP username is disclosed and the mask says nothing about its length.
+Show password
+reveals the password in the same tile, marked Visible, as large as fits: any
+64-byte password wraps inside the tile. A bar and a seconds count show how long
+it remains; the password
 is erased on Close, B, tab changes, SELECT, shutdown, disconnection or after 30 seconds.
 **QR code** encodes just the FTP URL with its IPv4 address and port.
 Only after revealing the password can you choose **QR with login**. It encodes
@@ -28,6 +38,15 @@ endpoint dismisses the code. A scanner may retain the password in its history.
 Wi-Fi credentials are never supplied to the UI. An empty SSID reads Not selected;
 only the separate status line reports scanning. Login details explicitly says
 Not configured when the username is empty. Server details identifies the shared SD root.
+
+Server details has three pages, chosen from a switch bar at the bottom of the
+dialog that mirrors the main tab bar. **Status** shows the state heading with its
+guidance and an icon (ready, retrying or stopped), the shared folder, whether
+file changes are allowed, open and busy connections against the session limit,
+and free SD space. **Network** shows the Wi-Fi network, address, port, mDNS
+hostname and measured signal, colored by the same thresholds as the header
+bars. **About** shows the version, build identity, stage, numeric result, radio
+state and last connection step. Each opening starts on Status.
 
 When offline, Connect replaces the address/hostname with a short state heading
 and two lines explaining the next step. It retains the selected network, hides
@@ -76,17 +95,31 @@ can be absent from both. Full paths remain in configured logs.
 Server contains state, permissions, a details dialog for root/build/technical
 information, diagnostics, Sync time, Check for updates and safe power-off controls.
 The running semantic version appears above the tab bar. The manual update dialog
-shows the result and loader-provided destination; a newer stable version requires
+shows the Installed and Latest versions side by side and a status panel whose
+heading and icon follow the state: checking, update available, up to date,
+downloading, installing, installed, failed or cancelled. The install path is not
+listed, since it can be long; a missing launch file is still explained before
+the fallback is offered. A newer stable version requires
 pressing Install update. B/Close cancels network work, but an accepted SD install
 finishes before shutdown. See [software updates](UPDATES.md).
-Sync time uses NIST and shows progress/result below the buttons, with a spinner
-only while resolving, waiting for a reply, or applying the clock. The update
+The update
 dialog spins while checking, downloading, waiting for storage or installing.
-During download it also shows a bar based on received body bytes versus the
+During download it also shows a bar, a percentage and the received and total
+sizes, based on received body bytes versus the
 verified manifest size. This bar does not represent SD write/sync completion;
 installation retains its separate status. Failure, cancellation and completion
-stop the busy indicator. It is
-disabled offline, while pending and during the retry cooldown. The RTC is set
+stop the busy indicator.
+
+Sync time opens a chooser with one button per time service: Cloudflare
+(`time.cloudflare.com`) and the NTP Pool (`firmftp.pool.ntp.org`, this project's
+vendor zone). Choosing one starts
+the request; the dialog stays open and reports that service's progress, with a
+spinner only while resolving, waiting for a reply, or applying the clock. The
+service that answered is marked, and the result also appears below the Server
+buttons. A choice is
+disabled offline, while a request is pending, for a minute after any request,
+and for an hour after that service declines; the dialog says to wait when
+neither can be used. It reopens on the service used last. The RTC is set
 to UTC; the selected timezone still controls local display and file timestamps.
 See [manual NTP](NETWORK.md#manual-ntp-clock-sync).
 
@@ -222,14 +255,17 @@ focus to the dashboard. Each tab remembers its action selection.
 
 The D-pad moves focus spatially among enabled controls in all four directions,
 preferring the same row/column; edges do not wrap. A activates the selected
-control. On Transfers, Up/Down selects connections and scrolls through recent files. In dialogs, Up/Down scrolls text
-and Left/Right chooses among the fixed footer buttons; B closes the dialog
+control. On Transfers, Up/Down selects connections and scrolls through recent files. Dialogs do not scroll: the
+D-pad moves among their buttons, which are stacked in Sync time. In Server
+details Left/Right turns the page instead, without wrapping, and A activates
+Close; B closes the dialog
 except in keyboard editors, where it backspaces.
 Holding a direction repeats. Scrolling stops at content boundaries, including
 when all content fits or updates become shorter. Multiple simultaneous directions
 cancel. Selected tabs use a filled blue background; action focus uses an outline.
 
-Close is selected initially in dialogs. Tapping their body or outside does not
+Close is selected initially in dialogs, except Sync time, which starts on the
+service used last. Tapping their body or outside does not
 dismiss them or activate controls underneath. Snapshots update existing labels
 without rebuilding the page or resetting focus.
 
@@ -412,7 +448,8 @@ images. See [memory ownership](ARCHITECTURE.md#memory-and-platform-ownership).
 and application-facing API. `app_ui_settings.c` builds and refreshes settings;
 `app_ui_settings_controls.c` owns dropdowns and inline count adapters;
 `app_ui_keyboard.c` owns text/numeric/size editor presentation;
-`app_ui_timezone.c` owns the scrollable zone list and `app_ui_zone_map.c` owns map/search; `app_ui_widgets.c` provides
+`app_ui_timezone.c` owns the scrollable zone list and `app_ui_zone_map.c` owns map/search;
+`app_ui_details.c` owns the tile-based login, server, update and time dialogs; `app_ui_widgets.c` provides
 shared styles. Their private declarations are in `app_ui_internal.h`.
 `app_ui_log.c` remains the independent top-screen viewer. These modules borrow
 the same application-context state; none performs storage or network work.

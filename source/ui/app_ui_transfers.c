@@ -33,26 +33,6 @@ void ui_transfers_build(void) {
   }
 }
 
-static void format_amount(char *output, size_t capacity, uint64_t bytes) {
-  const char *units[] = {"B", "KiB", "MiB", "GiB"};
-  unsigned unit = 0;
-  uint64_t divisor = 1;
-  while (unit < 3 && bytes / divisor >= 1024) {
-    divisor *= 1024;
-    ++unit;
-  }
-  if (!unit) {
-    snprintf(output, capacity, "%llu B", (unsigned long long)bytes);
-  } else {
-    snprintf(output,
-             capacity,
-             "%llu.%llu %s",
-             (unsigned long long)(bytes / divisor),
-             (unsigned long long)((bytes % divisor) * 10 / divisor),
-             units[unit]);
-  }
-}
-
 static const AppUiTransfer *find_client(uint64_t id) {
   for (unsigned i = 0;
        id && i < ui.snapshot.client_count && i < APP_UI_MAX_CLIENTS;
@@ -228,7 +208,7 @@ static void show_recent_files(int y) {
                "%s cancelled",
                file->uploading ? "Upload" : "Download");
     } else {
-      format_amount(amount, sizeof(amount), file->bytes);
+      ui_format_amount(amount, sizeof(amount), file->bytes);
       snprintf(text,
                sizeof(text),
                "%s  %s",
@@ -320,11 +300,11 @@ void ui_transfers_refresh(void) {
         if (transfer->rate_valid && !transfer->finishing &&
             !transfer->cancelling) {
           char rate[32], amount[32];
-          format_amount(rate, sizeof(rate), transfer->bytes_per_second);
-          format_amount(amount, sizeof(amount), transfer->bytes);
+          ui_format_amount(rate, sizeof(rate), transfer->bytes_per_second);
+          ui_format_amount(amount, sizeof(amount), transfer->bytes);
           snprintf(text, sizeof(text), "%s  %s/s", amount, rate);
         } else {
-          format_amount(text, sizeof(text), transfer->bytes);
+          ui_format_amount(text, sizeof(text), transfer->bytes);
         }
         ui_set_text(row->amount, text);
         snprintf(text,

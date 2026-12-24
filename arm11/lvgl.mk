@@ -186,7 +186,7 @@ lvgl/%.o: ../../libraries/lvgl/src/%.c
 	$(CC) $(CFLAGS) -fno-lto -D_POSIX_C_SOURCE=200809L -DLV_CONF_INCLUDE_SIMPLE -I../../libraries/lvgl -I../../libraries/lvgl/include -I../../libraries/lvgl/src -c $< -o $@
 
 # Preserve object identity for the DSP section selectors under release LTO.
-$(filter app_ui%.o app_diagnostics.o battery_guard.o event_log.o service_log.o settings.o timezone.o,$(OFILES_SOURCES)): CFLAGS += -fno-lto
+$(filter app_ui%.o app_diagnostics.o battery_guard.o event_log.o net_time.o service_log.o settings.o timezone.o,$(OFILES_SOURCES)): CFLAGS += -fno-lto
 
 # ThorVG exceptions to the general 4 KiB frame limit, at their measured sizes
 # so growth is still reported. The LZW coder's 32 KiB tables belong to a

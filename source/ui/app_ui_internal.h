@@ -39,7 +39,8 @@ typedef enum {
   DIALOG_SD_REMOVED,
   DIALOG_DISCONNECT,
   DIALOG_QR,
-  DIALOG_FTP_RESTART
+  DIALOG_FTP_RESTART,
+  DIALOG_TIME
 } UiDialog;
 enum {
   EDIT_ZONE_SEARCH = 99,
@@ -50,6 +51,9 @@ enum {
   OPEN_UPDATE = 170,
   UPDATE_ACTION,
   SHUTDOWN_DISCARD,
+  OPEN_TIME,
+  SERVER_PAGE = 180,  // Plus the page: Status, Network, About.
+  TIME_SOURCE = 190,  // Plus an index into the snapshot's time sources.
   EDIT_USERNAME = 103,
   EDIT_PASSWORD,
   EDIT_HOSTNAME,
@@ -106,6 +110,12 @@ typedef struct {
   unsigned transfer_row_count, disconnect_slot;
   uint64_t selected_client, disconnect_id;
   lv_obj_t *overlay, *dialog_viewport, *dialog_body, *dialog_buttons[9];
+  // Detail dialogs: value widgets of the open view, its page switches and the
+  // state last styled, so an unchanged snapshot restyles nothing.
+  lv_obj_t *detail[10], *segments[3], *dialog_bar, *dialog_spinner;
+  unsigned server_page, time_choice;
+  uint32_t detail_state;
+  AppUiSystemStatus system;
   unsigned button_count, focus[PAGE_COUNT], dialog_count, dialog_focus;
   UiPage page;
   lv_obj_t *brightness_slider, *time_sync_status, *time_spinner;
@@ -137,10 +147,10 @@ typedef struct {
   SettingsValues settings_edit;
   char keyboard_text[65];
   SettingsLogin keyboard_result;
-  // Static label storage: both credential fields, labels and separators.
-  // Password bytes never enter the general details buffer or LVGL-owned text.
-  char secret[128];
-  size_t password_offset;
+  // Static label storage for a revealed password. Its bytes never enter a
+  // formatted buffer or LVGL-owned text, and closing the dialog erases them.
+  char secret[65];
+  bool secret_shown;
   bool qr_private;
   uint32_t now, rendered, revealed, repeat_at, repeat_key;
   bool initialized, logs, touching;
@@ -183,6 +193,9 @@ lv_obj_t *ui_button(lv_obj_t *parent,
                     unsigned action);
 void ui_page_button(const char *text, int x, int y, unsigned action);
 void ui_button_text(lv_obj_t *object, const char *text);
+lv_obj_t *ui_spinner(lv_obj_t *parent, int x, int y, int size);
+// "512 B", "1.5 MiB": one decimal above bytes, binary units.
+void ui_format_amount(char *output, size_t capacity, uint64_t bytes);
 // Settings use aligned values, editor chevrons, cycle arrows and visual
 // switches. These retain the same application-owned actions as plain buttons.
 void ui_setting_button(const char *text, int x, int y, unsigned action);
@@ -216,6 +229,19 @@ void ui_transfers_build(void);
 void ui_transfers_refresh(void);
 
 void ui_ftp_restart_present(void);
+
+// Detail dialogs (login, server, update, time) show copied snapshot values as
+// labelled tiles on one fixed card. They own widgets only and never scroll.
+void ui_login_open(bool revealed);
+void ui_login_reveal(void);  // After the caller fills ui.secret.
+void ui_server_open(void);
+void ui_update_open(void);
+void ui_time_open(void);
+void ui_details_present(void);
+void ui_details_tick(void);
+// Left/Right turn the pages of Server details.
+void ui_details_poll(uint32_t down);
+bool ui_details_activate(unsigned action);
 
 // Fixed-size tabview with explicit styling and touch swiping disabled.
 lv_obj_t *ui_tabview_create(lv_obj_t *parent, bool main_tabs);

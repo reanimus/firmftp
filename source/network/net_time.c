@@ -7,12 +7,36 @@
 #include "lwip/netif.h"
 #include <string.h>
 
+enum {
+  kAttemptPauseMs = 60000,
+  kDeclinedPauseMs = 3600000
+};
+
 static NetTimeResult result;
 static uint32_t now, started, last_start, sent_at, generation, nonce[2];
 static bool attempted;
-static uint32_t cooldown = 60000;
-// NIST recommends its load-balanced hostname rather than individual servers.
-static const char server[] = "time.nist.gov";
+// A kiss-of-death reply asks this client to stay away from that service.
+static bool declined[NET_TIME_SOURCES];
+static uint32_t declined_at[NET_TIME_SOURCES];
+// Both operators publish one name that spreads clients across their servers.
+// The NTP Pool asks software to use a registered vendor zone rather than the
+// general pool.ntp.org names (https://www.ntppool.org/en/vendors.html). This
+// project's approved zone is the single name below; it has no numbered
+// 0-3 hosts.
+static const struct {
+  const char *name, *host;
+} sources[NET_TIME_SOURCES] = {
+    [NET_TIME_CLOUDFLARE] = {"Cloudflare", "time.cloudflare.com"},
+    [NET_TIME_POOL] = {"NTP Pool", "firmftp.pool.ntp.org"},
+};
+
+const char *net_time_source_name(NetTimeSource source) {
+  return source < NET_TIME_SOURCES ? sources[source].name : NULL;
+}
+
+const char *net_time_source_host(NetTimeSource source) {
+  return source < NET_TIME_SOURCES ? sources[source].host : NULL;
+}
 
 static bool pending(void) {
   return result.state == NET_TIME_RESOLVING || result.state == NET_TIME_WAITING;
@@ -57,7 +81,8 @@ bool net_time_validate(struct pbuf *packet) {
     // This is correlation, not cryptographic server authentication.
     result.state = NET_TIME_FAILED;
     result.message = "Time server declined; try later";
-    cooldown = 3600000;
+    declined[result.source] = true;
+    declined_at[result.source] = last_start;
     return false;
   }
   if ((reply[0] >> 6) == 3 || reply[1] > 15 ||
@@ -113,40 +138,56 @@ static void resolved(const char *name,
   }
 }
 
-bool net_time_available(uint32_t now_ms) {
-  return net_ip_result()->ready && !pending() &&
+bool net_time_available(uint32_t now_ms, NetTimeSource source) {
+  return source < NET_TIME_SOURCES && net_ip_result()->ready && !pending() &&
          result.state != NET_TIME_RECEIVED &&
-         (!attempted || (uint32_t)(now_ms - last_start) >= cooldown);
+         (!attempted || (uint32_t)(now_ms - last_start) >= kAttemptPauseMs) &&
+         (!declined[source] ||
+          (uint32_t)(now_ms - declined_at[source]) >= kDeclinedPauseMs);
 }
 
-bool net_time_start(uint32_t now_ms) {
-  if (!net_time_available(now_ms)) {
+bool net_time_start(uint32_t now_ms, NetTimeSource source) {
+  if (!net_time_available(now_ms, source)) {
     return false;
   }
   sntp_stop();
   now = started = last_start = now_ms;
   attempted = true;
-  cooldown = 60000;
+  declined[source] = false;
   // DNS callbacks cannot be revoked. Static state plus an attempt generation
   // makes late replies harmless, including after reconnect or a later request.
   if (++generation == 0) {
     ++generation;
   }
   result = (NetTimeResult){.state = NET_TIME_RESOLVING,
+                           .source = source,
                            .message = "Looking up time server..."};
+  const char *host = sources[source].host;
   ip_addr_t address;
   err_t error = dns_gethostbyname(
-      server, &address, resolved, (void *)(uintptr_t)generation);
+      host, &address, resolved, (void *)(uintptr_t)generation);
   if (error == ERR_OK) {
-    resolved(server, &address, (void *)(uintptr_t)generation);
+    resolved(host, &address, (void *)(uintptr_t)generation);
   } else if (error != ERR_INPROGRESS) {
-    resolved(server, NULL, (void *)(uintptr_t)generation);
+    resolved(host, NULL, (void *)(uintptr_t)generation);
   }
   return true;
 }
 
 void net_time_poll(uint32_t now_ms) {
   now = now_ms;
+  // Retire elapsed pauses here so a wrapped millisecond counter, about every
+  // seven weeks, cannot bring an old one back.
+  if (attempted && (uint32_t)(now - last_start) >= kAttemptPauseMs &&
+      !pending() && result.state != NET_TIME_RECEIVED) {
+    attempted = false;
+  }
+  for (unsigned source = 0; source < NET_TIME_SOURCES; ++source) {
+    if (declined[source] &&
+        (uint32_t)(now - declined_at[source]) >= kDeclinedPauseMs) {
+      declined[source] = false;
+    }
+  }
   if ((pending() || result.state == NET_TIME_RECEIVED) &&
       !net_ip_result()->ready) {
     net_time_cancel();

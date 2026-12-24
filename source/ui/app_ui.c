@@ -11,7 +11,6 @@
 FTP_WORK UiContext ui;
 
 static void present_page(void);
-static void present_dialog(void);
 static void build_page(void);
 
 static void erase_secret(void) {
@@ -42,11 +41,14 @@ void ui_close_dialog(void) {
     settings_erase((void *)password, strlen(password));
   }
   ui.update_spinner = ui.update_bar = NULL;
+  ui.dialog_bar = ui.dialog_spinner = NULL;
+  memset(ui.detail, 0, sizeof(ui.detail));
+  memset(ui.segments, 0, sizeof(ui.segments));
   if (ui.overlay) {
     lv_obj_delete(ui.overlay);
   }
   ui_qr_release();
-  ui.password_offset = 0;
+  ui.secret_shown = false;
   ui.qr_private = false;
   ui_zone_map_release();
   memset(ui.zone_map_controls, 0, sizeof(ui.zone_map_controls));
@@ -101,155 +103,12 @@ void ui_refresh_focus(void) {
     }
   }
 }
-static lv_obj_t *busy_spinner(lv_obj_t *parent, int x, int y) {
-  lv_obj_t *spinner = lv_spinner_create(parent);
-  lv_obj_set_pos(spinner, x, y);
-  lv_obj_set_size(spinner, 16, 16);
-  lv_spinner_set_anim_params(spinner, 1000, 90);
-  lv_obj_set_style_arc_width(spinner, 3, LV_PART_MAIN);
-  lv_obj_set_style_arc_width(spinner, 3, LV_PART_INDICATOR);
-  lv_obj_set_style_arc_color(spinner, lv_color_hex(0xd5e5ee), LV_PART_MAIN);
-  lv_obj_set_style_arc_color(
-      spinner, lv_color_hex(0x159bd1), LV_PART_INDICATOR);
-  return spinner;
-}
-static void open_dialog(UiDialog dialog) {
-  ui_close_dialog();
-  ui.dialog = dialog;
-  ui.dialog_focus = 0;
-  /* A full-screen input shield keeps taps from reaching the page below. */
-  ui.overlay = ui_area(ui.screen, 0, 0, 320, 240, false);
-  lv_obj_set_style_bg_color(ui.overlay, lv_color_hex(0x254457), 0);
-  lv_obj_set_style_bg_opa(ui.overlay, LV_OPA_40, 0);
-  lv_obj_t *card = ui_area(ui.overlay, 8, 8, 304, 224, true);
-  const char *title = dialog == DIALOG_UPDATE   ? "Software update"
-                      : dialog == DIALOG_SERVER ? "Server details"
-                                                : "Login details";
-  ui_label(card, 12, 10, 280, &lv_font_montserrat_20, title, false);
-  ui.dialog_viewport = ui_area(card, 12, 44, 280, 116, false);
-  lv_obj_set_scrollable(ui.dialog_viewport, true);
-  lv_obj_set_scroll_dir(ui.dialog_viewport, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(ui.dialog_viewport, LV_SCROLLBAR_MODE_AUTO);
-  lv_obj_set_style_width(ui.dialog_viewport, 3, LV_PART_SCROLLBAR);
-  lv_obj_set_style_bg_opa(ui.dialog_viewport, LV_OPA_60, LV_PART_SCROLLBAR);
-  lv_obj_set_style_bg_color(
-      ui.dialog_viewport, lv_color_hex(0x6d9bb4), LV_PART_SCROLLBAR);
-  lv_obj_t *hint =
-      ui_label(card,
-               12,
-               164,
-               280,
-               &lv_font_montserrat_14,
-               dialog == DIALOG_PASSWORD ? "Hidden after 30 seconds"
-                                         : "Up/Down: Scroll / B: Back",
-               false);
-  lv_obj_set_style_text_color(hint, lv_color_hex(0x597383), 0);
-  ui.dialog_body =
-      ui_label(ui.dialog_viewport, 0, 0, 268, &lv_font_montserrat_14, "", true);
-  lv_obj_set_style_text_line_space(ui.dialog_body, 4, 0);
-  ui.dialog_buttons[0] =
-      ui_button(card,
-                "Close",
-                8,
-                184,
-                dialog == DIALOG_LOGIN                                   ? 64
-                : (dialog == DIALOG_PASSWORD || dialog == DIALOG_UPDATE) ? 134
-                                                                         : 288,
-                32,
-                CLOSE_DIALOG);
-  ui.dialog_count = 1;
-  if (dialog == DIALOG_LOGIN) {
-    ui.dialog_buttons[1] =
-        ui_button(card, "Show password", 78, 184, 132, 32, APP_UI_REVEAL);
-    ui.dialog_buttons[2] =
-        ui_button(card, "QR code", 216, 184, 80, 32, SHOW_QR);
-    ui.dialog_count = 3;
-  } else if (dialog == DIALOG_PASSWORD) {
-    ui.dialog_buttons[1] =
-        ui_button(card, "QR with login", 150, 184, 146, 32, SHOW_QR);
-    ui.dialog_count = 2;
-  }
-  if (dialog == DIALOG_UPDATE) {
-    lv_obj_set_scrollable(ui.dialog_viewport, false);
-    lv_obj_set_width(ui.dialog_body, 280);
-    lv_obj_set_style_text_line_space(ui.dialog_body, 2, 0);
-    lv_label_set_text(hint, "B: Back");
-    ui.update_spinner = busy_spinner(card, 12, 164);
-    lv_obj_set_x(hint, 36);
-    lv_obj_set_width(hint, 248);
-    lv_obj_set_height(ui.dialog_viewport, 104);
-    ui.update_bar = ui_progress_bar(card, 12, 153, 280, 6);
-    ui.dialog_buttons[1] =
-        ui_button(card, "Check again", 150, 184, 146, 32, UPDATE_ACTION);
-    ui.dialog_count = 2;
-  }
-  present_dialog();
-  ui_refresh_focus();
-}
 static void present_dialog(void) {
-  if (ui.dialog == DIALOG_FTP_RESTART) {
-    return;
-  }
   if (ui.dialog == DIALOG_SHUTDOWN) {
     ui_shutdown_present();
     return;
   }
-  if (ui.dialog == DIALOG_NONE || ui.dialog == DIALOG_DISCONNECT ||
-      ui.dialog == DIALOG_QR || ui.dialog == DIALOG_PASSWORD ||
-      ui.dialog == DIALOG_KEYBOARD || ui.dialog == DIALOG_ZONE) {
-    return;
-  }
-  static FTP_WORK char details[1200];
-  if (ui.dialog == DIALOG_UPDATE) {
-    lv_obj_set_hidden(ui.update_spinner, !ui.snapshot.update_busy);
-    lv_obj_set_hidden(ui.update_bar, !ui.snapshot.update_total_bytes);
-    if (ui.snapshot.update_total_bytes) {
-      uint64_t percent = (uint64_t)ui.snapshot.update_received_bytes * 100 /
-                         ui.snapshot.update_total_bytes;
-      lv_bar_set_value(
-          ui.update_bar, percent > 100 ? 100 : (int32_t)percent, LV_ANIM_OFF);
-    }
-    snprintf(details,
-             sizeof(details),
-             "Running %s\n%s",
-             FIRMFTP_VERSION,
-             ui.snapshot.update_status);
-    ui_button_text(
-        ui.dialog_buttons[1],
-        ui.snapshot.update_install_available
-            ? (ui.snapshot.update_path[0] ? "Install update" : "Download")
-            : "Check again");
-    ui_enabled(ui.dialog_buttons[1],
-               ui.snapshot.update_install_available ||
-                   ui.snapshot.update_check_available);
-  } else if (ui.dialog == DIALOG_LOGIN) {
-    snprintf(details,
-             sizeof(details),
-             "Username: %s",
-             ui.snapshot.username[0] ? ui.snapshot.username : "Not configured");
-    ui_enabled(ui.dialog_buttons[1], ui.snapshot.ready);
-    ui_enabled(ui.dialog_buttons[2], ui.snapshot.ready);
-    if (!ui.snapshot.ready) {
-      ui.dialog_focus = 0;
-    }
-  } else {
-    snprintf(details,
-             sizeof(details),
-             "Folder: %s\n\n%s\n%s\n\n%s",
-             ui.snapshot.root,
-             ui.snapshot.status,
-             ui.snapshot.guidance,
-             ui.snapshot.details);
-  }
-  ui_set_text(ui.dialog_body, details);
-  if (ui.dialog == DIALOG_UPDATE) {
-    // Long transport errors still fit the fixed card without hiding controls.
-    lv_obj_set_style_text_font(ui.dialog_body, &lv_font_montserrat_14, 0);
-    lv_obj_update_layout(ui.dialog_body);
-    if (lv_obj_get_height(ui.dialog_body) > 104) {
-      lv_obj_set_style_text_font(ui.dialog_body, &lv_font_montserrat_12, 0);
-    }
-  }
+  ui_details_present();
 }
 // LVGL callbacks stage values only; main applies hardware changes in its poll.
 static void build_page(void) {
@@ -293,7 +152,7 @@ static void build_page(void) {
     ui_page_button("Server details", 8, 48, OPEN_SERVER);
     ui_page_button("Diagnostics", 164, 48, APP_UI_DIAGNOSTICS);
     ui_page_button("Power off", 164, 126, APP_UI_SHUTDOWN);
-    ui_page_button("Sync time", 8, 87, APP_UI_SYNC_TIME);
+    ui_page_button("Sync time", 8, 87, OPEN_TIME);
     ui_page_button("Check for updates", 164, 87, OPEN_UPDATE);
     ui_label(ui.content,
              12,
@@ -304,7 +163,7 @@ static void build_page(void) {
              false);
     ui.time_sync_status =
         ui_label(ui.content, 32, 160, 276, &lv_font_montserrat_10, "", false);
-    ui.time_spinner = busy_spinner(ui.content, 12, 158);
+    ui.time_spinner = ui_spinner(ui.content, 12, 158, 16);
     lv_obj_set_style_text_color(ui.buttons[2], lv_color_hex(0x9c4545), 0);
   }
   present_page();
@@ -416,15 +275,19 @@ void ui_clicked(lv_event_t *event) {
   } else if (action >= EDIT_USERNAME && action <= EDIT_PASSIVE_LAST) {
     ui_keyboard_open(action);
   } else if (action == OPEN_UPDATE) {
-    open_dialog(DIALOG_UPDATE);
+    ui_update_open();
     ui.action = APP_UI_CHECK_UPDATE;
   } else if (action == UPDATE_ACTION) {
     ui.action = ui.snapshot.update_install_available ? APP_UI_INSTALL_UPDATE
                                                      : APP_UI_CHECK_UPDATE;
   } else if (action == OPEN_LOGIN) {
-    open_dialog(DIALOG_LOGIN);
+    ui_login_open(false);
   } else if (action == OPEN_SERVER) {
-    open_dialog(DIALOG_SERVER);
+    ui_server_open();
+  } else if (action == OPEN_TIME) {
+    ui_time_open();
+  } else if (ui_details_activate(action)) {
+    // A detail dialog turned its page or staged its own action.
   } else if (action == CLOSE_DIALOG) {
     ui_close_dialog();
   } else {
@@ -488,14 +351,25 @@ static void present_page(void) {
   } else if (ui.page == PAGE_SETTINGS) {
     ui_settings_refresh();
   } else {
-    ui_enabled(ui.buttons[3], ui.snapshot.time_sync_available);
     ui_enabled(ui.buttons[4],
                ui.snapshot.update_check_available ||
                    ui.snapshot.update_install_available);
     lv_obj_set_hidden(ui.time_spinner, !ui.snapshot.time_sync_busy);
-    ui_set_text(ui.time_sync_status,
-                ui.snapshot.time_sync_status[0] ? ui.snapshot.time_sync_status
-                                                : "Sync UTC clock using NIST");
+    if (ui.snapshot.time_phase == APP_UI_TIME_SYNCED &&
+        ui.snapshot.time_source < APP_UI_TIME_SOURCES) {
+      snprintf(text,
+               sizeof(text),
+               "Clock synced using %s",
+               ui.snapshot.time_sources[ui.snapshot.time_source].name);
+    } else {
+      snprintf(text,
+               sizeof(text),
+               "%s",
+               ui.snapshot.time_sync_status[0]
+                   ? ui.snapshot.time_sync_status
+                   : "Sync the clock from a time server");
+    }
+    ui_set_text(ui.time_sync_status, text);
     ui_set_text(ui.status, ui.snapshot.status);
     ui_set_text(
         ui.permissions,
@@ -683,23 +557,12 @@ static void controller_input(uint32_t held,
       ui_keyboard_poll(down, direction);
     } else if (ui.dialog == DIALOG_ZONE) {
       ui_zone_poll(down, direction);
-    } else if (ui.dialog == DIALOG_DISCONNECT || ui.dialog == DIALOG_QR ||
-               ui.dialog == DIALOG_SHUTDOWN ||
-               ui.dialog == DIALOG_FTP_RESTART) {
-      if (down & directions) {
-        ui.dialog_focus = directional_focus(
-            ui.dialog_buttons, ui.dialog_count, ui.dialog_focus, direction);
-      }
-      ui_refresh_focus();
-      if (down & KEY_CONFIRM) {
-        lv_obj_send_event(
-            ui.dialog_buttons[ui.dialog_focus], LV_EVENT_CLICKED, NULL);
-      }
     } else if (ui.dialog != DIALOG_NONE) {
-      if (down & (KEY_UP | KEY_DOWN)) {
-        lv_obj_scroll_by_bounded(
-            ui.dialog_viewport, 0, (down & KEY_UP) ? 32 : -32, LV_ANIM_OFF);
-      } else if (down & (KEY_LEFT | KEY_RIGHT)) {
+      // No dialog scrolls. Server details turns its pages with Left/Right and
+      // keeps the focus on Close; every other dialog moves between buttons.
+      if (ui.dialog == DIALOG_SERVER) {
+        ui_details_poll(down);
+      } else if (down & directions) {
         ui.dialog_focus = directional_focus(
             ui.dialog_buttons, ui.dialog_count, ui.dialog_focus, direction);
       }
@@ -756,6 +619,7 @@ void app_ui_poll(uint32_t held, uint32_t down, uint32_t milliseconds) {
       (uint32_t)(milliseconds - ui.revealed) >= 30000) {
     ui_close_dialog();
   }
+  ui_details_tick();
   if ((uint32_t)(milliseconds - ui.rendered) >= 33) {
     ui.rendered = milliseconds;
 #ifdef FIRMFTP_RUNTIME_STATS
@@ -783,21 +647,19 @@ AppUiAction app_ui_action(void) {
   ui.action = APP_UI_NONE;
   return action;
 }
+unsigned app_ui_time_source(void) {
+  return ui.time_choice;
+}
 void app_ui_password(const char *password) {
   if (!ui.initialized || !ui.snapshot.ready || !password) {
     return;
   }
-  open_dialog(DIALOG_PASSWORD);
-  snprintf(ui.secret,
-           sizeof(ui.secret),
-           "Username: %s\n\nPassword: %.64s",
-           ui.snapshot.username[0] ? ui.snapshot.username : "Not configured",
-           password);
-  size_t length = strlen(password);
-  ui.password_offset = strlen(ui.secret) - (length > 64 ? 64 : length);
+  // Opening the view closes the previous dialog, which erases the buffer.
+  ui_login_open(true);
+  snprintf(ui.secret, sizeof(ui.secret), "%.64s", password);
+  ui.secret_shown = true;
   ui.revealed = ui.now;
-  lv_obj_set_style_text_font(ui.dialog_body, &lv_font_montserrat_16, 0);
-  lv_label_set_text_static(ui.dialog_body, ui.secret);
+  ui_login_reveal();
 }
 void app_ui_screen_off(void) {
   if (!ui.initialized) {

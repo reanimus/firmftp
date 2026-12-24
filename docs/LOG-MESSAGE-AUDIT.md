@@ -416,6 +416,9 @@ Whole-SD sharing is unconditional. No sensitive-root warning is emitted.
 Rotation adds no routine console messages. It uses the existing ERROR template
 `log file: <operation> failed (result <code>); SD logging stopped, screen remains active`.
 Operations include `rotation`, `create`, `header`, `write`, `sync` and `close`.
+Positive results are libn3ds `Result` values: 8 through 26 are FatFs errors
+plus 7, so 8 is a disk I/O error, meaning the SD controller reported a failed
+command.
 Native result -4 means an unrecognized/short ownership header or invalid probe
 result; preserve that file. File metadata (`# firmftp log v1`, build line) is not
 a severity-filtered log event. Successful final close remains DEBUG and reports
@@ -559,7 +562,7 @@ Source `time`; messages occur once per requested operation or observed outcome.
 
 | Level | Message | Meaning |
 | --- | --- | --- |
-| INFO | `Syncing clock using NIST` | Manual action accepted. |
+| INFO | `Syncing clock using <service>` | Manual action accepted; names Cloudflare or NTP Pool. |
 | INFO | `Clock synced to UTC` | RTC write and readback succeeded. |
 | WARN | `Time server lookup failed` | DNS failed or returned an unusable address. |
 | WARN | `Time service unavailable` | SNTP could not allocate its PCB. |

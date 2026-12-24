@@ -237,7 +237,12 @@ static void format_capacity(char *text,
 }
 
 void app_ui_system_present(const AppUiSystemStatus *status) {
-  if (!log_ui.display || !status) {
+  if (!status) {
+    return;
+  }
+  // Server details shows the same cached storage and signal readings.
+  ui.system = *status;
+  if (!log_ui.display) {
     return;
   }
   const char *icon = LV_SYMBOL_BATTERY_EMPTY;

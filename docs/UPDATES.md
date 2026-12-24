@@ -1,7 +1,7 @@
 # Manual software updates
 
 Choose **Server → Check for updates** while connected. There is no startup,
-periodic or reconnect check. The dialog shows the running version and result.
+periodic or reconnect check. The dialog shows the installed and latest versions and the result.
 When a newer stable release is available, **Install update** is an explicit
 confirmation to replace this application's SD payload. Closing the dialog/B
 cancels a check or download. Once the SD installation has been submitted it must

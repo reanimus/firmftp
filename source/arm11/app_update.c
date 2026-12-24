@@ -147,6 +147,9 @@ void app_update_poll(uint32_t now, bool connected, bool stopping, int64_t utc) {
           !update_version_parse(FIRMFTP_VERSION, &running)) {
         finish(UPDATE_FAILED, "Invalid update manifest");
       } else if (update_version_compare(&latest, &running) <= 0) {
+        // Also shown when nothing newer exists; only AVAILABLE can install.
+        snprintf(
+            result.version, sizeof(result.version), "%s", manifest.version);
         finish(UPDATE_CURRENT, "You have the latest version.");
       } else {
         net_https_cancel();

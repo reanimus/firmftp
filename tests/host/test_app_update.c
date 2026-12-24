@@ -139,6 +139,9 @@ int main(void) {
   begin();
   offer("0.0.1", image, sizeof(image));
   assert(app_update_result()->state == UPDATE_CURRENT && !installs);
+  // The published version is reported for display, but cannot be installed.
+  assert(!strcmp(app_update_result()->version, "0.0.1") &&
+         !app_update_result()->can_install);
   begin();
   offer("99.0.0", image, sizeof(image));
   assert(app_update_result()->can_install && !installs);

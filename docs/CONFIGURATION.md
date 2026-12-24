@@ -293,7 +293,7 @@ repeated local times choose the earlier UTC occurrence, and nonexistent local
 times produce unknown metadata. See [timezone data](TIMEZONES.md).
 
 The raw MCU RTC is treated as UTC and read once per second. **Server → Sync time**
-can set it from NIST; no additional INI setting is needed. Nintendo's
+can set it from a public time service; no additional INI setting is needed. Nintendo's
 saved OS clock adjustment is neither read nor changed, and no second RTC
 correction setting exists. Before synchronization, plausible RTC values may still be wrong.
 Unknown/invalid dates are omitted from machine-readable facts rather than invented.

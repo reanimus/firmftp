@@ -90,33 +90,29 @@ static void input(const uint8_t *data,
   net_ip_input(frame, size + 42);
   drain();
 }
+static NetTimeSource asked = NET_TIME_CLOUDFLARE;
 static void dns_answer(void) {
   uint8_t answer[600];
   for (unsigned i = 0; !query_size && i < 50; ++i) {
     advance(100);
   }
-  // Verify the actual wire query uses NIST's shared service name.
-  static const uint8_t question[] = {4,
-                                     't',
-                                     'i',
-                                     'm',
-                                     'e',
-                                     4,
-                                     'n',
-                                     'i',
-                                     's',
-                                     't',
-                                     3,
-                                     'g',
-                                     'o',
-                                     'v',
-                                     0,
-                                     0,
-                                     1,
-                                     0,
-                                     1};
-  assert(query_size == 12 + sizeof(question));
-  assert(!memcmp(query + 12, question, sizeof(question)));
+  // Verify the actual wire query names the chosen service: its host as
+  // length-prefixed labels, then type A, class IN.
+  uint8_t question[64];
+  size_t length = 0;
+  const char *host = net_time_source_host(asked);
+  while (*host) {
+    size_t label = strcspn(host, ".");
+    question[length++] = (uint8_t)label;
+    memcpy(question + length, host, label);
+    length += label;
+    host += label + (host[label] == '.');
+  }
+  static const uint8_t tail[] = {0, 0, 1, 0, 1};
+  memcpy(question + length, tail, sizeof(tail));
+  length += sizeof(tail);
+  assert(query_size == 12 + length);
+  assert(!memcmp(query + 12, question, length));
   memcpy(answer, query, query_size);
   answer[2] = 0x81;
   answer[3] = 0x80;
@@ -149,20 +145,35 @@ static void start(void) {
   net_ip_input(arp, ipt_arp(arp, mac, false));
   drain();
 }
+static uint32_t began;  // When the latest request started.
 static void begin(void) {
   advance(60000);
   query_size = 0;
-  assert(net_time_start(now));
+  began = now;
+  assert(net_time_start(now, asked));
+  assert(net_time_result()->source == asked);
   drain();
   if (net_time_result()->state == NET_TIME_RESOLVING) {
     dns_answer();
   }
   assert(net_time_result()->state == NET_TIME_WAITING);
-  assert(!net_time_start(now));
+  // One request at a time, whichever service is asked.
+  assert(!net_time_start(now, NET_TIME_CLOUDFLARE));
+  assert(!net_time_start(now, NET_TIME_POOL));
 }
 int main(void) {
-  assert(!net_time_start(0));
+  assert(!strcmp(net_time_source_name(NET_TIME_CLOUDFLARE), "Cloudflare"));
+  assert(!strcmp(net_time_source_host(NET_TIME_CLOUDFLARE),
+                 "time.cloudflare.com"));
+  assert(!strcmp(net_time_source_name(NET_TIME_POOL), "NTP Pool"));
+  // The project's registered vendor zone, never the general pool names.
+  assert(!strcmp(net_time_source_host(NET_TIME_POOL), "firmftp.pool.ntp.org"));
+  assert(!net_time_source_name(NET_TIME_SOURCES) &&
+         !net_time_source_host(NET_TIME_SOURCES));
+  assert(!net_time_start(0, NET_TIME_CLOUDFLARE));
   start();
+  assert(!net_time_start(now, NET_TIME_SOURCES));
+  assert(!net_time_available(now, NET_TIME_SOURCES));
   begin();
   unsigned sent = requests;
   uint8_t good[48], bad[48];
@@ -206,9 +217,25 @@ int main(void) {
   assert(!sntp_enabled());
   assert(net_time_take(&utc) && utc == 2208988800ll);
   net_time_applied(true);
-  assert(!net_time_take(&utc) && !net_time_available(now));
-  advance(59000);
+  assert(!net_time_take(&utc) && !net_time_available(now, asked));
+  advance(began + 59999 - now);
   assert(requests == sent);  // Upstream periodic poll was removed.
+  // A request pauses both services for the same minute.
+  assert(!net_time_available(now, NET_TIME_CLOUDFLARE) &&
+         !net_time_available(now, NET_TIME_POOL));
+  advance(1);
+  assert(net_time_available(now, NET_TIME_CLOUDFLARE) &&
+         net_time_available(now, NET_TIME_POOL));
+
+  // The other service resolves its own name and reaches the same result.
+  asked = NET_TIME_POOL;
+  begin();
+  reply(good, 1760000000);
+  input(good, 48, 123, ntp_port, false);
+  advance(1);
+  assert(net_time_take(&utc) && utc == 1760000000);
+  assert(net_time_result()->source == NET_TIME_POOL);
+  net_time_applied(true);
 
   begin();
   reply(good, 1760000000);
@@ -221,9 +248,16 @@ int main(void) {
   advance(1);
   assert(net_time_result()->state == NET_TIME_FAILED);
   advance(60000);
-  assert(
-      !net_time_available(now));  // KoD gives the whole service a long pause.
-  advance(3600000);
+  // A kiss of death pauses the service that sent it for an hour. The other
+  // one is usable again after the ordinary minute.
+  assert(!net_time_available(now, NET_TIME_POOL));
+  assert(net_time_available(now, NET_TIME_CLOUDFLARE));
+  assert(!net_time_start(now, NET_TIME_POOL));
+  advance(began + 3599999 - now);
+  assert(!net_time_available(now, NET_TIME_POOL));
+  advance(1);
+  assert(net_time_available(now, NET_TIME_POOL));
+  asked = NET_TIME_CLOUDFLARE;
 
   // RTC failure is explicit, does not trigger another network request.
   begin();
@@ -241,7 +275,7 @@ int main(void) {
   // Cancel a DNS lookup, then deliver its otherwise valid answer.
   advance(60000);
   query_size = 0;
-  assert(net_time_start(now));
+  assert(net_time_start(now, asked));
   drain();
   assert(net_time_result()->state == NET_TIME_RESOLVING);
   sent = requests;
@@ -252,7 +286,7 @@ int main(void) {
   // Allocation pressure must fail without asserting or writing the clock.
   advance(60000);
   query_size = 0;
-  assert(net_time_start(now));
+  assert(net_time_start(now, asked));
   drain();
   assert(net_time_result()->state == NET_TIME_RESOLVING);
   struct udp_pcb *occupied[8];
@@ -281,9 +315,9 @@ int main(void) {
   begin();
   advance(20000);
   assert(net_time_result()->state == NET_TIME_FAILED);
-  assert(!net_time_available(now));
+  assert(!net_time_available(now, asked));
   advance(60000);
-  assert(net_time_available(now));
+  assert(net_time_available(now, asked));
   net_ip_stop();
   puts(
       "NTP: actual DNS/UDP/SNTP, malformed/stale replies, 2036 era, KoD, "

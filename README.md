@@ -151,7 +151,7 @@ completion and cancellation.
 | HOME | Save both screens to one PNG in `sd:/3ds/firmftp/screenshots/` |
 | START | Accept a valid keyboard entry (Done) |
 | SELECT | Cancel a keyboard entry; otherwise switch D-pad focus between the dashboard and top-screen logs |
-| D-pad, with dashboard focus | Move between controls in the indicated direction; up/down scrolls text |
+| D-pad, with dashboard focus | Move between controls in the indicated direction; Left/Right turns the pages of Server details |
 | A, with dashboard focus | Activate the selected control; touch also works |
 | Up/Down, with log focus | Scroll one display row; hold to repeat |
 | Left / Right, with log focus | Page backward / return to live log |
@@ -203,7 +203,7 @@ files for resume across reboot; staged uploads remain the default. ASCII transfe
 use LF on SD and NVT CRLF/CR-NUL on the wire; SIZE and resume remain binary-only.
 File logs preserve UTF-8. The selected IANA timezone converts local FAT timestamps
 to/from UTC with daylight-saving changes; `timezone_offset_minutes` is the legacy
-fixed-offset fallback. **Server → Sync time** sets the UTC clock using NIST; the operation reports its result without interrupting FTP.
+fixed-offset fallback. **Server → Sync time** sets the UTC clock from Cloudflare or the NTP Pool, whichever you choose; the operation reports its result without interrupting FTP.
 See [FTP behavior](docs/FTP.md) and [configuration](docs/CONFIGURATION.md).
 
 The [connection dashboard guide](docs/INTERFACE.md) describes SELECT focus switching,

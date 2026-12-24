@@ -361,8 +361,23 @@ static void ui_update(void) {
   bool failed =
       strstr(platform_stage, "FAIL") || strstr(platform_stage, "SAFE STOP");
   ui_snapshot.ready = ftp->running && !exit_requested && !failed;
-  ui_snapshot.time_sync_available =
-      ui_snapshot.ready && net_time_available(ui_milliseconds());
+  ui_snapshot.failed = failed;
+  static_assert(APP_UI_TIME_SOURCES == NET_TIME_SOURCES,
+                "UI must offer every time service");
+  for (unsigned source = 0; source < NET_TIME_SOURCES; ++source) {
+    AppUiTimeSource *choice = &ui_snapshot.time_sources[source];
+    snprintf(choice->name,
+             sizeof(choice->name),
+             "%s",
+             net_time_source_name((NetTimeSource)source));
+    snprintf(choice->host,
+             sizeof(choice->host),
+             "%s",
+             net_time_source_host((NetTimeSource)source));
+    choice->available =
+        ui_snapshot.ready &&
+        net_time_available(ui_milliseconds(), (NetTimeSource)source);
+  }
   const AppUpdateResult *update = app_update_result();
   ui_snapshot.update_check_available = ui_snapshot.ready && update->can_check;
   ui_snapshot.update_install_available =
@@ -371,6 +386,36 @@ static void ui_update(void) {
                             update->state == UPDATE_DOWNLOADING ||
                             update->state == UPDATE_WAIT_STORAGE ||
                             update->state == UPDATE_INSTALLING;
+  switch (update->state) {
+    case UPDATE_CHECKING:
+      ui_snapshot.update_phase = APP_UI_UPDATE_CHECKING;
+      break;
+    case UPDATE_AVAILABLE:
+      ui_snapshot.update_phase = APP_UI_UPDATE_AVAILABLE;
+      break;
+    case UPDATE_CURRENT:
+      ui_snapshot.update_phase = APP_UI_UPDATE_CURRENT;
+      break;
+    case UPDATE_DOWNLOADING:
+      ui_snapshot.update_phase = APP_UI_UPDATE_DOWNLOADING;
+      break;
+    case UPDATE_WAIT_STORAGE:
+    case UPDATE_INSTALLING:
+      ui_snapshot.update_phase = APP_UI_UPDATE_INSTALLING;
+      break;
+    case UPDATE_INSTALLED:
+      ui_snapshot.update_phase = APP_UI_UPDATE_INSTALLED;
+      break;
+    case UPDATE_FAILED:
+      ui_snapshot.update_phase = APP_UI_UPDATE_FAILED;
+      break;
+    case UPDATE_CANCELLED:
+      ui_snapshot.update_phase = APP_UI_UPDATE_CANCELLED;
+      break;
+    default:
+      ui_snapshot.update_phase = APP_UI_UPDATE_IDLE;
+      break;
+  }
   ui_snapshot.update_received_bytes = update->received_bytes;
   ui_snapshot.update_total_bytes = update->total_bytes;
   snprintf(ui_snapshot.update_status,
@@ -389,11 +434,18 @@ static void ui_update(void) {
   ui_snapshot.time_sync_busy = time_result->state == NET_TIME_RESOLVING ||
                                time_result->state == NET_TIME_WAITING ||
                                time_result->state == NET_TIME_RECEIVED;
+  ui_snapshot.time_phase =
+      ui_snapshot.time_sync_busy                 ? APP_UI_TIME_BUSY
+      : time_result->state == NET_TIME_SYNCED    ? APP_UI_TIME_SYNCED
+      : time_result->state == NET_TIME_IDLE      ? APP_UI_TIME_IDLE
+      : time_result->state == NET_TIME_CANCELLED ? APP_UI_TIME_IDLE
+                                                 : APP_UI_TIME_FAILED;
+  ui_snapshot.time_source = (uint8_t)time_result->source;
+  // Empty until the first request; the views supply their own idle wording.
   snprintf(ui_snapshot.time_sync_status,
            sizeof(ui_snapshot.time_sync_status),
            "%s",
-           time_result->message ? time_result->message
-                                : "Sync UTC clock using NIST");
+           time_result->message ? time_result->message : "");
   if (config) {
     ui_snapshot.port = config->port;
     ui_snapshot.writes_allowed = ui_snapshot.ready && config->unlocked;
@@ -433,13 +485,17 @@ static void ui_update(void) {
              ip[3]);
   }
   ui_describe_status(failed);
-  snprintf(ui_snapshot.details,
-           sizeof(ui_snapshot.details),
-           "%s\nStage: %s\nResult: %lu\nRadio: %s\nLast: %s",
-           FIRMFTP_BUILD_ID,
-           platform_stage,
-           (unsigned long)ui_stage_result,
-           sdio_error_name(sdio_result.error),
+  snprintf(
+      ui_snapshot.build, sizeof(ui_snapshot.build), "%s", FIRMFTP_BUILD_ID);
+  snprintf(ui_snapshot.stage, sizeof(ui_snapshot.stage), "%s", platform_stage);
+  ui_snapshot.stage_result = ui_stage_result;
+  snprintf(ui_snapshot.radio,
+           sizeof(ui_snapshot.radio),
+           "%s",
+           sdio_error_name(sdio_result.error));
+  snprintf(ui_snapshot.last_step,
+           sizeof(ui_snapshot.last_step),
+           "%s",
            wifi_stage_name(connection.result.stage));
   static FTP_WORK FtpClientView client_view;
   static_assert(APP_UI_MAX_CLIENTS >= FTP_MAX_SESSIONS,
@@ -878,9 +934,16 @@ static void time_controls(AppUiAction action) {
     net_time_cancel();
   } else {
     net_time_poll(now);
-    if (action == APP_UI_SYNC_TIME && ftp_server_result()->running &&
-        net_time_start(now)) {
-      event_log(&runtime_log, LOG_INFO, "time", "Syncing clock using NIST");
+    if (action == APP_UI_SYNC_TIME && ftp_server_result()->running) {
+      unsigned choice = app_ui_time_source();
+      if (choice < NET_TIME_SOURCES &&
+          net_time_start(now, (NetTimeSource)choice)) {
+        event_log(&runtime_log,
+                  LOG_INFO,
+                  "time",
+                  "Syncing clock using %s",
+                  net_time_source_name((NetTimeSource)choice));
+      }
     }
     int64_t utc;
     if (net_time_take(&utc)) {

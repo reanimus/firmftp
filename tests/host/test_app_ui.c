@@ -863,40 +863,109 @@ static void check_scroll_ends(bool scrollable_content) {
   }
 }
 
+// Detail dialogs never scroll, so every visible label must lie inside the
+// tile or card that holds it.
+static void labels_inside(lv_obj_t *object) {
+  if (lv_obj_is_hidden(object)) {
+    return;
+  }
+  // Leaf widgets keep LVGL's default flag; only a container could scroll.
+  assert(!lv_obj_get_child_count(object) || !lv_obj_is_scrollable(object));
+  lv_area_t bounds;
+  lv_obj_get_coords(object, &bounds);
+  for (unsigned i = 0; i < lv_obj_get_child_count(object); ++i) {
+    lv_obj_t *child = lv_obj_get_child(object, i);
+    if (lv_obj_check_type(child, &lv_label_class) && !lv_obj_is_hidden(child)) {
+      lv_area_t area;
+      lv_obj_get_coords(child, &area);
+      if (area.x1 < bounds.x1 || area.x2 > bounds.x2 || area.y1 < bounds.y1 ||
+          area.y2 > bounds.y2) {
+        fprintf(
+            stderr, "Label outside its tile: %s\n", lv_label_get_text(child));
+      }
+      assert(area.x1 >= bounds.x1 && area.x2 <= bounds.x2 &&
+             area.y1 >= bounds.y1 && area.y2 <= bounds.y2);
+    }
+    labels_inside(child);
+  }
+}
+
+// The open dialog is the newest child of the screen; its card comes first.
+static lv_obj_t *dialog_card(void) {
+  lv_obj_t *overlay = lv_obj_get_child(lv_screen_active(), -1);
+  assert(overlay && lv_obj_get_width(overlay) == 320);
+  lv_obj_t *card = lv_obj_get_child(overlay, 0);
+  lv_obj_update_layout(card);
+  assert(lv_obj_get_width(card) == 304 && lv_obj_get_height(card) == 224);
+  return card;
+}
+
+static void dialog_fits(void) {
+  labels_inside(dialog_card());
+}
+
+// A value shown whole. An ellipsis would have replaced the label's text, so
+// finding the exact text proves it; a single line must also fit its width.
+static void shown_whole(const char *text) {
+  lv_obj_t *label = find_label(lv_screen_active(), text);
+  if (!label) {
+    fprintf(stderr, "Not shown whole: %s\n", text);
+  }
+  assert(label);
+  if (lv_label_get_long_mode(label) == LV_LABEL_LONG_MODE_WRAP) {
+    return;
+  }
+  lv_obj_update_layout(label);
+  lv_point_t extent;
+  lv_text_get_size(&extent,
+                   text,
+                   lv_obj_get_style_text_font(label, LV_PART_MAIN),
+                   0,
+                   0,
+                   LV_COORD_MAX,
+                   LV_TEXT_FLAG_NONE);
+  assert(extent.x <= lv_obj_get_width(label));
+}
+
 static void scroll_boundaries(AppUiSnapshot *snapshot) {
   tap(50, 218);  // Connect.
-  tap(80, 181);  // Username-only login details fit without scrolling.
-  check_scroll_ends(false);
+  tap(80, 181);
+  assert(has_label(lv_screen_active(), "Username"));
+  dialog_fits();
   tap(48, 207);
   app_ui_password("short-test-value");
   tick(0);
-  check_scroll_ends(false);
+  dialog_fits();
+  // A short password is shown large.
+  assert(lv_obj_get_style_text_font(
+             find_label(lv_screen_active(), "short-test-value"),
+             LV_PART_MAIN) == &lv_font_montserrat_20);
   tap(48, 207);
-  // Maximum configured credentials remain complete and scrollable. The label
-  // borrows the private static buffer, which must be erased when closed.
+  // Maximum configured credentials remain complete without scrolling, even in
+  // the widest glyphs. The password label borrows the private static buffer,
+  // which must be erased when closed.
   char saved_username[sizeof(snapshot->username)];
   memcpy(saved_username, snapshot->username, sizeof(saved_username));
-  memset(snapshot->username, 'u', sizeof(snapshot->username) - 1);
-  snapshot->username[sizeof(snapshot->username) - 1] = 0;
-  char password[65];
-  memset(password, 'p', sizeof(password) - 1);
-  password[sizeof(password) - 1] = 0;
-  app_ui_present(snapshot);
-  app_ui_password(password);
-  tick(0);
-  char expected[128];
-  snprintf(expected,
-           sizeof(expected),
-           "Username: %s\n\nPassword: %s",
-           snapshot->username,
-           password);
-  lv_obj_t *credentials = find_label(lv_screen_active(), expected);
-  assert(credentials);
-  const char *private_text = lv_label_get_text(credentials);
-  check_scroll_ends(true);
-  tap(48, 207);
-  for (size_t index = 0; index < strlen(expected); ++index) {
-    assert(private_text[index] == 0);
+  for (unsigned widest = 0; widest < 2; ++widest) {
+    memset(
+        snapshot->username, widest ? 'W' : 'u', sizeof(snapshot->username) - 1);
+    snapshot->username[sizeof(snapshot->username) - 1] = 0;
+    char password[65];
+    memset(password, widest ? 'W' : 'p', sizeof(password) - 1);
+    password[sizeof(password) - 1] = 0;
+    app_ui_present(snapshot);
+    app_ui_password(password);
+    tick(0);
+    lv_obj_t *credentials = find_label(lv_screen_active(), password);
+    assert(credentials);
+    const char *private_text = lv_label_get_text(credentials);
+    dialog_fits();
+    shown_whole(snapshot->username);
+    assert(has_label(lv_screen_active(), "Hidden in 30 seconds"));
+    tap(48, 207);
+    for (size_t index = 0; index < sizeof(password); ++index) {
+      assert(private_text[index] == 0);
+    }
   }
   memcpy(snapshot->username, saved_username, sizeof(saved_username));
   app_ui_present(snapshot);
@@ -1103,6 +1172,217 @@ static void shutdown_confirmation(AppUiSettings *settings) {
   tap(195, 218);
 }
 
+// Sync time opens a chooser. Each service is its own button, an unavailable
+// one is disabled, and the choice travels with the action.
+static void time_dialog(AppUiSnapshot *status) {
+  status->time_sources[0].available = status->time_sources[1].available = true;
+  app_ui_present(status);
+  assert(has_label(lv_screen_active(), "Sync the clock from a time server"));
+  tap_button("Sync time");
+  assert(app_ui_action() == APP_UI_NONE);
+  lv_obj_t *card = dialog_card();
+  assert(find_label(card, "Sync time"));
+  assert(find_label(card, "time.cloudflare.com"));
+  assert(find_label(card, "firmftp.pool.ntp.org"));
+  assert(find_label(card, "Choose a server."));
+  assert(lv_obj_is_hidden(find_widget(card, &lv_spinner_class)));
+  dialog_fits();
+  tap_button("NTP Pool");
+  assert(app_ui_action() == APP_UI_SYNC_TIME && app_ui_time_source() == 1);
+  tap_button("Cloudflare");
+  assert(app_ui_action() == APP_UI_SYNC_TIME && app_ui_time_source() == 0);
+  // The controller starts on the first service and walks down to Close.
+  tick(1);
+  assert(app_ui_action() == APP_UI_SYNC_TIME && app_ui_time_source() == 0);
+  tick(128);
+  tick(1);
+  assert(app_ui_action() == APP_UI_SYNC_TIME && app_ui_time_source() == 1);
+
+  // While a request runs neither service can be chosen, and the focus moves
+  // off the disabled buttons so A cannot press one.
+  status->time_sources[0].available = status->time_sources[1].available = false;
+  status->time_sync_busy = true;
+  status->time_phase = APP_UI_TIME_BUSY;
+  status->time_source = 1;
+  strcpy(status->time_sync_status, "Contacting time server...");
+  app_ui_present(status);
+  assert(find_label(card, "NTP Pool: Contacting time server..."));
+  assert(!lv_obj_is_hidden(find_widget(card, &lv_spinner_class)));
+  tap_button("Cloudflare");
+  assert(app_ui_action() == APP_UI_NONE);
+  dialog_fits();
+
+  status->time_sync_busy = false;
+  status->time_phase = APP_UI_TIME_FAILED;
+  strcpy(status->time_sync_status, "Time sync timed out; try again");
+  app_ui_present(status);
+  assert(find_label(card, "NTP Pool: Time sync timed out; try again"));
+  assert(lv_obj_is_hidden(find_widget(card, &lv_spinner_class)));
+  assert(!find_label(card, LV_SYMBOL_OK));
+  dialog_fits();
+
+  status->time_phase = APP_UI_TIME_SYNCED;
+  strcpy(status->time_sync_status, "Clock synced");
+  app_ui_present(status);
+  assert(find_label(card, "Clock synced using NTP Pool"));
+  // Only the service that answered is marked.
+  lv_obj_t *mark = find_label(card, LV_SYMBOL_OK);
+  assert(mark && lv_obj_get_parent(mark) == lv_obj_get_parent(find_label(
+                                                card, "firmftp.pool.ntp.org")));
+  dialog_fits();
+  tick(1);  // Focus had moved to Close.
+  assert(app_ui_action() == APP_UI_NONE);
+  assert(!has_label(lv_screen_active(), "firmftp.pool.ntp.org"));
+  assert(has_label(lv_screen_active(), "Clock synced using NTP Pool"));
+
+  // Reopening starts on the service used last, once it is available again.
+  status->time_sources[0].available = status->time_sources[1].available = true;
+  app_ui_present(status);
+  tap_button("Sync time");
+  tick(1);
+  assert(app_ui_action() == APP_UI_SYNC_TIME && app_ui_time_source() == 1);
+  // Offline there is nothing to choose.
+  status->ready = false;
+  status->time_sources[0].available = status->time_sources[1].available = false;
+  app_ui_present(status);
+  assert(find_label(dialog_card(), "Connect to Wi-Fi to sync the clock."));
+  dialog_fits();
+  tick(2);
+  status->ready = true;
+  status->time_sources[0].available = status->time_sources[1].available = true;
+  status->time_phase = APP_UI_TIME_IDLE;
+  status->time_sync_status[0] = 0;
+  app_ui_present(status);
+}
+
+// Server details is three pages of tiles. Left/Right and the page switches
+// turn them, nothing scrolls, and extreme values stay inside their tiles.
+static void server_dialog(const AppUiSnapshot *original,
+                          AppUiSystemStatus *system) {
+  AppUiSnapshot status = *original;
+  AppUiSystemStatus saved_system = *system;
+  system->storage_total_valid = system->storage_used_valid = true;
+  system->storage_total_bytes = 32ull << 30;
+  system->storage_used_bytes = 12ull << 30;
+  system->wifi = APP_UI_WIFI_CONNECTED;
+  system->signal_valid = true;
+  system->signal_dbm = -61;
+  app_ui_system_present(system);
+  status.client_count = 3;
+  status.clients[1].transferring = true;
+  strcpy(status.guidance, "Use any FTP client.\nFiles are protected.");
+  app_ui_present(&status);
+  tap_button("Server details");
+  lv_obj_t *card = dialog_card();
+  assert(find_label(card, "Shared folder") && find_label(card, "sd:/"));
+  assert(find_label(card, "Ready to connect"));
+  assert(find_label(card, status.guidance));
+  assert(find_label(card, "Protected"));
+  assert(find_label(card, "3 open, 1 busy"));
+  assert(find_label(card, "20.0 GiB free"));
+  assert(find_label(card, LV_SYMBOL_OK));
+  dialog_fits();
+  status.battery_locked = true;
+  app_ui_present(&status);
+  assert(find_label(card, "Locked: low battery"));
+  status.battery_locked = false;
+  status.writes_allowed = true;
+  app_ui_present(&status);
+  assert(find_label(card, "Allowed"));
+  status.writes_allowed = false;
+  status.ready = false;
+  status.failed = true;
+  strcpy(status.status, "Wi-Fi firmware unavailable");
+  strcpy(status.guidance,
+         "Open Server details for the error.\nSee the firmware setup guide.");
+  app_ui_present(&status);
+  assert(find_label(card, LV_SYMBOL_WARNING));
+  assert(find_label(card, status.guidance));
+  dialog_fits();
+  status.failed = false;
+  app_ui_present(&status);
+  assert(find_label(card, LV_SYMBOL_REFRESH));
+  status = *original;
+  app_ui_present(&status);
+
+  tick(16);  // Right: Network.
+  assert(find_label(card, "Wi-Fi network"));
+  assert(find_label(card, "Example Wi-Fi") && find_label(card, "192.0.2.10"));
+  assert(find_label(card, "2121") && find_label(card, "firmftp.local"));
+  assert(find_label(card, "-61 dBm"));
+  assert(!find_label(card, "Shared folder"));
+  dialog_fits();
+  system->signal_valid = false;
+  app_ui_system_present(system);
+  app_ui_present(&status);
+  assert(find_label(card, "Unknown"));
+  system->signal_valid = true;
+  app_ui_system_present(system);
+  memset(status.network, 'W', sizeof(status.network) - 1);
+  memset(status.hostname, 'W', sizeof(status.hostname) - 1);
+  strcpy(status.address, "255.255.255.255");
+  status.port = 65535;
+  app_ui_present(&status);
+  dialog_fits();
+  shown_whole("255.255.255.255");
+  status.ready = false;
+  status.hostname[0] = status.network[0] = 0;
+  app_ui_present(&status);
+  assert(find_label(card, "Not selected") && find_label(card, "Not connected"));
+  assert(find_label(card, "Not announced"));
+  status = *original;
+  app_ui_present(&status);
+
+  tick(16);  // Right: About.
+  assert(find_label(card, "Build") && find_label(card, status.build));
+  assert(find_label(card, FIRMFTP_VERSION));
+  assert(find_label(card, "FTP SERVING") && find_label(card, "OK"));
+  assert(find_label(card, "Last step") && find_label(card, "FTP"));
+  shown_whole(status.build);
+  dialog_fits();
+  memset(status.build, 'W', sizeof(status.build) - 1);
+  memset(status.stage, 'W', sizeof(status.stage) - 1);
+  memset(status.radio, 'W', sizeof(status.radio) - 1);
+  memset(status.last_step, 'W', sizeof(status.last_step) - 1);
+  status.stage_result = UINT32_MAX;
+  app_ui_present(&status);
+  dialog_fits();
+  shown_whole("4294967295");
+  status = *original;
+  app_ui_present(&status);
+  tick(16);  // The last page does not wrap around.
+  assert(find_label(card, "Build"));
+  tick(32);
+  assert(find_label(card, "Wi-Fi network"));
+  tick(32);
+  tick(32);  // Nor does the first.
+  assert(find_label(card, "Shared folder"));
+  // Touch reaches any page directly; the open page's switch is filled.
+  tap_button("About");
+  assert(find_label(card, "Build") && !find_label(card, "Shared folder"));
+  assert(lv_obj_has_state(lv_obj_get_parent(find_label(card, "About")),
+                          LV_STATE_CHECKED));
+  assert(!lv_obj_has_state(lv_obj_get_parent(find_label(card, "Status")),
+                           LV_STATE_CHECKED));
+  tap_button("Status");
+  assert(find_label(card, "Shared folder"));
+  assert(app_ui_action() == APP_UI_NONE);
+  // Up and Down do nothing, and A activates Close from any page.
+  tick(64);
+  tick(128);
+  tick(16);
+  tick(1);
+  assert(!has_label(lv_screen_active(), "Wi-Fi network"));
+  assert(app_ui_action() == APP_UI_NONE);
+  // Each opening starts on Status.
+  tap_button("Server details");
+  assert(find_label(dialog_card(), "Shared folder"));
+  tick(2);
+  assert(!has_label(lv_screen_active(), "Shared folder"));
+  *system = saved_system;
+  app_ui_system_present(system);
+}
+
 static void progress_tests(const AppUiSnapshot *original) {
   AppUiSnapshot snapshot = *original;
   snapshot.time_sync_busy = true;
@@ -1140,17 +1420,60 @@ static void progress_tests(const AppUiSnapshot *original) {
       "Version 99.0.0. Launch file unavailable. Save to default Luma payload? "
       "Any existing file will be replaced.");
   app_ui_present(&snapshot);
-  char expected[256];
-  snprintf(expected,
-           sizeof(expected),
-           "Running %s\n%s",
-           FIRMFTP_VERSION,
-           snapshot.update_status);
-  lv_obj_t *body = find_label(card, expected);
+  lv_obj_t *body = find_label(card, snapshot.update_status);
   assert(body && find_label(card, "Download"));
-  lv_obj_update_layout(card);
-  assert(!lv_obj_is_scrollable(lv_obj_get_parent(body)));
-  assert(lv_obj_get_height(body) <= lv_obj_get_height(lv_obj_get_parent(body)));
+  assert(find_label(card, FIRMFTP_VERSION));
+  dialog_fits();
+  // Each phase has its own heading and icon. The install path, which may be
+  // long, is never listed; the longest messages still fit.
+  snapshot.update_phase = APP_UI_UPDATE_AVAILABLE;
+  strcpy(snapshot.update_version, "99.0.0");
+  strcpy(snapshot.update_path, "sdmc:/luma/payloads/firmftp.firm");
+  strcpy(snapshot.update_status,
+         "Version 99.0.0 is available. Install this update?");
+  app_ui_present(&snapshot);
+  assert(find_label(card, "Update available") && find_label(card, "99.0.0"));
+  assert(find_label(card, LV_SYMBOL_DOWNLOAD));
+  assert(find_label(card, "Install update"));
+  assert(!find_label(card, snapshot.update_path));
+  dialog_fits();
+  snapshot.update_install_available = false;
+  snapshot.update_busy = true;
+  snapshot.update_phase = APP_UI_UPDATE_DOWNLOADING;
+  snapshot.update_received_bytes = 512 * 1024;
+  snapshot.update_total_bytes = 2 * 1024 * 1024;
+  strcpy(snapshot.update_status, "Downloading 99.0.0...");
+  app_ui_present(&snapshot);
+  assert(find_label(card, "Downloading"));
+  assert(find_label(card, "25%   512.0 KiB of 2.0 MiB"));
+  assert(!find_label(card, LV_SYMBOL_DOWNLOAD));  // The spinner replaces it.
+  assert(lv_bar_get_value(bar) == 25);
+  dialog_fits();
+  snapshot.update_busy = false;
+  snapshot.update_total_bytes = snapshot.update_received_bytes = 0;
+  snapshot.update_phase = APP_UI_UPDATE_FAILED;
+  memset(snapshot.update_status, 'W', sizeof(snapshot.update_status) - 1);
+  app_ui_present(&snapshot);
+  assert(find_label(card, "Update failed") &&
+         find_label(card, LV_SYMBOL_WARNING));
+  assert(lv_obj_is_hidden(bar));
+  dialog_fits();
+  snapshot.update_phase = APP_UI_UPDATE_CURRENT;
+  strcpy(snapshot.update_version, FIRMFTP_VERSION);
+  strcpy(snapshot.update_status, "You have the latest version.");
+  app_ui_present(&snapshot);
+  assert(find_label(card, "Up to date") && find_label(card, LV_SYMBOL_OK));
+  snapshot.update_phase = APP_UI_UPDATE_INSTALLED;
+  strcpy(snapshot.update_status,
+         "Update installed. Power off, then launch firmftp again.");
+  app_ui_present(&snapshot);
+  assert(find_label(card, "Update installed"));
+  dialog_fits();
+  snapshot.update_phase = APP_UI_UPDATE_IDLE;
+  snapshot.update_version[0] = snapshot.update_status[0] = 0;
+  app_ui_present(&snapshot);
+  assert(find_label(card, "Not checked"));
+  assert(find_label(card, "Choose Check again to look for a new version."));
 
   tick(2);
   assert(app_ui_action() == APP_UI_CANCEL_UPDATE);
@@ -1431,7 +1754,8 @@ int main(int argc, char **argv) {
   assert(has_label(lv_screen_active(), failed.guidance));
   offline_guidance_fits(&failed);
   tap(80, 181);
-  assert(has_label(lv_screen_active(), "Username: Not configured"));
+  assert(has_label(lv_screen_active(), "Username"));
+  assert(has_label(lv_screen_active(), "Not configured"));
   tap(48, 207);
   strcpy(failed.status, "Wi-Fi firmware unavailable");
   strcpy(failed.guidance,
@@ -1452,7 +1776,14 @@ int main(int argc, char **argv) {
   strcpy(status.username, "example");
   strcpy(status.hostname, "firmftp.local");
   strcpy(status.root, "sd:/");
-  strcpy(status.details, "Build: example\nStage: serving\nResult: 0");
+  strcpy(status.build, "firmftp-debug-0123456789ab");
+  strcpy(status.stage, "FTP SERVING");
+  strcpy(status.radio, "OK");
+  strcpy(status.last_step, "FTP");
+  strcpy(status.time_sources[0].name, "Cloudflare");
+  strcpy(status.time_sources[0].host, "time.cloudflare.com");
+  strcpy(status.time_sources[1].name, "NTP Pool");
+  strcpy(status.time_sources[1].host, "firmftp.pool.ntp.org");
   app_ui_present(&status);
   tick(0);
   assert(!has_label(lv_screen_active(), "User  example"));
@@ -1482,10 +1813,16 @@ int main(int argc, char **argv) {
   tick(1);
   assert(has_label(lv_screen_active(), "Login details"));
   assert(!has_label(lv_screen_active(), "Connection details"));
-  assert(has_label(lv_screen_active(), "Username: example"));
-  lv_obj_t *login_body = find_label(lv_screen_active(), "Username: example");
-  assert(!strstr(lv_label_get_text(login_body), "Address:"));
-  assert(!strstr(lv_label_get_text(login_body), "Password:"));
+  // Only the username and a fixed-length mask: no address, no password.
+  assert(has_label(lv_screen_active(), "Username"));
+  assert(find_label(lv_screen_active(), "example"));
+  assert(find_label(lv_screen_active(), "E"));
+  assert(!find_label(dialog_card(), status.address));
+  assert(find_label(lv_screen_active(),
+                    LV_SYMBOL_BULLET " " LV_SYMBOL_BULLET " " LV_SYMBOL_BULLET
+                                     " " LV_SYMBOL_BULLET " " LV_SYMBOL_BULLET
+                                     " " LV_SYMBOL_BULLET " " LV_SYMBOL_BULLET
+                                     " " LV_SYMBOL_BULLET));
   tick(16);
   tick(1);
   assert(app_ui_action() == APP_UI_REVEAL);
@@ -1502,8 +1839,8 @@ int main(int argc, char **argv) {
   assert(!app_ui_screenshot(false));
   assert(!has_label(lv_screen_active(), "Save screenshot?"));
   assert(has_label(lv_screen_active(), "Login details"));
-  assert(has_label(lv_screen_active(),
-                   "Username: example\n\nPassword: disposable-test-value"));
+  assert(has_label(lv_screen_active(), "example"));
+  assert(has_label(lv_screen_active(), "disposable-test-value"));
   tick(0);
   assert(memcmp(before, frame, sizeof(frame)) != 0);
   clock_ms += 30000;
@@ -1524,7 +1861,7 @@ int main(int argc, char **argv) {
   memcpy(before, frame, sizeof(frame));
   app_ui_password("hidden-on-close");
   tick(0);
-  const char *revealed_login = "Username: example\n\nPassword: hidden-on-close";
+  const char *revealed_login = "hidden-on-close";
   assert(has_label(lv_screen_active(), revealed_login));
   assert(!app_ui_screenshot(true));
   app_ui_screen_off();
@@ -1614,16 +1951,8 @@ int main(int argc, char **argv) {
   assert(app_ui_action() == APP_UI_NONE);
   assert(!has_label(lv_screen_active(), "Stop server"));
   assert(has_label(lv_screen_active(), "Sync time"));
-  status.time_sync_available = true;
-  strcpy(status.time_sync_status, "Clock synced");
-  app_ui_present(&status);
-  tap_button("Sync time");
-  assert(app_ui_action() == APP_UI_SYNC_TIME);
-  assert(has_label(lv_screen_active(), "Clock synced"));
-  status.time_sync_available = false;
-  app_ui_present(&status);
-  tap_button("Sync time");
-  assert(app_ui_action() == APP_UI_NONE);
+  time_dialog(&status);
+  server_dialog(&status, &system_status);
   tap_button("Power off");
   assert(app_ui_action() == APP_UI_SHUTDOWN);
   status.update_check_available = true;
@@ -1669,15 +1998,14 @@ int main(int argc, char **argv) {
   // switching tabs. Either shoulder also returns log focus to the dashboard.
   tap(80, 181);
   tick(2);
-  assert(!has_label(lv_screen_active(), "Username: example"));
+  assert(!has_label(lv_screen_active(), "Username"));
   tick(1);
   tick(16);
   tick(1);
   assert(app_ui_action() == APP_UI_REVEAL);
   app_ui_password("tab-change-secret");
   tick(256);
-  assert(!has_label(lv_screen_active(),
-                    "Username: example\n\nPassword: tab-change-secret"));
+  assert(!has_label(lv_screen_active(), "tab-change-secret"));
   tick(512);
   tick(4);
   assert(app_ui_logs_focused());
@@ -2115,17 +2443,128 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(argv[3], "server") || !strcmp(argv[3], "update")) {
       status.update_check_available = true;
-      status.time_sync_available = true;
       app_ui_present(&status);
       tap(195, 218);
     }
     if (!strcmp(argv[3], "update")) {
       status.update_install_available = true;
+      status.update_phase = APP_UI_UPDATE_AVAILABLE;
+      strcpy(status.update_version, "1.5.0");
       strcpy(status.update_status,
-             "Version 1.2.0 is available. Install this update?");
+             "Version 1.5.0 is available. Install this update?");
       strcpy(status.update_path, "sdmc:/luma/payloads/firmftp.firm");
       app_ui_present(&status);
       tap_button("Check for updates");
+    }
+    if (!strncmp(argv[3], "update-", 7)) {
+      // Earlier checks leave an offered update behind; start from none.
+      status.update_install_available = status.update_busy = false;
+      status.update_path[0] = status.update_version[0] = 0;
+      status.update_received_bytes = status.update_total_bytes = 0;
+      status.update_check_available = true;
+      if (!strcmp(argv[3], "update-download")) {
+        status.update_check_available = false;
+        status.update_busy = true;
+        status.update_phase = APP_UI_UPDATE_DOWNLOADING;
+        status.update_received_bytes = 860 * 1024;
+        status.update_total_bytes = 1905 * 1024;
+        strcpy(status.update_version, "1.5.0");
+        strcpy(status.update_status, "Downloading 1.5.0...");
+      } else if (!strcmp(argv[3], "update-current")) {
+        status.update_phase = APP_UI_UPDATE_CURRENT;
+        strcpy(status.update_version, FIRMFTP_VERSION);
+        strcpy(status.update_status, "You have the latest version.");
+      } else if (!strcmp(argv[3], "update-failed")) {
+        status.update_phase = APP_UI_UPDATE_FAILED;
+        strcpy(status.update_status,
+               "Could not start HTTPS; sync the clock and retry");
+      } else if (!strcmp(argv[3], "update-checking")) {
+        status.update_check_available = false;
+        status.update_busy = true;
+        status.update_phase = APP_UI_UPDATE_CHECKING;
+        strcpy(status.update_status, "Checking for updates...");
+      } else {
+        status.update_install_available = true;
+        status.update_phase = APP_UI_UPDATE_AVAILABLE;
+        strcpy(status.update_version, "1.5.0");
+        strcpy(status.update_status,
+               !strcmp(argv[3], "update-fallback")
+                   ? "Version 1.5.0. Launch file unavailable. Save to "
+                     "default Luma payload? Any existing file will be "
+                     "replaced."
+                   : "Version 1.5.0 is available. Install this update?");
+        if (strcmp(argv[3], "update-fallback")) {
+          strcpy(status.update_path, "sdmc:/luma/payloads/firmftp.firm");
+        }
+      }
+      // The page button needs an available check to open the dialog; the
+      // previewed state follows once it is open.
+      AppUiSnapshot opening = status;
+      opening.update_check_available = true;
+      app_ui_present(&opening);
+      tap(195, 218);
+      tap_button("Check for updates");
+      app_ui_present(&status);
+    }
+    if (!strncmp(argv[3], "server-", 7)) {
+      status.client_count = 2;
+      status.clients[0] = (AppUiTransfer){
+          .session_id = 1, .authenticated = true, .transferring = true};
+      status.clients[1] =
+          (AppUiTransfer){.session_id = 2, .authenticated = true, .slot = 1};
+      strcpy(status.guidance, "Use any FTP client.\nFiles are protected.");
+      status.writes_configured = true;
+      system_status.storage_total_valid = system_status.storage_used_valid =
+          true;
+      system_status.storage_total_bytes = 32ull << 30;
+      system_status.storage_used_bytes = 12ull << 30;
+      system_status.wifi = APP_UI_WIFI_CONNECTED;
+      system_status.signal_valid = true;
+      system_status.signal_dbm = -52;
+      app_ui_system_present(&system_status);
+      if (!strcmp(argv[3], "server-offline")) {
+        status.ready = false;
+        strcpy(status.status, "Wi-Fi connection failed");
+        strcpy(status.guidance,
+               "Check Wi-Fi settings and signal.\nRetrying automatically.");
+      }
+      app_ui_present(&status);
+      tap(195, 218);
+      tap_button("Server details");
+      if (!strcmp(argv[3], "server-network")) {
+        tick(16);
+      } else if (!strcmp(argv[3], "server-about")) {
+        tick(16);
+        tick(16);
+      }
+    }
+    if (!strncmp(argv[3], "time", 4) && strncmp(argv[3], "timezone", 8)) {
+      bool busy = !strcmp(argv[3], "time-busy");
+      status.time_sources[0].available = status.time_sources[1].available =
+          !strcmp(argv[3], "time");
+      status.time_sync_busy = busy;
+      status.time_source = 0;
+      if (busy) {
+        status.time_phase = APP_UI_TIME_BUSY;
+        strcpy(status.time_sync_status, "Contacting time server...");
+      } else if (!strcmp(argv[3], "time-synced")) {
+        status.time_phase = APP_UI_TIME_SYNCED;
+        strcpy(status.time_sync_status, "Clock synced");
+      } else if (!strcmp(argv[3], "time-failed")) {
+        status.time_phase = APP_UI_TIME_FAILED;
+        status.time_source = 1;
+        strcpy(status.time_sync_status, "Time sync timed out; try again");
+      }
+      app_ui_present(&status);
+      tap(195, 218);
+      tap_button("Sync time");
+    }
+    if (!strcmp(argv[3], "password-long")) {
+      memset(status.username, 'u', sizeof(status.username) - 1);
+      app_ui_present(&status);
+      tap(80, 181);
+      app_ui_password(
+          "correct-horse-battery-staple-correct-horse-battery-staple-0123456");
     }
     if (!strcmp(argv[3], "interrupt")) {
       tap(195, 218);

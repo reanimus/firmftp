@@ -13,8 +13,8 @@ work. See [support and limits](RELEASE.md) for scoped hardware coverage and
   or expanding buffers speculatively.
 - [`tools/throughput_client.py`](TESTING.md#throughput-baseline) measures
   upload, server-hash and download rates with integrity checks. The first
-  hardware baseline (2026-12-23, debug `1ea34910ff5f`, 2 MiB x 3, console
-  model and settings not recorded) gave medians of 172, 321 and 287 KiB/s.
+  hardware baseline (2026-12-23, debug `1ea34910ff5f`, 2 MiB x 3, Original
+  3DS XL, staged uploads) gave medians of 172, 321 and 287 KiB/s.
   A profile minutes earlier on the same console gave 34, 76 and 41 KiB/s, and
   the server hash moves no file data over the network. That session's
   **Server → Diagnostics** snapshot averaged 3.5 ms per SD read and 4.9 ms per
@@ -25,7 +25,10 @@ work. See [support and limits](RELEASE.md) for scoped hardware coverage and
   after 15 seconds, so the link quality during either run is unknown; lit
   screens were ruled out by a fast read-only run. A weak link explains
   slow transfers but not a slow hash, so repeat a read-only run at the far
-  position before tuning anything below. Candidates to measure
+  position before tuning anything below. A later session saw two statistics
+  replies arrive more than a second late in fifteen minutes, which points at
+  pauses in the application loop; `late_reports` in the diagnostics counts
+  them. Candidates to measure
   one at a time, each a hypothesis until then: the 1 KiB storage request
   (`FTP_CHUNK`, one ARM9 round trip per KiB), the 4 KiB TCP receive window and
   1024-byte MSS in `include/lwipopts.h`, `TCP_QUEUE_OOSEQ 0` (a lost frame
@@ -35,13 +38,21 @@ work. See [support and limits](RELEASE.md) for scoped hardware coverage and
   after the updater's own ciphers and hashes moved to DSP. New code that only
   runs after MMU and heap setup can be placed by object name in the FCRAM text
   section or, for updater code, in DSP (`arm11/arm11.ld`, with `-fno-lto` in
-  `arm11/lvgl.mk` or `arm11/Makefile`), as the UI and battery policy are.
+  `arm11/lvgl.mk` or `arm11/Makefile`), as the UI, battery policy and manual
+  time sync are.
   Startup-only parsers such as `firmftp_config.o` and `system_save.o` are
   candidates if more headroom is needed.
 - SD free-space scans are incremental, but other FatFs operations remain
   synchronous. Unusual allocation/directory scans and NAND OPEN latency are
   not fully characterized. The [storage budgets](STORAGE-TIMEOUTS.md) cover
   practical use, not arbitrary failing media. A broad FatFs rewrite is not planned.
+- A failed SD command surfaces only as its FatFs result, for example
+  `result 8`. The controller status bits, the card status and the sector are
+  not kept, so a contact fault, a timeout and a card-reported error look
+  alike, and **Server → Diagnostics** shows nothing about it. The driver does
+  not retry, and file logging stays off until the next launch. Recording the
+  last failure would have explained the two refused downloads that followed
+  the knocked-card failure noted under [reliability](RELEASE.md).
 
 ## CI and toolchain upkeep
 

@@ -90,6 +90,7 @@ static bool test_battery_alarm, test_battery_locked;
 static FtpIo test_storage;
 static unsigned unlocks, locks, opens, root_loads, saved_loads;
 static AppUiAction test_ui_action;
+static unsigned test_time_source;
 static unsigned interruption_prompts;
 static unsigned power_prompts;
 static bool power_prompt_transferring;
@@ -1046,7 +1047,10 @@ static void ui_failure_messages(void) {
     assert(!strcmp(ui_snapshot.status, cases[i].heading));
     assert(strstr(ui_snapshot.guidance, cases[i].advice));
     assert(!strstr(ui_snapshot.guidance, "Retrying automatically"));
-    assert(strstr(ui_snapshot.details, cases[i].stage));
+    // Server details gets the stage and build as separate values.
+    assert(ui_snapshot.failed && !strcmp(ui_snapshot.stage, cases[i].stage));
+    assert(!strcmp(ui_snapshot.build, FIRMFTP_BUILD_ID));
+    assert(ui_snapshot.radio[0] && ui_snapshot.last_step[0]);
     assert(presented_system_status.wifi == APP_UI_WIFI_OFFLINE);
   }
   platform_stage = "FAIL CONFIG";
@@ -1069,6 +1073,7 @@ static void ui_failure_messages(void) {
   connection.result.error = WIFI_AUTH_TIMEOUT;
   ui_update();
   assert(!strcmp(ui_snapshot.status, "Wi-Fi connection failed"));
+  assert(!ui_snapshot.failed);  // Still retrying, not stopped.
   assert(strstr(ui_snapshot.guidance, "Retrying automatically"));
   assert(!strstr(ui_snapshot.guidance, "password"));
   connection.result.error = WIFI_DHCP_TIMEOUT;
@@ -1097,6 +1102,23 @@ static void ui_failure_messages(void) {
   platform_stage = "FTP SERVING";
   ui_update();
   assert(ui_snapshot.ready && !strcmp(ui_snapshot.status, "Ready to connect"));
+  assert(!ui_snapshot.failed && !strcmp(ui_snapshot.stage, "FTP SERVING"));
+  // Both time services are named for the chooser. Without an address none
+  // can be used, and a choice outside the list starts nothing.
+  assert(!strcmp(ui_snapshot.time_sources[0].name, "Cloudflare"));
+  assert(!strcmp(ui_snapshot.time_sources[0].host, "time.cloudflare.com"));
+  assert(!strcmp(ui_snapshot.time_sources[1].name, "NTP Pool"));
+  assert(!strcmp(ui_snapshot.time_sources[1].host, "firmftp.pool.ntp.org"));
+  assert(!ui_snapshot.time_sources[0].available &&
+         !ui_snapshot.time_sources[1].available);
+  assert(ui_snapshot.time_phase == APP_UI_TIME_IDLE &&
+         !ui_snapshot.time_sync_status[0]);
+  for (unsigned choice = 0; choice <= NET_TIME_SOURCES; ++choice) {
+    test_time_source = choice;
+    time_controls(APP_UI_SYNC_TIME);
+    assert(net_time_result()->state == NET_TIME_IDLE);
+  }
+  test_time_source = 0;
 }
 
 static void settings_preview_and_save(void) {
@@ -1975,6 +1997,9 @@ AppUiAction app_ui_action(void) {
   AppUiAction action = test_ui_action;
   test_ui_action = APP_UI_NONE;
   return action;
+}
+unsigned app_ui_time_source(void) {
+  return test_time_source;
 }
 void app_ui_password(const char *password) {
   (void)password;

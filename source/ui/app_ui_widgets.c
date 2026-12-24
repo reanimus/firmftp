@@ -115,6 +115,39 @@ void ui_button_text(lv_obj_t *object, const char *text) {
   lv_obj_center(caption);
 }
 
+lv_obj_t *ui_spinner(lv_obj_t *parent, int x, int y, int size) {
+  lv_obj_t *spinner = lv_spinner_create(parent);
+  lv_obj_set_pos(spinner, x, y);
+  lv_obj_set_size(spinner, size, size);
+  lv_spinner_set_anim_params(spinner, 1000, 90);
+  lv_obj_set_style_arc_width(spinner, 3, LV_PART_MAIN);
+  lv_obj_set_style_arc_width(spinner, 3, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(spinner, lv_color_hex(0xd5e5ee), LV_PART_MAIN);
+  lv_obj_set_style_arc_color(
+      spinner, lv_color_hex(0x159bd1), LV_PART_INDICATOR);
+  return spinner;
+}
+
+void ui_format_amount(char *output, size_t capacity, uint64_t bytes) {
+  const char *units[] = {"B", "KiB", "MiB", "GiB"};
+  unsigned unit = 0;
+  uint64_t divisor = 1;
+  while (unit < 3 && bytes / divisor >= 1024) {
+    divisor *= 1024;
+    ++unit;
+  }
+  if (!unit) {
+    snprintf(output, capacity, "%llu B", (unsigned long long)bytes);
+  } else {
+    snprintf(output,
+             capacity,
+             "%llu.%llu %s",
+             (unsigned long long)(bytes / divisor),
+             (unsigned long long)((bytes % divisor) * 10 / divisor),
+             units[unit]);
+  }
+}
+
 void ui_setting_text(lv_obj_t *object, const char *text) {
   lv_obj_t *caption = lv_obj_get_child(object, 0);
   lv_point_t extent;
