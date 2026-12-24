@@ -34,6 +34,7 @@ MAX_ROUNDS = 10
 # indefinitely. Generous: the purpose is measurement, not a pass threshold.
 FLOOR_BYTES_PER_SECOND = 8 * 1024
 SOCKET_TIMEOUT_SECONDS = 60
+SEND_STEP_BYTES = 64 * 1024
 PHASES = ('upload', 'hash', 'download')
 REMOTE_FILE_PATTERN = r'/(?:[A-Za-z0-9 _.()+-]+/)*[A-Za-z0-9 _.()+-]+'
 
@@ -49,6 +50,24 @@ def payload(stream, size):
 
 def deadline_seconds(size):
     return SOCKET_TIMEOUT_SECONDS + size / FLOOR_BYTES_PER_SECOND
+
+
+def send_all(channel, data):
+    """Send every byte, timing out on lack of progress instead of in total.
+
+    socket.sendall() applies the socket timeout to the whole call, which would
+    require any upload to finish within SOCKET_TIMEOUT_SECONDS. Sending in
+    steps makes that timeout mean "no progress"; the floor rate bounds the
+    whole transfer.
+    """
+    channel.settimeout(SOCKET_TIMEOUT_SECONDS)
+    limit = time.monotonic() + deadline_seconds(len(data))
+    view = memoryview(data)
+    sent = 0
+    while sent < len(view):
+        sent += channel.send(view[sent:sent + SEND_STEP_BYTES])
+        if time.monotonic() > limit:
+            raise MeasurementFailed('Upload deadline')
 
 
 def rate(size, seconds):
@@ -117,8 +136,7 @@ def run(host, port, user, password, *, size=8 * 1024 * 1024, rounds=3,
             begun = time.monotonic()
             with control.transfercmd('STOR ' + path) as channel:
                 owned.add(path)
-                channel.settimeout(SOCKET_TIMEOUT_SECONDS)
-                channel.sendall(data)
+                send_all(channel, data)
             sent = time.monotonic()
             # The final reply follows the server's sync, close and publication.
             control.sock.settimeout(deadline_seconds(len(data)))

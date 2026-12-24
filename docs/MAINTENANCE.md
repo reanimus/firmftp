@@ -11,9 +11,19 @@ work. See [support and limits](RELEASE.md) for scoped hardware coverage and
   transfers, map zooming and HTTPS work. Static memory budgets do not establish
   runtime headroom; optimize demonstrated bottlenecks rather than moving code
   or expanding buffers speculatively.
-- No transfer rates are recorded yet. [`tools/throughput_client.py`](TESTING.md#throughput-baseline)
-  measures upload, server-hash and download rates with integrity checks; take
-  a baseline on hardware before changing anything below. Candidates to measure
+- [`tools/throughput_client.py`](TESTING.md#throughput-baseline) measures
+  upload, server-hash and download rates with integrity checks. The first
+  hardware baseline (2026-12-23, debug `1ea34910ff5f`, 2 MiB x 3, console
+  model and settings not recorded) gave medians of 172, 321 and 287 KiB/s.
+  A profile minutes earlier on the same console gave 34, 76 and 41 KiB/s, and
+  the server hash moves no file data over the network. That session's
+  **Server → Diagnostics** snapshot averaged 3.5 ms per SD read and 4.9 ms per
+  write, which is what the fast rates amount to per KiB; the slow state adds
+  10 to 25 ms between storage requests instead. The console was moved between
+  the two runs and may have been on a distant access point for the first;
+  lit screens were ruled out by a fast read-only run. A weak link explains
+  slow transfers but not a slow hash, so repeat a read-only run at the far
+  position before tuning anything below. Candidates to measure
   one at a time, each a hypothesis until then: the 1 KiB storage request
   (`FTP_CHUNK`, one ARM9 round trip per KiB), the 4 KiB TCP receive window and
   1024-byte MSS in `include/lwipopts.h`, `TCP_QUEUE_OOSEQ 0` (a lost frame

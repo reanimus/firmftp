@@ -311,3 +311,49 @@ class UploadProtocol(unittest.TestCase):
             report=ftp_client.check('192.0.2.1',2121,'private','private',m,unlock=stop)
         self.assertEqual(report['result'],'FAIL');self.assertEqual(report['refusal_codes'][0]['code'],'502')
         self.assertIn('displayed build ID',report['reason']);self.assertNotIn('private',str(report))
+
+class ThroughputClientPacing(unittest.TestCase):
+    """The upload timeout bounds a lack of progress, not the whole transfer."""
+    TIMEOUT=0.5
+    def setUp(self):
+        import throughput_client
+        self.client=throughput_client
+        for name in ('SOCKET_TIMEOUT_SECONDS','FLOOR_BYTES_PER_SECOND'):
+            self.addCleanup(setattr,throughput_client,name,getattr(throughput_client,name))
+        throughput_client.SOCKET_TIMEOUT_SECONDS=self.TIMEOUT
+        self.sender,self.receiver=socket.socketpair()
+        self.addCleanup(self.sender.close);self.addCleanup(self.receiver.close)
+        self.data=hashlib.shake_256(b'pacing').digest(4*1024*1024)
+        self.received=bytearray()
+    def drain(self):
+        # 128 KiB every 50 ms: the whole transfer lasts several timeouts while
+        # no single wait approaches one. Socket buffers differ by platform, so
+        # the pace is set in bytes rather than per read.
+        while True:
+            target=len(self.received)+128*1024
+            while len(self.received)<target:
+                block=self.receiver.recv(65536)
+                if not block:return
+                self.received.extend(block)
+            time.sleep(0.05)
+    def test_slow_upload_outlasts_the_timeout(self):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            draining=pool.submit(self.drain);began=time.monotonic()
+            self.client.send_all(self.sender,self.data)
+            elapsed=time.monotonic()-began
+            self.sender.close();draining.result(timeout=30)
+        self.assertGreater(elapsed,2*self.TIMEOUT)
+        self.assertEqual(bytes(self.received),self.data)
+    def test_stalled_upload_times_out(self):
+        began=time.monotonic()
+        with self.assertRaises(socket.timeout):self.client.send_all(self.sender,self.data)
+        self.assertLess(time.monotonic()-began,10*self.TIMEOUT)
+    def test_upload_below_the_floor_rate_fails(self):
+        # The floor allows this transfer about one timeout in total.
+        self.client.FLOOR_BYTES_PER_SECOND=1024*1024*1024
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            draining=pool.submit(self.drain)
+            with self.assertRaises(self.client.MeasurementFailed):
+                self.client.send_all(self.sender,self.data)
+            self.sender.close();draining.result(timeout=30)
+        self.assertLess(len(self.received),len(self.data))

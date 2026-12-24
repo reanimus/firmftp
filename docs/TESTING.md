@@ -275,6 +275,12 @@ reads an existing file repeatedly and writes nothing, so it needs no unlock.
 sample plus the minimum, median and maximum; they omit the address and
 credentials.
 
+A transfer fails after 60 seconds without progress or when it falls below
+8 KiB/s overall, so a slow console is measured rather than rejected. The tool
+prints nothing until it finishes, and the run lasts as long as the rates
+dictate: at 35 KiB/s the defaults take about half an hour. Use `--mib 2` when
+a first run shows rates like that; it finishes in about seven minutes.
+
 Rates describe one client, access point, distance and card. Wi-Fi conditions
 vary between runs, so compare medians of several rounds and repeat a
 surprising result before acting on it. The host suite runs the same tool
