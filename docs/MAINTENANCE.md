@@ -102,6 +102,11 @@ RF attenuation; signal ranking was tested using physical placement and measured 
 
 ## Documentation policy
 
+The README gallery holds console captures taken before v1.5.1: every top screen
+still shows the level letter, and `log-settings.png` shows the Screen log
+button that moved to **Logs → Appearance**. Replace them from HOME captures on
+a console when convenient; a host render is not a console capture.
+
 Keep current behavior in subsystem guides, evidence in RELEASE, and only open
 opportunities here. STATUS is a short navigation page. Local deployment scripts
 remain operator tooling unless a broader workflow is requested. Historical
