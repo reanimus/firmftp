@@ -75,6 +75,8 @@ enum {
   SETTINGS_PERFORMANCE,
   SETTINGS_BATTERY_LOCK,
   SETTINGS_BATTERY_DRAIN,
+  SETTINGS_LOG_APPEARANCE,
+  SETTINGS_LOG_THEME,
   ZONE_BACK = 150,
   ZONE_SEARCH = 151,
   ZONE_MAP_LIST,
@@ -124,6 +126,7 @@ typedef struct {
   lv_obj_t *count_row, *count_spinbox, *count_less, *count_more;
   bool count_sessions;
   unsigned ftp_subpage;    // 0=main, 1=data ports, 2=login.
+  unsigned logs_subpage;   // 0=main, 1=appearance.
   unsigned settings_page;  // General, FTP, Files, Logs.
   UiDialog dialog;
   UiShutdownView shutdown;
@@ -229,6 +232,8 @@ void ui_transfers_build(void);
 void ui_transfers_refresh(void);
 
 void ui_ftp_restart_present(void);
+// Display name of an on-screen log theme ("Solarized Dark").
+const char *ui_log_theme_name(unsigned index);
 
 // Detail dialogs (login, server, update, time) show copied snapshot values as
 // labelled tiles on one fixed card. They own widgets only and never scroll.

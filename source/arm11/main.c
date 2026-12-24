@@ -820,6 +820,8 @@ static void settings_controls(AppUiAction action) {
     event_log_levels(&runtime_log,
                      ui_settings.values.display_level,
                      ui_settings.values.file_level);
+    // Like the levels, a theme is previewed at once and kept by Save.
+    app_ui_log_theme(ui_settings.values.log_theme);
     ui_settings.dirty = pending_login.fields ||
                         memcmp(&saved_preferences,
                                &ui_settings.values,
@@ -1488,6 +1490,7 @@ static void initialize_preferences(void) {
       .new3ds_boost = network.settings.new3ds_boost,
       .low_battery_lock = network.settings.low_battery_lock,
       .critical_battery_drain = network.settings.critical_battery_drain,
+      .log_theme = network.settings.log_theme,
       .brightness = network.settings.legacy_backlight
                         ? brightness_fraction(network.settings.legacy_backlight,
                                               ui_settings.brightness)
@@ -1522,6 +1525,7 @@ static void initialize_preferences(void) {
   bool performance_ok = apply_performance(ui_settings.values.new3ds_boost);
   ui_settings.available = true;
   preferences_initialized = true;
+  app_ui_log_theme(ui_settings.values.log_theme);
   if (!display_power.off) {
     brightness_apply_native(brightness_luminance(ui_settings.values.brightness,
                                                  ui_settings.brightness));

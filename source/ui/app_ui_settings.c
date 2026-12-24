@@ -164,11 +164,28 @@ void ui_settings_build(void) {
     for (unsigned i = 4; i < ui.button_count; ++i) {
       lv_obj_set_height(ui.buttons[i], 28);
     }
+  } else if (ui.logs_subpage == 1) {
+    ui_label(
+        ui.content, 12, 28, 296, &lv_font_montserrat_10, "On screen", false);
+    ui_setting_button("", 8, 41, SETTINGS_LOG_THEME);
+    lv_obj_set_width(ui.buttons[4], 304);
+    ui_setting_button("", 8, 73, EDIT_SCROLLBACK);
+    ui_label(ui.content,
+             12,
+             105,
+             296,
+             &lv_font_montserrat_10,
+             "Colors show in the log above right away.\nB: Back to Logs "
+             "settings.",
+             true);
+    for (unsigned i = 4; i < ui.button_count; ++i) {
+      lv_obj_set_height(ui.buttons[i], 28);
+    }
   } else {
     ui_label(
         ui.content, 12, 28, 296, &lv_font_montserrat_10, "On screen", false);
     ui_level_create(8, 41, false);
-    ui_setting_button("", 164, 41, EDIT_SCROLLBACK);
+    ui_setting_button("Appearance", 164, 41, SETTINGS_LOG_APPEARANCE);
     ui_label(
         ui.content, 12, 70, 296, &lv_font_montserrat_10, "On SD card", false);
     ui_setting_button("", 8, 83, APP_UI_FILE_TOGGLE);
@@ -279,6 +296,17 @@ void ui_settings_refresh(void) {
     ui_setting_checked(ui.buttons[6], ui.settings.values.low_battery_lock);
     ui_setting_checked(ui.buttons[7],
                        ui.settings.values.critical_battery_drain);
+  } else if (ui.logs_subpage == 1) {
+    snprintf(text,
+             sizeof(text),
+             "Theme: %s",
+             ui_log_theme_name(ui.settings.values.log_theme));
+    ui_setting_text(ui.buttons[4], text);
+    snprintf(text,
+             sizeof(text),
+             "Screen log: %lu KiB",
+             (unsigned long)(ui.settings.values.scrollback_bytes / 1024));
+    ui_setting_text(ui.buttons[5], text);
   } else {
     ui_setting_checked(ui.buttons[6], ui.settings.values.log_file);
     ui_setting_text(
@@ -293,11 +321,6 @@ void ui_settings_refresh(void) {
                                               : (bytes % 1024) * 10 / 1024),
              bytes >= 1048576 ? "MiB" : "KiB");
     ui_setting_text(ui.buttons[8], text);
-    snprintf(text,
-             sizeof(text),
-             "Screen log: %lu KiB",
-             (unsigned long)(ui.settings.values.scrollback_bytes / 1024));
-    ui_setting_text(ui.buttons[5], text);
   }
   ui_set_text(ui.status,
               ui.settings.available ? ui.settings.status

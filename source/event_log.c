@@ -105,6 +105,20 @@ void event_log_level(EventLog *log, LogLevel level) {
   event_log_levels(log, level, level);
 }
 
+void event_log_display_tags(EventLog *log, bool shown) {
+  if (log) {
+    log->display_tags_hidden = !shown;
+  }
+}
+
+enum {
+  kTagBytes = 3
+};  // "[E]", "[W]", "[I]" or "[D]".
+
+static char level_letter(uint32_t flags) {
+  return "EWID"[flags & 3u];
+}
+
 static bool file_active(const EventLog *log) {
   const LogFile *file_log = log->file;
   return file_log && file_log->enabled && !file_log->failed &&
@@ -153,6 +167,7 @@ bool event_log_resize(EventLog *log, char *buffer, size_t capacity) {
   event_log_init(&replacement, log->ms, buffer, capacity);
   replacement.level = log->level;
   replacement.file_level = log->file_level;
+  replacement.display_tags_hidden = log->display_tags_hidden;
   for (size_t position = log->start, remaining = log->used; remaining;) {
     uint32_t level;
     size_t record_bytes = read_record_header(log, position, &level);
@@ -258,6 +273,7 @@ typedef struct {
   char last;
   const char *prefix;
   size_t prefix_size;
+  size_t tag_at;  // Offset of the level tag in the prefix, after the stamp.
 } Writer;
 
 static void append_screen_char(Writer *writer, char character) {
@@ -330,11 +346,32 @@ static int output_raw(void *ctx, const char *data, int n) {
   return n;
 }
 
+// Start a line with its timestamp, level tag and component. With display
+// tags hidden the tag reaches the file only: the display record already
+// carries its level in its header, and the row is colored from that.
+static void output_prefix(Writer *writer) {
+  if (!writer->log->display_tags_hidden ||
+      writer->tag_at + kTagBytes > writer->prefix_size) {
+    output_raw(writer, writer->prefix, (int)writer->prefix_size);
+    return;
+  }
+  const char *tag = writer->prefix + writer->tag_at;
+  output_raw(writer, writer->prefix, (int)writer->tag_at);
+  // A failed display reservation may have switched the screen sink off.
+  bool screen = writer->screen;
+  writer->screen = false;
+  output_raw(writer, tag, kTagBytes);
+  writer->screen = screen;
+  output_raw(writer,
+             tag + kTagBytes,
+             (int)(writer->prefix_size - writer->tag_at - kTagBytes));
+}
+
 static int output(void *ctx, const char *data, int n) {
   Writer *writer = ctx;
   for (int i = 0; i < n;) {
     if (writer->needs_prefix) {
-      output_raw(writer, writer->prefix, (int)writer->prefix_size);
+      output_prefix(writer);
       writer->needs_prefix = false;
     }
     int end = i;
@@ -368,19 +405,37 @@ static ssize_t cookie_output(void *ctx, const char *data, size_t n) {
 #endif
 static void formatter_failure(EventLog *log) {
   char msg[128];
-  int length = snprintf(msg,
-                        sizeof(msg),
-                        "[%06llu.%03u][E] logger: formatter unavailable\n",
-                        (unsigned long long)(log->ms / 1000),
-                        (unsigned)(log->ms % 1000));
-  if (length < 0 || (size_t)length >= sizeof(msg)) {
+  int stamp = snprintf(msg,
+                       sizeof(msg),
+                       "[%06llu.%03u]",
+                       (unsigned long long)(log->ms / 1000),
+                       (unsigned)(log->ms % 1000));
+  if (stamp < 0 || (size_t)stamp >= sizeof(msg)) {
     return;
   }
-  size_t n = (size_t)length,
-         pos = reserve_record(log, n + LOG_HEADER, LOG_ERROR);
+  int rest = snprintf(msg + stamp,
+                      sizeof(msg) - (size_t)stamp,
+                      "[E] logger: formatter unavailable\n");
+  if (rest < 0 || (size_t)rest >= sizeof(msg) - (size_t)stamp) {
+    return;
+  }
+  size_t n = (size_t)stamp + (size_t)rest;
+  // As for ordinary entries, the display record may leave the tag out.
+  size_t skip = log->display_tags_hidden ? kTagBytes : 0,
+         pos = reserve_record(log, n - skip + LOG_HEADER, LOG_ERROR);
   if (pos != SIZE_MAX) {
-    ring_copy_in(log, (pos + LOG_HEADER) % log->capacity, msg, n);
-    commit_record(log, pos, n + LOG_HEADER);
+    size_t payload = pos + LOG_HEADER;
+    ring_copy_in(log,
+                 payload % log->capacity,
+                 msg,
+                 (size_t)stamp + (skip ? 0 : n - (size_t)stamp));
+    if (skip) {
+      ring_copy_in(log,
+                   (payload + (size_t)stamp) % log->capacity,
+                   msg + stamp + skip,
+                   n - (size_t)stamp - skip);
+    }
+    commit_record(log, pos, n - skip + LOG_HEADER);
   }
   file_bytes(log->file, msg, n);
   if (log->file) {
@@ -407,6 +462,9 @@ void event_log_v(EventLog *log,
   if (prefix_length < 0 || (size_t)prefix_length >= sizeof(prefix)) {
     return;
   }
+  // The stamp grows past twelve bytes after a million seconds of uptime, so
+  // find the tag rather than assuming where it starts.
+  const char *stamp_end = memchr(prefix, ']', (size_t)prefix_length);
   Writer writer = {
       .log = log,
       .flags = (uint32_t)level | (log->diagnostics_forced ? LOG_FORCED : 0),
@@ -415,7 +473,9 @@ void event_log_v(EventLog *log,
               (log->diagnostics_forced || level <= log->file_level),
       .needs_prefix = true,
       .prefix = prefix,
-      .prefix_size = (size_t)prefix_length};
+      .prefix_size = (size_t)prefix_length,
+      .tag_at =
+          stamp_end ? (size_t)(stamp_end - prefix) + 1 : (size_t)prefix_length};
 #if defined(__linux__) || defined(__NEWLIB__)
   cookie_io_functions_t io = {.write = cookie_output};
   FILE *stream = fopencookie(&writer, "w", io);
@@ -513,12 +573,25 @@ void event_log_view(const EventLog *log,
                     size_t cols,
                     char *out,
                     size_t stride) {
+  event_log_view_levels(log, offset, rows, cols, out, stride, NULL);
+}
+
+void event_log_view_levels(const EventLog *log,
+                           size_t offset,
+                           size_t rows,
+                           size_t cols,
+                           char *out,
+                           size_t stride,
+                           LogLevel *levels) {
   if (!cols || stride <= cols) {
     return;
   }
   for (size_t i = 0; i < rows; ++i) {
     memset(out + i * stride, ' ', cols);
     out[i * stride + cols] = 0;
+    if (levels) {
+      levels[i] = LOG_INFO;
+    }
   }
   size_t total = event_log_rows(log, cols);
   if (offset > total) {
@@ -542,6 +615,9 @@ void event_log_view(const EventLog *log,
           take = cols;
         }
         char *line = out + (pad + row + r - start) * stride;
+        if (levels) {
+          levels[pad + row + r - start] = (LogLevel)(level & 3u);
+        }
         ring_copy_out(
             log, (pos + LOG_HEADER + off) % log->capacity, line, take);
         for (size_t k = 0; k < take; ++k) {
@@ -555,6 +631,24 @@ void event_log_view(const EventLog *log,
     pos = (pos + n) % log->capacity;
     left -= n;
   }
+}
+
+// Where a display record left its level tag out: directly after the
+// timestamp, when a space rather than "[" follows it. SIZE_MAX when the tag
+// is present or the record does not begin with a timestamp.
+static size_t missing_tag_offset(const EventLog *log,
+                                 size_t position,
+                                 size_t record_bytes) {
+  size_t payload = record_bytes - LOG_HEADER, start = position + LOG_HEADER;
+  if (!payload || ring_char_at(log, start) != '[') {
+    return SIZE_MAX;
+  }
+  for (size_t i = 1; i + 1 < payload && i < 32; ++i) {
+    if (ring_char_at(log, start + i) == ']') {
+      return ring_char_at(log, start + i + 1) == ' ' ? i + 1 : SIZE_MAX;
+    }
+  }
+  return SIZE_MAX;
 }
 
 static void fail_file_log(LogFile *file_log, const char *where, int result) {
@@ -596,7 +690,12 @@ void log_file_init(LogFile *file_log,
     size_t n = read_record_header(log, pos, &level);
     if ((level & LOG_FORCED) ||
         (level & ~LOG_FORCED) <= (uint32_t)log->file_level) {
+      size_t tag_at = missing_tag_offset(log, pos, n);
       for (size_t i = LOG_HEADER; i < n; ++i) {
+        if (i - LOG_HEADER == tag_at) {
+          const char tag[kTagBytes] = {'[', level_letter(level), ']'};
+          file_bytes(file_log, tag, sizeof(tag));
+        }
         char c = ring_char_at(log, pos + i);
         file_bytes(file_log, &c, 1);
       }

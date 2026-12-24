@@ -34,6 +34,23 @@ platform patch leaves a forwarding entry point in that donor file.
 
 ## Linked and adapted components
 
+The log viewer's color themes other than System use color values from
+[Solarized](https://github.com/altercation/solarized) (README),
+[Gruvbox](https://github.com/morhetz/gruvbox) (`colors/gruvbox.vim`),
+[Dracula](https://github.com/dracula/dracula-theme) (README, open-source
+palette), [Nord](https://github.com/nordtheme/nord) (`src/nord.css`),
+[Catppuccin](https://github.com/catppuccin/palette) (`palette.json` 1.8.0,
+Mocha flavor), [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme)
+(README and `themes/tokyo-night-color-theme.json`, Night variant),
+[One Dark](https://github.com/atom/one-dark-syntax) (`styles/colors.less`,
+whose HSL values are converted to RGB here) and
+[Rosé Pine](https://github.com/rose-pine/palette) (`dist/css/rose-pine.css`,
+main variant), as published on 2026-12-24. All eight are MIT-licensed; their
+notices are in [licenses/log-themes.txt](../licenses/log-themes.txt). Only the
+hex values in `source/ui/app_ui_log.c` come from them. Which palette color
+serves which role, for example which one marks debug entries, is this
+project's choice.
+
 Project-owned code is licensed under GPL-3.0-only; see [LICENSE.txt](../LICENSE.txt).
 Third-party components retain their original license grants, including any
 "or later" permissions. The GodMode9-derived NAND adapter is GPL-3.0-only,

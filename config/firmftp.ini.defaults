@@ -56,6 +56,13 @@
 # turns off both backlights. FTP continues in either case.
 # screen_timeout_seconds=300
 
+# On-screen log colors: system (default), solarized-light, solarized-dark,
+# gruvbox-dark, dracula, nord, catppuccin-mocha, tokyo-night, atom-one-dark or
+# rose-pine. Each level has its own color and the level letter is left out on
+# screen. Log files are not affected.
+# GUI: Settings > Logs > Appearance previews immediately; Save persists it.
+# log_theme=system
+
 # New 3DS, New 3DS XL and New 2DS XL only. Applies on Save.
 # 0 = 268 MHz with L2 off, 1 = 804 MHz with L2 on (default).
 # new3ds_boost=1

@@ -166,10 +166,17 @@ void app_ui_touch(bool pressed, unsigned x, unsigned y);
 /* Call after app_ui_init. The donor 256-glyph, 6x10 bitmap stays borrowed for
  * the process lifetime; failure requires stopping before service startup. */
 bool app_ui_log_init(AppUiFlush flush, const uint8_t *font_bitmap);
+// `levels` gives the level of the entry each row belongs to and colors the
+// row; NULL shows every row as INFO.
 void app_ui_log_present(const LogDisplayStatus *status,
                         const char rows[][LOG_COLUMNS + 1],
+                        const LogLevel *levels,
                         size_t row_count,
                         bool history);
+// Color the top screen with one of the SETTINGS_LOG_THEMES palettes. Takes
+// effect immediately and before or after app_ui_log_init; an index out of
+// range selects the default. Log files are never affected.
+void app_ui_log_theme(unsigned theme);
 void app_ui_log_focus(bool focused);
 
 // Non-secret preferences, owned by main. Brightness/log thresholds preview

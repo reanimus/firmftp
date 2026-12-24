@@ -66,7 +66,36 @@ int main(int argc, char **argv) {
     snprintf(text, sizeof(text), "%s%s=0\n%s=1\n", base, key, key);
     assert(!firmftp_config((void *)text, strlen(text), &c));
   }
+  // On-screen log theme: by name, the first theme when omitted, and never a
+  // silent default for an unknown, differently cased or repeated value.
+  for (uint32_t theme = 0; theme < SETTINGS_LOG_THEMES; ++theme) {
+    char text[1024];
+    snprintf(text,
+             sizeof(text),
+             "%slog_theme=%s\n",
+             base,
+             settings_log_theme_key(theme));
+    assert(firmftp_config((void *)text, strlen(text), &c));
+    assert(c.log_theme == theme);
+  }
+  {
+    const char *const invalid[] = {"",
+                                   "monokai",
+                                   "System",
+                                   "nord ",
+                                   "0",
+                                   "rose-pine-dawn",
+                                   "ros\xc3\xa9-pine"};
+    char text[1024];
+    for (unsigned i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+      snprintf(text, sizeof(text), "%slog_theme=%s\n", base, invalid[i]);
+      assert(!firmftp_config((void *)text, strlen(text), &c));
+    }
+    snprintf(text, sizeof(text), "%slog_theme=nord\nlog_theme=nord\n", base);
+    assert(!firmftp_config((void *)text, strlen(text), &c));
+  }
   assert(firmftp_config((void *)base, strlen(base), &c));
+  assert(c.log_theme == 0);
   assert(c.brightness == 0.4f && c.screen_timeout_seconds == 300);
   assert(!strcmp(c.nand_keys_path, NWM_KEYS_DEFAULT));
   assert(!strcmp(c.ftp.mdns_hostname, "firmftp"));
@@ -185,6 +214,7 @@ int main(int argc, char **argv) {
   preferences.low_battery_lock = 0;
   preferences.critical_battery_drain = 1;
   preferences.screen_timeout_seconds = 120;
+  preferences.log_theme = 2;
   preferences.brightness = 0.123456f;
   preferences.write_protect = 0;
   preferences.direct_uploads = 1;
@@ -201,6 +231,7 @@ int main(int argc, char **argv) {
   assert(c.new3ds_boost == 0);
   assert(c.low_battery_lock == 0 && c.critical_battery_drain == 1);
   assert(c.screen_timeout_seconds == 120);
+  assert(c.log_theme == 2);  // What Save writes, startup reads back.
   assert(c.brightness == preferences.brightness && c.ftp.first == 51000 &&
          c.ftp.last == 51031);
   assert(c.ftp.always_writable && c.ftp.direct_uploads && c.ftp.sessions == 8 &&

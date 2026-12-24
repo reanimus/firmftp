@@ -150,8 +150,124 @@ static void reservation_bounds(void) {
   assert(flags == LOG_DEBUG);
 }
 
+// With display tags hidden a screen row drops "[I]" and reports its level
+// instead, while the file keeps the tag: for live entries, for early entries
+// replayed from the display ring, and for the formatter's own failure line.
+static void hidden_display_tags(void) {
+  static Fake fake;
+  memset(&fake, 0, sizeof(fake));
+  reset();
+  event_log_display_tags(&log, false);
+  event_log_levels(&log, LOG_DEBUG, LOG_DEBUG);
+  event_log(&log, LOG_WARN, "boot", "early");  // Before the file attaches.
+  init_file(&fake, true);
+  event_log(&log, LOG_ERROR, "power", "failed");
+  event_log(&log, LOG_INFO, "net", "two\nlines");
+  char wide[2 * LOG_COLUMNS];
+  memset(wide, 'w', sizeof(wide) - 1);
+  wide[sizeof(wide) - 1] = 0;
+  event_log(&log, LOG_DEBUG, "state", "%s", wide);
+  formatter_failure(&log);
+  // The stamp is longer than twelve bytes after a million seconds.
+  event_log_time(&log, 1234567890ull);
+  event_log(&log, LOG_INFO, "net", "late");
+
+  LogLevel levels[LOG_ROWS];
+  event_log_view_levels(
+      &log, 0, LOG_ROWS, LOG_COLUMNS, &page[0][0], LOG_COLUMNS + 1, levels);
+  // Nine rows: the wide entry wraps over three, all reported as DEBUG.
+  const struct {
+    const char *text;
+    LogLevel level;
+  } expected[] = {
+      {"[000000.000] boot: early", LOG_WARN},
+      {"[000000.000] power: failed", LOG_ERROR},
+      {"[000000.000] net: two", LOG_INFO},
+      {"[000000.000] net: lines", LOG_INFO},
+      {"[000000.000] state: www", LOG_DEBUG},
+      {"www", LOG_DEBUG},
+      {"www", LOG_DEBUG},
+      {"[000000.000] logger: formatter unavailable", LOG_ERROR},
+      {"[1234567.890] net: late", LOG_INFO},
+  };
+  const size_t count = sizeof(expected) / sizeof(expected[0]);
+  assert(event_log_rows(&log, LOG_COLUMNS) == count);
+  for (size_t row = 0; row < LOG_ROWS; ++row) {
+    if (row < LOG_ROWS - count) {
+      assert(page[row][0] == ' ' && levels[row] == LOG_INFO);  // Blank.
+      continue;
+    }
+    size_t index = row - (LOG_ROWS - count);
+    assert(!strncmp(
+        page[row], expected[index].text, strlen(expected[index].text)));
+    assert(levels[row] == expected[index].level);
+    assert(!strstr(page[row], "][") && !strstr(page[row], "[W]") &&
+           !strstr(page[row], "[E]") && !strstr(page[row], "[I]") &&
+           !strstr(page[row], "[D]"));
+  }
+  // Three more columns of text fit on the first row of the wide entry.
+  assert(strlen("[000000.000] state: ") + strspn(page[17] + 20, "w") ==
+         LOG_COLUMNS);
+  // The plain view shows the same text and needs no level storage.
+  char plain[LOG_ROWS][LOG_COLUMNS + 1];
+  event_log_view(&log, 0, LOG_ROWS, LOG_COLUMNS, &plain[0][0], LOG_COLUMNS + 1);
+  assert(!memcmp(plain, page, sizeof(page)));
+
+  event_log_levels(&log, LOG_ERROR, LOG_ERROR);  // Keep the close note out.
+  finish();
+  assert(!strncmp(fake.disk, "[000000.000][W] boot: early\n", 28));
+  assert(strstr(fake.disk, "\n[000000.000][E] power: failed\n"));
+  assert(strstr(fake.disk, "\n[000000.000][I] net: two\n"));
+  assert(strstr(fake.disk, "\n[000000.000][I] net: lines\n"));
+  assert(strstr(fake.disk, "\n[000000.000][D] state: www"));
+  assert(
+      strstr(fake.disk, "\n[000000.000][E] logger: formatter unavailable\n"));
+  assert(strstr(fake.disk, "\n[1234567.890][I] net: late\n"));
+  // Every file line has exactly one tag, directly after its stamp.
+  for (const char *line = fake.disk; *line; line = strchr(line, '\n') + 1) {
+    const char *stamp_end = strchr(line, ']');
+    assert(line[0] == '[' && stamp_end && stamp_end[1] == '[' &&
+           strchr("EWID", stamp_end[2]) && stamp_end[3] == ']' &&
+           stamp_end[4] == ' ');
+  }
+
+  // Resizing the scrollback keeps the choice, and with it what old and new
+  // records look like.
+  static char larger[2 * LOG_SCROLLBACK_MIN];
+  reset();
+  event_log_display_tags(&log, false);
+  event_log(&log, LOG_WARN, "net", "before");
+  assert(event_log_resize(&log, larger, sizeof(larger)));
+  assert(log.display_tags_hidden);
+  event_log(&log, LOG_ERROR, "net", "after");
+  event_log_view_levels(
+      &log, 0, LOG_ROWS, LOG_COLUMNS, &page[0][0], LOG_COLUMNS + 1, levels);
+  assert(!strncmp(page[20], "[000000.000] net: before", 24) &&
+         levels[20] == LOG_WARN);
+  assert(!strncmp(page[21], "[000000.000] net: after", 23) &&
+         levels[21] == LOG_ERROR);
+
+  // Shown again, new entries carry the tag on screen; a replay then leaves
+  // them as they are and still restores the tag of the older hidden ones.
+  memset(&fake, 0, sizeof(fake));
+  reset();
+  event_log_display_tags(&log, false);
+  event_log(&log, LOG_INFO, "net", "hidden");
+  event_log_display_tags(&log, true);
+  event_log(&log, LOG_WARN, "net", "shown");
+  view(0);
+  assert(!strncmp(page[20], "[000000.000] net: hidden", 24));
+  assert(!strncmp(page[21], "[000000.000][W] net: shown", 26));
+  init_file(&fake, true);
+  event_log_levels(&log, LOG_ERROR, LOG_ERROR);
+  finish();
+  assert(!strcmp(fake.disk,
+                 "[000000.000][I] net: hidden\n[000000.000][W] net: shown\n"));
+}
+
 int main(void) {
   reservation_bounds();
+  hidden_display_tags();
   reset();
   event_log(&log, LOG_DEBUG, "test", "hidden");
   assert(!log.next);

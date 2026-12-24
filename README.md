@@ -57,7 +57,7 @@ removing a directory requires it to be empty. The focused file-management check 
 
 The **Settings** tab groups General, FTP, Files and Logs controls: brightness, log
 levels, login details, discovery name, FTP control/passive ports, file logging on/off, size per log
-file and retained-file count, write protection, upload mode, the two battery options, session limit, IANA timezone and log history size. Brightness/log levels preview immediately; keyboard
+file and retained-file count, write protection, upload mode, the two battery options, session limit, IANA timezone, log history size and the log color theme. Brightness, log levels and the theme preview immediately; keyboard
 edits are staged until **Save settings**. Saved credentials apply to new logins.
 Saving FTP endpoint/session changes restarts only FTP after confirmation; connected
 clients are disconnected. Protection, upload mode, timezone, file logging, rotation

@@ -53,6 +53,8 @@ typedef struct {
   bool diagnostics;
   bool diagnostics_forced;
   bool diagnostic_file_dropped;
+  // Display records omit the "[I]"-style tag; see event_log_display_tags().
+  bool display_tags_hidden;
   LogFile *file;
 } EventLog;
 
@@ -72,6 +74,16 @@ void event_log_init(EventLog *log, uint64_t ms, char *buffer, size_t capacity);
 bool event_log_resize(EventLog *log, char *buffer, size_t capacity);
 void event_log_level(EventLog *log, LogLevel level);
 void event_log_levels(EventLog *log, LogLevel display, LogLevel file);
+
+/**
+ * Choose whether display records carry the "[E]", "[W]", "[I]" or "[D]" tag
+ * after the timestamp. Hidden, a viewer colors each row by the level that
+ * event_log_view_levels() reports instead, and three more columns hold text.
+ * The file sink always receives the tag, including for early entries replayed
+ * from the display ring. Choose before the first entry; records already
+ * retained keep the form they were stored in. Tags are shown by default.
+ */
+void event_log_display_tags(EventLog *log, bool shown);
 
 /** True when at least one enabled sink accepts this level. */
 bool event_log_enabled(const EventLog *log, LogLevel level);
@@ -120,6 +132,19 @@ void event_log_view(const EventLog *log,
                     size_t cols,
                     char *out,
                     size_t stride);
+
+/**
+ * As event_log_view(), also reporting the level of the entry each row belongs
+ * to, so every row of a wrapped entry shares it. `levels` holds `rows` values;
+ * rows left blank report LOG_INFO.
+ */
+void event_log_view_levels(const EventLog *log,
+                           size_t offset,
+                           size_t rows,
+                           size_t cols,
+                           char *out,
+                           size_t stride,
+                           LogLevel *levels);
 typedef enum {
   LOG_OPEN,
   LOG_WRITE,

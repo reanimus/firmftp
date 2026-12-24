@@ -41,6 +41,8 @@ static uint32_t repeat_key;
 static uint32_t repeat_time;
 static bool repeating;
 static FTP_WORK char view[LOG_ROWS][LOG_COLUMNS + 1];
+// The level of the entry behind each visible row; the viewer colors by it.
+static LogLevel view_levels[LOG_ROWS];
 static FTP_WORK alignas(32) char path[112], rename_path[112];
 // A rotation probe owns its file handle until CLOSE completes, including when
 // READ fails or the header belongs to another application. Only then may the
@@ -225,6 +227,9 @@ void log_native_init(bool (*pump)(void)) {
   pump_ui = pump;
   previous = platform_ticks();
   event_log_init(&runtime_log, 0, boot_history, sizeof(boot_history));
+  // The viewer colors each row by level, so the screen leaves the "[I]" tag
+  // out and gains three columns. Log files keep it.
+  event_log_display_tags(&runtime_log, false);
   last_sequence = UINT64_MAX;
 }
 
@@ -574,14 +579,15 @@ void log_native_tick(uint32_t keys) {
   redraw = now;
   last_sequence = runtime_log.next;
   last_status = display_status;
-  event_log_view(&runtime_log,
-                 scroll,
-                 visible_rows,
-                 LOG_COLUMNS,
-                 &view[0][0],
-                 LOG_COLUMNS + 1);
+  event_log_view_levels(&runtime_log,
+                        scroll,
+                        visible_rows,
+                        LOG_COLUMNS,
+                        &view[0][0],
+                        LOG_COLUMNS + 1,
+                        view_levels);
   if (display_rows) {
-    display_rows(&display_status, view, visible_rows, scroll != 0);
+    display_rows(&display_status, view, view_levels, visible_rows, scroll != 0);
     return;
   }
 }

@@ -79,6 +79,11 @@ void ui_level_create(int x, int y, bool file) {
   lv_obj_set_style_border_width(list, 1, 0);
   lv_obj_set_style_border_color(list, lv_color_hex(0x159bd1), 0);
   lv_obj_set_style_radius(list, 6, 0);
+  // LVGL paints the selected row across the list's full width, after the
+  // list's own border. Draw the border last and clip the two corner strips
+  // to the rounded outline, so the highlight stays inside it.
+  lv_obj_set_style_border_post(list, true, 0);
+  lv_obj_set_style_clip_corner(list, true, 0);
   lv_obj_set_style_bg_opa(list, LV_OPA_COVER, LV_PART_SELECTED);
   lv_obj_set_style_bg_color(list, lv_color_hex(0xc8eafa), LV_PART_SELECTED);
   lv_obj_add_event_cb(dropdown, level_event, LV_EVENT_PRESSED, NULL);

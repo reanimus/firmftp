@@ -235,6 +235,11 @@ void ui_clicked(lv_event_t *event) {
   if (action >= SETTINGS_GENERAL && action <= SETTINGS_LOG) {
     ui.settings_page = action - SETTINGS_GENERAL;
     ui.ftp_subpage = 0;
+    ui.logs_subpage = 0;
+    ui.page_rebuild_pending = true;
+    return;
+  } else if (action == SETTINGS_LOG_APPEARANCE) {
+    ui.logs_subpage = 1;
     ui.page_rebuild_pending = true;
     return;
   } else if (action == SETTINGS_PORTS) {
@@ -260,6 +265,13 @@ void ui_clicked(lv_event_t *event) {
       ui.settings_edit.critical_battery_drain =
           !ui.settings.values.critical_battery_drain;
     }
+    ui.settings_edit_ready = true;
+    ui.action = APP_UI_EDIT_SETTINGS;
+  } else if (action == SETTINGS_LOG_THEME) {
+    // Each press shows the next theme on the top screen at once.
+    ui.settings_edit = ui.settings.values;
+    ui.settings_edit.log_theme =
+        settings_log_theme_next(ui.settings.values.log_theme);
     ui.settings_edit_ready = true;
     ui.action = APP_UI_EDIT_SETTINGS;
   } else if (action == SETTINGS_SCREEN_TIMEOUT) {
@@ -510,8 +522,9 @@ static void controller_input(uint32_t held,
     back = false;
   }
   if (back && ui.dialog == DIALOG_NONE && ui.page == PAGE_SETTINGS &&
-      ui.ftp_subpage) {
+      (ui.ftp_subpage || ui.logs_subpage)) {
     ui.ftp_subpage = 0;
+    ui.logs_subpage = 0;
     build_page();
   }
   if (back) {

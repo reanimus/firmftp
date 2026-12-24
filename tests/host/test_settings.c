@@ -57,6 +57,8 @@ int main(void) {
   assert(strstr((char *)output, "log_level=info\nlog_display_level=warn\n"));
   assert(strstr((char *)output, "brightness=0.400000\nlog_file_level=debug\n"));
   assert(strstr((char *)output, "timezone=\n"));
+  // A save always writes the on-screen log theme by name.
+  assert(strstr((char *)output, "\nlog_theme=system\n"));
   uint8_t again[SETTINGS_CONFIG_MAX];
   size_t again_size;
   assert(settings_rewrite(
@@ -330,9 +332,62 @@ int main(void) {
   assert(!settings_values_valid(&values));
   values.critical_battery_drain = 0;
   assert(settings_values_valid(&values));
-  values.reserved[5] = 1;  // Padding stays zero for whole-struct comparison.
+  // Padding stays zero for whole-struct comparison.
+  const size_t last_reserved =
+      sizeof(values.reserved) / sizeof(values.reserved[0]) - 1;
+  values.reserved[last_reserved] = 1;
   assert(!settings_values_valid(&values));
-  values.reserved[5] = 0;
+  values.reserved[last_reserved] = 0;
+  values.reserved[0] = 1;
+  assert(!settings_values_valid(&values));
+  values.reserved[0] = 0;
+  // Log themes: every index has a name that parses back to it, the last one
+  // steps to the first, and an existing line is replaced rather than repeated.
+  static const char *const theme_names[SETTINGS_LOG_THEMES] = {
+      "system",
+      "solarized-light",
+      "solarized-dark",
+      "gruvbox-dark",
+      "dracula",
+      "nord",
+      "catppuccin-mocha",
+      "tokyo-night",
+      "atom-one-dark",
+      "rose-pine"};
+  for (uint32_t theme = 0; theme < SETTINGS_LOG_THEMES; ++theme) {
+    const char *name = settings_log_theme_key(theme);
+    uint32_t parsed = UINT32_MAX;
+    assert(name && !strcmp(name, theme_names[theme]));
+    assert(settings_log_theme_parse(name, strlen(name), &parsed) &&
+           parsed == theme);
+    assert(settings_log_theme_next(theme) == (theme + 1) % SETTINGS_LOG_THEMES);
+    values.log_theme = theme;
+    assert(settings_values_valid(&values));
+    const char themed[] = "schema=firmftp-v1\nlog_theme=system\n";
+    assert(settings_rewrite((void *)themed,
+                            strlen(themed),
+                            &values,
+                            output,
+                            sizeof(output) - 1,
+                            &size));
+    output[size] = 0;
+    char line[48];
+    snprintf(line, sizeof(line), "\nlog_theme=%s\n", name);
+    const char *first = strstr((char *)output, line);
+    assert(first && !strstr(first + strlen(line) - 1, "log_theme="));
+    assert(theme == 0 || !strstr((char *)output, "log_theme=system"));
+  }
+  uint32_t untouched = 7;
+  assert(!settings_log_theme_key(SETTINGS_LOG_THEMES));
+  assert(!settings_log_theme_parse("System", 6, &untouched) && untouched == 7);
+  assert(!settings_log_theme_parse("syste", 5, &untouched));
+  assert(!settings_log_theme_parse("system ", 7, &untouched));
+  assert(!settings_log_theme_parse("", 0, &untouched));
+  assert(!settings_log_theme_parse(NULL, 0, &untouched));
+  assert(!settings_log_theme_parse("nord", 4, NULL));
+  values.log_theme = SETTINGS_LOG_THEMES;
+  assert(!settings_values_valid(&values));
+  values.log_theme = 0;
   values.file_level = 4;
   assert(!settings_values_valid(&values));
   const char *valid_fractions[] = {"0", "1", "0.0", "1.000000", "0.123456"};

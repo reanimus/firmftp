@@ -91,6 +91,7 @@ static FtpIo test_storage;
 static unsigned unlocks, locks, opens, root_loads, saved_loads;
 static AppUiAction test_ui_action;
 static unsigned test_time_source;
+static unsigned test_log_theme, test_log_theme_calls;
 static unsigned interruption_prompts;
 static unsigned power_prompts;
 static bool power_prompt_transferring;
@@ -1161,6 +1162,30 @@ static void settings_preview_and_save(void) {
   edited_settings_ready = false;
   assert(brightness_applied == 59 && !ui_settings.dirty);
   assert(!strcmp(ui_settings.status, "No unsaved changes."));
+  // A staged log theme reaches the viewer at once and waits for Save to be
+  // kept; an index outside the list is refused before it is shown.
+  test_log_theme = 99;
+  edited_settings = ui_settings.values;
+  edited_settings.log_theme = 2;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  edited_settings_ready = false;
+  assert(test_log_theme == 2 && ui_settings.values.log_theme == 2);
+  assert(ui_settings.dirty && saved_preferences.log_theme == 0);
+  assert(!strcmp(ui_settings.status,
+                 "Unsaved changes.\nActive now; save to keep."));
+  edited_settings = ui_settings.values;
+  edited_settings.log_theme = SETTINGS_LOG_THEMES;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  edited_settings_ready = false;
+  assert(test_log_theme == 2 && ui_settings.values.log_theme == 2);
+  edited_settings = ui_settings.values;
+  edited_settings.log_theme = 0;
+  edited_settings_ready = true;
+  settings_controls(APP_UI_EDIT_SETTINGS);
+  edited_settings_ready = false;
+  assert(test_log_theme == 0 && !ui_settings.dirty);
   settings_controls(APP_UI_FILE_LEVEL);
   assert(runtime_log.file_level == LOG_ERROR && runtime_log.level == LOG_INFO);
   settings_controls(APP_UI_DISPLAY_LEVEL);
@@ -2000,6 +2025,10 @@ AppUiAction app_ui_action(void) {
 }
 unsigned app_ui_time_source(void) {
   return test_time_source;
+}
+void app_ui_log_theme(unsigned theme) {
+  test_log_theme = theme;
+  ++test_log_theme_calls;
 }
 void app_ui_password(const char *password) {
   (void)password;

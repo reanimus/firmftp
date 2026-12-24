@@ -10,6 +10,7 @@ void log_native_init(bool (*pump)(void));
  * Changing the viewport returns to the live tail; width stays LOG_COLUMNS. */
 typedef void (*LogDisplay)(const LogDisplayStatus *status,
                            const char rows[][LOG_COLUMNS + 1],
+                           const LogLevel *levels,
                            size_t row_count,
                            bool history);
 void log_native_display(LogDisplay display, unsigned rows);

@@ -90,6 +90,41 @@ uint32_t settings_timeout_next(uint32_t seconds) {
   return SCREEN_TIMEOUT_DEFAULT;
 }
 
+static const char *const log_theme_keys[SETTINGS_LOG_THEMES] = {
+    "system",
+    "solarized-light",
+    "solarized-dark",
+    "gruvbox-dark",
+    "dracula",
+    "nord",
+    "catppuccin-mocha",
+    "tokyo-night",
+    "atom-one-dark",
+    "rose-pine",
+};
+
+const char *settings_log_theme_key(uint32_t theme) {
+  return theme < SETTINGS_LOG_THEMES ? log_theme_keys[theme] : NULL;
+}
+
+bool settings_log_theme_parse(const char *text,
+                              size_t length,
+                              uint32_t *theme) {
+  for (uint32_t index = 0; text && theme && index < SETTINGS_LOG_THEMES;
+       ++index) {
+    if (strlen(log_theme_keys[index]) == length &&
+        !memcmp(text, log_theme_keys[index], length)) {
+      *theme = index;
+      return true;
+    }
+  }
+  return false;
+}
+
+uint32_t settings_log_theme_next(uint32_t theme) {
+  return theme + 1 < SETTINGS_LOG_THEMES ? theme + 1 : 0;
+}
+
 bool settings_values_valid(const SettingsValues *values) {
   if (!values || !(values->brightness >= 0.0f && values->brightness <= 1.0f) ||
       values->display_level > 3 || values->file_level > 3 || values->port < 1 ||
@@ -119,6 +154,7 @@ bool settings_values_valid(const SettingsValues *values) {
   }
   return values->new3ds_boost <= 1 && values->low_battery_lock <= 1 &&
          values->critical_battery_drain <= 1 &&
+         values->log_theme < SETTINGS_LOG_THEMES &&
          settings_timeout_valid(values->screen_timeout_seconds);
 }
 
@@ -203,7 +239,7 @@ bool settings_apply_on_save(const SettingsValues *values,
 
 // Keep these indices aligned with the serialized replacement keys below.
 enum {
-  kPreferenceKeys = 20,
+  kPreferenceKeys = 21,
   kUsernameKey = kPreferenceKeys,
   kPasswordKey,
   kSettingKeys
@@ -286,6 +322,7 @@ bool settings_rewrite_login(const uint8_t *input,
                                      "new3ds_boost",
                                      "low_battery_lock",
                                      "critical_battery_drain",
+                                     "log_theme",
                                      "username",
                                      "password"};
   static const char *const levels[] = {"error", "warn", "info", "debug"};
@@ -378,6 +415,10 @@ bool settings_rewrite_login(const uint8_t *input,
            sizeof(replacements[19]),
            "critical_battery_drain=%lu\n",
            (unsigned long)values->critical_battery_drain);
+  snprintf(replacements[20],
+           sizeof(replacements[20]),
+           "log_theme=%s\n",
+           log_theme_keys[values->log_theme]);
   bool seen[kSettingKeys] = {false}, schema = false;
   size_t used = 0;
   for (size_t start = 0; start < size;) {

@@ -27,7 +27,10 @@ can remove older recognized files during that rotation. Screen logging stays ava
 ## Levels and diagnostics
 
 Records use `[000012.345][I] component: message`, with elapsed monotonic seconds
-and E/W/I/D severity. ERROR covers failures; WARN covers unexpected/recoverable
+and E/W/I/D severity. That is the form in log files. On screen the level letter
+is left out, `[000012.345] component: message`, and the row is colored by its
+level instead; see [log colors](INTERFACE.md#ownership-and-port) and the
+`log_theme` setting. ERROR covers failures; WARN covers unexpected/recoverable
 conditions; INFO covers user-facing network, service, client and file activity;
 DEBUG covers internal protocol states and detailed counters. The same filter
 is used for both outputs unless overridden: `log_level` defaults to INFO and
@@ -187,7 +190,9 @@ and injected filesystem errors. Hardware coverage is summarized in
 File output preserves UTF-8 text, including filenames and characters split across
 formatter or write batches. ASCII control bytes other than LF become `?`.
 Scrollback keeps the original bytes for replay; rendering substitutes `?` per
-non-ASCII byte for the existing bitmap font. Row counting and single-row scrolling
+non-ASCII byte for the existing bitmap font. A display record stores its level
+in its header rather than as text, so entries logged before the file opens are
+replayed to it with the `[I]`-style tag put back after the timestamp. Row counting and single-row scrolling
 use those rendered byte positions. Display truncation cuts are padded at UTF-8
 boundaries so replay does not end with a partial character. The attached file
 writer receives full entries independently of display truncation.

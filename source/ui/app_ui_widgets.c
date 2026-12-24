@@ -210,6 +210,7 @@ void ui_setting_button(const char *text, int x, int y, unsigned action) {
     ui_setting_checked(button, false);
   } else {
     bool cycle = action == SETTINGS_SCREEN_TIMEOUT ||
+                 action == SETTINGS_LOG_THEME ||
                  action == APP_UI_DISPLAY_LEVEL ||
                  action == APP_UI_FILE_LEVEL || action == APP_UI_UPLOAD_MODE;
     lv_obj_t *indicator = ui_label(button,

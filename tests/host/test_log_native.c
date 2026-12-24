@@ -38,9 +38,11 @@ static bool graphical_history;
 static LogDisplayStatus graphical_status;
 static void graphical_display(const LogDisplayStatus *status,
                               const char rows[][LOG_COLUMNS + 1],
+                              const LogLevel *levels,
                               size_t row_count,
                               bool history) {
   assert(rows == (const char (*)[LOG_COLUMNS + 1]) view);
+  assert(levels == view_levels);
   assert(row_count <= LOG_ROWS);
   ++graphical_draws;
   graphical_rows = row_count;

@@ -6,6 +6,7 @@
 #include "lvgl.h"
 #include "widgets/buttonmatrix/lv_buttonmatrix_private.h"
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "../../libraries/libn3ds/include/arm11/font_6x10.h"
@@ -472,6 +473,7 @@ static void extra_settings_tests(void) {
              find_widget(lv_screen_active(), &lv_spinbox_class)) == 1);
   assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
   assert(app_ui_take_settings(&edited) && edited.log_keep_files == 1);
+  tap_button("Appearance");
   tap_button("Screen log: 192 KiB");
   assert(
       has_label(lv_screen_active(), "In memory; works with file logging off."));
@@ -1172,6 +1174,234 @@ static void shutdown_confirmation(AppUiSettings *settings) {
   tap(195, 218);
 }
 
+// WCAG relative luminance and contrast of two RGB565 pixels.
+static double pixel_luminance(uint16_t pixel) {
+  const double parts[3] = {((pixel >> 11) & 31) / 31.0,
+                           ((pixel >> 5) & 63) / 63.0,
+                           (pixel & 31) / 31.0};
+  const double weights[3] = {0.2126, 0.7152, 0.0722};
+  double sum = 0;
+  for (unsigned i = 0; i < 3; ++i) {
+    double linear = parts[i] <= 0.03928 ? parts[i] / 12.92
+                                        : pow((parts[i] + 0.055) / 1.055, 2.4);
+    sum += weights[i] * linear;
+  }
+  return sum;
+}
+
+static double pixel_contrast(uint16_t first, uint16_t second) {
+  double a = pixel_luminance(first), b = pixel_luminance(second);
+  return ((a > b ? a : b) + 0.05) / ((a > b ? b : a) + 0.05);
+}
+
+// Every log theme colors each row by its entry's level: four colors that
+// differ from one another and stay readable on the theme's own background.
+// The viewer is given rows of 'M', whose ink and gaps come from the font.
+static void log_themes(lv_obj_t *top_screen,
+                       const LogDisplayStatus *status,
+                       const char rows[][LOG_COLUMNS + 1]) {
+  unsigned ink_x = 0, ink_y = 0, gap_x = 0, gap_y = 0;
+  for (unsigned y = 0; y < 10; ++y) {
+    for (unsigned x = 0; x < 6; ++x) {
+      if (default_font['M' * 10 + y] & (0x80u >> x)) {
+        ink_x = x;
+        ink_y = y;
+      } else {
+        gap_x = x;
+        gap_y = y;
+      }
+    }
+  }
+  LogLevel levels[APP_UI_LOG_ROWS];
+  for (unsigned row = 0; row < APP_UI_LOG_ROWS; ++row) {
+    levels[row] = (LogLevel)(row % 4);
+  }
+  static uint16_t frames[SETTINGS_LOG_THEMES][240][400];
+  for (unsigned theme = 0; theme < SETTINGS_LOG_THEMES; ++theme) {
+    app_ui_log_theme(theme);
+    app_ui_log_present(status, rows, levels, APP_UI_LOG_ROWS, false);
+    tick(0);
+    memcpy(frames[theme], top_frame, sizeof(top_frame));
+    // Sample the middle of each row, clear of the card's rounded corners.
+    const unsigned column = 2 + 30 * 6;
+    uint16_t card = top_frame[35 + 4 * 10 + gap_y][column + gap_x];
+    uint16_t ink[4];
+    for (unsigned level = 0; level < 4; ++level) {
+      ink[level] = top_frame[35 + (4 + level) * 10 + ink_y][column + ink_x];
+      double contrast = pixel_contrast(ink[level], card);
+      if (contrast < 3.0) {
+        fprintf(stderr,
+                "Theme %u level %u contrast %.2f\n",
+                theme,
+                level,
+                contrast);
+      }
+      assert(contrast >= 3.0);
+      // The same level has the same color on every row that carries it.
+      assert(top_frame[35 + (8 + level) * 10 + ink_y][column + ink_x] ==
+             ink[level]);
+      assert(top_frame[35 + (4 + level) * 10 + gap_y][column + gap_x] == card);
+    }
+    for (unsigned first = 0; first < 4; ++first) {
+      for (unsigned second = first + 1; second < 4; ++second) {
+        assert(ink[first] != ink[second]);
+      }
+    }
+    // Header text stays readable on the page color behind it.
+    lv_obj_t *title = find_label(top_screen, "Activity Log (Info)");
+    assert(title);
+    uint16_t page = top_frame[1][200];
+    assert(pixel_contrast(
+               lv_color_to_u16(lv_obj_get_style_text_color(title, 0)), page) >=
+           2.9);
+    assert(pixel_contrast(
+               lv_color_to_u16(lv_obj_get_style_text_color(top_screen, 0)),
+               page) >= 4.0);
+    if (theme == 0) {
+      // System is the look before themes: white card, the same ink for INFO.
+      assert(card == 0xffff && page == lv_color_to_u16(lv_color_hex(0xeef3f6)));
+      assert(ink[LOG_INFO] == lv_color_to_u16(lv_color_hex(0x263e50)));
+      // Error rows are a brighter red than the bottom screen uses.
+      assert(ink[LOG_ERROR] == lv_color_to_u16(lv_color_hex(0xe00000)));
+      assert(ink[LOG_WARN] == lv_color_to_u16(lv_color_hex(0x9a6200)));
+      // Debug lines are magenta so that they stand out from ordinary ones.
+      assert(ink[LOG_DEBUG] == lv_color_to_u16(lv_color_hex(0xc000c0)));
+    }
+    // A failed log file is flagged in the theme's own alert color.
+    LogDisplayStatus failed = *status;
+    failed.file_state = LOG_DISPLAY_FILE_ERROR;
+    app_ui_log_present(&failed, rows, levels, APP_UI_LOG_ROWS, false);
+    lv_obj_t *alert = find_label(top_screen, "Log File Error");
+    assert(alert && lv_color_to_u16(lv_obj_get_style_text_color(alert, 0)) ==
+                        ink[LOG_ERROR]);
+    for (unsigned earlier = 0; earlier < theme; ++earlier) {
+      assert(memcmp(frames[earlier], frames[theme], sizeof(top_frame)));
+    }
+  }
+  // Choosing a theme recolors rows already on screen, without a new snapshot.
+  app_ui_log_theme(2);
+  tick(0);
+  assert(!memcmp(frames[2] + 35, top_frame + 35, 190 * sizeof(top_frame[0])));
+  // Without levels every row is an INFO row, and an index out of range is the
+  // default theme.
+  app_ui_log_theme(SETTINGS_LOG_THEMES);
+  app_ui_log_present(status, rows, NULL, APP_UI_LOG_ROWS, false);
+  tick(0);
+  uint16_t info =
+      frames[0][35 + (4 + LOG_INFO) * 10 + ink_y][2 + 30 * 6 + ink_x];
+  for (unsigned row = 0; row < APP_UI_LOG_ROWS; ++row) {
+    assert(top_frame[35 + row * 10 + ink_y][2 + 30 * 6 + ink_x] == info);
+  }
+  assert(top_frame[1][200] == frames[0][1][200]);
+}
+
+// Settings > Logs > Appearance holds the theme and the screen log size. Each
+// press of Theme stages the next one, B returns, and the labels fit.
+static void log_appearance(AppUiSettings *settings) {
+  tap_button("Appearance");
+  assert(has_label(lv_screen_active(), "On screen"));
+  assert(!has_label(lv_screen_active(), "On SD card"));
+  assert(find_label(lv_screen_active(), "Theme: System"));
+  assert(find_label(lv_screen_active(), "Screen log: 192 KiB"));
+  static const char *const names[SETTINGS_LOG_THEMES] = {
+      "Theme: System",
+      "Theme: Solarized Light",
+      "Theme: Solarized Dark",
+      "Theme: Gruvbox Dark",
+      "Theme: Dracula",
+      "Theme: Nord",
+      "Theme: Catppuccin Mocha",
+      "Theme: Tokyo Night",
+      "Theme: Atom One Dark",
+      "Theme: Rose Pine"};
+  for (unsigned step = 1; step <= SETTINGS_LOG_THEMES; ++step) {
+    tap_button(names[step - 1]);
+    assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+    SettingsValues edited;
+    assert(app_ui_take_settings(&edited) &&
+           edited.log_theme == step % SETTINGS_LOG_THEMES);
+    assert(settings_values_valid(&edited));
+    settings->values = edited;
+    app_ui_settings_present(settings);
+    lv_obj_t *label =
+        find_label(lv_screen_active(), names[step % SETTINGS_LOG_THEMES]);
+    assert(label);
+    lv_obj_update_layout(lv_screen_active());
+    lv_obj_t *button = lv_obj_get_parent(label);
+    assert(lv_obj_get_width(label) <= lv_obj_get_width(button) - 8);
+    assert(lv_obj_get_height(label) <= lv_obj_get_height(button) - 4);
+    shown_whole(names[step % SETTINGS_LOG_THEMES]);
+    // The interface fonts hold ASCII and symbols only, and a missing glyph is
+    // skipped without a placeholder: a name with an accented letter would
+    // silently lose it.
+    const lv_font_t *font = lv_obj_get_style_text_font(label, 0);
+    for (const char *text = lv_label_get_text(label); *text; ++text) {
+      lv_font_glyph_dsc_t glyph;
+      assert((unsigned char)*text < 0x80);
+      assert(lv_font_get_glyph_dsc(font, &glyph, (unsigned char)*text, 0));
+    }
+  }
+  // The controller reaches Theme first; A cycles it like a tap.
+  tick(1);
+  assert(app_ui_action() == APP_UI_EDIT_SETTINGS);
+  SettingsValues pressed;
+  assert(app_ui_take_settings(&pressed) && pressed.log_theme == 1);
+  // The largest screen log size still fits its button here.
+  settings->values.scrollback_bytes = LOG_SCROLLBACK_MAX;
+  app_ui_settings_present(settings);
+  shown_whole("Screen log: 8192 KiB");
+  settings->values.scrollback_bytes = 196608;
+  app_ui_settings_present(settings);
+  // B returns to the Logs page; so does choosing the section again.
+  tick(2);
+  assert(has_label(lv_screen_active(), "On SD card"));
+  assert(!find_label(lv_screen_active(), "Theme: System"));
+  tap_button("Appearance");
+  assert(find_label(lv_screen_active(), "Theme: System"));
+  tap_button("Logs");
+  assert(has_label(lv_screen_active(), "On SD card"));
+}
+
+// The highlighted row of an open level list stays inside the list's rounded
+// border. It used to be painted as a full-width square band over the side
+// borders and, for the first or last option, over the rounded corners.
+static void dropdown_selection_clipped(AppUiSettings *settings) {
+  const uint16_t highlight = lv_color_to_u16(lv_color_hex(0xc8eafa));
+  const uint16_t border = lv_color_to_u16(lv_color_hex(0x159bd1));
+  uint32_t saved_level = settings->values.file_level;
+  for (unsigned last = 0; last < 2; ++last) {
+    settings->values.file_level = last ? 3 : 0;
+    app_ui_settings_present(settings);
+    lv_obj_t *dropdown = open_level(last ? "File: Debug" : "File: Error");
+    tick(0);
+    lv_obj_t *list = lv_dropdown_get_list(dropdown);
+    lv_obj_update_layout(list);
+    lv_area_t area;
+    lv_obj_get_coords(list, &area);
+    assert(area.x1 >= 0 && area.x2 < 320 && area.y1 >= 0 && area.y2 < 240);
+    // The selected option is the one against the top or the bottom edge.
+    int edge = last ? area.y2 : area.y1;
+    int row = last ? area.y2 - 8 : area.y1 + 8;
+    int middle = (area.x1 + area.x2) / 2;
+    assert(frame[row][area.x1 + 4] == highlight &&
+           frame[row][middle] == highlight);
+    // The side borders run through the highlighted row, and the edge border
+    // runs across it.
+    assert(frame[row][area.x1] == border && frame[row][area.x2] == border);
+    assert(frame[edge][middle] == border);
+    // Nothing of the highlight shows outside the rounded corners.
+    for (int inset = 0; inset < 2; ++inset) {
+      int y = last ? area.y2 - inset : area.y1 + inset;
+      assert(frame[y][area.x1] != highlight && frame[y][area.x2] != highlight);
+      assert(frame[y][area.x1] != border && frame[y][area.x2] != border);
+    }
+    tick(2);
+    assert(!lv_dropdown_is_open(dropdown));
+  }
+  settings->values.file_level = saved_level;
+  app_ui_settings_present(settings);
+}
+
 // Sync time opens a chooser. Each service is its own button, an unavailable
 // one is disabled, and the choice travels with the action.
 static void time_dialog(AppUiSnapshot *status) {
@@ -1541,7 +1771,7 @@ int main(int argc, char **argv) {
     log_rows[row][LOG_COLUMNS] = 0;
   }
   LogDisplayStatus log_status = {LOG_INFO, LOG_DEBUG, LOG_DISPLAY_FILE_ENABLED};
-  app_ui_log_present(&log_status, log_rows, APP_UI_LOG_ROWS, false);
+  app_ui_log_present(&log_status, log_rows, NULL, APP_UI_LOG_ROWS, false);
   tick(0);
   lv_display_t *top_display = lv_display_get_next(NULL);
   while (top_display && top_display == lv_display_get_default()) {
@@ -1664,6 +1894,7 @@ int main(int argc, char **argv) {
       }
     }
   }
+  log_themes(top_screen, &log_status, log_rows);
   // Every minute/percentage, charge mode and unavailable value must fit its
   // fixed slot and leave neighboring indicators anchored in the same place.
   for (unsigned minute = 0; minute < 1440; ++minute) {
@@ -1685,7 +1916,7 @@ int main(int argc, char **argv) {
                                 "Activity Log (Debug)"};
   for (unsigned level = LOG_ERROR; level <= LOG_DEBUG; ++level) {
     log_status.display_level = (LogLevel)level;
-    app_ui_log_present(&log_status, log_rows, APP_UI_LOG_ROWS, false);
+    app_ui_log_present(&log_status, log_rows, NULL, APP_UI_LOG_ROWS, false);
     assert(has_label(top_screen, level_titles[level]));
     tick(0);
     const uint64_t capacities[] = {888888888ull,
@@ -1732,7 +1963,7 @@ int main(int argc, char **argv) {
   for (unsigned state = 0; state < sizeof(states) / sizeof(states[0]);
        ++state) {
     log_status.file_state = states[state];
-    app_ui_log_present(&log_status, log_rows, APP_UI_LOG_ROWS, false);
+    app_ui_log_present(&log_status, log_rows, NULL, APP_UI_LOG_ROWS, false);
     assert(has_label(top_screen, "Activity Log (Info)"));
     assert(has_label(top_screen, state_titles[state]));
     assert(!has_label(top_screen, "Log File Enabled (Debug)"));
@@ -2089,7 +2320,7 @@ int main(int argc, char **argv) {
              row);
   }
   log_status.file_state = LOG_DISPLAY_FILE_DISABLED;
-  app_ui_log_present(&log_status, log_rows, APP_UI_LOG_ROWS, true);
+  app_ui_log_present(&log_status, log_rows, NULL, APP_UI_LOG_ROWS, true);
   tick(0);
   assert(!memcmp(before, frame, sizeof(frame)));
   AppUiSettings settings = {
@@ -2196,8 +2427,8 @@ int main(int argc, char **argv) {
   settings.values.log_file_max_bytes = LOG_FILE_MAX_BYTES;
   app_ui_settings_present(&settings);
   lv_obj_update_layout(lv_screen_active());
-  const char *size_labels[] = {"File size: 16.0 MiB", "Screen log: 8192 KiB"};
-  for (unsigned i = 0; i < 2; ++i) {
+  const char *size_labels[] = {"File size: 16.0 MiB"};
+  for (unsigned i = 0; i < 1; ++i) {
     lv_obj_t *label = find_label(lv_screen_active(), size_labels[i]);
     assert(label);
     lv_obj_t *button = lv_obj_get_parent(label);
@@ -2207,6 +2438,8 @@ int main(int argc, char **argv) {
   settings.values.scrollback_bytes = 196608;
   settings.values.log_file_max_bytes = 1048576;
   app_ui_settings_present(&settings);
+  dropdown_selection_clipped(&settings);
+  log_appearance(&settings);
   open_level("File: Debug");
   tick(64);
   tick(64);
@@ -2370,6 +2603,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[3], "settings-history")) {
       tap(270, 218);
       tap_button("Logs");
+      tap_button("Appearance");
       tap_button("Screen log: 192 KiB");
     }
     if (!strcmp(argv[3], "settings-count")) {
@@ -2429,6 +2663,12 @@ int main(int argc, char **argv) {
       tap(270, 218);
       tap_button("Logs");
       open_level("Display: Info");
+    }
+    if (!strcmp(argv[3], "settings-choices-last")) {
+      // The last option selected: its highlight meets the rounded corners.
+      tap(270, 218);
+      tap_button("Logs");
+      open_level("File: Debug");
     }
     if (!strcmp(argv[3], "settings-port")) {
       tap(270, 218);
@@ -2565,6 +2805,57 @@ int main(int argc, char **argv) {
       tap(80, 181);
       app_ui_password(
           "correct-horse-battery-staple-correct-horse-battery-staple-0123456");
+    }
+    if (!strncmp(argv[3], "log-theme-", 10)) {
+      // A realistic mixed-level page, as the native logger hands it over:
+      // no level tag, and every row of a wrapped entry carries its level.
+      static const struct {
+        LogLevel level;
+        const char *text;
+      } sample[APP_UI_LOG_ROWS] = {
+          {LOG_INFO,
+           "[000000.000] boot: firmftp firmftp-release-c962c2417742; cons"},
+          {LOG_INFO, "ole 3DS XL"},
+          {LOG_DEBUG,
+           "[000000.049] logging: Display DEBUG; file DEBUG (enabled); sc"},
+          {LOG_DEBUG, "rollback 196608 bytes"},
+          {LOG_INFO,
+           "[000005.692] network: Connecting using saved network slot 1 ("},
+          {LOG_INFO, "DHCP)"},
+          {LOG_DEBUG, "[000005.716] state: AP SELECT (result 0)"},
+          {LOG_DEBUG, "[000005.989] state: WPA KEYS VERIFIED (result 0)"},
+          {LOG_DEBUG, "[000013.001] state: DHCP BOUND (result 0)"},
+          {LOG_INFO,
+           "[000013.001] network: Connected; FTP service ready at 192.0.2"},
+          {LOG_INFO, ".10:21"},
+          {LOG_INFO, "[000043.028] time: Syncing clock using NTP Pool"},
+          {LOG_INFO, "[000043.347] time: Clock synced to UTC"},
+          {LOG_WARN,
+           "[003491.243] power: Battery low. File changes are locked unti"},
+          {LOG_WARN, "l charging; active operations may finish"},
+          {LOG_DEBUG, "[003704.949] state: GROUP KEY UPDATE (result 0)"},
+          {LOG_ERROR,
+           "[004100.512] log file: sync failed (result 8); SD logging sto"},
+          {LOG_ERROR, "pped, screen remains active"},
+          {LOG_INFO,
+           "[004120.002] FTP: Client 3 connected from 192.0.2.20; awaitin"},
+      };
+      LogLevel sample_levels[APP_UI_LOG_ROWS];
+      for (unsigned row = 0; row < APP_UI_LOG_ROWS; ++row) {
+        snprintf(log_rows[row], sizeof(log_rows[row]), "%s", sample[row].text);
+        sample_levels[row] = sample[row].level;
+      }
+      unsigned chosen = (unsigned)(argv[3][10] - '0');
+      log_status =
+          (LogDisplayStatus){LOG_DEBUG, LOG_DEBUG, LOG_DISPLAY_FILE_ENABLED};
+      app_ui_log_theme(chosen);
+      app_ui_log_present(
+          &log_status, log_rows, sample_levels, APP_UI_LOG_ROWS, false);
+      settings.values.log_theme = chosen < SETTINGS_LOG_THEMES ? chosen : 0;
+      app_ui_settings_present(&settings);
+      tap(270, 218);
+      tap_button("Logs");
+      tap_button("Appearance");
     }
     if (!strcmp(argv[3], "interrupt")) {
       tap(195, 218);

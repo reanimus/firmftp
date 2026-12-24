@@ -69,7 +69,8 @@ These are existing behavior to preserve, not restrictions against requested exte
   FTP mutations until charging (then protection still needs Allow changes); the
   0% alarm takes the POWER_HELD emergency path. Policy is `source/battery_guard.c`.
   Only the interrupt may power off; never act on a polled level alone.
-- **Settings:** brightness and display/file log levels preview immediately.
+- **Settings:** brightness, display/file log levels and the log theme preview
+  immediately.
   Save persists edits; credentials apply to new logins. Protection/upload-mode
   changes apply live, with accepted uploads retaining their starting mode.
   Enabling protection relocks; unrelated saves preserve the local unlock.
@@ -90,6 +91,9 @@ These are existing behavior to preserve, not restrictions against requested exte
   preserves wrapped-row scrolling; file output receives full entries even when
   display retention truncates them. File logging is optional. ERROR forces flush/
   sync; exit diagnostics respect levels. Avoid routine developer detail at INFO.
+  On screen each row takes its entry's level color and the `[I]`-style tag is
+  left out; `log_theme` picks the palette for the whole top screen. Files keep
+  the tag, also for replayed early entries, and are never colored.
 
 ## Code navigation
 

@@ -25,7 +25,8 @@ typedef struct {
   uint32_t new3ds_boost;
   uint32_t low_battery_lock;
   uint32_t critical_battery_drain;
-  float brightness;  // Normalized 0..1 across the calibrated model range.
+  uint32_t log_theme;  // Index below SETTINGS_LOG_THEMES; 0 when omitted.
+  float brightness;    // Normalized 0..1 across the calibrated model range.
   uint8_t legacy_backlight;  // Nonzero only for an old nits setting without
                              // brightness.
   bool log_file;

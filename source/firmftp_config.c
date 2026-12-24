@@ -91,7 +91,7 @@ bool firmftp_config_diagnose(const uint8_t *data,
   bool wep_shared = false, wep_options_valid = true;
   bool ip_valid = true;
   bool valid = false;
-  bool timeout_seen = false, boost_seen = false;
+  bool timeout_seen = false, boost_seen = false, theme_seen = false;
   bool battery_lock_seen = false, battery_drain_seen = false;
   bool backlight_seen = false, brightness_seen = false;
   bool level_seen = false;
@@ -350,6 +350,14 @@ bool firmftp_config_diagnose(const uint8_t *data,
       }
       boost_seen = true;
       parsed.new3ds_boost = value_bytes[0] - '0';
+    } else if (IS("log_theme")) {
+      // A theme is stored by name; an unknown name is an error, not a default.
+      if (theme_seen ||
+          !settings_log_theme_parse(
+              (const char *)value_bytes, value_length, &parsed.log_theme)) {
+        goto done;
+      }
+      theme_seen = true;
     } else if (IS("low_battery_lock") || IS("critical_battery_drain")) {
       bool drain = IS("critical_battery_drain");
       bool *seen = drain ? &battery_drain_seen : &battery_lock_seen;

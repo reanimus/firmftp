@@ -67,6 +67,7 @@ adapters are not used when decoding the saved NAND profiles.
 | `log_file_level` | Inherits `log_level`; overrides the file threshold independently of INI order; does not enable file logging |
 | `log_file` | 0; set 1 for SD logging, independent of FTP write unlock |
 | `log_scrollback_bytes` | 196608; 1650–8388608 bytes |
+| `log_theme` | `system`; colors of the top-screen log: `system`, `solarized-light`, `solarized-dark`, `gruvbox-dark`, `dracula`, `nord`, `catppuccin-mocha`, `tokyo-night`, `atom-one-dark` or `rose-pine`. Any other value is an error. Log files are not affected |
 | `log_file_max_bytes` | 1048576; 4096–16777216 bytes per rotating file, including header |
 | `log_keep_files` | 8; 1–32 files total, including the active file |
 
@@ -354,7 +355,8 @@ at most 256 ports, at least `max_sessions` ports, and no control-port overlap.
 Invalid drafts stay editable, show an error, and never reach SD. ARM9 independently
 repeats this validation before reading/writing the INI.
 The Logs section groups the display threshold and screen history alongside
-file logging controls. It edits `log_display_level`, `log_scrollback_bytes`,
+file logging controls. It edits `log_display_level`, `log_theme` and
+`log_scrollback_bytes` (the last two under **Appearance**),
 `log_file_level`, `log_file`, `log_file_max_bytes` (4096–16777216 bytes)
 and `log_keep_files` (1–32 including the current file), plus the file threshold.
 Numeric fields use a keypad and reject out-of-range values before Done.

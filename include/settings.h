@@ -25,7 +25,8 @@ typedef struct {
   // Battery protection while discharging; both default on. See battery_guard.h.
   uint32_t low_battery_lock;        // Refuse new writes from the 5% alarm.
   uint32_t critical_battery_drain;  // Close storage, power off at the 0% alarm.
-  uint32_t reserved[6];             // Zero; completes the final cache line.
+  uint32_t log_theme;  // On-screen log colors; index below SETTINGS_LOG_THEMES.
+  uint32_t reserved[5];  // Zero; completes the final cache line.
 } SettingsValues;
 _Static_assert(sizeof(SettingsValues) == 224,
                "Settings owns complete cache lines");
@@ -66,6 +67,15 @@ bool settings_number(const char *text,
                      uint32_t *value);
 bool settings_apply_on_save(const SettingsValues *values,
                             const SettingsValues *boot);
+// On-screen log color themes. The INI stores a theme by name, so the order
+// here may change between releases; the viewer's palette table follows it.
+// Index 0 is the default.
+#define SETTINGS_LOG_THEMES 10u
+// "system", "solarized-light" and so on; NULL when out of range.
+const char *settings_log_theme_key(uint32_t theme);
+bool settings_log_theme_parse(const char *text, size_t length, uint32_t *theme);
+// The theme after this one, wrapping to the first.
+uint32_t settings_log_theme_next(uint32_t theme);
 // Preserve unrelated lines byte-for-byte, including credentials and comments.
 // Distinct buffers; failure returns no usable output. Caller erases both
 // buffers.

@@ -31,6 +31,7 @@ log_file=0
 log_scrollback_bytes=196608
 log_file_max_bytes=1048576
 log_keep_files=8
+log_theme=system
 timezone=
 timezone_offset_minutes=0
 ip_mode=dhcp
@@ -61,6 +62,8 @@ write_protect=1
 upload_mode=staged
 '''
 MAX_BYTES=1536
+# Names accepted by source/settings.c for the on-screen log colors.
+LOG_THEMES=(b'system',b'solarized-light',b'solarized-dark',b'gruvbox-dark',b'dracula',b'nord',b'catppuccin-mocha',b'tokyo-night',b'atom-one-dark',b'rose-pine')
 
 def parse(data):
     if not isinstance(data,bytes) or not 0<len(data)<=MAX_BYTES:raise ValueError('Invalid unified configuration size')
@@ -72,7 +75,7 @@ def parse(data):
         k,sep,v=line.partition(b'=')
         if not sep or k in values:raise ValueError('Invalid or duplicate unified setting')
         values[k]=v
-    allowed={b'new3ds_boost',b'low_battery_lock',b'critical_battery_drain',b'screen_timeout_seconds',b'timezone',b'brightness',b'backlight',b'mdns_hostname',b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'write_protect',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
+    allowed={b'log_theme',b'new3ds_boost',b'low_battery_lock',b'critical_battery_drain',b'screen_timeout_seconds',b'timezone',b'brightness',b'backlight',b'mdns_hostname',b'wifi_security',b'wifi_wep_key_hex',b'wifi_wep_key_index',b'wifi_wep_auth',b'ip_mode',b'ip_address',b'ip_netmask',b'ip_gateway',b'nand_keys_path',b'schema',b'export_root',b'firmware_profile',b'allow_log_write',b'ssid',b'scan_ssid_hex',b'wifi_passphrase',b'wifi_pmk',b'mode',b'username',b'password',b'port',b'passive_first',b'passive_last',b'max_sessions',b'allow_writes',b'write_protect',b'log_level',b'log_display_level',b'log_file_level',b'log_file',b'log_scrollback_bytes',b'log_file_max_bytes',b'log_keep_files',b'timezone_offset_minutes',b'upload_mode'}
     if values.get(b'schema')!=b'firmftp-v1' or set(values)-allowed:raise ValueError('Unsupported unified configuration')
     # Current payloads always export SD, including when reading an older INI.
     values[b'export_root']=b'sd:/'  # Obsolete input is ignored; fixed whole-SD export.
@@ -83,6 +86,8 @@ def parse(data):
     for key in (b'low_battery_lock', b'critical_battery_drain'):
         if values.get(key, b'1') not in (b'0', b'1'):
             raise ValueError('Invalid battery protection setting')
+    if values.get(b'log_theme', b'system') not in LOG_THEMES:
+        raise ValueError('Invalid log theme')
     timeout = values.get(b'screen_timeout_seconds', b'300')
     if not re.fullmatch(rb'[0-9]{1,3}', timeout) or int(timeout) not in (0, 30, 60, 120, 300, 600):
         raise ValueError('Invalid screen timeout')

@@ -144,11 +144,14 @@ mode; the whole SD is always shared. Below them, **Lock at 5%** and **Power off
 at 0%** are switches for the two battery options, grouped under a caption that
 says they apply on low battery when not charging. Both are staged like other
 settings and take effect on Save. Logs groups the display threshold and
-screen history under **On screen**, followed by **On SD card** controls for
+**Appearance** under **On screen**, followed by **On SD card** controls for
 file logging on/off, threshold, size per file and retained file count. **File size** limits each SD log
-file before rotation; **Screen log** sets the in-memory scrollback capacity
+file before rotation. **Appearance** opens a submenu, like the FTP ones, with
+**Theme** and **Screen log**; B or the Logs section returns. Each press of
+**Theme** selects the next log color theme and shows it on the top screen at
+once. **Screen log** sets the in-memory scrollback capacity
 and remains useful with file logging off. Both editors explain their destination. Save settings is available in every section and saves all staged
-changes. Status distinguishes unsaved live previews (brightness, screen timeout and log thresholds),
+changes. Status distinguishes unsaved live previews (brightness, screen timeout, log thresholds and log theme),
 changes applied on Save and endpoint edits that restart FTP. Controls are disabled during an accepted save. Only saving
 an explicit change to protection off allows writes. See [configuration](CONFIGURATION.md#settings-menu-and-brightness).
 
@@ -158,7 +161,11 @@ use LVGL switches with the entire row as the touch target. Log-level dropdowns
 show Error, Warning, Info and Debug together. A opens the focused list, directions
 select an option, A accepts, and B cancels. Touch selects an option directly.
 Leaving the page or selecting another action dismisses an uncommitted choice.
-Snapshots preserve the highlight while a dropdown is open. All settings controls,
+Snapshots preserve the highlight while a dropdown is open. LVGL paints that
+highlight across the list's full width after the list's own border, so the
+list draws its border last and clips its corner strips to the rounded
+outline: the highlighted option stays inside the border, including at the
+first and last option. All settings controls,
 including inline count buttons, are disabled during a save.
 Actions such as **Save settings** remain ordinary buttons.
 
@@ -369,6 +376,28 @@ LVGL copies only the visible page. File-only events do not invalidate that page,
 and disabled file output does not disable display updates. Status-only changes
 (such as file closing) also refresh the header without requiring another event.
 The existing 1,650-byte minimum scrollback remains conservative for this viewport.
+
+Each row takes the color of its entry's level: errors, warnings, ordinary
+activity and debug detail each have their own, and every row of a wrapped
+entry shares it. The `[I]`-style level letter is therefore left out on screen,
+which gives each entry three more columns; log files keep it and are never
+colored. A log theme supplies those four colors together with the colors of
+the whole top screen: the page, the log card, header text, hints, the title
+and signal bars, the alert color for a low battery or a failed log file, and
+the charging color. **System**, the default, is the original look and matches
+the bottom screen, with amber warnings, bright red errors and magenta debug
+lines, chosen so that errors and debug detail stand out from ordinary
+activity. Its header alerts use the same bright red, which is deliberately
+brighter than the red on the bottom screen. **Solarized Light**, **Solarized
+Dark**, **Gruvbox Dark**, **Dracula**, **Nord**, **Catppuccin Mocha**, **Tokyo
+Night**, **Atom One Dark** and **Rose Pine** use the palettes of those
+projects; see [references](REFERENCES.md). Rosé Pine is shown without its
+accent because the interface fonts hold ASCII and symbols only; the host test
+checks that every theme name can be drawn. The **Theme** button steps through
+all ten in that order and wraps around. A theme changes
+colors only: layout, wrapping and scrolling are the same in all of them, and
+the bottom screen is not themed. The host test checks that every theme's four
+level colors differ and keep at least a 3:1 contrast with its log card.
 
 The header groups SD used/total capacity (decimal MB/GB/TB), Wi-Fi bars, battery icon
 and percentage, and local 24-hour time on one line at the top right, beside the
