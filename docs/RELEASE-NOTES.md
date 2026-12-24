@@ -25,8 +25,15 @@
 - **Wi-Fi bars** keep updating for the whole session. Previously one missed
   reading could leave them empty until the next connection.
 - **FTP** adds append (`APPE`) and server-side SHA-256 (`HASH`, `XSHA256`) to
-  verify a file without downloading it. Passive data ports now rotate through
-  the configured range, which helps clients that open many transfers quickly.
+  verify a file without downloading it.
+- **Fixed: `425 No passive port available`.** Many transfers in quick
+  succession could use up the passive port range while earlier connections
+  were still closing. Ports now rotate through the range, and when every port
+  is in use a new transfer can reuse one whose earlier connection has already
+  closed.
+- **Fixed: false Wi-Fi radio timeouts during slow work.** The radio's command
+  deadline no longer counts time the application spends elsewhere, such as a
+  step of the update check's secure connection or a screen refresh.
 - **Software updates** use TLS 1.3 when available and fall back to TLS 1.2.
   A check is refused while the console clock is earlier than this release:
   use **Server → Sync time** first.
