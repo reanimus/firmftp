@@ -55,10 +55,16 @@ static IP can reach service-ready state without receiving any useful traffic.
 ## Optional target statistics
 
 Connected sessions with the known NWM profile may request WMI GET_STATISTICS (`0x10`) at most every five seconds,
-without waiting for credits or interrupting queued authentication actions. Missing
-responses, rejected commands or unsupported layouts disable sampling for that
-connection attempt without failing networking. DEBUG snapshots/exit diagnostics
-report cumulative counters and the last raw beacon RSSI plus cached signal
+without waiting for credits or interrupting queued authentication actions. A
+reply is expected within one second. A missing reply is retried: one miss keeps
+the five-second interval, and each further consecutive miss doubles the pause up
+to five minutes, so a lost reply cannot end signal reporting for the connection.
+A reply that arrives after its deadline is still used until the next request is
+sent, which covers one queued behind a long application stall. Rejected commands
+or unsupported layouts disable sampling for that connection attempt. None of
+these fails networking. DEBUG snapshots/exit diagnostics
+report cumulative counters, including timeouts, consecutive misses and late
+replies, and the last raw beacon RSSI plus cached signal
 validity/timestamp; no periodic log output is required. Sampling was originally
 used for WEP diagnostics and also supplies the UI signal indicator in other
 security modes.

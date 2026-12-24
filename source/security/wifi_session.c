@@ -81,6 +81,18 @@ static WifiSessionError service(WifiSession *connection) {
              : WIFI_OK;
 }
 
+uint32_t wifi_stats_retry_ms(unsigned misses) {
+  enum {
+    kIntervalMs = 5000,
+    kLongestPauseMs = 300000
+  };
+  uint32_t pause = kIntervalMs;
+  for (unsigned i = 1; i < misses && pause < kLongestPauseMs; ++i) {
+    pause *= 2;
+  }
+  return pause < kLongestPauseMs ? pause : kLongestPauseMs;
+}
+
 static void sample_target_stats(WifiSession *connection) {
   WifiTargetStats *stats = &connection->result.target_stats;
   if (!stats->enabled || stats->disabled || connection->group_servicing ||
@@ -90,9 +102,18 @@ static void sample_target_stats(WifiSession *connection) {
   uint32_t ms = milliseconds(connection);
   if (stats->pending) {
     if ((int32_t)(ms - connection->stats_deadline_ms) >= 0) {
+      // A missing reply is not proof that the target stopped answering: it
+      // may be queued behind a long application stall. Retry after a pause
+      // that grows with consecutive misses, and keep accepting this reply
+      // until the next request replaces it. One lost reply must not end
+      // signal reporting for the whole connection.
       ++stats->timeouts;
+      if (stats->misses < UINT8_MAX) {
+        ++stats->misses;
+      }
       stats->pending = false;
-      stats->disabled = true;
+      stats->overdue = true;
+      connection->stats_next_ms = ms + wifi_stats_retry_ms(stats->misses);
     }
     return;
   }
@@ -100,9 +121,10 @@ static void sample_target_stats(WifiSession *connection) {
     return;
   }
   // Native NWM GET_STATISTICS is command 0x10 with no body. One nonblocking
-  // attempt every five seconds; no credit wait or recovery caused by telemetry.
-  // A missing/rejected report disables sampling for this connection attempt.
-  connection->stats_next_ms = ms + 5000;
+  // attempt per interval; no credit wait or recovery caused by telemetry.
+  // Only a rejected command or an unsupported report layout disables
+  // sampling for this connection attempt.
+  connection->stats_next_ms = ms + wifi_stats_retry_ms(0);
   RadioError error =
       connection->link->command(connection->link->ctx, 0x10, NULL, 0);
   if (error) {
@@ -111,6 +133,7 @@ static void sample_target_stats(WifiSession *connection) {
   }
   ++stats->requests;
   stats->pending = true;
+  stats->overdue = false;
   connection->stats_deadline_ms = ms + 1000;
 }
 

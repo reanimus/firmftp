@@ -249,10 +249,13 @@ static void decode_target_stats(WifiSession *connection,
                                 const uint8_t *packet,
                                 size_t bytes) {
   WifiTargetStats *stats = &connection->result.target_stats;
-  if (!stats->pending) {
+  if (!stats->pending && !stats->overdue) {
     return;  // Unsolicited/duplicate reports cannot inflate the totals.
   }
+  // One reply is still owed to a request that timed out; see the sampler.
+  bool late = !stats->pending;
   stats->pending = false;
+  stats->overdue = false;
   stats->last_report_bytes = (uint16_t)bytes;
   // NWM uses the 0xd5-byte AR6k layout, possibly padded to a word boundary.
   // Its dispatcher rounds the length to 0xd8; the consumer's final field is
@@ -284,6 +287,12 @@ static void decode_target_stats(WifiSession *connection,
     connection->result.signal_valid = true;
   }
   ++stats->reports;
+  stats->misses = 0;
+  if (late) {
+    // The target does answer: return to the normal interval from here.
+    ++stats->late_reports;
+    connection->stats_next_ms = connection->clock_ms + wifi_stats_retry_ms(0);
+  }
 }
 
 WifiSessionError wifi_decode_event(WifiSession *connection,
@@ -309,6 +318,7 @@ WifiSessionError wifi_decode_event(WifiSession *connection,
       ++stats->command_errors;
       stats->command_error = p[2];
       stats->pending = false;
+      stats->overdue = false;
       stats->disabled = true;
       return WIFI_OK;  // Optional telemetry must not take down networking.
     }

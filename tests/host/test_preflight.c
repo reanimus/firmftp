@@ -266,8 +266,11 @@ typedef struct {
   bool wep_shared;
   bool wep_associated;
   unsigned wep_size, wep_index;
+  // 1: never answered; 2: rejected; 3: bad layout; 4, 5: send failures;
+  // 6: first two replies lost; 7: first reply late, after its deadline.
   unsigned stats_mode, stats_requests;
   bool stats_reply;
+  uint32_t stats_reply_at;
   bool missing_m3;
   bool bad_mic;
   bool tx_error;
@@ -370,7 +373,12 @@ static RadioError command(void *ctx, uint16_t id, const uint8_t *p, size_t n) {
     if (f->stats_mode == 5) {
       return RADIO_IO;
     }
-    f->stats_reply = f->stats_mode != 1;
+    f->stats_reply = f->stats_mode != 1 &&
+                     !(f->stats_mode == 6 && f->stats_requests <= 2) &&
+                     !(f->stats_mode == 7 && f->stats_requests == 1);
+    if (f->stats_mode == 7 && f->stats_requests == 1) {
+      f->stats_reply_at = f->clock + 1500;
+    }
   } else if (id == 1 && f->open) {
     assert(n == 52 && p[0] == 1 && p[1] == 1 && p[2] == 1 && p[3] == 1 &&
            p[5] == 1 && !p[4] && !p[6]);
@@ -487,6 +495,10 @@ static RadioError receive(
   *p = f->packet;
   *ep = 1;
   *n = 0;
+  if (f->stats_reply_at && (int32_t)(f->clock - f->stats_reply_at) >= 0) {
+    f->stats_reply_at = 0;
+    f->stats_reply = true;
+  }
   if (f->stats_reply) {
     f->stats_reply = false;
     memset(f->packet, 0, 218);
@@ -1701,7 +1713,7 @@ static void wep_integration(void) {
       continue;
     }
     for (unsigned index = 0; index < 4; ++index) {
-      for (unsigned variant = 0; variant < 16; ++variant) {
+      for (unsigned variant = 0; variant < 18; ++variant) {
         WifiConfig cfg = config();
         cfg.security = WIFI_SECURITY_WEP;
         cfg.wep_key_size = (uint8_t)size;
@@ -1766,8 +1778,30 @@ static void wep_integration(void) {
           const WifiTargetStats *stats = &session.result.target_stats;
           assert(stats->enabled);
           if (fake.stats_mode == 1) {
-            assert(stats->requests == 1 && stats->timeouts == 1 &&
-                   !stats->reports && stats->disabled && !stats->pending);
+            // Never answered: retried with a growing pause, so fewer
+            // requests than the four to six of the normal interval, and
+            // sampling stays available for a later answer.
+            assert(stats->requests == fake.stats_requests &&
+                   stats->requests >= 2 && stats->requests <= 4 &&
+                   stats->timeouts >= 2 &&
+                   stats->requests - stats->timeouts <= 1 &&
+                   stats->misses == stats->timeouts && !stats->reports &&
+                   !stats->late_reports && !stats->disabled);
+          } else if (fake.stats_mode == 6) {
+            // Two lost replies pause the sampler; the next answer restores
+            // signal reporting and clears the pause.
+            assert(stats->timeouts == 2 && stats->reports &&
+                   stats->requests == stats->reports + 2 && !stats->misses &&
+                   !stats->late_reports && !stats->overdue &&
+                   !stats->disabled && session.result.signal_valid &&
+                   session.result.signal_dbm == -62);
+          } else if (fake.stats_mode == 7) {
+            // A reply after its deadline counts as a timeout and is then
+            // still used; the normal interval resumes.
+            assert(stats->timeouts == 1 && stats->late_reports == 1 &&
+                   stats->reports == stats->requests && stats->reports >= 3 &&
+                   stats->tx_packets == 5 * stats->reports && !stats->misses &&
+                   !stats->overdue && !stats->disabled);
           } else if (fake.stats_mode == 2) {
             assert(stats->requests == 1 && stats->command_errors == 1 &&
                    stats->command_error == 1 && !stats->reports &&
@@ -1775,7 +1809,7 @@ static void wep_integration(void) {
           } else if (fake.stats_mode == 3) {
             assert(stats->requests == 1 && stats->invalid_reports == 1 &&
                    !stats->reports && stats->disabled);
-          } else if (fake.stats_mode >= 4) {
+          } else if (fake.stats_mode == 4 || fake.stats_mode == 5) {
             assert(!stats->requests && !stats->reports &&
                    stats->send_failures == fake.stats_requests &&
                    stats->send_failures >= 4 && stats->send_failures <= 6);
@@ -1841,8 +1875,36 @@ static void target_stats_parser(void) {
       assert(wifi_decode_event(&session, packet, bytes) == WIFI_OK);
       assert(stats->tx_packets == UINT32_MAX && stats->reports == 2 &&
              stats->rx_decrypt_errors == 298);
+      // The reply owed to a timed-out request is accepted once, clears the
+      // retry pause and resumes the normal interval.
+      stats->overdue = true;
+      stats->misses = 3;
+      session.stats_next_ms = 0;
+      assert(wifi_decode_event(&session, packet, bytes) == WIFI_OK);
+      assert(stats->reports == 3 && stats->late_reports == 1 &&
+             !stats->overdue && !stats->misses && !stats->disabled &&
+             session.stats_next_ms == 12345 + 5000);
+      assert(wifi_decode_event(&session, packet, bytes) == WIFI_OK);
+      assert(stats->reports == 3 && stats->late_reports == 1);
+    } else {
+      // A late reply with an unsupported layout still disables sampling.
+      wifi_prepare(&session, &cfg);
+      ready(&session);
+      stats->enabled = stats->overdue = true;
+      stats->requests = 1;
+      assert(wifi_decode_event(&session, packet, bytes) == WIFI_OK);
+      assert(stats->invalid_reports == 1 && stats->disabled &&
+             !stats->overdue && !stats->reports && !stats->late_reports);
     }
   }
+  // None or one miss keeps the five-second interval; further consecutive
+  // misses double the pause up to five minutes, without overflow.
+  assert(wifi_stats_retry_ms(0) == 5000 && wifi_stats_retry_ms(1) == 5000 &&
+         wifi_stats_retry_ms(2) == 10000 && wifi_stats_retry_ms(3) == 20000 &&
+         wifi_stats_retry_ms(6) == 160000 && wifi_stats_retry_ms(7) == 300000 &&
+         wifi_stats_retry_ms(8) == 300000 &&
+         wifi_stats_retry_ms(UINT8_MAX) == 300000 &&
+         wifi_stats_retry_ms(~0u) == 300000);
   // Only associated, in-range signed beacon samples may update the UI cache.
   const int readings[] = {-32768, -128, -127, -75, -1, 0, 1, 32767};
   for (unsigned i = 0; i < sizeof(readings) / sizeof(readings[0]); ++i) {
@@ -1876,7 +1938,10 @@ static void target_stats_parser(void) {
   assert(wifi_decode_event(&session, error, sizeof(error)) == WIFI_WMI_ERROR);
   session.result.target_stats.enabled = true;
   session.result.target_stats.requests = 1;
+  session.result.target_stats.overdue = true;
   assert(wifi_decode_event(&session, error, sizeof(error)) == WIFI_OK);
+  assert(session.result.target_stats.disabled &&
+         !session.result.target_stats.overdue);
   error[2] = 0x16;
   assert(wifi_decode_event(&session, error, sizeof(error)) == WIFI_WMI_ERROR);
 }

@@ -371,8 +371,10 @@ without FTP traffic; it does not initiate scans. Four/three/two/one bars mean at
 least -55/-67/-75 dBm/below -75 dBm respectively; these are display thresholds,
 not connection policy. After 15 seconds without a valid sample, connected Wi-Fi
 shows gray bars without an X. Searching, connecting and offline states show gray
-bars with a red X and do not retain old signal strength. Statistics failures
-leave the connection running and disable that optional sampler for the attempt.
+bars with a red X and do not retain old signal strength. A missing statistics
+reply is retried after a pause that grows to at most five minutes, and the bars
+return with the next valid sample. A rejected request or an unsupported report
+disables that optional sampler for the attempt. Neither affects the connection.
 See [target statistics](WEP-NATIVE-ORDER.md#optional-target-statistics) for the
 validated layout and DEBUG snapshot fields used to diagnose unavailable samples.
 

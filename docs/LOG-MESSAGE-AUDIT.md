@@ -479,7 +479,8 @@ error is now `NO_COMPATIBLE_AP`. WEP and saved Open profiles bypass the WPA/EAPO
 ### Target statistics
 
 DEBUG snapshots/exit diagnostics include `target_stats` (enabled, pending,
-disabled, requests, reports, timeouts, send failures, invalid reports, command
+disabled, requests, reports, timeouts, consecutive misses, late reports, send
+failures, invalid reports, command
 errors/code, report bytes and last report time) and `target_tx_packets` /
 `target_rx_packets` with failures, retries, CRC errors, key misses and decryption
 errors. These are saturating totals per connection attempt from the target's

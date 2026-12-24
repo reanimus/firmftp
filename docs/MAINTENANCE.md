@@ -20,8 +20,10 @@ work. See [support and limits](RELEASE.md) for scoped hardware coverage and
   **Server → Diagnostics** snapshot averaged 3.5 ms per SD read and 4.9 ms per
   write, which is what the fast rates amount to per KiB; the slow state adds
   10 to 25 ms between storage requests instead. The console was moved between
-  the two runs and may have been on a distant access point for the first;
-  lit screens were ruled out by a fast read-only run. A weak link explains
+  the two runs. It stayed associated with one access point throughout, the
+  strongest seen at connect (-37 dBm), and the signal sampler had stopped
+  after 15 seconds, so the link quality during either run is unknown; lit
+  screens were ruled out by a fast read-only run. A weak link explains
   slow transfers but not a slow hash, so repeat a read-only run at the far
   position before tuning anything below. Candidates to measure
   one at a time, each a hypothesis until then: the 1 KiB storage request

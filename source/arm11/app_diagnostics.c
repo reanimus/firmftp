@@ -373,7 +373,8 @@ static void log_connection(EventLog *log, const AppDiagnostics *snapshot) {
   append_details(
       log,
       "target_stats enabled=%u pending=%u disabled=%u requests=%lu "
-      "reports=%lu timeouts=%lu send_failures=%lu invalid_reports=%lu "
+      "reports=%lu timeouts=%lu misses=%u late_reports=%lu "
+      "send_failures=%lu invalid_reports=%lu "
       "command_errors=%lu code=%u bytes=%u last_report_ms=%lu "
       "beacon_rssi=%d signal_valid=%u signal_dbm=%d signal_ms=%lu\n"
       "target_tx_packets=%lu failed=%lu retries=%lu "
@@ -385,6 +386,8 @@ static void log_connection(EventLog *log, const AppDiagnostics *snapshot) {
       (unsigned long)stats->requests,
       (unsigned long)stats->reports,
       (unsigned long)stats->timeouts,
+      stats->misses,
+      (unsigned long)stats->late_reports,
       (unsigned long)stats->send_failures,
       (unsigned long)stats->invalid_reports,
       (unsigned long)stats->command_errors,

@@ -34,7 +34,10 @@ was enabled and the on-screen level was Debug in both states, so neither
 explains it. A read-only run with the screens lit on the Connect tab was
 fast (321 KiB/s hash, 290 KiB/s download), which rules out lit screens. The
 operator moved the console between the slow and fast runs and suspects a
-distant access point; not yet tested. Records are in
+distant access point; not yet tested. The exit diagnostics show a single
+association for the whole session, to the strongest access point seen at
+connect (-37 dBm), and no signal sample after the first 15 seconds. Records
+are in
 `local/hardware-1ea34910ff5f/`.
 
 Debug `firmftp-debug-1ea34910ff5f` from

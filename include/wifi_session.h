@@ -89,11 +89,15 @@ typedef struct {
       rx_decrypt_errors;
   uint32_t requests, reports, timeouts, send_failures, invalid_reports;
   uint32_t command_errors, last_report_ms;
+  uint32_t late_reports;  // Accepted after their request had timed out.
   uint16_t last_report_bytes;
   int16_t
       beacon_rssi;  // Last report's raw average beacon RSSI; zero is unknown.
   uint8_t command_error;
-  bool enabled, pending, disabled;
+  uint8_t misses;  // Consecutive timeouts; sets the pause before a retry.
+  // `overdue` keeps a timed-out request's reply acceptable until the next
+  // request is sent. `disabled` is for rejections that a retry cannot fix.
+  bool enabled, pending, overdue, disabled;
 } WifiTargetStats;
 
 typedef struct {
@@ -218,6 +222,10 @@ typedef struct {
   uint32_t stats_next_ms, stats_deadline_ms;
 } WifiSession;
 
+// Pause before the next statistics request after `misses` consecutive
+// timeouts: the normal five seconds for none or one, then doubling to a
+// five-minute ceiling.
+uint32_t wifi_stats_retry_ms(unsigned misses);
 bool wifi_rsn_parse(const uint8_t *p, size_t n, WifiRsn *out);
 void wifi_prepare(WifiSession *connection, const WifiConfig *config);
 void wifi_observe_scan(void *ctx, const uint8_t *p, size_t n);
