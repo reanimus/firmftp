@@ -15,6 +15,8 @@ work. See [support and limits](RELEASE.md) for scoped hardware coverage and
   upload, server-hash and download rates with integrity checks. The first
   hardware baseline (2026-12-23, debug `1ea34910ff5f`, 2 MiB x 3, Original
   3DS XL, staged uploads) gave medians of 172, 321 and 287 KiB/s.
+  One read-only pass over the 1.9 MiB payload on the v1.5.0 release candidate
+  gave 341 KiB/s for the server hash and 343 KiB/s for the download.
   A profile minutes earlier on the same console gave 34, 76 and 41 KiB/s, and
   the server hash moves no file data over the network. That session's
   **Server → Diagnostics** snapshot averaged 3.5 ms per SD read and 4.9 ms per

@@ -264,7 +264,8 @@ feedback, when NIST (`time.nist.gov`) was the only source. Both current
 sources are HARDWARE_PASS on an Original 3DS XL debug build: its log shows the
 clock synced from Cloudflare and, a minute later, from the vendor zone, each
 within about a tenth of a second, with the time-sync code running from the
-FCRAM image. The release variant has not been rerun with them. Reboot
+FCRAM image. The v1.5.0 release candidate, release variant, synced from the
+vendor zone on the same console; Cloudflare has not been run on that variant. Reboot
 persistence and network-failure behavior remain separately unconfirmed on
 hardware.
 
